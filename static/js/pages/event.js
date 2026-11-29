@@ -36,7 +36,7 @@ export async function eventPage(main, slug) {
   chart = null;
   const q = route().q;
   const tab = TABS.some((t) => t[0] === q.get("tab")) ? q.get("tab") : "chart";
-  main.innerHTML = `<div class="event-layout"><div class="ev-main" id="ev-main"><div class="sk-block tall"></div></div>
+  main.innerHTML = `<nav class="nb-breadcrumb" aria-label="Навигация по событиям"><a href="/markets">Рынки</a><span>/</span><span>Событие</span></nav><div class="event-layout nb-event-layout"><div class="ev-main" id="ev-main"><div class="sk-block tall"></div></div>
     <aside class="ev-side"><div id="ticket" class="card ticket"></div><section class="card news" id="news"></section></aside></div>`;
   let e;
   try {
@@ -46,14 +46,14 @@ export async function eventPage(main, slug) {
     $(".ev-side").remove();
     return;
   }
-  document.title = e.title + " · Контур рынка";
+  document.title = e.title + " · Nebula";
   const v = viewOf(e);
   const cands = mainFirst(eventCandidates(e), v);
   const listOnly = v.kind === "none" || v.kind === "asset";
   const host = $("#ev-main");
   const showAllTags = q.get("alltags") === "1";
   const tags = showAllTags ? e.tags : e.tags.slice(0, 4);
-  host.innerHTML = `${streamCard(e)}<header class="ev-head">${thumb(e.image, 72, "ev-img")}<div class="ev-title">
+  host.innerHTML = `${streamCard(e)}<header class="ev-head nb-event-head">${thumb(e.image, 72, "ev-img")}<div class="ev-title">
       <div class="chips">${tags.map((t) => `<a class="tchip" href="/tags/${esc(t.slug)}">${esc(t.label)}</a>`).join("")}
         ${e.tags.length > 4 ? `<a class="tchip more" href="${withQuery({ alltags: showAllTags ? null : "1" })}" data-keep-scroll>${showAllTags ? "− Меньше" : "+" + (e.tags.length - 4) + " ещё"}</a>` : ""}</div>
       <h1>${esc(e.title)}</h1>
