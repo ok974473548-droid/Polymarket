@@ -25,7 +25,7 @@ jobs:
         run: python -c "from pathlib import Path; s=Path('static/index.html').read_text(); assert 'nebula-workspace.css' in s and Path('static/css/nebula-workspace.css').is_file()"
 
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
