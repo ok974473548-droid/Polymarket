@@ -22,17 +22,18 @@ export async function portfolioPage(main) {
     return;
   }
   state.account = a;
-  main.innerHTML = `<div class="pf-grid">
-      <section class="card pf-value"><div class="pf-top"><div><small>Стоимость портфеля</small><div class="pf-big">${usd(a.total)}</div>
+  main.innerHTML = `<header class="nb-section-head nb-portfolio-head"><div class="nb-overline">NEBULA / ВИРТУАЛЬНЫЕ СРЕДСТВА</div><h1>Портфель</h1><p>Основной виртуальный счёт · открытые позиции, заявки и движение средств. Автопилот и профили копирования учитываются отдельно.</p></header><div class="pf-grid nb-pf-grid">
+      <section class="card pf-value"><div class="pf-top"><div><small>Капитал основного счёта</small><div class="pf-big">${usd(a.total)}</div>
         <div class="${a.day_change >= 0 ? "up" : "down"} small">${signedUsd(a.day_change)} ${delta(a.day_change_pct, 2)} <span class="muted">за сутки</span></div></div>
         <div class="pf-cash"><small>Доступно для торговли</small><b>${usd(a.cash)}</b>${a.reserved ? `<small class="muted">${usd(a.reserved)} в заявках</small>` : ""}</div></div>
         <div class="pf-actions"><button class="btn btn-primary" data-deposit>${icon("plus", 15)} Пополнить</button><button class="btn" data-withdraw>${icon("bank", 15)} Вывести</button></div>
         <p class="muted small">Виртуальный счёт в долларах. Цены и комиссии — с живых рынков Polymarket.</p></section>
-      <section class="card pf-chart"><div class="pf-top"><div><small>Прибыль/убыток</small><div class="pf-big ${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)}</div>
+      <section class="card pf-chart"><div class="pf-top"><div><small>Финансовый результат</small><div class="pf-big ${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)}</div>
         <small class="muted">В позициях ${usd(a.positions)} · нереализовано <span class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</span></small></div>
         <div class="seg">${WINDOWS.map(([k, l]) => `<a href="${withQuery({ w: k === "1w" ? null : k })}" class="${win === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div></div>
-        <div id="eq-plot"></div></section></div>
-    <nav class="tabs">${TABS.map(([k, l]) => `<a href="${withQuery({ tab: k === "positions" ? null : k })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
+        <div class="nb-chart-caption">График — изменение стоимости счёта, включая переводы. Не является графиком доходности.</div><div id="eq-plot"></div></section></div>
+    <section class="nb-finance-stats nb-pf-stats" aria-label="Состав капитала"><div><span>Вложено в открытые позиции</span><strong>${usd(a.invested ?? 0)}</strong><small>Себестоимость оставшихся контрактов</small></div><div><span>Стоимость открытых позиций</span><strong>${usd(a.positions)}</strong><small>По текущим рыночным оценкам</small></div><div><span>Открытый результат</span><strong class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</strong><small>Ещё не зафиксирован</small></div><div><span>Результат без переоценки</span><strong class="${a.profit - a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.profit - a.unrealized)}</strong><small>Общий результат минус открытый</small></div><div><span>Резерв заявок</span><strong>${usd(a.reserved ?? 0)}</strong><small>Недоступен для новых входов</small></div></section>
+    <nav class="tabs nb-workspace-tabs">${TABS.map(([k, l]) => `<a href="${withQuery({ tab: k === "positions" ? null : k })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
     <div id="pf-tab"></div>`;
   api(`/api/account/history?window=${win}`).then((pts) => {
     chart?.destroy();
@@ -46,13 +47,13 @@ export async function portfolioPage(main) {
 }
 
 export function positionsTable(rows, accountId) {
-  return `<table class="table"><thead><tr><th>Рынок</th><th class="num">Ср. → текущая</th><th class="num">Вложено</th><th class="num">Стоимость</th><th class="num">К выигрышу</th><th></th></tr></thead><tbody>
+  return `<table class="table"><thead><tr><th>Рынок</th><th class="num">Ср. → текущая</th><th class="num">Вложено</th><th class="num">Стоимость</th><th class="num">Выплата при выигрыше</th><th></th></tr></thead><tbody>
     ${rows.map((p) => {
       const ret = p.pnl != null && p.cost ? (p.pnl / p.cost) * 100 : null;
       return `<tr><td><a class="ev-cell" href="/event/${esc(p.event_slug)}?contract=${p.condition}">${thumb(p.image, 32)}<span>${esc(p.title)}<small class="block"><span class="pill ${/^no$/i.test(p.outcome) ? "pill-red" : "pill-green"}">${esc(yesNo(p.outcome))}</span> ${fmtShares(p.shares)} акц.</small></span></a></td>
       <td class="num">${cents(p.avg)} → ${cents(p.price)}</td><td class="num">${usd(p.cost)}</td>
       <td class="num">${usd(p.value)}<small class="block ${(p.pnl || 0) >= 0 ? "up" : "down"}">${p.pnl != null ? signedUsd(p.pnl) : ""} ${ret != null ? "(" + ret.toFixed(1) + "%)" : ""}</small></td>
-      <td class="num">${usd(p.to_win)}</td>
+      <td class="num">${p.to_win != null ? usd(p.to_win) : "—"}${p.to_win != null && p.cost != null ? `<small class="block ${p.to_win - p.cost >= 0 ? "up" : "down"}">Прибыль: ${signedUsd(p.to_win - p.cost)}</small>` : ""}</td>
       <td class="num"><button class="btn btn-sm" data-sell="${p.token}" data-cond="${p.condition}" data-acc="${accountId}" data-max="${p.shares}" data-title="${esc(p.title)}" data-outcome="${esc(yesNo(p.outcome))}">Продать</button></td></tr>`;
     }).join("")}</tbody></table>`;
 }

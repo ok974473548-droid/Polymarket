@@ -12,7 +12,7 @@ export async function traderPage(main, wallet) {
   wallet = wallet.toLowerCase();
   const q = route().q;
   const tab = TABS.some((t) => t[0] === q.get("tab")) ? q.get("tab") : "chart";
-  main.innerHTML = `<div class="profile"><aside class="pside" id="pside">${'<div class="sk-block tall"></div>'}</aside>
+  main.innerHTML = `<nav class="nb-breadcrumb" aria-label="Навигация по участникам"><a href="/traders">Трейдеры</a><span>/</span><span>Профиль</span></nav><div class="profile nb-trader-profile"><aside class="pside" id="pside">${'<div class="sk-block tall"></div>'}</aside>
     <section class="pmain"><nav class="tabs" aria-label="Разделы профиля">${TABS.map(([k, l]) =>
       `<a href="${withQuery({ tab: k === "chart" ? null : k, cursor: null })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
     <div id="ptab"></div></section></div>`;
@@ -35,7 +35,7 @@ export async function traderPage(main, wallet) {
 function side(d) {
   const s = d.stats || {};
   const name = s.name || short(d.wallet);
-  document.title = name + " · Контур рынка";
+  document.title = name + " · Nebula";
   const pnl = d.overall?.pnl ?? s.pnl ?? d.profile?.pnl;
   const ready = s.stats_at != null;
   const calc = '<span class="calc">считается</span>';
