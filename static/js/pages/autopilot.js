@@ -296,13 +296,13 @@ function activeCard(c, s) {
       <small>${esc(c.kind_label || "")} · в составе ${days(c.active_since)} дн.</small>
       <div class="pl-badges">${c.pinned ? `<span class="badge badge-gold">${icon("pin", 12)} Закреплён</span>` : ""}${c.early ? '<span class="badge badge-gray">Досрочно</span>' : ""}${c.manual ? '<span class="badge badge-gray">Вручную</span>' : ""}${c.recounting ? '<span class="badge badge-gray" title="Оценка пересчитывается по новым правилам отбора">Пересчёт</span>' : ""}${c.frozen ? `<span class="badge badge-red" title="${esc(c.reason || "Не проходит отбор")}: новые покупки не копируются, продажи — да. Игрок уйдёт, когда на скамейке появится замена.">Только продажи</span>` : ""}</div></div>
       ${scoreRing(c.score)}</div>
-    <dl class="pl-stats">
-      <div><dt>Выигрыши копий по истории</dt><dd>${p100(pr.wr)} <small>надёжно ≥ ${p100(pr.lb)}</small></dd></div>
-      <div><dt>Доходность на ставку</dt><dd class="${tone(pr.roi, 0.0001, 0)}">${sp100(pr.roi)}</dd></div>
-      <div><dt>Решённых ставок</dt><dd>${num(pr.n)} <small>ср. вход ${cents(pr.avg_entry)}</small></dd></div>
-      <div><dt>Копии автопилота</dt><dd>${cp.closed ? `${cp.wins}–${cp.losses} <small>${p100(cp.wr)}</small>` : '<small class="muted">ещё нет решённых</small>'}</dd></div>
-      <div><dt>Результат копий</dt><dd class="${(cp.pnl || 0) >= 0 ? "up" : "down"}">${signedUsd(cp.pnl || 0)}</dd></div>
-      <div><dt>Занято доли</dt><dd><div class="share-bar"><i style="width:${used}%"></i></div><small>${usd(c.used)} из ${usd(c.share)}</small></dd></div></dl>
+    <dl class="pl-stats nb-player-finance">
+      <div class="nb-player-result"><dt>Результат собственных копий</dt><dd class="${(cp.pnl || 0) >= 0 ? "up" : "down"}">${signedUsd(cp.pnl || 0)}</dd></div>
+      <div><dt>Занято доли</dt><dd><div class="share-bar"><i style="width:${used}%"></i></div><small>${usd(c.used)} из ${usd(c.share)}</small></dd></div>
+      <div><dt>Мои решённые копии</dt><dd>${cp.closed ? `${cp.wins}–${cp.losses} <small>${p100(cp.wr)}</small>` : '<small class="muted">пока нет решённых</small>'}</dd></div>
+      <div class="nb-player-history"><dt>Выигрыши игрока по истории</dt><dd>${p100(pr.wr)} <small>надёжно ≥ ${p100(pr.lb)}</small></dd></div>
+      <div class="nb-player-history"><dt>Историческая доходность</dt><dd class="${tone(pr.roi, 0.0001, 0)}">${sp100(pr.roi)}</dd></div>
+      <div class="nb-player-history"><dt>Ставки в истории</dt><dd>${num(pr.n)} <small>ср. вход ${cents(pr.avg_entry)}</small></dd></div></dl>
     ${c.warnings?.length ? `<div class="pl-warn">${icon("alert", 14)} ${c.warnings.map(esc).join(" · ")}</div>` : ""}
     <div class="pl-actions"><button class="btn btn-sm" data-detail="${c.wallet}">${icon("info", 14)} Почему выбран</button>
       <button class="btn btn-sm" data-act="${c.pinned ? "unpin" : "pin"}" data-w="${c.wallet}">${icon("pin", 14)} ${c.pinned ? "Открепить" : "Закрепить"}</button>
