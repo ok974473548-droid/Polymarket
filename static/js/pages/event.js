@@ -2,7 +2,7 @@
 // holders / Trades tabs, period selector with a custom range, outcome rows with buy buttons, short rules,
 // Live News sidebar and the order ticket (Buy/Sell, Market/Limit, Yes/No, $ amount, To win).
 import { $, $$, ago, api, avatar, cents, compact, date, delta, errorBox, esc, go, icon, loadSession, pct, route, short,
-  signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares } from "../core.js";
+  signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
 import { PALETTE } from "../chart.js";
 import { cryptoRound, liveFeed, stopLive } from "../livechart.js";
 import { probChart } from "../probchart.js";
@@ -32,6 +32,9 @@ function mainFirst(cands, v) {
 }
 
 export async function eventPage(main, slug) {
+  const scope = pageScope(main);
+  const $ = (selector) => main.querySelector(selector);
+  scope.onDispose(() => { stopLive(); chart = null; ticketCtl = null; });
   stopLive();
   chart = null;
   const q = route().q;
@@ -40,8 +43,10 @@ export async function eventPage(main, slug) {
     <aside class="ev-side"><div id="ticket" class="card ticket"></div><section class="card news" id="news"></section></aside></div>`;
   let e;
   try {
-    e = unwrap(await api("/api/event?slug=" + encodeURIComponent(slug)));
+    e = unwrap(await api("/api/event?slug=" + encodeURIComponent(slug), undefined, { signal: scope.signal }));
+    if (!scope.active()) return;
   } catch (err) {
+    if (!scope.active()) return;
     $("#ev-main").innerHTML = errorBox(err);
     $(".ev-side").remove();
     return;
@@ -69,15 +74,16 @@ export async function eventPage(main, slug) {
   if (tab === "chart") chartTab(tabHost, e, cands);
   else if (tab === "holders") holdersTab(tabHost, e, cands);
   else tradesTab(tabHost, e);
-  ticket(e, cands);
-  newsBox(e);
-  goLive(e, cands, tab);
+  ticket(main, e, cands);
+  newsBox($("#news"), e);
+  goLive(main, e, cands, tab);
 }
 
 // ------------------------------------------------------------------ live prices on the page
 // One connection brings every price change of the outcomes shown (and the coin price on a crypto round); the numbers
 // roll to their new values, the chart lines grow.
-function goLive(e, cands, tab) {
+function goLive(main, e, cands, tab) {
+  const scope = pageScope(main);
   if (e.closed) return;
   const v = viewOf(e);
   const toks = v.lines.map((l) => l.token).filter(Boolean);
@@ -85,11 +91,12 @@ function goLive(e, cands, tab) {
   for (const c of shown) for (const o of c.outcomes.slice(0, 2)) if (o.token) toks.push(o.token);
   const coin = v.kind === "round" && tab === "chart" ? v.symbol : "";
   liveFeed([...new Set(toks)], coin, (tok, p) => {
+    if (!scope.active()) return;
     for (const c of e.contracts) for (const o of c.outcomes) if (o.token === tok) o.price = p;
-    document.querySelectorAll(`[data-p="${tok}"]`).forEach((el) => roll(el, pct(p)));
-    document.querySelectorAll(`[data-c="${tok}"]`).forEach((el) => roll(el, cents(p)));
+    main.querySelectorAll(`[data-p="${tok}"]`).forEach((el) => roll(el, pct(p)));
+    main.querySelectorAll(`[data-c="${tok}"]`).forEach((el) => roll(el, cents(p)));
     chart?.price?.(tok, p);
-  }, (t, v) => chart?.coin?.(t, v), { round: coin ? e.slug : "", onTrade: (side, usd) => chart?.trade?.(side, usd) });
+  }, (t, v) => chart?.coin?.(t, v), { scope, round: coin ? e.slug : "", onTrade: (side, usd) => chart?.trade?.(side, usd) });
 }
 
 // ------------------------------------------------------------------ chart + outcomes
@@ -99,6 +106,7 @@ function rulesHtml(e) {
 }
 
 function chartTab(host, e, cands) {
+  const $ = (selector, root = host) => root.querySelector(selector);
   const v = viewOf(e);
   if (v.kind === "round") return cryptoTab(host, e, cands);
   if (v.kind === "single" || v.kind === "match") return linesTab(host, e, cands, v);
@@ -109,9 +117,12 @@ function chartTab(host, e, cands) {
 }
 
 async function cryptoTab(host, e, cands) {
+  const scope = pageScope(host);
+  const $ = (selector, root = host) => root.querySelector(selector);
   host.innerHTML = `<div id="lv-host"></div><section class="outcomes" id="outcomes"></section>${rulesHtml(e)}`;
   outcomes($("#outcomes"), e, cands);
   const round = await cryptoRound($("#lv-host"), e.slug);
+  if (!scope.active()) return;
   if (round) chart = { coin: (t, v) => round.coin(t, v), trade: (side, usd) => round.trade(side, usd) };
 }
 
@@ -124,12 +135,12 @@ const sinceOf = (e) => Math.floor(Date.parse(e.created || e.start || "") / 1000)
 const OUTCOME_WORDS = { yes: "Да", no: "Нет", up: "Вырастет", down: "Упадёт" };
 const outcomeWord = (name) => OUTCOME_WORDS[String(name || "").toLowerCase()] || name;
 
-async function loadLines(e, list, win, range = "", visible = () => true) {
+async function loadLines(e, list, win, range = "", visible = () => true, scope) {
   const since = win === "max" && !range ? sinceOf(e) : 0;
   return Promise.all(list.map(async (l, i) => {
     let pts = [];
     try {
-      pts = l.token ? unwrap(await api(`/api/prices?token=${l.token}&window=${win}${range}${since ? "&since=" + since : ""}`)) : [];
+      pts = l.token ? unwrap(await api(`/api/prices?token=${l.token}&window=${win}${range}${since ? "&since=" + since : ""}`, undefined, { signal: scope?.signal })) : [];
     } catch { /* an empty line */ }
     return { name: yesNo(l.name), color: l.color, points: pts, token: l.token, visible: visible(i) };
   }));
@@ -144,6 +155,8 @@ function changeOf(e, line) {
 
 // one line ("3% chance") or a match (the sides in their colours)
 async function linesTab(host, e, cands, v) {
+  const scope = pageScope(host);
+  const $ = (selector, root = host) => root.querySelector(selector);
   const q = route().q;
   const win = windowOf(q);
   const single = v.kind === "single";
@@ -158,8 +171,8 @@ async function linesTab(host, e, cands, v) {
       <div id="plot"></div></section>
     <section class="outcomes" id="outcomes"></section>${rulesHtml(e)}`;
   outcomes($("#outcomes"), e, cands);
-  const lines = await loadLines(e, v.lines, win);
-  if (!$("#plot")) return;
+  const lines = await loadLines(e, v.lines, win, "", undefined, scope);
+  if (!scope.active() || !$("#plot")) return;
   // one line: the header shows the chance at the moment under the pointer, and the current one again after
   const headNum = single ? $(".lv-single [data-p]") : null;
   const current = () => e.contracts.find((c) => c.condition === first.condition)?.outcomes[first.index]?.price;
@@ -170,6 +183,7 @@ async function linesTab(host, e, cands, v) {
 
 // several outcomes: the four most likely drawn, the rest a click away in the legend
 function multiTab(host, e, cands, v) {
+  const $ = (selector, root = host) => root.querySelector(selector);
   const q = route().q;
   const win = windowOf(q);
   const start = q.get("from"), end = q.get("to");
@@ -193,7 +207,7 @@ function multiTab(host, e, cands, v) {
     go(withQuery({ from: f.from.value, to: f.to.value || null, w: null }));
   };
   outcomes($("#outcomes"), e, cands);
-  drawChart(e, top, win, start, end, hidden, showAll);
+  drawChart(host, e, top, win, start, end, hidden, showAll);
 }
 
 function shortRules(text) {
@@ -201,12 +215,15 @@ function shortRules(text) {
   return first.length > 600 ? first.slice(0, 600).replace(/\s+\S*$/, "") + "…" : first;
 }
 
-async function drawChart(e, top, win, start, end, hidden, showAll) {
+async function drawChart(host, e, top, win, start, end, hidden, showAll) {
+  const scope = pageScope(host);
+  const $ = (selector) => host.querySelector(selector);
+  const $$ = (selector) => [...host.querySelectorAll(selector)];
   const plot = $("#plot");
   const toTs = (d, endOfDay) => (d ? Math.floor(new Date(d + (endOfDay ? "T23:59:59" : "T00:00:00")).getTime() / 1000) : "");
   const range = start ? `&start=${toTs(start)}&end=${toTs(end, true) || Math.floor(Date.now() / 1000)}` : "";
-  const series = await loadLines(e, top, win, range, (i) => !hidden.has(i) && (i < 4 || showAll));
-  if (!plot.isConnected) return;
+  const series = await loadLines(e, top, win, range, (i) => !hidden.has(i) && (i < 4 || showAll), scope);
+  if (!scope.active() || !plot.isConnected) return;
   const pc = probChart(plot, series, { height: 320 });
   // a chosen past range does not grow with live prices
   chart = { price: (tok, p) => !start && series.forEach((l, i) => l.token === tok && pc.add(i, p)) };
@@ -223,6 +240,8 @@ async function drawChart(e, top, win, start, end, hidden, showAll) {
 }
 
 function outcomes(host, e, cands) {
+  const main = host.closest("#main");
+  const $ = (selector) => main.querySelector(selector);
   const q = route().q;
   const all = q.get("rows") === "all";
   const list = all ? cands : cands.slice(0, 8);
@@ -258,6 +277,8 @@ function outcomes(host, e, cands) {
 
 // ------------------------------------------------------------------ largest holders
 async function holdersTab(host, e, cands) {
+  const scope = pageScope(host);
+  const $ = (selector, root = host) => root.querySelector(selector);
   const q = route().q;
   const contracts = e.contracts.filter((c) => c.outcomes.length === 2);
   const multi = contracts.length > 1;
@@ -274,7 +295,8 @@ async function holdersTab(host, e, cands) {
     <div class="tablewrap" id="h-table"><div class="sk-block tall"></div></div></section>`;
   if (multi) $("#h-contract").onchange = (ev) => go(withQuery({ contract: ev.target.value, side: null }));
   try {
-    const groups = unwrap(await api("/api/holders?condition=" + sel.condition));
+    const groups = unwrap(await api("/api/holders?condition=" + sel.condition, undefined, { signal: scope.signal }));
+    if (!scope.active()) return;
     const tok = sel.outcomes[side].token;
     const group = groups.find((g) => g.token === tok) || groups.find((g) => g.rows.some((r) => r.outcome_index === side)) || { rows: [] };
     const rows = group.rows;
@@ -287,12 +309,15 @@ async function holdersTab(host, e, cands) {
         <td class="num">${fmtShares(r.shares)}</td><td class="num">${cents(r.avg)}</td><td class="num">${usd(r.value, 0)}</td>
         <td class="num ${(r.pnl || 0) >= 0 ? "up" : "down"}">${r.pnl != null ? signedUsd(r.pnl, 0) : "—"}${r.pnl_pct != null ? ` <small>(${r.pnl_pct.toFixed(1)}%)</small>` : ""}</td></tr>`).join("")}</tbody></table>`;
   } catch (err) {
+    if (!scope.active()) return;
     $("#h-table").innerHTML = errorBox(err, false);
   }
 }
 
 // ------------------------------------------------------------------ trades
 async function tradesTab(host, e) {
+  const scope = pageScope(host);
+  const $ = (selector, root = host) => root.querySelector(selector);
   const q = route().q;
   const buy = q.get("buy") !== "0", sell = q.get("sell") !== "0";
   const tagsOn = q.get("tags") !== "0";
@@ -311,16 +336,24 @@ async function tradesTab(host, e) {
     $("#t-table").innerHTML = '<p class="muted pad">Выберите хотя бы одну сторону сделки.</p>';
     return;
   }
-  let rows = [], cursor = "";
+  let rows = [], cursor = "", loading = false;
   async function load() {
+    if (loading || !scope.active()) return;
+    loading = true;
+    const more = $("#t-more");
+    more.disabled = true;
     try {
       const res = unwrap(await api(`/api/event-trades?event_id=${e.id}&side=${side}&cursor=${encodeURIComponent(cursor)}`));
+      if (!scope.active()) return;
       rows = rows.concat(res.rows);
       cursor = res.next || "";
       $("#t-more").hidden = !cursor;
       $("#t-table").innerHTML = rows.length ? tradesTable(rows, { withTrader: true, showTags: tagsOn }) : '<p class="muted pad">Сделок нет.</p>';
     } catch (err) {
-      $("#t-table").innerHTML = errorBox(err, false);
+      if (scope.active()) $("#t-table").innerHTML = errorBox(err, false);
+    } finally {
+      loading = false;
+      more.disabled = false;
     }
   }
   $("#t-more").onclick = load;
@@ -328,16 +361,18 @@ async function tradesTab(host, e) {
 }
 
 // ------------------------------------------------------------------ live news
-async function newsBox(e) {
-  const box = $("#news");
+async function newsBox(box, e) {
+  const scope = pageScope(box);
   box.innerHTML = `<h2>${icon("news", 16)} Новости <span class="live-dot" aria-hidden="true"></span></h2><div class="news-list">${'<div class="sk-line"></div>'.repeat(4)}</div>`;
   try {
-    const d = unwrap(await api("/api/news?title=" + encodeURIComponent(e.title)));
+    const d = unwrap(await api("/api/news?title=" + encodeURIComponent(e.title), undefined, { signal: scope.signal }));
+    if (!scope.active()) return;
     const items = d.items || [];
     $(".news-list", box).innerHTML = items.length ? items.slice(0, 12).map((n) => `<a class="news-item" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">
       <b>${esc(n.title)}</b><small>${esc(n.source)}${n.at ? " · " + ago(n.at) : ""} · ${n.provider === "bing" ? "Bing" : "Google"}</small></a>`).join("")
       : '<p class="muted small">Свежих новостей по событию не найдено.</p>';
   } catch (err) {
+    if (!scope.active()) return;
     $(".news-list", box).innerHTML = `<p class="muted small">Новости недоступны: ${esc(err.message)}</p>`;
   }
 }
@@ -345,8 +380,9 @@ async function newsBox(e) {
 // ------------------------------------------------------------------ order ticket
 const EXPIRY = [["", "Без срока"], ["3600", "1 час"], ["21600", "6 часов"], ["86400", "24 часа"], ["604800", "7 дней"], ["eod", "До конца дня"]];
 
-function ticket(e, cands) {
-  const box = $("#ticket");
+function ticket(main, e, cands) {
+  const scope = pageScope(main);
+  const box = $("#ticket", main);
   const q = route().q;
   const contracts = e.contracts.filter((c) => c.outcomes.length === 2 || c.outcomes.length > 0);
   const first = contracts.find((c) => c.condition === q.get("contract")) || cands[0]?.contract || contracts[0];
@@ -356,10 +392,12 @@ function ticket(e, cands) {
     return;
   }
   st.price = (first.outcomes[st.o]?.price ?? 0.5).toFixed(2);
-  let quoteTimer = 0, quoteSeq = 0;
+  let quoteTimer = 0, quoteSeq = 0, quoteAbort = null, submitting = false;
+  scope.onDispose(() => { clearTimeout(quoteTimer); quoteAbort?.abort(); quoteSeq++; });
   const multi = contracts.filter((c) => !c.closed).length > 1;
 
   function draw() {
+    if (!scope.active()) return;
     const c = st.c;
     const live = !c.closed && c.accepting;
     const out = c.outcomes;
@@ -375,6 +413,7 @@ function ticket(e, cands) {
         : `<button class="btn btn-primary btn-block" data-login>Войдите, чтобы торговать</button>`}
       <p class="tk-note">${icon("info", 13)} Виртуальная торговля по живому стакану Polymarket. ${c.fee_rate ? `Комиссия тейкера по формуле Polymarket (ставка ${(c.fee_rate * 100).toFixed(2)}%).` : "На этом рынке нет комиссии."}</p>`;
     bind();
+    if (submitting && $("#tk-go", box)) $("#tk-go", box).disabled = true;
     requestQuote();
   }
 
@@ -455,7 +494,10 @@ function ticket(e, cands) {
   }
 
   function requestQuote() {
+    if (!scope.active()) return;
     clearTimeout(quoteTimer);
+    quoteAbort?.abort();
+    const seq = ++quoteSeq;
     const sum = $("#tk-sum", box);
     if (!sum) return;
     const b = body();
@@ -465,18 +507,19 @@ function ticket(e, cands) {
       return;
     }
     quoteTimer = setTimeout(async () => {
-      const seq = ++quoteSeq;
+      if (!scope.active()) return;
+      quoteAbort = new AbortController();
       try {
         const qb = { ...b };
         if (!(qb.amount > 0) && st.type === "market" && st.side === "buy") qb.amount = 1;
         if (!(qb.shares > 0) && !(st.type === "market" && st.side === "buy")) qb.shares = 1;
         if (st.type === "limit" && !(qb.price > 0 && qb.price < 1)) return;
-        const res = await api("/api/quote", qb);
-        if (seq !== quoteSeq) return;
+        const res = await api("/api/quote", qb, { signal: quoteAbort.signal });
+        if (seq !== quoteSeq || !scope.active()) return;
         st.info = res;
         sum.innerHTML = summaryHtml(res, b, avg);
       } catch (err) {
-        if (seq === quoteSeq) sum.innerHTML = `<p class="form-error">${esc(err.message)}</p>`;
+        if (seq === quoteSeq && scope.active() && err.name !== "AbortError") sum.innerHTML = `<p class="form-error">${esc(err.message)}</p>`;
       }
     }, 300);
   }
@@ -510,6 +553,8 @@ function ticket(e, cands) {
   }
 
   async function submit() {
+    if (submitting || !scope.active()) return;
+    submitting = true;
     const b = body();
     const btn = $("#tk-go", box);
     btn.disabled = true;
@@ -522,8 +567,10 @@ function ticket(e, cands) {
       st.shares = "";
       await loadSession();
       header();
-      draw();
+      submitting = false;
+      if (scope.active()) draw();
     } catch (err) {
+      submitting = false;
       toast(err.message, "bad");
       btn.disabled = false;
       btn.textContent = st.side === "buy" ? "Купить" : "Продать";
@@ -531,6 +578,7 @@ function ticket(e, cands) {
   }
 
   function select(cond, o, side) {
+    if (submitting || !scope.active()) return;
     const c = e.contracts.find((x) => x.condition === cond);
     if (!c) return;
     st.c = c;

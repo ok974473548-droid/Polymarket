@@ -19,7 +19,29 @@ jobs:
         run: python scripts/smoke_nebula.py
       - name: JavaScript syntax
         run: find static/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
-      - name: Virtual account summary tests
-        run: node --test tests/frontend_finance.test.mjs tests/autopilot_settings.test.mjs
+      - name: Frontend regression tests
+        run: node --test tests/*.test.mjs
       - name: HTML and required static files
         run: python -c "from pathlib import Path; s=Path('static/index.html').read_text(); assert 'nebula-workspace.css' in s and Path('static/css/nebula-workspace.css').is_file()"
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install browser test tools
+        run: npm install --no-save --package-lock=false playwright@1.56.1
+      - name: Install Chromium and WebKit
+        run: npx playwright install --with-deps chromium webkit
+      - name: Mobile and desktop navigation regressions
+        run: node tests/ui_regression.mjs
+      - name: Upload browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-regression-failure
+          path: test-results/
+          retention-days: 7

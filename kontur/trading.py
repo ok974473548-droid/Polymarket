@@ -586,7 +586,7 @@ def orders(db, uid, aid, status="open"):
 
 def activity(db, uid, aid, limit=200):
     owned_account(db, uid, aid)
-    return store.rows(db.execute("SELECT kind, amount, balance_after, note, ref, at FROM ledger WHERE account_id=? ORDER BY id DESC LIMIT ?",
+    return store.rows(db.execute("SELECT id, kind, amount, balance_after, note, ref, at FROM ledger WHERE account_id=? ORDER BY id DESC LIMIT ?",
                                  (aid, limit)))
 
 

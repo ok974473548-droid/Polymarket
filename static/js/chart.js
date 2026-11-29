@@ -27,7 +27,45 @@ export function fitHeight(base) {
   return Math.round(Math.max(base, Math.min(base * k, h * 0.55)));
 }
 
+let libraryPromise = null;
+
+/** Load the chart engine only on pages that actually display a non-empty chart. */
+export function loadChartLibrary() {
+  if (window.LightweightCharts) return Promise.resolve(window.LightweightCharts);
+  if (!libraryPromise) {
+    libraryPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = new URL("../vendor/lightweight-charts.standalone.production.js", import.meta.url).href;
+      script.async = true;
+      script.onload = () => window.LightweightCharts ? resolve(window.LightweightCharts) : reject(new Error("Chart library unavailable"));
+      script.onerror = () => { script.remove(); reject(new Error("Chart library unavailable")); };
+      document.head.append(script);
+    }).catch((error) => { libraryPromise = null; throw error; });
+  }
+  return libraryPromise;
+}
+
 export function lineChart(host, series, options = {}) {
+  if (!series.some((s) => s.points?.length) || window.LightweightCharts) return drawLineChart(host, series, options);
+  let disposed = false, chart = null;
+  const visibility = new Map();
+  host.classList.add("chart-host");
+  host.style.minHeight = fitHeight(options.height || 260) + "px";
+  host.innerHTML = '<div class="chart-empty" role="status">Загрузка графика…</div>';
+  loadChartLibrary().then(() => {
+    if (disposed || !host.isConnected) return;
+    chart = drawLineChart(host, series, options);
+    for (const [i, visible] of visibility) chart.setVisible(i, visible);
+  }).catch(() => {
+    if (!disposed && host.isConnected) host.innerHTML = '<div class="chart-empty">Не удалось загрузить график. Обновите страницу.</div>';
+  });
+  return {
+    setVisible(i, visible) { visibility.set(i, visible); chart?.setVisible(i, visible); },
+    destroy() { if (disposed) return; disposed = true; chart?.destroy(); },
+  };
+}
+
+function drawLineChart(host, series, options = {}) {
   const LC = window.LightweightCharts;
   host.innerHTML = "";
   host.classList.add("chart-host");
@@ -105,13 +143,16 @@ export function lineChart(host, series, options = {}) {
     tip.style.left = (x + 16 + w > host.clientWidth ? x - w - 16 : x + 16) + "px";
     tip.style.top = "8px";
   });
-  const ro = new ResizeObserver(() => host.clientWidth && chart.applyOptions({ width: host.clientWidth, height: fitHeight(base) }));
+  let disposed = false;
+  const ro = new ResizeObserver(() => !disposed && host.isConnected && host.clientWidth && chart.applyOptions({ width: host.clientWidth, height: fitHeight(base) }));
   ro.observe(host);
   return {
     setVisible(i, on) {
-      lines[i]?.api.applyOptions({ visible: on });
+      if (!disposed) lines[i]?.api.applyOptions({ visible: on });
     },
     destroy() {
+      if (disposed) return;
+      disposed = true;
       ro.disconnect();
       chart.remove();
     },

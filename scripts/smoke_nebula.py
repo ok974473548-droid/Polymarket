@@ -73,6 +73,11 @@ def run():
             copies = json.loads(get(url + "/api/copy/profiles")[1])
             assert len(copies) == 1 and copies[0]["total"] == 125
             assert main["cash"] == 875 and main["total"] + copies[0]["total"] == 1000
+            _, summaries_body, summaries_headers = get(url + "/api/accounts/summary")
+            summaries = json.loads(summaries_body)
+            assert {a["id"] for a in summaries["accounts"]} == {main["id"], profile["id"]}
+            assert sum(a["total"] for a in summaries["accounts"]) == 1000 and summaries["autopilot_account_id"] is None
+            assert summaries_headers.get("Cache-Control") == "no-store" and "app;dur=" in summaries_headers.get("Server-Timing", "")
 
             try:
                 post(url + "/api/account/deposit", {"amount": 100}, origin="https://evil.example")

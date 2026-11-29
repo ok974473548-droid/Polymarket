@@ -83,6 +83,7 @@
 .apf-impact span { color: #7d98b2; font-size: 10.5px; line-height: 1.4; }
 .apf-toolbar { display: flex; align-items: center; gap: 14px; }
 .ap-settings-v2 .apf-search {
+  flex-direction: row;
   position: relative;
   display: flex;
   align-items: center;
@@ -302,7 +303,7 @@
 .apf-actions .apf-save { min-width: 146px; background: #2874cc; }
 .apf-actions .apf-save:disabled { opacity: .43; cursor: not-allowed; }
 @media (max-width: 900px) {
-  .ap-settings-v2 .apf-layout { grid-template-columns: 1fr; }
+  .ap-settings-v2 .apf-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .ap-settings-v2 .apf-nav { flex-direction: row; flex: 0 0 auto; overflow-x: auto; overflow-y: hidden; gap: 6px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid rgba(142, 175, 206, .14); }
   .apf-nav button { flex: 0 0 auto; grid-template-columns: 24px auto auto; padding: 10px 12px; }
   .apf-nav button > span { width: 24px; height: 24px; }

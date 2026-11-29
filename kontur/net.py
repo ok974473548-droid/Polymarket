@@ -44,6 +44,13 @@ class NetError(OSError):
     """Network failure (no answer, broken connection, timeout)."""
 
 
+class ResponseTooLarge(NetError):
+    """A source exceeded the wire or decompressed response budget."""
+
+    def __init__(self):
+        super().__init__("Слишком большой ответ источника")
+
+
 def proxy_for(host):
     """(proxy_host, proxy_port, auth_header or None) for an HTTPS host, or None for a direct connection."""
     try:
@@ -158,8 +165,14 @@ def request(method, url, *, body=None, headers=None, timeout=15, limit=16 * 1024
             declared = resp.getheader("Content-Length")
             if declared and declared.isdigit() and int(declared) > limit:
                 conn.close()
-                raise NetError("Слишком большой ответ источника")
-            body = resp.read()  # read to the end, so the connection can carry the next request
+                raise ResponseTooLarge()
+            # A chunked response needs the same hard cap as one with Content-Length.
+            body = resp.read(limit + 1)
+            if len(body) > limit:
+                conn.close()
+                raise ResponseTooLarge()
+        except ResponseTooLarge:
+            raise
         except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError, http.client.BadStatusLine) as exc:
             if conn is not None:
                 conn.close()
@@ -185,5 +198,7 @@ def request(method, url, *, body=None, headers=None, timeout=15, limit=16 * 1024
             r[0] += 1
             r[1] += raw_len
             r[2] += len(body)
+        if len(body) > limit:
+            raise ResponseTooLarge()
         return resp.status, resp.headers, body
     raise NetError("Соединение оборвалось")

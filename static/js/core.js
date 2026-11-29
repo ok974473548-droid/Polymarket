@@ -1,4 +1,7 @@
 // Shared helpers: DOM, formatting, API, routing, dialogs, icons.
+import { MutationBarrier, RequestPool } from "./request-pool.js";
+import { pageScope, ScrollHistory, trackPageRequest } from "./page-lifecycle.js";
+export { pageScope };
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -7,7 +10,12 @@ export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // ------------------------------------------------------------ formatting
-const nf = (digits, min = 0) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: digits, minimumFractionDigits: min });
+const numberFormats = new Map();
+const nf = (digits, min = 0) => {
+  const key = digits + ":" + min;
+  if (!numberFormats.has(key)) numberFormats.set(key, new Intl.NumberFormat("ru-RU", { maximumFractionDigits: digits, minimumFractionDigits: min }));
+  return numberFormats.get(key);
+};
 const N0 = nf(0), N1 = nf(1), N2 = nf(2, 2);
 
 export function num(v, digits = 0) {
@@ -159,7 +167,7 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
-export async function api(path, body, { signal } = {}) {
+async function request(path, body, signal) {
   const opts = body === undefined ? { signal } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal };
   let res;
   try {
@@ -175,10 +183,29 @@ export async function api(path, body, { signal } = {}) {
     /* empty */
   }
   if (!res.ok) {
-    if (res.status === 401 && body === undefined) state.onAuthLost?.();
+    if (res.status === 401 && body === undefined && path !== "/api/session") state.onAuthLost?.();
     throw new ApiError(res.status, (data && data.error) || "Ошибка " + res.status);
   }
   return data;
+}
+const requests = new RequestPool((path, signal) => request(path, undefined, signal));
+const mutations = new MutationBarrier(() => requests.clear({ abort: false }));
+let sessionEpoch = 0;
+export function api(path, body, { signal, background = false } = {}) {
+  if (body === undefined) {
+    const owner = signal || (background ? undefined : state.pageSignal);
+    return trackPageRequest(owner, mutations.read(() => requests.get(path, { signal: owner }), owner));
+  }
+  const authChange = path.startsWith("/api/auth/");
+  if (authChange) {
+    sessionEpoch++;
+    requests.clear();
+    sessionPending = null;
+  }
+  // POST is never deduplicated or aborted just because a page changed.
+  const send = () => request(path, body, signal);
+  // Quotes are read-only POSTs; typing in an order ticket must not block reads.
+  return path === "/api/quote" ? send() : mutations.write(send);
 }
 // Many public routes wrap their payload: {data, fetched, stale, error}.
 export const unwrap = (r) => (r && "data" in r && "fetched" in r ? r.data : r);
@@ -191,37 +218,78 @@ export const state = {
   unread: 0,
   watch: new Map(),
   onAuthLost: null,
+  pageSignal: null,
 };
 
-export async function loadSession() {
-  const s = await api("/api/session");
+let sessionPending = null;
+async function loadWatchlist(epoch) {
+  try {
+    const rows = await api("/api/watchlist", undefined, { background: true });
+    if (epoch !== sessionEpoch) return;
+    state.watch = new Map(rows.map((r) => [r.kind + ":" + r.key, r]));
+    for (const button of $$("[data-star]")) {
+      const on = state.watch.has(button.dataset.star + ":" + button.dataset.key);
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-pressed", on);
+      button.setAttribute("aria-label", on ? "Убрать из избранного" : "В избранное");
+      const label = button.querySelector("span");
+      if (label) label.textContent = on ? "В избранном" : "Избранное";
+    }
+  } catch { /* A temporary failure must not erase an already loaded list. */ }
+}
+export async function loadSession({ watch = true } = {}) {
+  const epoch = sessionEpoch;
+  if (!sessionPending) {
+    const pending = api("/api/session", undefined, { background: true });
+    sessionPending = pending;
+    const clear = () => { if (sessionPending === pending) sessionPending = null; };
+    pending.then(clear, clear);
+  }
+  const s = await sessionPending;
+  if (epoch !== sessionEpoch) return s;
+  const changed = state.user?.id !== s.user?.id;
   state.user = s.user;
   state.setup = s.setup;
   state.account = s.account || null;
   state.unread = s.unread || 0;
+  if (changed) state.watch = new Map();
   if (state.user) {
-    try {
-      const rows = await api("/api/watchlist");
-      state.watch = new Map(rows.map((r) => [r.kind + ":" + r.key, r]));
-    } catch {
-      state.watch = new Map();
-    }
-  } else state.watch = new Map();
+    if (watch) await loadWatchlist(epoch);
+    else if (changed) void loadWatchlist(epoch);
+  } else if (!state.user) state.watch = new Map();
+  if (changed && epoch === sessionEpoch) document.dispatchEvent(new CustomEvent("nebula:session", { detail: { user: state.user?.id ?? null } }));
   return s;
 }
 
 // ------------------------------------------------------------ routing
 const listeners = [];
+const scrollHistory = new ScrollHistory();
+const scrollPoint = () => ({ x: window.scrollX, y: window.scrollY });
+const entryId = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+let historyKey = globalThis.history?.state?.nebulaKey || entryId();
+if (globalThis.history) {
+  history.replaceState({ ...history.state, nebulaKey: historyKey }, "");
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+}
+addEventListener("scroll", () => scrollHistory.save(historyKey, scrollPoint()), { passive: true });
+addEventListener("pagehide", () => history.replaceState({ ...history.state, nebulaKey: historyKey, nebulaScroll: scrollPoint() }, ""));
 export function onRoute(fn) {
   listeners.push(fn);
 }
-export function go(url, { replace = false } = {}) {
-  if (url === location.pathname + location.search) return render();
-  history[replace ? "replaceState" : "pushState"]({}, "", url);
-  render();
+export function go(url, { replace = false, keepScroll } = {}) {
+  const target = new URL(url, location.href);
+  const samePage = target.pathname === location.pathname;
+  const keep = keepScroll ?? samePage;
+  const point = keep ? scrollPoint() : { x: 0, y: 0 };
+  scrollHistory.save(historyKey, scrollPoint());
+  history.replaceState({ ...history.state, nebulaKey: historyKey, nebulaScroll: scrollPoint() }, "");
+  if (url === location.pathname + location.search) return render({ keepScroll: true, scroll: point });
+  historyKey = entryId();
+  history[replace ? "replaceState" : "pushState"]({ nebulaKey: historyKey, nebulaScroll: point }, "", url);
+  render({ keepScroll: keep, scroll: point, reason: "navigate" });
 }
-export function render() {
-  for (const fn of listeners) fn();
+export function render(options = {}) {
+  for (const fn of listeners) fn(options);
 }
 export function route() {
   const parts = location.pathname.split("/").filter(Boolean).map(decodeURIComponent);
@@ -237,16 +305,18 @@ export function withQuery(changes, base = location.pathname + location.search) {
 }
 document.addEventListener("click", (ev) => {
   const a = ev.target.closest("a[href]");
-  if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || a.target === "_blank") return;
+  if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
   const url = new URL(a.href, location.href);
   if (url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/static/")) return;
+  if (url.hash && url.pathname === location.pathname && url.search === location.search) return;
   ev.preventDefault();
-  const keepScroll = a.hasAttribute("data-keep-scroll");
-  const y = scrollY;
-  go(url.pathname + url.search);
-  if (keepScroll) requestAnimationFrame(() => scrollTo(0, y));
+  go(url.pathname + url.search, { keepScroll: a.hasAttribute("data-keep-scroll") || url.pathname === location.pathname });
 });
-addEventListener("popstate", render);
+addEventListener("popstate", (event) => {
+  historyKey = event.state?.nebulaKey || entryId();
+  const point = scrollHistory.get(historyKey, event.state?.nebulaScroll || { x: 0, y: 0 });
+  render({ keepScroll: true, scroll: point, reason: "history" });
+});
 
 // ------------------------------------------------------------ UI bits
 export function toast(text, kind = "") {
