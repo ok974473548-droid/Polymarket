@@ -246,7 +246,7 @@ document.addEventListener("click", async (e) => {
 
 export function loginDialog(reason = "") {
   if (state.setup) return go("/setup");
-  const d = modal("Вход в Контур рынка", `${reason ? `<p class="muted">${esc(reason)}</p>` : ""}
+  const d = modal("Вход в Nebula", `${reason ? `<p class="muted">${esc(reason)}</p>` : ""}
     <form class="form" id="login-form">
       <label>Логин<input name="username" autocomplete="username" required></label>
       <label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>

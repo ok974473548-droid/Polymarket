@@ -13,12 +13,12 @@ export function marketsPage(main) {
   const tag = MARKET_TABS.includes(q.get("category")) ? q.get("category") : "";
   const order = q.get("sort") === "new" ? "new" : q.get("sort") === "volume" ? "volume" : q.get("sort") === "liquidity" ? "liquidity" : "oi";
   const titles = { oi: "Топ рынков по открытому интересу", new: "Новые рынки", volume: "Топ рынков по объёму за 24 ч", liquidity: "Топ рынков по ликвидности" };
-  main.innerHTML = `<header class="nb-section-head"><div class="nb-overline">NEBULA / ОБЗОР РЫНКА</div><h1>Рынки Polymarket</h1><p>Исследуйте события и сравнивайте цены исходов, объём, ликвидность и открытый интерес. Любой исход ведёт к правилам и форме виртуальной ставки.</p></header>
+  main.innerHTML = `<header class="nb-page-head"><div><div class="nb-kicker">NEBULA / ПОИСК И СОПОСТАВЛЕНИЕ</div><h1>Рынки Polymarket</h1><p>События, исходы, цены и объёмы. Откройте рынок, чтобы изучить правила и совершить виртуальную ставку.</p></div></header>
     <nav class="cat-tabs" aria-label="Категории">
       <a href="${withQuery({ sort: null, category: null })}" class="${!tag && order === "oi" ? "cur" : ""}">${icon("trend", 14)} Обзор</a>
       <a href="${withQuery({ sort: "new", category: null })}" class="${!tag && order === "new" ? "cur" : ""}">${icon("plus", 14)} Новые</a>
       ${MARKET_TABS.map((t) => `<a href="${withQuery({ category: t })}" class="${tag === t ? "cur" : ""}">${esc(CATEGORY_NAMES[t] || t)}</a>`).join("")}</nav>
-    <div class="list-head nb-market-listhead"><div><div class="nb-overline">КАТАЛОГ СОБЫТИЙ</div><h2>${tag ? esc(CATEGORY_NAMES[tag] || tag) + " · " : ""}${titles[order]}</h2></div>
+    <div class="list-head"><h2>${tag ? esc(CATEGORY_NAMES[tag] || tag) + " · " : ""}${titles[order]}</h2>
       <select id="m-sort" class="input-sm" aria-label="Сортировка"><option value="oi">По открытому интересу</option><option value="volume">По объёму 24 ч</option><option value="liquidity">По ликвидности</option><option value="new">Сначала новые</option></select></div>
     <div id="m-list"></div>`;
   $("#m-sort").value = order;

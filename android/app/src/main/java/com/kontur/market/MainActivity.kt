@@ -180,7 +180,7 @@ class MainActivity : Activity() {
                 val code = c.responseCode
                 val ok = code == 200 && c.inputStream.bufferedReader().use { it.readText() }.contains("\"ok\"")
                 c.disconnect()
-                if (ok) null else "Сервер ответил кодом $code — это Контур рынка?"
+                if (ok) null else "Сервер ответил кодом $code — это Nebula?"
             } catch (e: Exception) {
                 "Нет связи с $url: ${e.javaClass.simpleName}. Адрес верный? Для компьютера дома телефон должен быть в той же Wi-Fi сети."
             }

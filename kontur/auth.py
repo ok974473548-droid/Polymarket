@@ -17,6 +17,7 @@ SESSION_DAYS = 30
 COOKIE = "kontur_session"
 NAME = re.compile(r"[A-Za-z0-9_.@-]{3,40}\Z")
 START_BALANCE = 1000.0
+PREVIEW_USER = "figma_preview"
 
 
 def _hash(password, salt):
@@ -103,6 +104,15 @@ def user_for(db, token):
                         WHERE s.token_hash=? AND s.expires > ? AND u.blocked=0""",
                      (hashlib.sha256(token.encode()).hexdigest(), time.time())).fetchone()
     return dict(row) if row else None
+
+
+def preview_user(db):
+    """Return a dedicated local preview account, creating it on first use."""
+    row = db.execute("SELECT id, username, is_admin FROM users WHERE username=?", (PREVIEW_USER,)).fetchone()
+    if not row:
+        uid = create_user(db, PREVIEW_USER, secrets.token_urlsafe(32), admin=True)
+        row = db.execute("SELECT id, username, is_admin FROM users WHERE id=?", (uid,)).fetchone()
+    return dict(row)
 
 
 def logout(db, token):

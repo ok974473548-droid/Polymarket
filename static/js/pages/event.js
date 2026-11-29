@@ -493,7 +493,7 @@ function ticket(e, cands) {
         if (res.fees) rows.push(["Комиссия", usd(res.fees)]);
         if (st.type === "limit") rows.push(["Итого", usd(res.cost)]);
         if (res.resting) rows.push(["В стакан", fmtShares(res.resting) + " акц."]);
-        rows.push(["К выигрышу", `<b class="up">${usd(res.to_win)}</b>`]);
+        rows.push(["Выплата при выигрыше", `<b class="up">${usd(res.to_win)}</b>`]);
       } else {
         rows.push(["Ср. цена", res.avg != null ? cents(res.avg) : st.type === "limit" ? cents(b.price) : "—"]);
         if (res.fees) rows.push(["Комиссия", usd(res.fees)]);
@@ -502,7 +502,7 @@ function ticket(e, cands) {
       }
     } else if (!empty && !state.user) {
       rows.push(["Цена", cents(fallback)]);
-      if (st.side === "buy" && st.type === "market" && fallback) rows.push(["К выигрышу ≈", usd(b.amount / fallback)]);
+      if (st.side === "buy" && st.type === "market" && fallback) rows.push(["Выплата при выигрыше ≈", usd(b.amount / fallback)]);
     }
     if (res && !empty && st.type === "market" && st.side === "buy" && res.cost != null && b.amount - res.cost > 0.01)
       rows.push(["", `<small class="muted">Ликвидности хватает на ${usd(res.cost)}</small>`]);
@@ -544,4 +544,3 @@ function ticket(e, cands) {
   ticketCtl = { select };
   draw();
 }
-

@@ -1,4 +1,4 @@
-"""Контур рынка: local web server. Public Polymarket analytics plus a password-protected
+"""Nebula: local web server. Public Polymarket analytics plus a password-protected
 virtual account (orders, portfolio, copy trading, watchlist)."""
 
 import argparse
@@ -28,6 +28,7 @@ STATIC = ROOT / "static"
 LOG = logging.getLogger("kontur")
 IMAGE_HOSTS = re.compile(r"(polymarket-upload\.s3[\w.-]*\.amazonaws\.com|[\w-]+\.polymarket\.com)\Z")
 WORKERS = []
+SKIP_AUTH = os.environ.get("KONTUR_SKIP_AUTH", "").strip().lower() in {"1", "true", "yes"}
 
 
 class HttpError(Exception):
@@ -44,6 +45,26 @@ def need(user):
     if not user:
         raise HttpError(401, "Войдите, чтобы продолжить")
     return user
+
+
+def request_user(db, token):
+    """Use the isolated preview account only when the explicit local flag is enabled."""
+    return auth.user_for(db, token) or (auth.preview_user(db) if SKIP_AUTH else None)
+
+
+def origin_allowed(origin, host):
+    """Accept same-origin posts, plus the exact Figma proxy origin in the managed preview."""
+    if urlsplit(origin).netloc == host:
+        return True
+    if not os.environ.get("FIGMA"):
+        return False
+    public_url = os.environ.get("FIGMA_PUBLIC_URL", "").strip()
+    if not public_url:
+        return False
+    if "://" not in public_url:
+        public_url = "https://" + public_url
+    actual, trusted = urlsplit(origin), urlsplit(public_url)
+    return actual.scheme in {"http", "https"} and actual.scheme == trusted.scheme and actual.netloc == trusted.netloc
 
 
 # ---------------------------------------------------------------- public views
@@ -574,10 +595,10 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(length) if length else b""
         db = db_take(self.server.db_path)
         try:
-            user = auth.user_for(db, self.session_token)
+            user = request_user(db, self.session_token)
             if self.command == "POST":
                 origin = self.headers.get("Origin")
-                if origin and urlsplit(origin).netloc != self.headers.get("Host"):
+                if origin and not origin_allowed(origin, self.headers.get("Host")):
                     raise HttpError(403, "Запрос с другого сайта отклонён")
                 if self.headers.get_content_type() != "application/json":
                     raise HttpError(415, "Нужен JSON")
@@ -611,7 +632,7 @@ class Handler(BaseHTTPRequestHandler):
         """Server-sent events: tells the page that its data changed (notifications, copies, fills) — no polling."""
         db = db_take(self.server.db_path)
         try:
-            user = auth.user_for(db, self.session_token)
+            user = request_user(db, self.session_token)
             accounts = {r[0] for r in db.execute("SELECT id FROM accounts WHERE user_id=?", (user["id"],))} if user else set()
         finally:
             db_give(self.server.db_path, db)
@@ -815,7 +836,7 @@ class Server(ThreadingHTTPServer):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Контур рынка")
+    parser = argparse.ArgumentParser(description="Nebula")
     parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))
     parser.add_argument("--db", default=os.environ.get("KONTUR_DB", str(ROOT / "data" / "kontur-v1.sqlite3")))
@@ -823,6 +844,12 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     store.init(args.db)
+    if SKIP_AUTH:
+        db = store.connect(args.db)
+        try:
+            auth.preview_user(db)
+        finally:
+            db.close()
     server = Server((args.host, args.port), Handler)
     server.db_path = args.db
     if not args.no_worker:
@@ -835,7 +862,7 @@ def main():
             WORKERS.append(pool)
         books.start()
         stream.start(args.db)
-    print(f"Контур рынка {VERSION} · http://{args.host}:{args.port}", flush=True)
+    print(f"Nebula {VERSION} · http://{args.host}:{args.port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

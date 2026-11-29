@@ -3,6 +3,7 @@
 import { $, api, cents, confirmBox, dateTime, delta, emptyBox, errorBox, esc, go, icon, loadSession, modal, route, signedUsd,
   state, thumb, toast, usd, withQuery, yesNo, shares as fmtShares } from "../core.js";
 import { lineChart } from "../chart.js";
+import { aggregateVirtualAccounts } from "../finance.js";
 import { header, needLogin } from "../layout.js";
 
 const TABS = [["positions", "Позиции"], ["orders", "Открытые заявки"], ["history", "История"]];
@@ -22,28 +23,63 @@ export async function portfolioPage(main) {
     return;
   }
   state.account = a;
-  main.innerHTML = `<header class="nb-section-head nb-portfolio-head"><div class="nb-overline">NEBULA / ВИРТУАЛЬНЫЕ СРЕДСТВА</div><h1>Портфель</h1><p>Основной виртуальный счёт · открытые позиции, заявки и движение средств. Автопилот и профили копирования учитываются отдельно.</p></header><div class="pf-grid nb-pf-grid">
+  main.innerHTML = `<header class="nb-page-head"><div><div class="nb-kicker">NEBULA / ВИРТУАЛЬНЫЕ СРЕДСТВА</div><h1>Портфель</h1><p>Общий капитал всех счетов и подробности основного виртуального счёта.</p></div><div class="nb-head-links"><a href="/copy-trading">Профили копирования</a><a href="/autopilot">Автопилот</a></div></header>
+    <div id="nb-all-accounts" class="nb-all-accounts" aria-live="polite"><div class="nb-panel-loading">Собираем данные по виртуальным счетам…</div></div>
+    <div class="nb-account-scope"><div><div class="nb-kicker">ТЕКУЩАЯ ОБЛАСТЬ</div><h2>Основной счёт</h2><p>График, позиции, заявки и история ниже относятся только к основному счёту.</p></div></div>
+    <div class="pf-grid nb-pf-grid">
       <section class="card pf-value"><div class="pf-top"><div><small>Капитал основного счёта</small><div class="pf-big">${usd(a.total)}</div>
         <div class="${a.day_change >= 0 ? "up" : "down"} small">${signedUsd(a.day_change)} ${delta(a.day_change_pct, 2)} <span class="muted">за сутки</span></div></div>
         <div class="pf-cash"><small>Доступно для торговли</small><b>${usd(a.cash)}</b>${a.reserved ? `<small class="muted">${usd(a.reserved)} в заявках</small>` : ""}</div></div>
         <div class="pf-actions"><button class="btn btn-primary" data-deposit>${icon("plus", 15)} Пополнить</button><button class="btn" data-withdraw>${icon("bank", 15)} Вывести</button></div>
         <p class="muted small">Виртуальный счёт в долларах. Цены и комиссии — с живых рынков Polymarket.</p></section>
-      <section class="card pf-chart"><div class="pf-top"><div><small>Финансовый результат</small><div class="pf-big ${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)}</div>
+      <section class="card pf-chart"><div class="pf-top"><div><small>Финансовый результат основного счёта</small><div class="pf-big ${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)}</div>
         <small class="muted">В позициях ${usd(a.positions)} · нереализовано <span class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</span></small></div>
         <div class="seg">${WINDOWS.map(([k, l]) => `<a href="${withQuery({ w: k === "1w" ? null : k })}" class="${win === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div></div>
-        <div class="nb-chart-caption">График — изменение стоимости счёта, включая переводы. Не является графиком доходности.</div><div id="eq-plot"></div></section></div>
-    <section class="nb-finance-stats nb-pf-stats" aria-label="Состав капитала"><div><span>Вложено в открытые позиции</span><strong>${usd(a.invested ?? 0)}</strong><small>Себестоимость оставшихся контрактов</small></div><div><span>Стоимость открытых позиций</span><strong>${usd(a.positions)}</strong><small>По текущим рыночным оценкам</small></div><div><span>Открытый результат</span><strong class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</strong><small>Ещё не зафиксирован</small></div><div><span>Результат без переоценки</span><strong class="${a.profit - a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.profit - a.unrealized)}</strong><small>Общий результат минус открытый</small></div><div><span>Резерв заявок</span><strong>${usd(a.reserved ?? 0)}</strong><small>Недоступен для новых входов</small></div></section>
-    <nav class="tabs nb-workspace-tabs">${TABS.map(([k, l]) => `<a href="${withQuery({ tab: k === "positions" ? null : k })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
+        <div class="nb-chart-disclaimer">График показывает стоимость счёта, включая денежные переводы. Не является графиком торговой доходности.</div><div id="eq-plot"></div></section></div>
+    <section class="nb-money-breakdown" aria-label="Состав основного счёта"><div><span>Вложено</span><strong>${usd(a.invested)}</strong><small>Себестоимость открытых позиций</small></div><div><span>Стоимость сейчас</span><strong>${usd(a.positions)}</strong><small>Оценка открытых позиций</small></div><div><span>Открытый результат</span><strong class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</strong><small>Пока не зафиксирован</small></div><div><span>Результат без переоценки</span><strong class="${a.profit - a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.profit - a.unrealized)}</strong><small>Общий результат − открытый</small></div><div><span>Резерв заявок</span><strong>${usd(a.reserved || 0)}</strong><small>Не доступен для новых входов</small></div></section>
+    <nav class="tabs">${TABS.map(([k, l]) => `<a href="${withQuery({ tab: k === "positions" ? null : k })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
     <div id="pf-tab"></div>`;
   api(`/api/account/history?window=${win}`).then((pts) => {
     chart?.destroy();
     const host = $("#eq-plot");
     if (host) chart = lineChart(host, [{ name: "Стоимость", color: "#1b60d6", area: true, points: pts }], { unit: "$", height: 200, intraday: win === "1d" || win === "1w", empty: "История появится после первых сделок" });
   }).catch(() => {});
+  allAccountSummary(a);
   const host = $("#pf-tab");
   if (tab === "positions") positionsTab(host, a.id);
   else if (tab === "orders") ordersTab(host, a.id);
   else historyTab(host, a.id);
+}
+
+async function allAccountSummary(mainAccount) {
+  const host = $("#nb-all-accounts");
+  if (!host) return;
+  const results = await Promise.allSettled([api("/api/copy/profiles"), api("/api/autopilot")]);
+  if (!host.isConnected) return;
+  const [profilesResult, pilotResult] = results;
+  if (profilesResult.status !== "fulfilled" || pilotResult.status !== "fulfilled") {
+    host.innerHTML = `<div class="nb-aggregate-warning">${icon("info", 16)} Сводка всех счетов недоступна: часть источников не ответила. Ниже показан только основной счёт.</div>`;
+    return;
+  }
+  let accounts, total, invested, positions, profit, unrealized, cash;
+  try {
+    ({ accounts, total, invested, positions, profit, unrealized, cash } = aggregateVirtualAccounts(
+      mainAccount, profilesResult.value, pilotResult.value?.account));
+  } catch (error) {
+    host.innerHTML = `<div class="nb-aggregate-warning">${icon("info", 16)} Сводка недоступна: ${esc(error.message)}.</div>`;
+    return;
+  }
+  const profiles = accounts.filter((p) => p.kind === "copy" && p.id !== pilotResult.value?.account?.id);
+  const pilot = pilotResult.value?.account;
+  host.innerHTML = `<div class="nb-aggregate-label"><span class="nb-kicker">ВСЕ ВИРТУАЛЬНЫЕ СЧЕТА</span><small>${accounts.length} счет(а) · внутренние переводы не прибавляются повторно</small></div>
+    <div class="nb-aggregate-grid">
+      <div class="nb-aggregate-primary"><span>Капитал сейчас</span><strong>${usd(total)}</strong><small>Деньги, резервы и оценка позиций</small></div>
+      <div><span>Вложено</span><strong>${usd(invested)}</strong><small>Себестоимость открытых позиций</small></div>
+      <div><span>Стоимость позиций</span><strong>${usd(positions)}</strong><small>По рыночной оценке</small></div>
+      <div><span>Свободные средства</span><strong>${usd(cash)}</strong><small>На всех доступных счетах</small></div>
+      <div><span>Результат</span><strong class="${profit >= 0 ? "up" : "down"}">${signedUsd(profit)}</strong><small>Из них открытый: ${signedUsd(unrealized)}</small></div>
+    </div>
+    <div class="nb-account-links"><a href="/portfolio">Основной счёт · ${usd(mainAccount.total)}</a>${pilot ? `<a href="/autopilot">Автопилот · ${usd(pilot.total)}</a>` : ""}${profiles.map((p) => `<a href="/copy-trading?profile=${encodeURIComponent(p.id)}">${esc(p.name)} · ${usd(p.total)}</a>`).join("")}</div>`;
 }
 
 export function positionsTable(rows, accountId) {
@@ -53,7 +89,7 @@ export function positionsTable(rows, accountId) {
       return `<tr><td><a class="ev-cell" href="/event/${esc(p.event_slug)}?contract=${p.condition}">${thumb(p.image, 32)}<span>${esc(p.title)}<small class="block"><span class="pill ${/^no$/i.test(p.outcome) ? "pill-red" : "pill-green"}">${esc(yesNo(p.outcome))}</span> ${fmtShares(p.shares)} акц.</small></span></a></td>
       <td class="num">${cents(p.avg)} → ${cents(p.price)}</td><td class="num">${usd(p.cost)}</td>
       <td class="num">${usd(p.value)}<small class="block ${(p.pnl || 0) >= 0 ? "up" : "down"}">${p.pnl != null ? signedUsd(p.pnl) : ""} ${ret != null ? "(" + ret.toFixed(1) + "%)" : ""}</small></td>
-      <td class="num">${p.to_win != null ? usd(p.to_win) : "—"}${p.to_win != null && p.cost != null ? `<small class="block ${p.to_win - p.cost >= 0 ? "up" : "down"}">Прибыль: ${signedUsd(p.to_win - p.cost)}</small>` : ""}</td>
+      <td class="num">${p.to_win != null ? usd(p.to_win) : "—"}${p.to_win != null && p.cost != null ? `<small class="block ${(p.to_win - p.cost) >= 0 ? "up" : "down"}">Прибыль: ${signedUsd(p.to_win - p.cost)}</small>` : ""}</td>
       <td class="num"><button class="btn btn-sm" data-sell="${p.token}" data-cond="${p.condition}" data-acc="${accountId}" data-max="${p.shares}" data-title="${esc(p.title)}" data-outcome="${esc(yesNo(p.outcome))}">Продать</button></td></tr>`;
     }).join("")}</tbody></table>`;
 }

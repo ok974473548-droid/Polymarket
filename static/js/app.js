@@ -47,7 +47,7 @@ function draw() {
   dirty = false;
   stopLive();
   const { parts, path } = route();
-  document.title = (TITLES[parts[0] || ""] || "Контур рынка") + " · Контур рынка";
+  document.title = (TITLES[parts[0] || ""] || "Nebula") + " · Nebula";
   header();
   mobileBar();
   hotStrip();

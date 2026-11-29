@@ -41,9 +41,9 @@ export async function tradersPage(main) {
   const tab = TABS.some((t) => t[0] === q.get("tab")) ? q.get("tab") : "leaderboard";
   const params = new URLSearchParams(q);
   params.set("tab", tab);
-  main.innerHTML = `<header class="nb-section-head"><div class="nb-overline">NEBULA / АНАЛИТИКА УЧАСТНИКОВ</div><h1>Трейдеры Polymarket</h1><p>Сравнивайте участников по одинаковым периодам и показателям, изучайте их позиции и переходите к виртуальному копированию сделок.</p></header>
+  main.innerHTML = `<header class="nb-page-head"><div><div class="nb-kicker">NEBULA / АНАЛИТИКА УЧАСТНИКОВ</div><h1>Трейдеры Polymarket</h1><p>Результаты игроков по доступной статистике. Изучайте сделки и профиль перед включением виртуального копирования.</p></div></header>
     <div class="trio" id="trio"><div class="card sk-block"></div><div class="card sk-block"></div><div class="card sk-block"></div></div>
-    <div class="section-head nb-traders-section"><h2>Рейтинг участников</h2><p>Исторический PnL и процент выигрышей — не обещание результата ваших копий.</p></div>
+    <div class="section-head"><h2>Лучшие трейдеры</h2><p>Лидеры по разным категориям рынков.</p></div>
     <div class="tabs-row"><nav class="tabs" aria-label="Рейтинги">${TABS.map(([k, l, ic]) =>
       `<a href="${withQuery({ tab: k === "leaderboard" ? null : k, page: null, sort: null, dir: null, category: null })}" class="${tab === k ? "cur" : ""}">${icon(ic, 15)} ${l}</a>`).join("")}</nav>
       <div class="tabs-tools"><label class="search-mini">${icon("search", 14)}<input id="tr-search" type="search" placeholder="Поиск трейдера…" value="${esc(q.get("search") || "")}"></label>
@@ -53,7 +53,7 @@ export async function tradersPage(main) {
       `<option value="${k}">${k === "overall" ? "Все категории" : l}</option>`).join("")}</select></label>
       <label class="toggle"><input type="checkbox" id="tr-tags" ${q.get("tags") === "1" ? "checked" : ""}><span></span> Показать метки</label>
       <label class="toggle"><input type="checkbox" id="tr-active" ${q.get("active") === "1" ? "checked" : ""}><span></span> Только активные</label></div>
-    <div id="board" class="tablewrap nb-traders-board">${'<div class="sk-block tall"></div>'}</div>`;
+    <div id="board" class="tablewrap">${'<div class="sk-block tall"></div>'}</div>`;
   trio();
   let data;
   try {
