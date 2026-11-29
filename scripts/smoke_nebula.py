@@ -16,6 +16,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from kontur import VERSION
 
 
 def get(url):
@@ -51,7 +53,7 @@ def run():
             for _ in range(70):
                 try:
                     status, payload, _ = get(url + "/api/health")
-                    if status == 200 and json.loads(payload).get("version") == "1.23.0":
+                    if status == 200 and json.loads(payload).get("version") == VERSION:
                         break
                 except (OSError, ValueError):
                     pass
@@ -84,7 +86,7 @@ def run():
                 status, body, _ = get(url + path)
                 assert status == 200 and len(body) > 250, (path, status)
             home = get(url + "/")[1].decode()
-            assert "nebula-workspace.css?v=1.23.0" in home
+            assert f"nebula-workspace.css?v={VERSION}" in home
             print("SMOKE PASS: health, auth preview, transfer, account balances, pause, CSRF, routes, assets")
         finally:
             child.terminate()

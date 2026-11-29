@@ -3,6 +3,7 @@ import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emp
   short, signedUsd, state, toast, usd, withQuery, yesNo } from "../core.js";
 import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
 import { header, needLogin } from "../layout.js";
+import { PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
 
 const TABS = [["overview", "Обзор", "pilot"], ["team", "Команда", "users"], ["candidates", "Кандидаты", "search"],
   ["trades", "Сделки", "trend"], ["analytics", "Аналитика", "chart"], ["settings", "Настройки", "sliders"]];
@@ -293,16 +294,8 @@ const CHOICES = {
     ["market", "Сразу по рынку", "Покупка сразу, но не дороже допуска: в долларах и в процентах цены игрока (срабатывает меньший)."]],
 };
 
-// The money behind a setting, under its field: what the percentages and the payout mean in dollars now.
-const fee = (p) => 0.05 * p * (1 - p);                 // the copy's fee per share, as kontur/scout.fee_est
-function payoutPrice(times) {                           // the highest price a win still pays `times` the copy at
-  let lo = 0, hi = 1;
-  for (let i = 0; i < 40; i++) {
-    const mid = (lo + hi) / 2;
-    if (1 / (mid + fee(mid)) >= times) lo = mid; else hi = mid;
-  }
-  return lo;
-}
+// Approximate break-even price for the selected minimum payout (including estimated fees).
+const payoutPrice = maxPriceForPayout;
 const MONEY_HINTS = {
   copy_pct: (v, d) => `Сейчас одна копия — ${usd((d.share * v) / 100)} (доля игрока ${usd(d.share)})`,
   event_cap_pct: (v, d) => `Не больше ${usd(((d.account?.total || 0) * v) / 100)} на одно событие`,
@@ -322,75 +315,250 @@ function catTable(rows) {
 }
 
 function settingsDialog(d, done) {
-  const s = d.settings;
-  const field = ([key, label, unit, step, mode]) => {
-    const dep = mode ? ` data-when="${mode}"` : "";
-    if (unit === "bool") return `<label class="toggle set-bool"${dep}><input type="checkbox" name="${key}" ${s[key] ? "checked" : ""}><span></span> ${label}</label>`;
-    if (unit === "select") {
-      return `<label class="set-choice">${label}<select name="${key}">${CHOICES[key].map(([v, l]) => `<option value="${v}" ${s[key] === v ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <small class="muted" data-hint="${key}"></small></label>`;
+  const saved = d.settings;
+  const groupDescription = [
+    'Сколько игроков может торговать и какая часть капитала приходится на новые копии.',
+    'Как выбирать игроков: оценка по истории, активность и специализация.',
+    'Какие сигналы разрешено повторять и как ограничивать цену входа.',
+    'Когда кандидат готов перейти из наблюдения в действующий состав.',
+    'При каких условиях игрок уходит из состава и кто может его заменить.',
+  ];
+  const dependentOn = (key, mode) => mode || ({
+    early_days: 'early', cat_min_events: 'category', rotation_margin: 'rotation', min_tenure_days: 'rotation',
+  })[key] || '';
+  const field = ([key, label, unit, step, mode], group) => {
+    const help = SETTING_GUIDES[key] || '';
+    const limits = SETTING_RANGES[key];
+    const searchable = normalizeSearch(`${label} ${help} ${key}`);
+    const attrs = `data-set-field data-field-key="${key}" data-field-group="${group}" data-search="${esc(searchable)}" data-primary="${PRIMARY_SETTINGS.has(key) ? '1' : '0'}" data-dependency="${dependentOn(key, mode)}"`;
+    let input;
+    if (unit === 'bool') {
+      input = `<span class="apf-switch"><input type="checkbox" name="${key}" ${saved[key] ? 'checked' : ''}><span class="apf-switch-track" aria-hidden="true"></span><span class="apf-switch-state" data-switch-label="${key}">${saved[key] ? 'Включено' : 'Выключено'}</span></span>`;
+    } else if (unit === 'select') {
+      input = `<select name="${key}" class="apf-select">${CHOICES[key].map(([value, name]) => `<option value="${esc(value)}" ${saved[key] === value ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`;
+    } else {
+      const minMax = limits ? ` min="${limits[0]}" max="${limits[1]}"` : '';
+      const unitBefore = unit === '$' ? '<span aria-hidden="true">$</span>' : unit === 'x' ? '<span aria-hidden="true">×</span>' : '';
+      const unitAfter = unit === '%' ? '<span aria-hidden="true">%</span>' : '';
+      input = `<span class="apf-number">${unitBefore}<input type="number" name="${key}" step="any"${minMax} inputmode="decimal" value="${esc(saved[key])}" required>${unitAfter}</span>`;
     }
-    return `<label${dep}>${label}<div class="input-unit">${unit === "$" ? "<i>$</i>" : unit === "x" ? "<i>×</i>" : ""}<input name="${key}" type="number" step="${step}" value="${s[key]}"
-          title="По умолчанию ${d.defaults[key]}">${unit === "%" ? "<i>%</i>" : unit === "x" ? "<i>ставки</i>" : ""}</div>${MONEY_HINTS[key] ? `<small class="muted" data-money="${key}"></small>` : ""}</label>`;
+    const note = limits ? `<span class="apf-range">Допустимо: ${num(limits[0], 3)}–${num(limits[1], 3)}${unit === '%' ? '%' : unit === '$' ? ' $' : unit === 'x' ? '×' : ''}</span>` : '';
+    return `<label class="apf-field" ${attrs}>
+      <span class="apf-title"><span>${esc(label)}</span><em data-dirty-dot="${key}" hidden>Изменено</em></span>
+      ${input}
+      <span class="apf-description">${esc(help)}</span>
+      ${unit === 'select' ? `<span class="apf-option-description" data-hint="${key}"></span>` : ''}
+      ${MONEY_HINTS[key] ? `<span class="apf-money-hint" data-money="${key}"></span>` : ''}
+      ${note}
+      <span class="apf-field-error" data-field-error="${key}" hidden></span>
+    </label>`;
   };
-  const dl = modal("Настройки автопилота", `<form class="form ap-settings" id="set-form">
-    <div class="set-intro"><span class="ap-setting-ic">${icon("sliders", 18)}</span><div><b>Правила стратегии</b>
-      <p>Настройте отбор и исполнение. Изменения применятся при ближайшем пересмотре состава.</p></div></div>
-    <div class="set-layout"><nav class="set-nav" aria-label="Разделы настроек">${GROUP_META.map(([ic, title, note], i) =>
-      `<button type="button" class="${i === 0 ? "cur" : ""}" data-set-tab="${i}"><span>${icon(ic, 16)}</span><b>${title}</b><small>${note}</small></button>`).join("")}</nav>
-      <div class="set-pages">${GROUPS.map(([title, items], i) => `<fieldset data-set-page="${i}" ${i ? "hidden" : ""}><legend><span>${i + 1}</span><div>${title}<small>${GROUP_META[i][2]}</small></div></legend>
-        <div class="set-grid">${items.map(field).join("")}</div></fieldset>`).join("")}</div></div>
-    <p class="form-error" hidden></p>
-    <div class="modal-actions set-actions"><button type="button" class="btn" id="set-reset">${icon("back", 14)} Сбросить</button>
-      <span>Все сделки остаются виртуальными</span><button class="btn btn-primary">${icon("check", 14)} Сохранить настройки</button></div></form>`, { wide: true });
-  dl.classList.add("ap-settings-modal");
-  const f = $("#set-form", dl);
-  f.querySelectorAll("[data-set-tab]").forEach((button) => {
-    button.onclick = () => {
-      f.querySelectorAll("[data-set-tab]").forEach((x) => x.classList.toggle("cur", x === button));
-      f.querySelectorAll("[data-set-page]").forEach((x) => (x.hidden = x.dataset.setPage !== button.dataset.setTab));
-    };
-  });
-  // fields that only matter for one choice are shown with it
-  const sync = () => {
-    const on = new Set([f.selection.value, f.copy_mode.value]);
-    f.querySelectorAll("[data-when]").forEach((el) => (el.hidden = !on.has(el.dataset.when)));
-    for (const key of Object.keys(CHOICES)) $(`[data-hint="${key}"]`, f).textContent = CHOICES[key].find((c) => c[0] === f[key].value)?.[2] || "";
+  const dl = modal('Настройки автопилота', `<form class="form ap-settings ap-settings-v2" id="set-form" novalidate>
+    <header class="apf-heading">
+      <div class="apf-heading-row"><div><div class="apf-kicker">NEBULA / ВИРТУАЛЬНАЯ СТРАТЕГИЯ</div>
+        <h3>Управление правилами</h3>
+        <p>Параметры влияют на новые копии и пересмотр состава. Существующие позиции не продаются автоматически из-за изменения настроек.</p></div>
+        <span class="apf-dirty-status" id="set-dirty-header" role="status" aria-live="polite">Все изменения сохранены</span></div>
+      <div class="apf-impact" aria-label="Влияние настроек на капитал">
+        <div><small>Капитал автопилота</small><strong>${usd(d.account?.total)}</strong><span>Виртуальные средства</span></div>
+        <div><small>Размер новой копии</small><strong id="set-impact-copy">—</strong><span id="set-impact-copy-note">От доли одного игрока</span></div>
+        <div><small>Предел на событие</small><strong id="set-impact-cap">—</strong><span>От капитала автопилота</span></div></div>
+      <div class="apf-toolbar"><label class="apf-search">${icon('search', 17)}<input type="search" id="set-search" placeholder="Найти параметр: копия, испытание, замены…" autocomplete="off" aria-label="Поиск по настройкам"></label>
+        <div class="apf-mode" aria-label="Количество параметров"><button type="button" class="cur" data-set-mode="primary" aria-pressed="true">Основные</button><button type="button" data-set-mode="all" aria-pressed="false">Все параметры</button></div></div>
+    </header>
+    <div class="set-layout apf-layout">
+      <nav class="set-nav apf-nav" aria-label="Категории настроек">${GROUP_META.map(([ic, title, note], i) => `<button type="button" data-set-tab="${i}" class="${i === 0 ? 'cur' : ''}" aria-current="${i === 0 ? 'step' : 'false'}"><span>${icon(ic, 17)}</span><b>${title}</b><small>${note}</small><em data-nav-count="${i}"></em></button>`).join('')}</nav>
+      <div class="set-pages apf-pages" id="set-pages">${GROUPS.map(([title, items], i) => `<fieldset data-set-page="${i}" ${i ? 'hidden' : ''}><legend><span class="apf-step-index">${String(i + 1).padStart(2, '0')}</span><span><b>${title}</b><small>${GROUP_META[i][2]}</small></span></legend>
+        <p class="apf-group-lead">${groupDescription[i]}</p><div class="set-grid apf-grid">${items.map(row => field(row, i)).join('')}</div>
+        <div class="apf-empty" data-empty-group="${i}" hidden>Нет подходящих параметров. Попробуйте изменить поиск или включить все параметры.</div></fieldset>`).join('')}</div>
+    </div>
+    <div class="apf-form-errors form-error" id="set-error" role="alert" hidden></div>
+    <footer class="modal-actions set-actions apf-actions">
+      <button type="button" class="btn apf-defaults" id="set-defaults">${icon('back', 14)} По умолчанию</button>
+      <span class="apf-changes" id="set-dirty">Изменений нет</span>
+      <button type="button" class="btn apf-cancel" id="set-cancel">Отмена</button>
+      <button type="submit" class="btn btn-primary apf-save" id="set-save" disabled>${icon('check', 15)} Сохранить</button>
+    </footer>
+  </form>`, { wide: true });
+  dl.classList.add('ap-settings-modal', 'ap-settings-modal-v2');
+  const form = $('#set-form', dl);
+  const controls = GROUPS.flatMap(([, items]) => items);
+  const current = { group: 0, mode: 'primary', search: '', saving: false, confirming: false, count: 0 };
+  const readDraft = () => Object.fromEntries(controls.map(([key, , unit]) => [key, readSettingValue(form.elements.namedItem(key), unit)]));
+  const option = (key) => form.elements.namedItem(key);
+  const changed = () => settingChanges(GROUPS, saved, readDraft());
+  const selectGroup = (group) => {
+    current.group = group;
+    form.querySelectorAll('[data-set-tab]').forEach((el) => {
+      const on = Number(el.dataset.setTab) === group;
+      el.classList.toggle('cur', on);
+      el.setAttribute('aria-current', on ? 'step' : 'false');
+    });
+    form.querySelectorAll('[data-set-page]').forEach((el) => (el.hidden = Number(el.dataset.setPage) !== group));
+    const content = $('#set-pages', form);
+    content.scrollTop = 0;
+  };
+  const refresh = () => {
+    const draft = readDraft();
+    const diff = settingChanges(GROUPS, saved, draft);
+    const errors = validateSettingDraft(GROUPS, draft);
+    current.count = Object.keys(diff).length;
+    const search = normalizeSearch(current.search);
+    const groupsFound = Array(GROUPS.length).fill(0);
+    const groupChanged = Array(GROUPS.length).fill(0);
+    form.querySelectorAll('[data-set-field]').forEach((el) => {
+      const key = el.dataset.fieldKey;
+      const group = Number(el.dataset.fieldGroup);
+      const dep = el.dataset.dependency;
+      const relevant = !dep || (
+        dep === 'skill' && draft.selection === 'skill' ||
+        dep === 'winrate' && draft.selection === 'winrate' ||
+        dep === 'limit' && draft.copy_mode === 'limit' ||
+        dep === 'market' && draft.copy_mode === 'market' ||
+        dep === 'early' && draft.allow_early ||
+        dep === 'rotation' && draft.rotation ||
+        dep === 'category' && draft.cat_mode !== 'off'
+      );
+      const show = relevant && (current.mode === 'all' || el.dataset.primary === '1' || !!search) && (!search || el.dataset.search.includes(search));
+      el.hidden = !show;
+      if (show) groupsFound[group]++;
+      const dirty = Object.hasOwn(diff, key);
+      if (dirty) groupChanged[group]++;
+      el.classList.toggle('apf-modified', dirty);
+      $('[data-dirty-dot="' + key + '"]', el).hidden = !dirty;
+      const fieldError = $('[data-field-error="' + key + '"]', el);
+      fieldError.textContent = errors[key] || '';
+      fieldError.hidden = !errors[key] || !dirty;
+      option(key).setAttribute('aria-invalid', errors[key] ? 'true' : 'false');
+      if (option(key).type === 'checkbox') $('[data-switch-label="' + key + '"]', el).textContent = draft[key] ? 'Включено' : 'Выключено';
+    });
+    form.querySelectorAll('[data-set-tab]').forEach((el) => {
+      const i = Number(el.dataset.setTab);
+      el.hidden = !!search && !groupsFound[i];
+      $('[data-nav-count="' + i + '"]', el).textContent = groupChanged[i] ? `+${groupChanged[i]}` : String(groupsFound[i]);
+      el.classList.toggle('apf-has-dirty', groupChanged[i] > 0);
+    });
+    if (!groupsFound[current.group] && groupsFound.some(Boolean)) selectGroup(groupsFound.findIndex(Boolean));
+    form.querySelectorAll('[data-empty-group]').forEach((el) => (el.hidden = groupsFound[Number(el.dataset.emptyGroup)] > 0));
+    for (const [key, choices] of Object.entries(CHOICES)) {
+      const hint = $('[data-hint="' + key + '"]', form);
+      hint.textContent = choices.find(([v]) => v === draft[key])?.[2] || '';
+    }
     for (const [key, hint] of Object.entries(MONEY_HINTS)) {
-      const v = Number(String(f[key].value).replace(",", "."));
-      $(`[data-money="${key}"]`, f).textContent = isFinite(v) ? hint(v, d) : "";
+      const node = $('[data-money="' + key + '"]', form);
+      node.textContent = Number.isFinite(draft[key]) ? hint(draft[key], d) : '';
     }
+    const preview = settingPreview(draft, d.account, d.share, saved.active_count);
+    $('#set-impact-copy', form).textContent = preview.nextCopyAmount == null ? 'После пересмотра' : usd(preview.nextCopyAmount);
+    $('#set-impact-copy-note', form).textContent = preview.needsShareRecalculation ? 'Изменится распределение доли игроков' : 'При неизменной доле игрока';
+    $('#set-impact-cap', form).textContent = preview.maxEventCost == null ? '—' : usd(preview.maxEventCost);
+    $('#set-dirty', form).textContent = current.count ? `Изменено параметров: ${current.count}` : 'Изменений нет';
+    $('#set-dirty-header', form).textContent = current.count ? `${current.count} не сохранено` : 'Все изменения сохранены';
+    $('#set-dirty-header', form).classList.toggle('apf-has-changes', current.count > 0);
+    const save = $('#set-save', form);
+    save.disabled = !current.count || current.saving;
+    save.innerHTML = current.saving ? `${icon('clock', 15)} Сохранение…` : `${icon('check', 15)} Сохранить${current.count ? ` · ${current.count}` : ''}`;
+    form.querySelectorAll('[data-set-mode]').forEach((button) => {
+      const selected = button.dataset.setMode === current.mode;
+      button.classList.toggle('cur', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    return { draft, diff, errors };
   };
-  f.selection.onchange = f.copy_mode.onchange = f.cat_mode.onchange = sync;
-  for (const key of Object.keys(MONEY_HINTS)) f[key].oninput = sync;
-  sync();
-  const err = (m) => {
-    const el = $(".form-error", f);
-    el.textContent = m;
-    el.hidden = false;
-  };
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    const body = {};
-    for (const [, items] of GROUPS) for (const [key, , unit] of items) {
-      body[key] = unit === "bool" ? f[key].checked : unit === "select" ? f[key].value : Number(f[key].value);
+  const setValues = (source) => {
+    for (const [key, , unit] of controls) {
+      const input = option(key);
+      if (source[key] == null) continue;
+      if (unit === 'bool') input.checked = !!source[key];
+      else input.value = source[key];
     }
+    $('#set-error', form).hidden = true;
+    refresh();
+  };
+  const cancel = async () => {
+    if (current.saving || current.confirming) return;
+    if (!current.count) return dl.close();
+    current.confirming = true;
     try {
-      await api("/api/autopilot/settings", body);
+      const discard = await confirmBox('Закрыть без сохранения?', `Есть ${current.count} несохранённых изменений. Отменить их?`, 'Закрыть без сохранения');
+      if (discard) dl.close();
+    } finally { current.confirming = false; }
+  };
+  dl.addEventListener('click', (event) => {
+    if (event.target === dl || event.target.closest('[data-close]')) {
+      if (!current.count || current.saving) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void cancel();
+    }
+  }, true);
+  dl.addEventListener('cancel', (event) => {
+    if (!current.count || current.saving) return;
+    event.preventDefault();
+    void cancel();
+  });
+  form.querySelectorAll('[data-set-tab]').forEach((button) => {
+    button.onclick = () => selectGroup(Number(button.dataset.setTab));
+  });
+  form.querySelectorAll('[data-set-mode]').forEach((button) => {
+    button.onclick = () => { current.mode = button.dataset.setMode; refresh(); };
+  });
+  $('#set-search', form).oninput = (event) => { current.search = event.target.value; refresh(); };
+  form.addEventListener('input', (event) => {
+    if (!event.target.name) return;
+    $('#set-error', form).hidden = true;
+    refresh();
+  });
+  form.addEventListener('change', (event) => {
+    if (!event.target.name) return;
+    $('#set-error', form).hidden = true;
+    refresh();
+  });
+  $('#set-defaults', form).onclick = () => {
+    setValues(d.defaults);
+    toast('Значения по умолчанию подготовлены. Чтобы применить их, нажмите «Сохранить».');
+  };
+  $('#set-cancel', form).onclick = () => void cancel();
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (current.saving) return;
+    const { diff, errors } = refresh();
+    if (!Object.keys(diff).length) return;
+    const invalidKey = Object.keys(errors)[0];
+    if (invalidKey) {
+      const group = Number(form.querySelector(`[data-field-key="${invalidKey}"]`).dataset.fieldGroup);
+      current.mode = 'all';
+      current.search = '';
+      $('#set-search', form).value = '';
+      selectGroup(group);
+      refresh();
+      const target = option(invalidKey);
+      target.focus();
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      $('#set-error', form).textContent = errors[invalidKey];
+      $('#set-error', form).hidden = false;
+      return;
+    }
+    current.saving = true;
+    refresh();
+    try {
+      await api('/api/autopilot/settings', diff);
+      current.count = 0;
       dl.close();
-      toast("Настройки сохранены. Состав пересмотрится в течение минуты");
+      toast(`Сохранено параметров: ${Object.keys(diff).length}. Новые правила применятся при ближайшей проверке.`, 'good');
       done();
-    } catch (ex) {
-      err(ex.message);
+    } catch (error) {
+      $('#set-error', form).textContent = error.message || 'Не удалось сохранить настройки';
+      $('#set-error', form).hidden = false;
+    } finally {
+      current.saving = false;
+      if (dl.open) refresh();
     }
   };
-  $("#set-reset", f).onclick = async () => {
-    if (!(await confirmBox("Сбросить настройки?", "Все параметры вернутся к значениям по умолчанию.", "Сбросить"))) return;
-    await api("/api/autopilot/settings", { reset: true });
-    dl.close();
-    done();
-  };
+  selectGroup(0);
+  refresh();
 }
+
 
 // ------------------------------------------------------------------ player cards
 function scoreRing(score) {

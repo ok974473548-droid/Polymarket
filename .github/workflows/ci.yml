@@ -20,6 +20,6 @@ jobs:
       - name: JavaScript syntax
         run: find static/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Virtual account summary tests
-        run: node --test tests/frontend_finance.test.mjs
+        run: node --test tests/frontend_finance.test.mjs tests/autopilot_settings.test.mjs
       - name: HTML and required static files
         run: python -c "from pathlib import Path; s=Path('static/index.html').read_text(); assert 'nebula-workspace.css' in s and Path('static/css/nebula-workspace.css').is_file()"
