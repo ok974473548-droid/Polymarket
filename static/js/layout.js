@@ -3,15 +3,15 @@ import "./palette.js";
 import { $, $$, api, ago, avatar, compact, esc, go, icon, loadSession, modal, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
 
 export function brand() {
-  return `<a href="/" class="brand" aria-label="Контур рынка — на главную"><span class="brand-mark">${icon("logo", 20)}</span><span class="brand-text"><small>Polymarket</small><b>Контур</b></span></a>`;
+  return `<a href="/" class="brand" aria-label="Nebula — на главную"><span class="brand-mark">${icon("logo", 20)}</span><span class="brand-text"><small>Prediction studio</small><b>Nebula</b></span></a>`;
 }
 
 const NAV = [
-  ["/traders", "Трейдеры"],
+  ["/", "Обзор"],
   ["/markets", "Рынки"],
+  ["/traders", "Трейдеры"],
   ["/copy-trading", "Копирование", '<span class="hot-badge">ХИТ</span>'],
   ["/autopilot", "Автопилот", '<span class="hot-badge new">NEW</span>'],
-  ["/api", "API"],
 ];
 
 export function header() {
@@ -25,7 +25,7 @@ export function header() {
       ${NAV.map(([href, label, extra]) => `<a href="${href}" class="${cur === href ? "cur" : ""}">${label}${extra || ""}</a>`).join("")}
       <div class="dropdown more-menu">
         <button class="nav-btn" aria-haspopup="true" aria-expanded="false">Ещё ${icon("down", 13)}</button>
-        <div class="menu" role="menu"><a href="/portfolio" role="menuitem">${icon("wallet", 15)} Портфель</a><a href="/tags" role="menuitem">${icon("tag", 15)} Теги</a></div>
+        <div class="menu" role="menu"><a href="/portfolio" role="menuitem">${icon("wallet", 15)} Портфель</a><a href="/tags" role="menuitem">${icon("tag", 15)} Теги</a><a href="/api" role="menuitem">${icon("code", 15)} API</a></div>
       </div>
     </nav>
     <div class="top-actions">
@@ -63,7 +63,7 @@ export function footer() {
     <div><h3>Ресурсы</h3><a href="/api">API</a><a href="/search">Поиск</a></div>
     <div><h3>Аккаунт</h3><a href="/portfolio">Портфель</a><a href="/copy-trading">Копирование</a><a href="/autopilot">Автопилот</a><a href="/watchlist">Избранное</a></div>
   </div>
-  <div class="wrap foot-copy">© ${new Date().getFullYear()} Контур рынка · Данные Polymarket и DefiLlama. Торговля виртуальная, ключи кошелька не нужны.</div>`;
+  <div class="wrap foot-copy">© ${new Date().getFullYear()} Nebula · Данные Polymarket и DefiLlama. Торговля виртуальная, ключи кошелька не нужны.</div>`;
 }
 
 export function mobileBar() {

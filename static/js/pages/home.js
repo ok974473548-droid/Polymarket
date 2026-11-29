@@ -1,4 +1,4 @@
-import { $, api, avatar, compact, date, delta, errorBox, esc, icon, num, pct, route, thumb, unwrap, usd, withQuery, yesNo } from "../core.js";
+import { $, api, avatar, compact, date, delta, errorBox, esc, icon, num, pct, route, thumb, unwrap, usd, withQuery, yesNo, state } from "../core.js";
 import { lineChart, PALETTE } from "../chart.js";
 import { marketCard } from "../cards.js";
 import { traderRows } from "./traders.js";
@@ -35,15 +35,16 @@ export function eventCandidates(e) {
 export async function homePage(main) {
   const q = route().q;
   const tab = q.get("show") === "traders" ? "traders" : "markets";
-  main.innerHTML = `<div class="page-head"><h1>Контур рынка — данные рынков прогнозов Polymarket</h1>
-    <p>Аналитика Polymarket в реальном времени: отслеживайте кошельки китов и крупные сделки, следите за трейдерами с лучшим PnL, смотрите историю цен любого рынка, открытый интерес и объём каждого события.</p></div>
-    <div class="home-grid"><section class="card featured" id="featured">${'<div class="sk-block"></div>'}</section>
-      <aside class="home-side"><div id="kpis" class="kpis"><div class="kpi sk-block"></div><div class="kpi sk-block"></div></div>
+  main.innerHTML = `<div class="nebula-page-head"><div><div class="nebula-eyebrow">Nebula / Polymarket</div><h1>Обзор рынков прогнозов</h1>
+    <p>Исследуйте рынки, цены исходов и сделки игроков. Ручные ставки и копирование работают с виртуальными средствами.</p></div><div class="nebula-head-actions"><a href="/markets">Все рынки</a><a href="/portfolio">Мой портфель</a></div></div>
+    <nav class="nebula-topics" aria-label="Тематики рынков">${[["Обзор", "/"], ["Политика", "/search?q=политика"], ["Экономика", "/search?q=экономика"], ["Крипто", "/search?q=крипто"], ["Спорт", "/search?q=спорт"], ["Технологии", "/search?q=технологии"], ["Все темы", "/tags"]].map(([label, url], i) => `<a href="${url}" class="${i === 0 ? "cur" : ""}">${label}</a>`).join("")}</nav>
+    <div class="home-grid nebula-home-grid"><section class="card featured nebula-feature" id="featured">${'<div class="sk-block"></div>'}</section>
+      <aside class="home-side nebula-home-side"><section class="card nebula-my-card" aria-label="Виртуальная торговля"><div class="nebula-aside-top"><small>МОЙ ВИРТУАЛЬНЫЙ СЧЁТ</small><a href="/portfolio">Портфель →</a></div><div class="nebula-total-label">Стоимость портфеля</div><div class="nebula-total-value">${state.user && state.account?.total != null ? usd(state.account.total) : "—"}</div><div class="nebula-balance-note">Виртуальные средства · не реальные деньги</div><div class="nebula-side-links"><a href="/portfolio">Мои позиции</a><a href="/autopilot">Автопилот</a></div></section><div id="kpis" class="kpis"><div class="kpi sk-block"></div><div class="kpi sk-block"></div></div>
       <section class="card hot-panel" id="hot"></section></aside></div>
-    <div class="switch-row"><div class="big-switch" role="tablist">
+    <div class="nebula-discover"><div class="nebula-discover-head"><h2>Исследовать рынки</h2><a href="/markets">Открыть каталог →</a></div><div class="switch-row"><div class="big-switch" role="tablist">
       <a href="${withQuery({ show: null })}" class="${tab === "markets" ? "cur" : ""}" role="tab" aria-selected="${tab === "markets"}" data-keep-scroll>Рынки</a>
       <a href="${withQuery({ show: "traders" })}" class="${tab === "traders" ? "cur" : ""}" role="tab" aria-selected="${tab === "traders"}" data-keep-scroll>Трейдеры</a></div></div>
-    <div id="home-list"></div>`;
+    <div id="home-list"></div></div>`;
   let data;
   try {
     data = await api("/api/home");
