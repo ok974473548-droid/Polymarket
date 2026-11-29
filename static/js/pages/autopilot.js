@@ -30,19 +30,20 @@ export async function autopilotPage(main) {
   if (!d.account) return intro(main, d);
   const s = d.settings, a = d.account, st = d.stats;
   const copySize = d.share * s.copy_pct / 100;
-  main.innerHTML = `<div class="ap-head"><div><h1>${icon("pilot", 22)} Автопилот</h1>
-      <p class="muted">Сам подбирает игроков, копирует их ставки из общего бюджета и заменяет отстающих лучшими со скамейки.</p></div>
+  main.innerHTML = `<div class="nb-overline">NEBULA / АВТОМАТИЧЕСКАЯ СТРАТЕГИЯ</div><div class="ap-head nb-ap-head"><div><h1>${icon("pilot", 22)} Автопилот</h1>
+      <p class="muted">Самостоятельно выбирает игроков и копирует сделки на отдельный виртуальный счёт. Результат ниже — только ваши копии.</p></div>
       <div class="ap-controls"><label class="toggle ap-switch"><input type="checkbox" id="ap-on" ${d.enabled ? "checked" : ""}><span></span><b>${d.enabled ? "Работает" : "Выключен"}</b></label>
         <button class="btn" id="ap-settings">${icon("sliders", 15)} Настройки</button></div></div>
     <section class="card ap-summary">
-      <div class="ap-budget"><small>Бюджет автопилота</small><b class="ap-total">${usd(a.total)}</b>
-        <span class="${a.profit >= 0 ? "up" : "down"} small">${signedUsd(a.profit)} за всё время</span>
+      <div class="ap-budget"><small>Капитал автопилота · виртуальный</small><b class="ap-total">${usd(a.total)}</b>
+        <span class="${a.profit >= 0 ? "up" : "down"} small">${signedUsd(a.profit)} собственный результат</span>
         <div class="cb-actions"><button class="btn btn-sm" id="ap-transfer">${icon("arrow", 14)} Перевести с основного</button>
           <button class="btn btn-sm" data-deposit data-account="${a.id}">${icon("plus", 14)} Пополнить</button>
           <button class="btn btn-sm" data-withdraw data-account="${a.id}">${icon("bank", 14)} Вывести</button></div></div>
+      <dl class="nb-finance-stats nb-ap-finance" aria-label="Средства автопилота"><div><span>Вложено</span><strong>${usd(a.invested ?? 0)}</strong><small>Себестоимость открытых копий</small></div><div><span>Стоимость сейчас</span><strong>${usd(a.positions)}</strong><small>${num(st.open)} открытых копий</small></div><div><span>Свободно</span><strong>${usd(a.cash)}</strong><small>${a.reserved ? `${usd(a.reserved)} в резерве` : "Без резерва"}</small></div><div><span>Открытый результат</span><strong class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</strong><small>Не зафиксирован</small></div></dl>
       <dl class="ap-kpis">
         <div><dt>Выиграно копий</dt><dd>${p100(st.wr)}</dd><small>${st.closed ? `${st.wins} из ${st.closed} решённых` : "пока нет решённых"}</small></div>
-        <div><dt>Ожидаемая доходность копии</dt><dd class="${tone(st.expected_roi, 0.0001, 0)}">${st.expected_roi == null ? "—" : sp100(st.expected_roi)}</dd>
+        <div><dt>История состава (не прогноз)</dt><dd class="${tone(st.expected_roi, 0.0001, 0)}">${st.expected_roi == null ? "—" : sp100(st.expected_roi)}</dd>
           <small title="Средний игрок состава по своей истории, после цены, комиссии и сдвига цены; один игрок даёт не больше +25%. Прошлое переоценивает будущее: на проверке по истории 1 512 кошельков такой отбор дал от +1,5% (покупка сразу) до +6,3% (по цене игрока) на копию.">медиана по составу · на проверке по истории +1,5…+6,3%</small></div>
         <div><dt>Свободно / в ставках</dt><dd>${usd(a.cash)}</dd><small>${usd(a.positions)} в ${num(st.open)} открытых копиях${st.waiting ? ` · ${num(st.waiting)} ждут цену` : ""}</small></div>
         <div><dt>Доля игрока · копия</dt><dd>${usd(d.share)}</dd><small>одна копия ${usd(copySize)} (${num(s.copy_pct)}% доли)</small></div>
