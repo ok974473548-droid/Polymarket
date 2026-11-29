@@ -36,7 +36,7 @@ export async function copyPage(main) {
   }
   const p = profiles.find((x) => String(x.id) === q.get("profile")) || profiles[0];
   const tab = TABS.some((t) => t[0] === q.get("tab")) ? q.get("tab") : "copies";
-  main.innerHTML = `<div class="nb-overline">NEBULA / ПРОФИЛИ КОПИРОВАНИЯ</div><div class="copy-head nb-copy-head"><h1>${icon("copy", 20)} Копирование</h1>
+  main.innerHTML = `<div class="nb-kicker">NEBULA / ВИРТУАЛЬНОЕ КОПИРОВАНИЕ</div><div class="copy-head nb-copy-head"><h1>${icon("copy", 20)} Копирование</h1>
       <div class="dropdown prof-switch"><button class="btn" aria-haspopup="true">${icon("wallet", 15)} ${esc(p.name)} ${icon("down", 13)}</button>
         <div class="menu" role="menu">${profiles.map((x) => `<a href="${withQuery({ profile: x.id, tab: null })}" role="menuitem" class="${x.id === p.id ? "cur" : ""}">${esc(x.name)} <small>${usd(x.total)}</small></a>`).join("")}
           <button role="menuitem" id="new-prof">${icon("plus", 15)} Новый профиль</button></div></div>
@@ -47,9 +47,9 @@ export async function copyPage(main) {
         <div class="cb-actions"><button class="btn btn-sm btn-primary" data-deposit data-account="${p.id}">${icon("plus", 14)} Пополнить</button>
           <button class="btn btn-sm" id="cb-transfer">${icon("arrow", 14)} Перевести с основного</button>
           <button class="btn btn-sm" data-withdraw data-account="${p.id}">${icon("bank", 14)} Вывести</button></div></div>
-      <dl class="cb-stats nb-copy-stats"><div><dt>Свободно</dt><dd>${hide(p.cash)}</dd></div><div><dt>Вложено</dt><dd>${hide(p.invested ?? 0)}</dd></div><div><dt>Стоимость позиций сейчас</dt><dd>${hide(p.positions)}</dd></div>
+      <dl class="cb-stats nb-copy-stats"><div><dt>Доступно</dt><dd>${hide(p.cash)}</dd></div><div><dt>Вложено</dt><dd>${hide(p.invested)}</dd></div><div><dt>Стоимость позиций</dt><dd>${hide(p.positions)}</dd></div>
         <div><dt>Открытый результат</dt><dd class="${p.unrealized >= 0 ? "up" : "down"}">${hideBalance ? "••••" : signedUsd(p.unrealized)}</dd></div>
-        <div><dt>Общий результат</dt><dd class="${p.profit >= 0 ? "up" : "down"}">${hideBalance ? "••••" : signedUsd(p.profit)}</dd></div></dl>
+        <div><dt>Результат профиля</dt><dd class="${p.profit >= 0 ? "up" : "down"}">${hideBalance ? "••••" : signedUsd(p.profit)}</dd></div></dl>
       <label class="toggle pause-all"><input type="checkbox" id="cb-pause" ${p.paused ? "checked" : ""}><span></span> Пауза для всех копий</label></section>
     <nav class="tabs">${TABS.map(([k, l]) => `<a href="${withQuery({ tab: k === "copies" ? null : k, status: null })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
     <div id="c-tab"></div>`;

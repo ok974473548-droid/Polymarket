@@ -292,6 +292,14 @@ class AuthTests(unittest.TestCase):
         auth.logout(self.db, token2)
         self.assertIsNone(auth.user_for(self.db, token2))
 
+    def test_preview_user_is_created_once_with_virtual_account(self):
+        first = auth.preview_user(self.db)
+        second = auth.preview_user(self.db)
+        self.assertEqual(first, second)
+        self.assertEqual((first["username"], first["is_admin"]), ("figma_preview", 1))
+        self.assertAlmostEqual(trading.main_account(self.db, first["id"])["balance"], auth.START_BALANCE)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1)
+
     def test_password_rules_and_change(self):
         with self.assertRaises(ValueError):
             auth.setup(self.db, {"username": "ow", "password": "password123"})

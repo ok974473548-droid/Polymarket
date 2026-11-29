@@ -122,7 +122,7 @@ function activityDetail(r, o) {
     ${kv("Акций", r.leader_size != null ? fmtShares(r.leader_size) : "—")}
     ${kv("Цена", cents(r.leader_price))}
     ${kv(o.buy ? "Вложил" : "Получил", usd(o.lead), "tx-total")}
-    ${o.buy && r.leader_size != null ? kv("К выигрышу", usd(r.leader_size)) : ""}
+    ${o.buy && r.leader_size != null ? kv("Выплата при выигрыше", usd(r.leader_size)) : ""}
     ${r.leader_ts ? kv("Время", dateTime(r.leader_ts)) : ""}</div></section>`;
   let ours;
   if (r.status === "filled") {
@@ -133,7 +133,7 @@ function activityDetail(r, o) {
       ${kv("Сумма по цене", usd(gross))}
       ${kv("Комиссия", r.fee != null ? usd(r.fee) : "—")}
       ${kv(o.buy ? "Всего вложили" : "Получили на счёт", usd(r.amount), "tx-total")}
-      ${o.buy ? kv("К выигрышу", usd(r.shares)) : ""}</div></section>`;
+      ${o.buy ? kv("Выплата при выигрыше", usd(r.shares)) : ""}</div></section>`;
   } else {
     const plan = r.amount != null ? kv("Собирались вложить", usd(r.amount)) : r.shares != null ? kv("Собирались продать", fmtShares(r.shares) + " акций") : "";
     ours = `<section><h4>Наша копия</h4><div class="tx-kv">${kv("Копия", r.status === "failed" ? "не получилась" : "не делалась")}${plan}</div></section>`;
@@ -170,7 +170,7 @@ export function betsTable(rows, status = "") {
   // Closed copies: the value is what came back, the last column is the outcome.
   const closedOnly = status === "closed";
   return `<table class="table tx-table tx-bets"><thead><tr><th>Рынок</th><th>Игрок</th><th class="num">Ср. → ${closedOnly ? "выход" : "текущая"}</th>
-    <th class="num">Вложено</th><th class="num">${closedOnly ? "Получено" : "Стоимость"}</th><th class="num">${closedOnly ? "Итог" : "К выигрышу"}</th>
+    <th class="num">Вложено</th><th class="num">${closedOnly ? "Получено" : "Стоимость"}</th><th class="num">${closedOnly ? "Итог" : "Выплата при выигрыше"}</th>
     <th class="c-more"><span class="sr">Подробности</span></th></tr></thead><tbody>
     ${rows.map((r) => {
       const open = r.status === "open";
@@ -189,7 +189,7 @@ export function betsTable(rows, status = "") {
         <td class="num c-price nowrap">${cents(r.entry)} → ${cents(exit)}</td>
         <td class="num c-a" data-label="Вложено">${money(usd(r.cost), sold)}</td>
         <td class="num c-b" data-label="${open ? "Стоимость" : "Получено"}">${nowCell}</td>
-        <td class="num c-c" data-label="${open ? "К выигрышу" : "Итог"}">${last}</td>${toggleCell}</tr>
+        <td class="num c-c" data-label="${open ? "Выплата при выигрыше" : "Итог"}">${last}</td>${toggleCell}</tr>
         <tr class="tx-detail" hidden><td colspan="7">${betDetail(r)}</td></tr>`;
     }).join("")}</tbody></table>`;
 }

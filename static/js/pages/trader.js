@@ -3,7 +3,7 @@ import { $, api, avatar, bar, CATEGORY_NAMES, cents, compact, dateTime, errorBox
 import { lineChart } from "../chart.js";
 import { playerDialog } from "./autopilot.js";
 
-const TABS = [["chart", "График"], ["positions", "Позиции"], ["categories", "Категории"], ["trades", "Сделки"]];
+const TABS = [["chart", "Обзор", "chart"], ["positions", "Результаты", "wallet"], ["categories", "Категории", "tag"], ["trades", "История сделок", "trend"]];
 let chart = null;
 
 const info = (t) => `<span class="info" title="${esc(t)}">${icon("info", 13)}</span>`;
@@ -12,9 +12,9 @@ export async function traderPage(main, wallet) {
   wallet = wallet.toLowerCase();
   const q = route().q;
   const tab = TABS.some((t) => t[0] === q.get("tab")) ? q.get("tab") : "chart";
-  main.innerHTML = `<nav class="nb-breadcrumb" aria-label="Навигация по участникам"><a href="/traders">Трейдеры</a><span>/</span><span>Профиль</span></nav><div class="profile nb-trader-profile"><aside class="pside" id="pside">${'<div class="sk-block tall"></div>'}</aside>
-    <section class="pmain"><nav class="tabs" aria-label="Разделы профиля">${TABS.map(([k, l]) =>
-      `<a href="${withQuery({ tab: k === "chart" ? null : k, cursor: null })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
+  main.innerHTML = `<nav class="nb-breadcrumb" aria-label="Навигация по игрокам"><a href="/traders">Трейдеры</a><span>/</span><span>Профиль</span></nav><div class="profile nb-trader-profile"><section class="pside" id="pside">${'<div class="sk-block tall"></div>'}</section>
+    <section class="pmain"><nav class="tabs p-tabs" aria-label="Разделы профиля">${TABS.map(([k, l, ic]) =>
+      `<a href="${withQuery({ tab: k === "chart" ? null : k, cursor: null })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${icon(ic, 15)} ${l}</a>`).join("")}</nav>
     <div id="ptab"></div></section></div>`;
   let data;
   try {
@@ -36,34 +36,36 @@ function side(d) {
   const s = d.stats || {};
   const name = s.name || short(d.wallet);
   document.title = name + " · Nebula";
-  const pnl = d.overall?.pnl ?? s.pnl ?? d.profile?.pnl;
+  // Prefer Polymarket's wallet-wide economic result over the leaderboard snapshot.
+  const pnl = d.profile?.pnl ?? d.overall?.pnl ?? s.pnl;
+  const resultWord = pnl > 0 ? "Заработал" : pnl < 0 ? "Потерял" : "Результат";
   const ready = s.stats_at != null;
   const calc = '<span class="calc">считается</span>';
   const streak = s.streak;
   const streakTxt = streak == null || streak === 0 ? "—" : `<span class="badge ${streak > 0 ? "badge-green" : "badge-red"}">${Math.abs(streak)} дн. ${streak > 0 ? "прибыли" : "убытка"}</span>`;
   $("#pside").innerHTML = `
-    <div class="p-id">${avatar(d.wallet, s.image, name, 40)}<h1>${esc(name)}</h1>${d.overall?.rank ? `<span class="rank-chip">#${num(d.overall.rank)}</span>` : ""}
-      <button class="icon-btn" data-copyaddr="${d.wallet}" title="Скопировать адрес">${icon("copy", 15)}</button></div>
-    ${s.tags?.length ? `<div class="ttags">${tagChips(s.tags)}</div>` : ""}
-    <div class="p-pnl ${pnl >= 0 ? "up" : "down"}">${usd(pnl)}</div><small class="muted">Общий PnL</small>
-    ${ready ? `<div class="p-bar">${bar(s.gains, s.losses).replace('class="gl"', 'class="gl gl-wide"')}<small>PnL за всё время</small></div>` : ""}
-    <div class="p-actions"><a class="btn btn-primary" href="/copy-trading/new?leader=${d.wallet}">${icon("copy", 15)} Копировать</a>${starBtn("trader", d.wallet, name, s.image, true).replace("star-btn", "star-btn btn")}</div>
-    <dl class="p-stats">
-      <div><dt>Общий PnL ${info("Прибыль и убыток по всем позициям (Polymarket)")}</dt><dd>${pnlBadge(pnl, 2)}</dd></div>
+    <div class="p-hero-top"><div class="p-id">${avatar(d.wallet, s.image, name, 52)}<div class="p-who"><span class="p-kicker">Профиль игрока</span>
+      <div><h1>${esc(name)}</h1>${d.overall?.rank ? `<span class="rank-chip">#${num(d.overall.rank)}</span>` : ""}</div>
+      <button class="p-address" data-copyaddr="${d.wallet}" title="Скопировать адрес">${short(d.wallet)} ${icon("copy", 13)}</button></div></div>
+      <div class="p-actions"><a class="btn btn-primary" href="/copy-trading/new?leader=${d.wallet}">${icon("copy", 15)} Копировать</a>${starBtn("trader", d.wallet, name, s.image, true).replace("star-btn", "star-btn btn")}</div></div>
+    <div class="p-hero-grid"><section class="p-balance"><span>${resultWord} за всё время</span><div class="p-pnl ${pnl >= 0 ? "up" : "down"}">${signedUsd(pnl || 0)}</div>
+      <small>${ready ? "за всё время на Polymarket" : "статистика считается"}</small>
+      ${ready ? `<div class="p-bar">${bar(s.gains, s.losses).replace('class="gl"', 'class="gl gl-wide"')}</div>` : ""}</section>
+    <dl class="p-stats p-primary-stats">
+      <div><dt>Зафиксировано ${info("Результат уже закрытых частей позиций; общий итог Polymarket также учитывает комиссии и корректировки")}</dt><dd class="${(d.profile?.realized || 0) >= 0 ? "up" : "down"}">${d.profile?.realized != null ? signedUsd(d.profile.realized) : "—"}</dd></div>
+      <div><dt>Ещё открыто ${info("Текущий результат частей позиций, которые ещё не закрыты")}</dt><dd class="${(d.profile?.unrealized || 0) >= 0 ? "up" : "down"}">${d.profile?.unrealized != null ? signedUsd(d.profile.unrealized) : "—"}</dd></div>
       <div><dt>Стоимость позиций ${info("Текущая стоимость открытых позиций")}</dt><dd>${d.networth != null ? `<span class="badge badge-green">${compact(d.networth)}</span>` : "—"}</dd></div>
-      <div><dt>Сумма прибыли ${info("Сумма PnL прибыльных позиций")}</dt><dd class="up">${ready ? "+" + compact(s.gains).slice(1) : calc}</dd></div>
-      <div><dt>Сумма убытков ${info("Сумма PnL убыточных позиций")}</dt><dd class="down">${ready ? "-" + compact(Math.abs(s.losses || 0)).slice(1) : calc}</dd></div>
       <div><dt>Win rate ${info("Доля позиций с положительным результатом")}</dt><dd>${ready ? winBadge(s.win_rate) : calc}</dd></div>
       <div><dt>Активные позиции ${info("Открытые сейчас позиции")}</dt><dd>${ready ? num(s.active) : calc}</dd></div>
+    </dl></div>
+    <div class="p-hero-foot"><div>${s.tags?.length ? `<div class="ttags">${tagChips(s.tags)}</div>` : '<span class="muted small">Без тематических меток</span>'}</div>
+    <dl class="p-stats p-detail-stats">
       <div><dt>Всего позиций ${info("Все позиции кошелька" + (s.partial ? "; у очень крупных кошельков считается не больше 35 тыс." : ""))}</dt><dd>${ready ? num(s.positions) + (s.partial ? "+" : "") : calc}</dd></div>
-    </dl>
-    <a class="btn btn-block" href="https://polymarket.com/profile/${d.wallet}" target="_blank" rel="noopener noreferrer">${icon("ext", 14)} Профиль на Polymarket</a>
-    <dl class="p-stats">
       <div><dt>Эффективность капитала (30д) ${info("PnL за 30 дней к объёму торгов за 30 дней")}</dt><dd>${s.cap_eff_30d != null ? pctRaw(s.cap_eff_30d, 2) : "—"}</dd></div>
       <div><dt>Текущая серия ${info("Дни подряд с ростом или падением PnL")}</dt><dd>${streakTxt}</dd></div>
       ${d.profile?.join_date ? `<div><dt>На Polymarket с</dt><dd>${new Date(d.profile.join_date * 1000).toLocaleDateString("ru-RU")}</dd></div>` : ""}
       ${d.profile?.volume != null ? `<div><dt>Объём торгов</dt><dd>${compact(d.profile.volume)}</dd></div>` : ""}
-    </dl>`;
+    </dl><a class="btn" href="https://polymarket.com/profile/${d.wallet}" target="_blank" rel="noopener noreferrer">${icon("ext", 14)} Polymarket</a></div>`;
   $("[data-copyaddr]").onclick = async () => {
     try {
       await navigator.clipboard.writeText(d.wallet);
@@ -118,6 +120,7 @@ async function positionsTab(host, wallet) {
     <select id="pos-status" class="input-sm"><option value="open">Активные позиции</option><option value="closed" ${status === "CLOSED" ? "selected" : ""}>Закрытые позиции</option></select>
     <select id="pos-sort" class="input-sm"><option value="CURRENT_VALUE">По стоимости</option><option value="TOTAL_PNL">По PnL</option><option value="TIMESTAMP">По дате</option></select>
     <select id="pos-event" class="input-sm"><option value="">Все события</option></select></div>
+    <div class="position-summary" id="pos-summary"></div>
     <div class="tablewrap" id="pos-table">${'<div class="sk-block tall"></div>'}</div><div class="center"><button class="btn" id="pos-more" hidden>Загрузить ещё</button></div>`;
   $("#pos-sort").value = sort;
   $("#pos-status").onchange = (e) => go(withQuery({ status: e.target.value === "closed" ? "closed" : null, sort: null }));
@@ -151,12 +154,31 @@ async function positionsTab(host, wallet) {
       $("#pos-table").innerHTML = '<p class="muted pad">Позиций нет.</p>';
       return;
     }
-    const maxPnl = Math.max(...list.map((r) => Math.abs(r.total_pnl || 0)), 1);
-    $("#pos-table").innerHTML = `<table class="table"><thead><tr><th>Событие</th><th>Позиция</th><th class="num">Текущая стоимость</th><th class="num">Вложено</th><th class="num">PnL</th></tr></thead><tbody>
-      ${list.map((r) => `<tr><td><a class="ev-cell" href="/event/${esc(r.event_slug)}">${thumb(r.icon, 28)}<span>${esc(r.title)}</span></a></td>
-        <td><span class="pill ${String(r.outcome).toLowerCase() === "no" ? "pill-red" : "pill-green"}">${esc(r.outcome)}</span> <small class="muted">${cents(r.avg_price)} → ${cents(r.current_price)}</small></td>
-        <td class="num">${usd(r.current_value)}</td><td class="num">${usd(r.total_cost_usdc)}</td>
-        <td class="num"><div class="pnl-cell">${minibar(Math.abs(r.total_pnl || 0), maxPnl, (r.total_pnl || 0) >= 0 ? "green" : "red")}<span class="${(r.total_pnl || 0) >= 0 ? "up" : "down"}">${signedUsd(r.total_pnl || 0)}</span></div></td></tr>`).join("")}</tbody></table>`;
+    const totals = list.reduce((a, r) => {
+      a.cost += r.total_cost_usdc || 0;
+      a.value += r.current_value || 0;
+      a.pnl += r.total_pnl || 0;
+      a.win += status === "OPEN" ? r.current_size || 0 : r.total_size || 0;
+      return a;
+    }, { cost: 0, value: 0, pnl: 0, win: 0 });
+    const shownValue = status === "OPEN" ? totals.value : Math.max(0, totals.cost + totals.pnl);
+    $("#pos-summary").innerHTML = `<article><span>Поставил</span><b>${usd(totals.cost)}</b><small>по показанным позициям</small></article>
+      <article class="${totals.pnl >= 0 ? "good" : "bad"}"><span>${status === "OPEN" ? "Вышло бы сейчас" : "Вышло в итоге"}</span><b>${usd(shownValue)}</b>
+        <small class="${totals.pnl >= 0 ? "up" : "down"}">${signedUsd(totals.pnl)} к ставке</small></article>
+      <article><span>${status === "OPEN" ? "Если выиграет" : "Если бы выиграл"}</span><b>${usd(totals.win)}</b><small>выплата по $1 за акцию</small></article>`;
+    $("#pos-table").innerHTML = `<table class="table position-table"><thead><tr><th>Рынок и исход</th><th class="num">Поставил</th>
+      <th class="num">${status === "OPEN" ? "Вышло бы сейчас" : "Вышло в итоге"}</th><th class="num">${status === "OPEN" ? "Если выиграет" : "Если бы выиграл"}</th></tr></thead><tbody>
+      ${list.map((r) => {
+        const value = status === "OPEN" ? r.current_value : Math.max(0, (r.total_cost_usdc || 0) + (r.total_pnl || 0));
+        const win = status === "OPEN" ? r.current_size || 0 : r.total_size || 0;
+        return `<tr><td><a class="ev-cell" href="/event/${esc(r.event_slug)}">${thumb(r.icon, 28)}<span>${esc(r.title)}
+          <small><span class="pill ${String(r.outcome).toLowerCase() === "no" ? "pill-red" : "pill-green"}">${esc(r.outcome)}</span> вход ${cents(r.avg_price)}</small></span></a></td>
+        <td class="num" data-label="Поставил"><div class="position-result"><b>${usd(r.total_cost_usdc)}</b><small>${fmtShares(r.total_size)} акций</small></div></td>
+        <td class="num" data-label="${status === "OPEN" ? "Вышло бы сейчас" : "Вышло в итоге"}"><div class="position-result"><b>${usd(value)}</b>
+          <small class="${(r.total_pnl || 0) >= 0 ? "up" : "down"}">${signedUsd(r.total_pnl || 0)}${r.percent_pnl == null ? "" : " · " + pctRaw(r.percent_pnl, 1)}</small></div></td>
+        <td class="num" data-label="${status === "OPEN" ? "Если выиграет" : "Если бы выиграл"}"><div class="position-result position-win"><b>${usd(win)}</b>
+          <small>${fmtShares(win)} акций × $1</small></div></td></tr>`;
+      }).join("")}</tbody></table>`;
   }
   $("#pos-more").onclick = load;
   load();
@@ -181,9 +203,28 @@ async function categoriesTab(host, wallet) {
   }
 }
 
-export function tradesTable(rows, { withTrader = false, showTags = false } = {}) {
+export function tradesTable(rows, { withTrader = false, showTags = false, compactView = false, positionByToken = new Map() } = {}) {
   const maxV = Math.max(...rows.map((r) => (r.size || 0) * (r.price || 0)), 1);
   const maxS = Math.max(...rows.map((r) => r.size || 0), 1);
+  if (compactView) return `<table class="table trades-table trades-compact"><thead><tr><th>Время</th><th>Рынок и сделка</th>
+    <th class="num">Поставил</th><th class="num">Вышло</th><th class="num">Если выиграет</th></tr></thead><tbody>
+    ${rows.map((r) => {
+      const v = (r.size || 0) * (r.price || 0);
+      const buy = r.side === "BUY";
+      const p = positionByToken.get(String(r.token_id)) || positionByToken.get(`c:${r.condition_id}:${r.outcome_index}`);
+      const marked = buy && p?.current_price != null ? (r.size || 0) * p.current_price : null;
+      const delta = marked == null ? null : marked - v;
+      return `<tr><td class="nowrap small">${dateTime(r.timestamp)}</td><td><a class="ev-cell" href="/event/${esc(r.event_slug)}">${thumb(r.icon, 24)}
+        <span>${esc(r.title)}<small><span class="pill ${String(r.outcome).toLowerCase() === "no" ? "pill-red" : "pill-green"}">${esc(r.outcome)}</span>
+          <span class="side ${buy ? "buy" : "sell"}">${buy ? "Покупка" : "Продажа"}</span> по ${cents(r.price)}</small></span></a></td>
+        <td class="num" data-label="Поставил"><div class="trade-money">${buy ? `<b>${usd(v, v < 10 ? 2 : 0)}</b><small>${fmtShares(r.size)} акций</small>` : '<span class="muted">—</span>'}</div></td>
+        <td class="num" data-label="Вышло"><div class="trade-money">${buy
+          ? marked == null ? '<span class="muted">ещё нет данных</span>' : `<b>${usd(marked)}</b><small class="${delta >= 0 ? "up" : "down"}">${signedUsd(delta)}${p.status === "CLOSED" ? " по итогу" : " сейчас"}</small>`
+          : `<b>${usd(v, v < 10 ? 2 : 0)}</b><small>получил при продаже</small>`}</div></td>
+        <td class="num" data-label="Если выиграет"><div class="trade-money">${buy
+          ? `<b class="trade-win">${usd(r.size || 0)}</b><small>${fmtShares(r.size)} акций × $1</small>`
+          : '<span class="muted">позиция продана</span>'}</div></td></tr>`;
+    }).join("")}</tbody></table>`;
   return `<table class="table trades-table"><thead><tr><th>Время</th>${withTrader ? "<th>Трейдер</th>" : ""}<th>Сторона</th><th>Рынок</th><th>Исход</th><th class="num">Сумма</th><th class="num">Цена</th><th class="num">Акции</th></tr></thead><tbody>
     ${rows.map((r) => {
       const v = (r.size || 0) * (r.price || 0);
@@ -203,15 +244,29 @@ async function tradesTab(host, wallet) {
   const side = ["BUY", "SELL"].includes(q.get("side")) ? q.get("side") : "";
   host.innerHTML = `<div class="filters-row"><div class="seg">${[["", "Все"], ["BUY", "Покупки"], ["SELL", "Продажи"]].map(([k, l]) =>
     `<a href="${withQuery({ side: k || null })}" class="${side === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div></div>
+    <p class="trade-note">${icon("info", 14)} Здесь показаны отдельные покупки и продажи. Сколько игрок заработал или потерял по рынку, смотрите во вкладке «Результаты».</p>
     <div class="tablewrap" id="tr-table"><div class="sk-block tall"></div></div><div class="center"><button class="btn" id="tr-more" hidden>Загрузить ещё</button></div>`;
   let rows = [], cursor = "";
+  const positions = Promise.all([["OPEN", "CURRENT_VALUE"], ["CLOSED", "TIMESTAMP"]].map(([status, sort]) =>
+    api(`/api/trader/positions?wallet=${wallet}&status=${status}&sort=${sort}&limit=50`).then(unwrap).catch(() => ({ rows: [] }))
+  )).then((parts) => {
+    const map = new Map();
+    for (const p of parts.flatMap((part) => part.rows || [])) {
+      map.set(String(p.token_id), p);
+      map.set(`c:${p.condition_id}:${p.outcome_index}`, p);
+    }
+    return map;
+  });
   async function load() {
     try {
-      const res = unwrap(await api(`/api/trader/trades?wallet=${wallet}&side=${side}&cursor=${encodeURIComponent(cursor)}`));
+      const [res, positionByToken] = await Promise.all([
+        api(`/api/trader/trades?wallet=${wallet}&side=${side}&cursor=${encodeURIComponent(cursor)}`).then(unwrap),
+        positions,
+      ]);
       rows = rows.concat(res.rows);
       cursor = res.next || "";
       $("#tr-more").hidden = !cursor;
-      $("#tr-table").innerHTML = rows.length ? tradesTable(rows) : '<p class="muted pad">Сделок нет.</p>';
+      $("#tr-table").innerHTML = rows.length ? tradesTable(rows, { compactView: true, positionByToken }) : '<p class="muted pad">Сделок нет.</p>';
     } catch (e) {
       $("#tr-table").innerHTML = errorBox(e, false);
     }

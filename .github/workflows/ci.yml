@@ -8,4 +8,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: PYTHONPATH=.:tests python -m unittest tests.test_trading tests.test_autopilot tests.test_data tests.test_speed -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python syntax
+        run: python -m compileall -q app.py kontur tests
+      - name: Full Python test suite
+        run: PYTHONPATH=.:tests python -m unittest discover -s tests -p 'test_*.py' -q
+      - name: Local HTTP and virtual-ledger smoke test
+        run: python scripts/smoke_nebula.py
+      - name: JavaScript syntax
+        run: find static/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Virtual account summary tests
+        run: node --test tests/frontend_finance.test.mjs
+      - name: HTML and required static files
+        run: python -c "from pathlib import Path; s=Path('static/index.html').read_text(); assert 'nebula-workspace.css' in s and Path('static/css/nebula-workspace.css').is_file()"

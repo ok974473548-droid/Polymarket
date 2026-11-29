@@ -1,5 +1,6 @@
 """News parsing, trader statistics, rating listing and HTTP routes (Polymarket calls are mocked)."""
 import json
+import os
 import tempfile
 import threading
 import time
@@ -162,6 +163,15 @@ class RoutesTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(req)
         self.assertEqual(e.exception.code, 403)
+
+    def test_figma_preview_origin_is_narrowly_allowed(self):
+        with patch.dict(os.environ, {"FIGMA": "1", "FIGMA_PUBLIC_URL": "https://preview.example/app"}, clear=False):
+            self.assertTrue(app.origin_allowed("https://preview.example", "127.0.0.1:8787"))
+            self.assertFalse(app.origin_allowed("https://evil.example", "127.0.0.1:8787"))
+            self.assertFalse(app.origin_allowed("http://preview.example", "127.0.0.1:8787"))
+        with patch.dict(os.environ, {"FIGMA": "", "FIGMA_PUBLIC_URL": "https://preview.example"}, clear=False):
+            self.assertFalse(app.origin_allowed("https://preview.example", "127.0.0.1:8787"))
+        self.assertTrue(app.origin_allowed("http://127.0.0.1:8787", "127.0.0.1:8787"))
 
     def test_upstream_error_maps_to_502(self):
         with patch.object(pm, "event_by_slug", side_effect=pm.UpstreamError("down")):

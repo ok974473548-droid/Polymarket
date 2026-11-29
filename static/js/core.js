@@ -94,7 +94,7 @@ export function thumb(url, size = 40, cls = "") {
 
 // ------------------------------------------------------------ icons (lucide-style strokes)
 const P = {
-  logo: '<path d="M3 17l5-6 4 4 7-9"/><path d="M14 6h5v5"/>',
+  logo: '<circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/><ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-24 12 12)"/><path d="M17.8 5.3 18.4 7l1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z" fill="currentColor" stroke="none"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
   down: '<path d="m6 9 6 6 6-6"/>', up: '<path d="m18 15-6-6-6 6"/>',
