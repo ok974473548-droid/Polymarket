@@ -112,6 +112,20 @@ class ListingTest(unittest.TestCase):
         res = traders.listing(self.db, {"tag": "top10"})
         self.assertEqual(res["total"], 10)
 
+    def test_nebula_score_and_form_views(self):
+        # 1.28.0: the "for copying" view orders by Nebula's scout score; unscouted wallets go last, with no score
+        for i, score in ((5, 80.0), (12, 65.0)):
+            self.db.execute("""INSERT INTO scout_wallets(wallet, added, profiled, kind, score, metrics) VALUES(?,?,?,?,?,?)""",
+                            (BOARD[i]["wallet"], time.time(), time.time(), "directional", score, '{"n": 40, "wins": 25, "wr": 0.62, "roi": 0.08}'))
+        self.db.execute("UPDATE wallets SET pnl_15d=? WHERE wallet=?", (500.0, BOARD[7]["wallet"]))
+        res = traders.listing(self.db, {"sort": "score", "size": "10"})
+        self.assertEqual([r["score"] for r in res["rows"][:3]], [80.0, 65.0, None])
+        self.assertEqual(res["rows"][0]["kind_label"], "Направленный")
+        self.assertEqual(traders.listing(self.db, {"sort": "pnl_15d", "size": "10"})["rows"][0]["wallet"], BOARD[7]["wallet"])
+        brief = traders.scout_brief(self.db, BOARD[5]["wallet"])
+        self.assertEqual((brief["score"], brief["n"], brief["wins"]), (80.0, 40, 25))
+        self.assertIsNone(traders.scout_brief(self.db, BOARD[0]["wallet"]))
+
 
 class RoutesTest(unittest.TestCase):
     @classmethod

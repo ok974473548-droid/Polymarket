@@ -14,6 +14,7 @@ import zlib
 
 from . import db as store
 from . import polymarket as pm
+from . import scout
 
 TOP = 200
 BOARDS = ["overall", "sports", "crypto", "politics"]
@@ -238,7 +239,8 @@ def wallet_row(db, wallet):
 
 
 SORTS = {"rank": "b.rank", "positions": "w.positions", "active": "w.active", "gains": "w.gains", "losses": "w.losses",
-         "win": "w.win_rate", "networth": "w.networth", "pnl": "b.pnl", "volume": "b.volume", "name": "b.name"}
+         "win": "w.win_rate", "networth": "w.networth", "pnl": "b.pnl", "volume": "b.volume", "name": "b.name",
+         "pnl_15d": "w.pnl_15d", "score": "s.score"}
 RANGES = {"pnl": "b.pnl", "networth": "w.networth", "active": "w.active", "gains": "w.gains",
           "losses": "w.losses", "positions": "w.positions", "win": "w.win_rate"}
 
@@ -274,12 +276,14 @@ def listing(db, q):
     size = size if size in {10, 25, 50, 100} else 25
     page = max(1, int(q.get("page") or 1)) if str(q.get("page") or "1").isdigit() else 1
     sql = f"""SELECT b.rank, b.wallet, b.name, b.image, b.pnl, b.volume, w.positions, w.active, w.gains, w.losses, w.wins,
-              w.win_rate, w.networth, w.pnl_15d, w.pct_15d, w.streak, w.join_date, w.partial, w.stats_at
-              FROM board b LEFT JOIN wallets w ON w.wallet=b.wallet WHERE {' AND '.join(where)}"""
+              w.win_rate, w.networth, w.pnl_15d, w.pct_15d, w.streak, w.join_date, w.partial, w.stats_at,
+              s.kind, CASE WHEN s.profiled IS NULL THEN NULL ELSE s.score END AS score
+              FROM board b LEFT JOIN wallets w ON w.wallet=b.wallet LEFT JOIN scout_wallets s ON s.wallet=b.wallet WHERE {' AND '.join(where)}"""
     rows = store.rows(db.execute(sql + f" ORDER BY {SORTS[sort]} IS NULL, {SORTS[sort]} {direction}, b.rank", params))
     tag = q.get("tag")
     for r in rows:
         r["tags"] = tags_for(r, r["rank"] if category == "overall" else None)
+        r["kind_label"] = scout.TYPES.get(r["kind"], r["kind"]) if r.get("kind") else None
     if tag in TAGS:
         rows = [r for r in rows if tag in r["tags"]]
     total = len(rows)
@@ -290,6 +294,17 @@ def listing(db, q):
     return {"rows": rows[(page - 1) * size: page * size], "total": total, "page": page, "size": size, "sort": sort,
             "dir": direction.lower(), "category": category, "tab": tab, "ranges": ranges, "ready": ready,
             "tags": TAGS}
+
+
+def scout_brief(db, wallet):
+    """Nebula's own look at a wallet (1.28.0): type of player and score, with the facts behind them, when scouted."""
+    row = db.execute("SELECT kind, score, profiled, metrics FROM scout_wallets WHERE wallet=?", (wallet,)).fetchone()
+    if not row or row[2] is None:
+        return None
+    m = json.loads(row[3] or "{}")
+    return {"kind": row[0], "kind_label": scout.TYPES.get(row[0], row[0]), "score": row[1], "profiled": row[2],
+            "n": m.get("n") or 0, "wins": m.get("wins") or 0, "wr": m.get("wr"), "roi": m.get("roi"),
+            "recent_n": m.get("recent_n") or 0, "hold_days": m.get("hold_days")}
 
 
 def hot(db, limit=10):

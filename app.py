@@ -148,7 +148,8 @@ def trader_view(db, wallet):
         value = pm.value(db, wallet)["data"]
     except (pm.UpstreamError, LookupError, ValueError):
         value = w.get("networth")
-    return {"wallet": wallet, "stats": w, "overall": overall, "profile": stats, "networth": value}
+    return {"wallet": wallet, "stats": w, "overall": overall, "profile": stats, "networth": value,
+            "scout": traders.scout_brief(db, wallet)}
 
 
 def trader_positions(db, query):

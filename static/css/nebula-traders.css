@@ -1,0 +1,197 @@
+/* Nebula 1.28.0 — раздел «Трейдеры»: список с подборками и кольцами, профиль с оценкой Nebula,
+   ставки «Поставлено / Стоит сейчас / При выигрыше» с ценовой линейкой, категории карточками, сделки по дням. */
+
+/* ---------- общие элементы: кольцо и полоса «выиграно / проиграно» */
+.tr-ring { position: relative; display: inline-grid; place-items: center; width: var(--size); height: var(--size); flex: none; vertical-align: middle; }
+.tr-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tr-ring circle { fill: none; stroke-width: 3.5; }
+.tr-ring .trk { stroke: rgba(255, 255, 255, .08); }
+.tr-ring .arc { stroke-linecap: round; transition: stroke-dashoffset .8s cubic-bezier(.2, .8, .2, 1); }
+.tr-ring b { position: relative; font-size: calc(var(--size) * .3); font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.tr-wl { display: block; height: 5px; border-radius: 9px; background: rgba(255, 113, 134, .55); overflow: hidden; margin: 8px 0 6px; }
+.tr-wl i { display: block; height: 100%; background: linear-gradient(90deg, #3fcf8e, var(--green)); border-radius: 9px 0 0 9px; }
+.mb-brand i { background: var(--brand-grad); }
+
+/* ---------- список: подборки */
+.tr-pulse { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 4px 0 22px; }
+.tr-pulse-card { padding: 14px 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--border); box-shadow: var(--surface-shadow); min-width: 0; }
+.tr-pulse-card header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; color: var(--text2); font-weight: 650; }
+.tr-pulse-card header span { display: inline-flex; align-items: center; gap: 6px; }
+.tr-pulse-card header a { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 2px; }
+.tr-pulse-row { display: grid; grid-template-columns: 14px 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 6px; border-radius: 12px; transition: background .15s ease; }
+.tr-pulse-row:hover { background: rgba(255, 255, 255, .045); }
+.tr-pulse-row em { font-style: normal; font-size: 12px; color: var(--muted); font-weight: 700; }
+.tr-pulse-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 14px; }
+.tr-pulse-row b { font-variant-numeric: tabular-nums; font-size: 14px; }
+.tr-score small { color: var(--muted); font-weight: 500; font-size: 11px; }
+
+/* ---------- список: управление */
+.tr-controls { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.tr-views a { display: inline-flex; align-items: center; gap: 6px; }
+.tr-tools { display: flex; gap: 8px; align-items: center; }
+.tr-tools .search-mini input { width: 180px; }
+.tr-cats { margin-bottom: 4px; }
+.tr-view-note { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; margin: 2px 0 12px; }
+.filters-dd .count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--brand); color: #fff; font-size: 11px; }
+
+/* ---------- список: строки рейтинга */
+.tr-table td { vertical-align: middle; }
+.tr-table .tr-rank-h, .tr-table .tr-rank-c { width: 44px; text-align: center; }
+.tr-table .trader-cell { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tr-table .trader-cell > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tr-table .trader-cell b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+.tr-table .trader-cell small { color: var(--muted); font-size: 12px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.tr-table .tr-res b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.tr-table .tr-res .lb-bar { display: block; margin: 6px 0 0 auto; width: 110px; }
+.tr-win { display: inline-flex; align-items: center; gap: 8px; }
+.tr-win small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.tr-table .w-star { width: 40px; }
+@media (max-width: 760px) {
+  .tr-pulse { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .tr-tools { width: 100%; }
+  .tr-tools .search-mini { flex: 1; }
+  .tr-tools .search-mini input { width: 100%; }
+  .tr-views { width: 100%; display: flex; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .tr-views a { white-space: nowrap; flex: none; }
+  /* строка рейтинга — карточка: место, имя и результат; ниже — 15 дней, выигрыши и оценка */
+  .tr-table thead { display: none; }
+  .tr-table, .tr-table tbody { display: block; }
+  .tr-table tr { display: grid; grid-template-columns: 30px repeat(3, minmax(0, 1fr)); grid-template-areas: "rank who who res" ". d15 win score"; gap: 10px 10px; padding: 12px; border-bottom: 1px solid var(--border); align-items: center; }
+  .tr-table td { display: block; padding: 0 !important; border: 0 !important; min-width: 0; }
+  .tr-table .tr-rank-c { grid-area: rank; width: auto; }
+  .tr-table .tr-who { grid-area: who; }
+  .tr-table .tr-res { grid-area: res; text-align: right; }
+  .tr-table .tr-res .lb-bar { width: 72px; }
+  .tr-table td[data-label="15 дней"] { grid-area: d15; text-align: left; }
+  .tr-table td[data-label="Выигрыши"] { grid-area: win; text-align: left; }
+  .tr-table td[data-label="Оценка"] { grid-area: score; text-align: right; }
+  .tr-table td[data-label="В игре"], .tr-table .w-star { display: none !important; }
+  .tr-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 11px; display: block; margin-bottom: 3px; }
+  .tr-table td[data-label="Результат"]::before { display: none; }
+  .tr-table .tr-win small { display: none; }
+  .tr-table .tr-ring { --size: 30px !important; }
+  .tr-table .trader-cell b { max-width: 150px; }
+}
+
+/* ---------- профиль: шапка */
+.tp-hero { display: grid; gap: 16px; padding: 22px; border-radius: 26px; background: var(--card); border: 1px solid var(--border); box-shadow: var(--surface-shadow); margin-bottom: 18px; position: relative; }
+.tp-id { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.tp-id > .av { border-radius: 18px; box-shadow: 0 0 0 3px rgba(159, 122, 234, .25); }
+.tp-who { flex: 1 1 260px; min-width: 0; }
+.tp-who h1 { margin: 0; font-size: clamp(24px, 3vw, 32px); letter-spacing: -.03em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.tp-sub { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 6px; color: var(--muted); font-size: 13px; }
+.tp-sub .p-address { padding: 2px 8px; }
+.tp-kind { padding: 2px 9px; border-radius: 99px; background: var(--brand-soft); color: #d9c8ff; font-size: 12px; font-weight: 650; }
+.tp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn.icon-only { width: 40px; padding: 0; justify-content: center; }
+.tp-figs { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tp-fig { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 18px; background: var(--well); border: 1px solid var(--border); min-width: 0; container-type: inline-size; }
+.tp-fig > span { color: var(--muted); font-size: 12.5px; display: flex; align-items: center; gap: 5px; }
+.tp-fig > b { font-size: clamp(20px, 12cqi, 28px); font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tp-fig.tp-main > b { font-size: clamp(24px, 11cqi, 44px); }
+.tp-fig small { color: var(--muted); font-size: 12px; }
+.tp-fig small a { color: var(--link); }
+.tp-ringfig > div { display: flex; align-items: center; gap: 12px; }
+.tp-facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.tp-facts div { display: flex; gap: 8px; align-items: baseline; padding: 6px 12px; border-radius: 99px; background: rgba(255, 255, 255, .03); border: 1px solid var(--border); }
+.tp-facts dt { color: var(--muted); font-size: 12px; }
+.tp-facts dd { margin: 0; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* ---------- профиль: оценка Nebula */
+.tp-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; border-radius: 18px;
+  background: linear-gradient(120deg, rgba(159, 122, 234, .12), rgba(236, 72, 153, .06)); border: 1px solid var(--brand-line); }
+.tp-verdict.good { background: linear-gradient(120deg, rgba(94, 231, 160, .1), rgba(159, 122, 234, .08)); border-color: rgba(94, 231, 160, .3); }
+.tpv-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.tpv-body p { margin: 2px 0; font-size: 13.5px; color: var(--text2); }
+.tpv-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px !important; color: var(--muted) !important; }
+.tpv-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- профиль: вкладки */
+.tp-card { padding: 16px; border-radius: 22px; background: var(--card); border: 1px solid var(--border); }
+.tp-card .pplot { border: 0; background: none; box-shadow: none; padding: 0; }
+.tp-ribbon { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--well); }
+.tp-ribbon-k { color: var(--muted); font-size: 12px; }
+.tp-ribbon div { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.tp-ribbon div span { color: var(--text2); }
+.tp-ribbon b { font-variant-numeric: tabular-nums; }
+.tp-ribbon b.muted { font-weight: 500; }
+.tp-bar-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.tp-bar-row .search-mini input { width: 200px; }
+.tp-sort { flex-direction: row !important; align-items: center; gap: 8px; margin-left: auto; color: var(--muted); }
+.tp-hint { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; margin: 0; }
+
+/* итог по ставкам */
+.tp-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.tp-sum:empty { display: none; }
+.tp-sum article { padding: 14px 16px; border-radius: 18px; background: var(--well); border: 1px solid var(--border); display: grid; gap: 4px; min-width: 0; }
+.tp-sum article.win { border-color: rgba(94, 231, 160, .28); background: linear-gradient(140deg, rgba(94, 231, 160, .08), transparent); }
+.tp-sum article.loss { border-color: rgba(255, 113, 134, .28); }
+.tp-sum span { color: var(--muted); font-size: 12.5px; }
+.tp-sum b { font-size: 22px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.tp-sum small { color: var(--muted); font-size: 12px; }
+
+/* ставка: рынок слева, три суммы справа */
+.tp-bets, .tp-trades { display: grid; gap: 8px; }
+.tpb, .tpt { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: center; padding: 12px 14px; border-radius: 16px;
+  background: rgba(255, 255, 255, .025); border: 1px solid var(--border); transition: border-color .15s ease, background .15s ease; }
+.tpb:hover, .tpt:hover { border-color: var(--border-strong); background: rgba(159, 122, 234, .05); }
+.tpb-market { display: flex; gap: 12px; align-items: center; min-width: 0; color: inherit; }
+.tpb-market > span { display: grid; gap: 4px; min-width: 0; }
+.tpb-market b { font-weight: 650; font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tpb-market small { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tpb-money { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; text-align: right; }
+.tpb-money > div { display: grid; gap: 2px; }
+.tpb-money .wide { grid-column: 1 / -1; }
+.tpb-money span { color: var(--muted); font-size: 11.5px; }
+.tpb-money b { font-variant-numeric: tabular-nums; font-size: 15px; white-space: nowrap; }
+.tpb-money small { font-size: 12px; }
+.tpb-money .win b { color: var(--green); }
+/* ценовая линейка: $0…$1, метка входа, заливка до текущей цены */
+.tp-track { position: relative; display: block; height: 6px; max-width: 260px; margin-top: 2px; border-radius: 9px; background: rgba(255, 255, 255, .07); }
+.tp-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 9px; background: linear-gradient(90deg, rgba(94, 231, 160, .35), var(--green)); }
+.tp-track.down i { background: linear-gradient(90deg, rgba(255, 113, 134, .35), var(--red)); }
+.tp-track em { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 2px rgba(11, 7, 18, .9); }
+
+/* сделки по дням */
+.tp-day { margin: 10px 2px 2px; font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+.tp-day:first-child { margin-top: 0; }
+.tpt { grid-template-columns: 48px minmax(0, 1fr) 380px; }
+.tpt time { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* категории */
+.tp-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.tp-cat { padding: 16px; border-radius: 18px; background: var(--well); border: 1px solid var(--border); display: grid; gap: 6px; }
+.tp-cat.best { border-color: rgba(94, 231, 160, .35); background: linear-gradient(150deg, rgba(94, 231, 160, .09), transparent 70%); }
+.tp-cat header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tp-cat-res { font-size: 24px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.tp-cat dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; margin: 2px 0 6px; }
+.tp-cat dt { color: var(--muted); font-size: 11.5px; }
+.tp-cat dd { margin: 0; font-weight: 700; font-size: 13.5px; }
+.tp-empty { margin-top: 4px; }
+
+@media (max-width: 1100px) {
+  .tp-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tp-fig.tp-main { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .tp-hero { padding: 16px; border-radius: 22px; }
+  .tp-actions { width: 100%; }
+  .tp-actions .btn-primary { flex: 1; }
+  .tp-verdict { grid-template-columns: auto minmax(0, 1fr); }
+  .tp-figs .tp-fig:last-child { grid-column: 1 / -1; }
+  .tp-id > .av { width: 52px !important; height: 52px !important; }
+  .tp-who { flex: 1 1 0; }
+  .tpv-actions { grid-column: 1 / -1; }
+  .tp-sum { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .tp-sum article:last-child { grid-column: 1 / -1; }
+  .tpb, .tpt { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .tpt { grid-template-columns: 44px minmax(0, 1fr); }
+  .tpt .tpb-money { grid-column: 1 / -1; }
+  .tpb-money { grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: left; gap: 8px; }
+  .tpb-money b { font-size: 14px; }
+  .tpb-money small { white-space: normal; }
+  .tp-sort { margin-left: 0; }
+  .tp-bar-row .search-mini { flex: 1; }
+  .tp-bar-row .search-mini input { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .tr-ring .arc { transition: none; } }
