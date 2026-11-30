@@ -1,6 +1,7 @@
 // Page modules load on demand. A navigation owns one mounted main element and scope.
 import { $, errorBox, loadSession, onRoute, pageScope, render, route, state, toast } from "./core.js";
 import { footer, header, hotStrip, mobileBar, setupPage } from "./layout.js";
+import { captureHorizontalScroll, restoreHorizontalScroll } from "./page-lifecycle.js";
 
 const TITLES = { "": "Аналитика Polymarket", traders: "Трейдеры", markets: "Рынки", "copy-trading": "Копирование", portfolio: "Портфель",
   watchlist: "Избранное", tags: "Теги", search: "Поиск", api: "API", autopilot: "Автопилот",
@@ -50,7 +51,7 @@ async function draw(options = {}) {
   const point = options.scroll || (lastPath === null ? history.state?.nebulaScroll : null) || { x: scrollX, y: scrollY };
   const preserve = options.keepScroll ?? (lastPath === path || (lastPath === null && point.y > 0));
   const scrollSelectors = ".tabs, .cat-tabs, .chips";
-  const horizontal = preserve && lastPath === path ? [...old.querySelectorAll(scrollSelectors)].map((element) => element.scrollLeft) : [];
+  const horizontal = preserve && lastPath === path ? captureHorizontalScroll(old, scrollSelectors) : new Map();
   const oldHeight = old.getBoundingClientRect().height;
   const oldTop = old.getBoundingClientRect().top + scrollY;
   mounted?.dispose();
@@ -60,6 +61,14 @@ async function draw(options = {}) {
   main.innerHTML = '<div class="sk-block tall" aria-label="Загрузка страницы"></div>';
   old.replaceWith(main);
   const scope = mounted = pageScope(main);
+  const touched = new WeakSet();
+  const touchStrip = (event) => {
+    const strip = event.target.closest?.(scrollSelectors);
+    if (strip && main.contains(strip)) touched.add(strip);
+  };
+  for (const type of ["pointerdown", "touchstart", "wheel", "keydown"]) {
+    main.addEventListener(type, touchStrip, { capture: true, passive: true, signal: scope.signal });
+  }
   state.pageSignal = scope.signal;
   state.pageLoadedAt = Date.now();
   if (!preserve) scrollTo({ left: 0, top: 0, behavior: "instant" });
@@ -78,15 +87,13 @@ async function draw(options = {}) {
     main.innerHTML = errorBox(error);
   } finally {
     if (scope.active()) {
-      main.removeAttribute("aria-busy");
       // Hold the document height until child requests finish. Shrinking it to a
       // loading skeleton used to clamp mobile scroll to the top on every tab change.
       const frame = requestAnimationFrame(() => {
         if (!scope.active()) return;
         main.style.minHeight = "";
-        main.querySelectorAll(scrollSelectors).forEach((element, index) => {
-          if (!element.scrollLeft && horizontal[index]) element.scrollLeft = horizontal[index];
-        });
+        restoreHorizontalScroll(main, scrollSelectors, horizontal, touched);
+        main.removeAttribute("aria-busy");
       });
       scope.onDispose(() => cancelAnimationFrame(frame));
     }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MutationBarrier, RequestPool } from "../static/js/request-pool.js";
-import { pageScope, ScrollHistory, trackPageRequest } from "../static/js/page-lifecycle.js";
+import { captureHorizontalScroll, pageScope, restoreHorizontalScroll, ScrollHistory, trackPageRequest } from "../static/js/page-lifecycle.js";
 
 const deferred = () => {
   let resolve, reject;
@@ -9,6 +9,24 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 const tick = () => new Promise((resolve) => queueMicrotask(resolve));
+
+const strip = (classes, left) => ({ tagName: "NAV", id: "", dataset: {}, classList: classes.split(" "), scrollLeft: left, getAttribute: () => null });
+const stripRoot = (...elements) => ({ querySelectorAll: () => elements });
+
+test("tab navigation restores a strip even when CSS snapping initialized it at a nonzero offset", () => {
+  const before = captureHorizontalScroll(stripRoot(strip("tabs ap-tabs", 160), strip("chips", 40)), "strips");
+  const tab = strip("ap-tabs tabs", 5);
+  restoreHorizontalScroll(stripRoot(strip("cat-tabs", 0), tab), "strips", before);
+  assert.equal(tab.scrollLeft, 160, "inserting another strip must not change the saved identity");
+});
+
+test("horizontal restoration preserves a user's newer gesture and also restores saved zero", () => {
+  const before = captureHorizontalScroll(stripRoot(strip("tabs", 0), strip("chips", 120)), "strips");
+  const tabs = strip("tabs", 5), chips = strip("chips", 240);
+  restoreHorizontalScroll(stripRoot(tabs, chips), "strips", before, new WeakSet([chips]));
+  assert.equal(tabs.scrollLeft, 0);
+  assert.equal(chips.scrollLeft, 240);
+});
 
 test("concurrent identical GETs share one request; settled balances are never cached", async () => {
   let calls = 0;

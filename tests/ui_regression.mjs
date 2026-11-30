@@ -41,7 +41,7 @@ async function exercise(name, browserType, viewport, mobile) {
   const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
-  const errors = [], unknown = [], requests = [], counts = new Map();
+  const errors = [], unknown = [], requests = [], counts = new Map(), diagnostics = {};
   let priceRevision = 0, apDelay = 0, writes = 0;
   const mainAccount = account(1, "main", "Основной счёт"), pilotAccount = account(2, "copy", "Автопилот"), copyAccount = account(3, "copy", "Политика");
   const positions = Array.from({ length: 60 }, (_, i) => ({ token: String(i + 1), condition: String(i + 100), event_slug: `fixture-${i}`, title: `Тестовый рынок ${i + 1}: произойдёт ли событие?`, outcome: "Yes", image: "", avg: .4, price: .5, shares: 20, cost: 8, value: 10, pnl: 2, to_win: 20, updated: now - i }));
@@ -96,6 +96,16 @@ async function exercise(name, browserType, viewport, mobile) {
   const ready = () => page.waitForFunction(() => document.querySelector("#main h1") && !document.querySelector("#main").hasAttribute("aria-busy"));
   const navigate = async (url) => { await page.evaluate(async (url) => (await import("/static/js/core.js")).go(url), url); await ready(); };
   const refresh = async () => page.evaluate(async () => (await import("/static/js/core.js")).pageScope(document.querySelector("#main")).update());
+  const scrollSnapshot = () => page.evaluate(() => ({
+    y: scrollY, x: scrollX, left: document.querySelector(".ap-tabs")?.scrollLeft,
+    height: document.documentElement.scrollHeight, viewport: { width: innerWidth, height: innerHeight },
+    busy: document.querySelector("#main")?.hasAttribute("aria-busy"),
+    strips: [...document.querySelectorAll("#main .tabs, #main .cat-tabs, #main .chips")].map((element) => ({
+      id: element.id, classes: element.className, left: element.scrollLeft,
+      width: element.clientWidth, scrollWidth: element.scrollWidth,
+      snap: getComputedStyle(element).scrollSnapType,
+    })),
+  }));
   try {
     await page.goto(base + "/autopilot?tab=team");
     await ready();
@@ -106,15 +116,17 @@ async function exercise(name, browserType, viewport, mobile) {
     // A tab change must hold the old document height throughout slow data loading.
     await page.evaluate(() => { scrollTo(0, 600); document.querySelector(".ap-tabs").scrollLeft = 160; });
     await page.waitForTimeout(150);
-    const before = await page.evaluate(() => ({ y: scrollY, left: document.querySelector(".ap-tabs").scrollLeft }));
+    const before = diagnostics.tabBefore = await scrollSnapshot();
     apDelay = 500;
     await page.evaluate(async () => (await import("/static/js/core.js")).go("/autopilot?tab=team&view=bench", { keepScroll: true }));
     await page.waitForTimeout(150);
-    assert.ok(await page.evaluate(() => scrollY) > 450, "loading skeleton must not reset mobile scroll");
+    diagnostics.tabLoading = await scrollSnapshot();
+    assert.ok(diagnostics.tabLoading.y > 450, `loading skeleton must not reset mobile scroll: ${JSON.stringify(diagnostics.tabLoading)}`);
     await ready();
     await page.waitForTimeout(100);
-    assert.ok(Math.abs(await page.evaluate(() => scrollY) - before.y) < 4, "tab switch must preserve vertical scroll");
-    assert.ok(Math.abs(await page.evaluate(() => document.querySelector(".ap-tabs").scrollLeft) - before.left) < 4, "tab switch must preserve the navigation strip");
+    const after = diagnostics.tabAfter = await scrollSnapshot();
+    assert.ok(Math.abs(after.y - before.y) < 4, `tab switch must preserve vertical scroll: before=${before.y}, actual=${after.y}`);
+    assert.ok(Math.abs(after.left - before.left) < 4, `tab switch must preserve the navigation strip: before=${before.left}, actual=${after.left}; ${JSON.stringify({ before, after })}`);
     apDelay = 0;
 
     // An update that arrives after the user scrolls must not restore old scrollY.
@@ -202,9 +214,12 @@ async function exercise(name, browserType, viewport, mobile) {
     results.push({ browser: name, viewport, checks: 9, status: "passed" });
     console.log(`${name}: 9 UI regression scenarios passed`);
   } catch (error) {
+    diagnostics.failure = await scrollSnapshot().catch((snapshotError) => ({ error: snapshotError.message }));
+    const report = { browser: name, error: error.stack, diagnostics, errors, unknown, requests };
+    console.error("UI_REGRESSION_FAILURE " + JSON.stringify(report));
     await mkdir(path.join(root, "test-results"), { recursive: true });
     await page.screenshot({ path: path.join(root, "test-results", `${name}-failure.png`), fullPage: true }).catch(() => {});
-    await writeFile(path.join(root, "test-results", `${name}-failure.json`), JSON.stringify({ error: error.stack, errors, unknown, requests }, null, 2));
+    await writeFile(path.join(root, "test-results", `${name}-failure.json`), JSON.stringify(report, null, 2));
     throw error;
   } finally { await context.close(); await browser.close(); }
 }
