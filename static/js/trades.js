@@ -109,7 +109,7 @@ export function activityTable(rows, opts) {
       const why = r.status === "filled" ? null : reasonShort(r);
       const badge = r.status === "filled" ? `<span class="badge badge-green">${opts.filled || "Скопировано"}</span>`
         : r.status === "waiting" ? `<span class="badge badge-gold" title="${esc(r.reason || "")}">Ждёт цену</span>`
-        : `<span class="badge ${r.status === "failed" ? "badge-red" : "badge-gray"}" title="${esc(r.reason || "")}">${esc(why.label)}</span>`;
+        : `<span class="badge ${r.status === "failed" ? "badge-red" : "badge-gray"}" title="${esc(r.reason || "")}">${esc(why.label)}${r.group_n > 1 ? ` ×${r.group_n}` : ""}</span>`;
       const side = `<span class="side ${buy ? "buy" : "sell"}">${buy ? "Купил" : "Продал"}${out ? ` «${esc(out)}»` : ""}</span>`;
       // A buy: money in and what it pays if the outcome wins ($1 a share). A sale: money received.
       const leadCell = lead == null ? "—" : money(usd(lead), buy ? `к выигрышу ${usd(r.leader_size)}` : "получено");

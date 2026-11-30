@@ -5,11 +5,14 @@ import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
 import { header, needLogin } from "../layout.js";
 import { patchHTML, setText } from "../dom-update.js";
 import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
+import { bridge, contributions, dayBars, delayHistogram, digest, drawdownScale, equitySvg, funnel, journal, LOG_FILTERS, nearMiss, pathStrip, reasonGroup,
+  reasonsBar, riskNeedsBanner, rulesSentence, signalStats } from "./autopilot-ui.js";
 import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
 
-const TABS = [["overview", "Обзор", "pilot"], ["team", "Команда", "users"], ["candidates", "Кандидаты", "search"],
-  ["trades", "Сделки", "trend"], ["analytics", "Аналитика", "chart"], ["settings", "Настройки", "sliders"]];
-const LEGACY_TABS = { roster: "team", bench: "team", bets: "trades", activity: "trades", log: "overview", history: "analytics" };
+// 1.29: six tabs — the result first; candidates live inside the team (the path of a player), the journal has its own tab
+const TABS = [["overview", "Обзор", "pilot"], ["team", "Команда", "users"], ["trades", "Сделки", "trend"],
+  ["decisions", "Решения", "clock"], ["analytics", "Результаты", "chart"], ["settings", "Правила", "sliders"]];
+const LEGACY_TABS = { roster: "team", bench: "team", candidates: "team", bets: "trades", activity: "trades", log: "decisions", history: "analytics" };
 const refreshPage = (main) => { if (pageScope(main).active()) render(); };
 
 const p100 = (v, d = 0) => (v == null || !isFinite(v) ? "—" : (v * 100).toFixed(d).replace(".", ",") + "%");
@@ -103,15 +106,11 @@ export async function autopilotPage(main) {
   if (!d.account) return intro(main, d);
   autopilotSnapshots.set(main, d);
   const s = d.settings, a = d.account, st = d.stats;
-  main.innerHTML = `<section class="ap-command ${d.enabled ? "beam-on" : ""}"><i class="ap-beam" aria-hidden="true"></i>
-      <div class="ap-orbit" aria-hidden="true"><span>${icon("pilot", 24)}</span></div>
-      <div class="ap-command-copy"><div class="ap-eyebrow"><i class="${d.enabled ? "on" : ""}"></i>${d.enabled ? "Система работает" : "Система на паузе"} · обновлено сейчас</div>
-        <h1>Автопилот</h1><p>Команда виртуальных трейдеров, которую Nebula отбирает, проверяет и обновляет автоматически.</p></div>
-      <div class="ap-controls"><label class="toggle ap-switch"><input type="checkbox" id="ap-on" ${d.enabled ? "checked" : ""}><span></span><b>${d.enabled ? "Работает" : "Выключен"}</b></label>
-        <button class="btn" id="ap-settings">${icon("sliders", 15)} Настроить</button></div></section>
-    <nav class="tabs ap-tabs" aria-label="Разделы автопилота">${TABS.map(([k, l, ic]) => `<a href="${withQuery({ tab: k === "overview" ? null : k, view: null, status: null })}" class="${tab === k ? "cur" : ""}" ${tab === k ? 'aria-current="page"' : ""} data-keep-scroll>${icon(ic, 15)} ${l}${
+  const policy = () => riskNeedsBanner(d, trialBudgetExhausted(d)) ? riskSummary(d) : "";
+  main.innerHTML = `${bridge(d)}
+    <nav class="tabs ap-tabs" aria-label="Разделы автопилота">${TABS.map(([k, l, ic]) => `<a href="${withQuery({ tab: k === "overview" ? null : k, view: null, status: null, reason: null })}" class="${tab === k ? "cur" : ""}" ${tab === k ? 'aria-current="page"' : ""} data-keep-scroll>${icon(ic, 15)} ${l}${
       k === "team" ? ` <span class="count">${d.players.active.length + d.players.bench.length}</span>` : ""}</a>`).join("")}</nav>
-    <div id="ap-policy-status">${riskSummary(d)}</div><div id="ap-tab"></div>`;
+    <div id="ap-policy-status">${policy()}</div><div id="ap-tab"></div>`;
   $("#ap-on").onchange = async (e) => {
     const control = e.target, requested = control.checked;
     control.disabled = true;
@@ -131,7 +130,7 @@ export async function autopilotPage(main) {
   };
   const host = $("#ap-tab");
   const drawTab = async (update = false) => {
-    const renderer = { overview: overviewTab, team: teamTab, candidates: candidatesTab, trades: tradesTab, analytics: analyticsTab, settings: settingsTab }[tab];
+    const renderer = { overview: overviewTab, team: teamTab, trades: tradesTab, decisions: decisionsTab, analytics: analyticsTab, settings: settingsTab }[tab];
     await renderer(host, d, main, update);
   };
   host.onclick = (e) => onPlayerAction(e, main);
@@ -142,13 +141,18 @@ export async function autopilotPage(main) {
     if (!scope.active() || !next.account) return;
     d = next;
     autopilotSnapshots.set(main, d);
+    const fresh = document.createElement("template");
+    fresh.innerHTML = bridge(d);
+    const old = $(".ap-bridge");
+    if (old) {
+      patchHTML(old, fresh.content.firstElementChild.innerHTML, { preserve: [".ap-controls"] });
+      old.classList.toggle("beam-on", d.enabled);
+    }
     const on = $("#ap-on");
     if (on) on.checked = d.enabled;
     setText(main, ".ap-switch b", d.enabled ? "Работает" : "Выключен");
-    $(".ap-command")?.classList.toggle("beam-on", d.enabled);
-    patchHTML($(".ap-eyebrow"), `<i class="${d.enabled ? "on" : ""}"></i>${d.enabled ? "Система работает" : "Система на паузе"} · обновлено сейчас`);
     setText(main, ".ap-tabs .count", d.players.active.length + d.players.bench.length);
-    patchHTML($("#ap-policy-status"), riskSummary(d));
+    patchHTML($("#ap-policy-status"), policy());
     await drawTab(true);
   });
 }
@@ -170,72 +174,60 @@ function teamPreview(c, d) {
 
 async function overviewTab(host, d, main, update = false) {
   const $ = (selector, root = host) => root.querySelector(selector);
-  const s = d.settings, a = d.account, st = d.stats;
-  const copySize = d.share * s.copy_pct / 100;
-  patchHTML(host, `<div class="ap-overview">
-    <section class="card ap-wallet">
-      <div class="ap-card-label">${icon("wallet", 15)} Капитал автопилота · виртуальный</div>
-      <div class="ap-wallet-total"><b data-roll="${esc(usd(a.total))}" data-roll-in data-head-figure>${usd(a.total)}</b><span class="${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)} за всё время</span></div>
-      ${moneyBar(a)}
-      <div class="ap-wallet-actions"><button class="btn btn-sm" id="ap-transfer">${icon("arrow", 14)} Перевести</button>
+  const a = d.account;
+  const win = ["1w", "1m", "all"].includes(route().q.get("w")) ? route().q.get("w") : "1m";
+  patchHTML(host, `<div class="ap2-grid">
+    <section class="card ap2-curve"><div class="ap2-head"><h2>Капитал автопилота</h2>
+        <div class="seg">${[["1w", "7Д"], ["1m", "1М"], ["all", "Всё"]].map(([k, l]) => `<a href="${withQuery({ w: k === "1m" ? null : k })}" class="${win === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div></div>
+      <div id="ap-curve"><div class="sk-rows"></div></div>
+      <div class="ap2-money">${moneyBar(a)}<div class="ap-wallet-actions"><button class="btn btn-sm" id="ap-transfer">${icon("arrow", 14)} Перевести</button>
         <button class="btn btn-sm" data-deposit data-account="${a.id}">${icon("plus", 14)} Пополнить</button>
-        <button class="btn btn-sm" data-withdraw data-account="${a.id}">${icon("bank", 14)} Вывести</button></div>
-    </section>
-    <section class="ap-metrics">
-      <article class="card ap-metric"><span>Результат копий</span><b class="${a.profit >= 0 ? "up" : "down"}" data-roll="${esc(signedUsd(a.profit))}">${signedUsd(a.profit)}</b><small>${st.closed ? `${st.wins} из ${st.closed} решённых выиграны` : "Ждём первые результаты"}</small></article>
-      <article class="card ap-metric"><span>Вложено в копии</span><b>${usd(a.invested)}</b><small>Себестоимость открытых позиций</small></article>
-      <article class="card ap-metric"><span>Стоимость открытых копий</span><b>${usd(a.positions)}</b><small>${num(st.open)} копий · ${st.waiting ? `${num(st.waiting)} ждут цену` : "цены получены"}</small></article>
-      <article class="card ap-metric"><span>Открытый результат</span><b class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</b><small>Не зафиксирован · базовая копия до ограничений ${usd(copySize)}</small></article>
-    </section>
-    <section class="card ap-team-glance"><div class="ap-section-head"><div><span class="ap-card-label">${icon("users", 15)} Команда</span>
-      <h2>${d.players.active.length} из ${s.active_count} мест занято</h2></div><a class="btn btn-sm" href="${withQuery({ tab: "team" })}">Открыть команду ${icon("right", 13)}</a></div>
-      <div class="ap-people">${d.players.active.length ? d.players.active.slice(0, 5).map((c) => teamPreview(c, d)).join("") :
-        `<div class="ap-empty-inline">${icon("search", 18)} Nebula проверяет кандидатов для первого состава</div>`}</div></section>
-    <section class="card ap-pulse"><div class="ap-card-label">${icon("sparkle", 15)} Пульс системы</div>
-      <div class="ap-steps" aria-label="Путь игрока">${[["Поиск", d.scout.total > 0], ["Отбор", d.scout.profiled > 0], ["Испытание", d.players.bench.length > 0], ["Состав", d.players.active.length > 0]].map(([l, on]) => `<span class="${on ? "on" : ""}">${l}</span>`).join("")}</div>
-      <div class="ap-pulse-list"><div><span>Проверено профилей</span><b>${num(d.scout.profiled)} / ${num(d.scout.total)}</b></div>
-        <div><span>На испытании</span><b>${num(d.players.bench.length)}</b></div><div><span>Замен за сутки</span><b>${d.swaps_today} / ${s.max_swaps_per_day}</b></div>
-        <div><span>Последний пересмотр</span><b>${d.reviewed ? ago(d.reviewed) : "скоро"}</b></div></div>
-      <button class="btn btn-sm btn-block" id="ap-review">${icon("sparkle", 14)} Пересмотреть состав сейчас</button></section>
-    <section class="card ap-timeline"><div class="ap-section-head"><div><span class="ap-card-label">${icon("clock", 15)} Последние решения</span><h2>Что делает автопилот</h2></div></div>
-      <div id="ap-timeline"><div class="sk-line"></div><div class="sk-line"></div><div class="sk-line"></div></div></section>
-    <section class="card ap-risk"><div class="ap-card-label">${icon("shield", 15)} Рамки стратегии</div>
-      <div class="ap-risk-grid"><div><span>Лимит события</span><b>${num(s.event_cap_pct)}%</b><small>${usd((a.total * s.event_cap_pct) / 100)}</small></div>
-        <div><span>Игроков</span><b>${s.active_count}</b><small>доля ${usd(d.share)}</small></div>
-        <div><span>Цена входа</span><b>${s.copy_mode === "limit" ? "Лимитная" : "Рыночная"}</b><small>${s.copy_mode === "limit" ? `ожидание ${s.limit_wait_min} мин` : `допуск ${cents(s.copy_slip)}`}</small></div></div></section>
-    </div>`, { preserve: update ? ["#ap-timeline"] : [] });
+        <button class="btn btn-sm" data-withdraw data-account="${a.id}">${icon("bank", 14)} Вывести</button></div></div></section>
+    <section class="card ap2-day"><div class="ap2-head"><h2>За сутки</h2><a class="small" href="${withQuery({ tab: "decisions" })}">Все решения ${icon("right", 12)}</a></div>
+      <div id="ap-digest"><div class="sk-line"></div><div class="sk-line"></div><div class="sk-line"></div></div>
+      <div class="ap2-head"><h3>Сигналы за неделю</h3><a class="small" href="${withQuery({ tab: "trades" })}">Сделки ${icon("right", 12)}</a></div>
+      <div id="ap-funnel"></div></section>
+    <section class="card ap2-contrib"><div class="ap2-head"><h2>Вклад игроков</h2><span class="muted small">результат копий за всё время</span></div>
+      ${contributions([...d.players.active, ...(d.players.retired || [])], lifetimeCopies)}</section>
+    </div>`, { preserve: update ? ["#ap-curve", "#ap-digest", "#ap-funnel"] : [] });
   $("#ap-transfer").onclick = () => transferDialog(a, () => refreshPage(main));
-  $("#ap-review").onclick = async () => {
-    await api("/api/autopilot/review", {});
-    toast("Пересмотр запущен. Решения появятся в ленте");
-  };
-  try {
-    const rows = await api("/api/autopilot/log");
-    patchHTML($("#ap-timeline"), rows.length ? rows.slice(0, 6).map((r) => `<div class="ap-timeline-row" data-key="${r.id ?? r.at + ":" + r.kind}"><span class="log-ic">${icon(LOG_ICONS[r.kind] || "info", 14)}</span>
-      <div><p>${esc(r.text)}</p><small>${dateTime(r.at)}</small></div>${r.wallet ? `<button class="link-btn" data-detail="${r.wallet}">Подробнее</button>` : ""}</div>`).join("")
-      : '<div class="ap-empty-inline">Решений пока нет — система собирает данные.</div>');
-  } catch (e) {
-    if (update || !pageScope(host).active()) throw e;
-    patchHTML($("#ap-timeline"), `<p class="muted">${esc(e.message)}</p>`);
-  }
+  const scope = pageScope(host);
+  const [hist, log, events] = await Promise.all([
+    api(`/api/account/history?id=${a.id}&window=${win}`, undefined, { signal: scope.signal }).catch(() => []),
+    api("/api/autopilot/log", undefined, { signal: scope.signal }).catch(() => []),
+    api("/api/autopilot/events", undefined, { signal: scope.signal }).catch(() => []),
+  ]);
+  if (!scope.active()) return;
+  const now = Date.now() / 1000;
+  const cw = $("#ap-curve").clientWidth || 640;
+  patchHTML($("#ap-curve"), equitySvg(hist, log, { width: Math.max(300, Math.min(900, cw)), height: cw < 500 ? 200 : 230 }));
+  patchHTML($("#ap-digest"), digest(signalStats(events, now - 86400), log.filter((r) => r.at >= now - 86400), d));
+  const week = signalStats(events, now - 7 * 86400);
+  patchHTML($("#ap-funnel"), week.total ? funnel(week) + reasonsBar(week) : '<div class="ap-empty-inline">За неделю игроки из состава не торговали.</div>');
 }
 
 function teamTab(host, d, main, update = false) {
   const $ = (selector, root = host) => root.querySelector(selector);
-  const old = route().q.get("tab");
-  const view = route().q.get("view") === "bench" || old === "bench" ? "bench" : "roster";
-  patchHTML(host, `<div class="ap-subnav"><div><h2>Команда</h2><p>Состав работает с виртуальным капиталом, скамейка проходит испытание без денег.</p></div>
-    <div class="seg"><a href="${withQuery({ tab: "team", view: null })}" class="${view === "roster" ? "cur" : ""}">Состав <span class="count">${d.players.active.length}/${d.settings.active_count}</span></a>
-      <a href="${withQuery({ tab: "team", view: "bench" })}" class="${view === "bench" ? "cur" : ""}">Скамейка <span class="count">${d.players.bench.length}/${d.settings.bench_size}</span></a></div></div>
-    <div id="ap-team-view"></div>`, { preserve: update ? ["#ap-team-view"] : [] });
-  return (view === "bench" ? benchTab : rosterTab)($("#ap-team-view"), d, main, update);
+  const q = route().q, old = q.get("tab");
+  const view = ["bench", "candidates"].includes(q.get("view")) ? q.get("view") : old === "bench" ? "bench" : old === "candidates" ? "candidates" : "roster";
+  patchHTML(host, `<div class="ap-team-top">${pathStrip(d, view, d.scout?.passed ?? null)}
+      <button class="btn btn-sm" id="ap-review">${icon("sparkle", 14)} Пересмотреть состав</button></div>
+    <div id="ap-team-view"></div><div id="ap-near"></div>`, { preserve: update ? ["#ap-team-view", "#ap-near"] : [] });
+  $("#ap-review").onclick = async () => {
+    await api("/api/autopilot/review", {});
+    toast("Пересмотр запущен. Решения появятся во вкладке «Решения»");
+  };
+  if (view === "candidates" && !update) nearMiss($("#ap-near"), pageScope(host).signal);
+  if (!update) api("/api/autopilot/candidates?passed=1", undefined, { signal: pageScope(host).signal })
+    .then((r) => { const el = $("#ap-path-cand"); if (el) el.textContent = num(r.total); }).catch(() => {});
+  return (view === "bench" ? benchTab : view === "candidates" ? candidatesTab : rosterTab)($("#ap-team-view"), d, main, update);
 }
 
 function tradesTab(host, d, main, update = false) {
   const $ = (selector, root = host) => root.querySelector(selector);
   const old = route().q.get("tab");
   const view = route().q.get("view") === "positions" || old === "bets" ? "positions" : "signals";
-  patchHTML(host, `<div class="ap-subnav"><div><h2>Сделки</h2><p>Сигналы игроков, решения автопилота и состояние виртуальных позиций.</p></div>
+  patchHTML(host, `<div class="ap-subnav ap-subnav-slim">
     <div class="seg"><a href="${withQuery({ tab: "trades", view: null, status: null })}" class="${view === "signals" ? "cur" : ""}">Сигналы</a>
       <a href="${withQuery({ tab: "trades", view: "positions", status: null })}" class="${view === "positions" ? "cur" : ""}">Позиции</a></div></div>
     <div id="ap-trades-view"></div>`, { preserve: update ? ["#ap-trades-view"] : [] });
@@ -244,31 +236,62 @@ function tradesTab(host, d, main, update = false) {
 
 function analyticsTab(host, d, main, update = false) {
   const $ = (selector, root = host) => root.querySelector(selector);
-  const st = d.stats;
-  patchHTML(host, `<div class="ap-subnav"><div><h2>Аналитика</h2><p>Результаты виртуальных копий и отдельная историческая проверка правил.</p></div></div>
-    <div class="ap-analytics-strip"><article class="card"><span>Доля выигрышей</span><b>${p100(st.wr)}</b><small>${st.closed || 0} решённых копий</small></article>
-      <article class="card"><span>Историческая медиана доходности</span><b class="${tone(st.expected_roi, 0.0001, 0)}">${sp100(st.expected_roi)}</b><small>по прошлым сделкам игроков · не прогноз</small></article>
-      <article class="card"><span>Открыто сейчас</span><b>${num(st.open)}</b><small>${num(st.waiting || 0)} ждут цену</small></article></div>
-    <div id="ap-analytics-body"></div>`, { preserve: update ? ["#ap-analytics-body"] : [] });
-  if (!update) return historyTab($("#ap-analytics-body"), d);
+  const st = d.stats, a = d.account;
+  patchHTML(host, `<div class="ap-analytics-strip">
+      <article class="card"><span>За всё время</span><b class="${tone(a.profit, 0.0001, 0)}">${signedUsd(a.profit || 0)}</b><small>закрытые копии и оценка открытых</small></article>
+      <article class="card"><span>Копий в плюс</span><b>${st.closed ? `${num(st.wins)} из ${num(st.closed)}` : "—"}</b><small>${st.closed ? p100(st.wr) + " решённых копий" : "ждём первые результаты"}</small></article>
+      <article class="card"><span>Открыто сейчас</span><b>${num(st.open)}</b><small>${usd(a.positions)} по рынку${st.waiting ? ` · ${num(st.waiting)} ждут цену` : ""}</small></article></div>
+    <section class="card"><div class="ap2-head"><h2>Результат по дням</h2><span class="muted small">последние 30 дней</span></div><div id="ap-days"><div class="sk-rows"></div></div></section>
+    <section class="card"><div class="ap2-head"><h2>Вклад игроков</h2><span class="muted small">результат копий за всё время</span></div>${contributions([...d.players.active, ...(d.players.retired || [])], lifetimeCopies)}</section>
+    <details class="card ap-bt-wrap"><summary><b>Проверка правил на истории</b> <span class="muted small">приближённая, не прогноз</span></summary><div id="ap-analytics-body"></div></details>`, { preserve: update ? ["#ap-days", "#ap-analytics-body"] : [] });
+  if (update) return;
+  api(`/api/account/history?id=${a.id}&window=1m`, undefined, { signal: pageScope(host).signal }).then((pts) => {
+    if (pageScope(host).active()) patchHTML($("#ap-days"), dayBars(pts));
+  }).catch(() => patchHTML($("#ap-days"), '<div class="ap-empty-inline">История счёта недоступна.</div>'));
+  $(".ap-bt-wrap").addEventListener("toggle", (e) => { if (e.target.open && !$("#ap-analytics-body").childElementCount) historyTab($("#ap-analytics-body"), d); });
+}
+
+// ------------------------------------------------------------------ decisions
+async function decisionsTab(host, d, main, update = false) {
+  const $ = (selector, root = host) => root.querySelector(selector);
+  const filter = LOG_FILTERS.some(([k]) => k === route().q.get("kind")) ? route().q.get("kind") : "";
+  patchHTML(host, `<div class="ap-dec-head"><div class="seg">${LOG_FILTERS.map(([k, l]) => `<a href="${withQuery({ kind: k || null })}" class="${filter === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div>
+      <p class="muted small">Что и почему сделал автопилот. Нажмите на запись — подробности.</p></div><div id="ap-journal"><div class="sk-rows"></div></div>`, { preserve: update ? ["#ap-journal"] : [] });
+  try {
+    const rows = await api("/api/autopilot/log", undefined, { signal: pageScope(host).signal });
+    if (!pageScope(host).active()) return;
+    patchHTML($("#ap-journal"), journal(rows, filter));
+  } catch (e) {
+    if (update || !pageScope(host).active()) throw e;
+    $("#ap-journal").innerHTML = errorBox(e, false);
+  }
 }
 
 function settingsTab(host, d, main, update = false) {
   const $ = (selector, root = host) => root.querySelector(selector);
   const s = d.settings, a = d.account;
   const item = (ic, title, value, note) => `<article class="card ap-setting-card"><span class="ap-setting-ic">${icon(ic, 18)}</span><div><small>${title}</small><b>${value}</b><p>${note}</p></div></article>`;
-  patchHTML(host, `<div class="ap-subnav"><div><h2>Настройки стратегии</h2><p>Правила отбора, исполнения и замены игроков собраны в одном месте.</p></div>
-      <button class="btn btn-primary" id="ap-settings-page">${icon("sliders", 15)} Изменить настройки</button></div>
-    <div class="ap-settings-overview">
+  const trial = d.risk?.trial || {};
+  patchHTML(host, `<section class="card ap-rules"><div class="ap2-head"><h2>Стратегия</h2><button class="btn btn-primary btn-sm" id="ap-settings-page">${icon("sliders", 15)} Все настройки</button></div>
+      ${rulesSentence(d)}</section>
+    <div class="ap-rules-grid"><section class="card"><div class="ap2-head"><h3>Просадка</h3></div>${drawdownScale(d)}</section>
+      <section class="card"><div class="ap2-head"><h3>Бюджет испытания</h3></div>
+        <div class="row-between small"><span>Занято новыми игроками</span><b>${trial.used == null ? "—" : usd(trial.used)} из ${trial.budget == null ? "—" : usd(trial.budget)}</b></div>
+        <div class="share-bar"><i style="width:${trial.budget ? Math.min(100, (trial.used / trial.budget) * 100).toFixed(1) : 0}%"></i></div>
+        <p class="muted small">Общий для всех игроков на испытании: ${num(s.trial_budget_pct)}% капитала.</p></section></div>
+    <h3 class="sub-h">Подробно</h3><div class="ap-settings-overview">
       ${item("wallet", "Капитал", `${s.active_count} игроков · копия ${num(s.copy_pct)}%`, `До ${usd((a.total * s.event_cap_pct) / 100)} на одно событие`)}
       ${item("chart", "История", s.history_window === "auto" ? "Авто: 90 → 180 дней" : `${s.history_window} дней`, `От ${s.history_min_events} завершённых событий; окна 7 и 30 дней — для текущей формы`)}
       ${item("trophy", "Отбор", s.selection === "skill" ? "Модельная доходность" : "Доля выигрышей", `${s.min_recent} новых ставок за 14 дней, проскальзывание до ${cents(s.max_slip)}`)}
       ${item("trend", "Исполнение", s.copy_mode === "limit" ? "По цене игрока" : "Сразу по рынку", s.copy_mode === "limit" ? `Лимитная заявка ждёт ${s.limit_wait_min} минут` : `Допуск ${cents(s.copy_slip)} и ${num(s.copy_slip_pct)}%`)}
       ${item("users", "Испытание", `До ${num(s.trial_budget_pct)}% капитала`, `Общий бюджет всех новых игроков · на скамейке ${s.probation_days} дней без вложений`)}
       ${item("swap", "Удержание", s.retention_mode === "legacy" ? "Прежние правила" : "Результат собственных копий", s.retention_mode === "legacy" ? `Серия ${s.loss_streak} проигрышей и доля побед могут вызвать замену` : `До порога — наблюдение и снижение доли; возврат ${num(s.profit_giveback_pct)}% значимой прибыли → пауза покупок`)}
-      ${item("shield", "Общая просадка", `До ${num(s.max_portfolio_drawdown_pct)}%`, "От наблюдаемого максимума с поправкой на переводы; превышение приостанавливает покупки")}</div>
-    <section class="card ap-settings-note">${icon("info", 18)}<div><b>Текущая конфигурация</b><p>Базовая новая копия — до ${usd((d.share * s.copy_pct) / 100)}; состояние игрока и лимиты могут её уменьшить. Предпочтительный срок события — ${s.preferred_horizon_days} дней. Все сделки виртуальные.</p></div></section>`, { preserve: update ? [] : [] });
+      ${item("shield", "Общая просадка", `До ${num(s.max_portfolio_drawdown_pct)}%`, "От пика капитала без учёта пополнений и выводов; превышение останавливает покупки")}</div>`, { preserve: update ? [] : [] });
   $("#ap-settings-page").onclick = () => settingsDialog(d, () => refreshPage(main));
+  host.querySelectorAll("[data-set-open]").forEach((b) => b.onclick = () => {
+    settingsDialog(d, () => refreshPage(main));
+    document.querySelector(`dialog[open] [data-set-tab="${b.dataset.setOpen}"]`)?.click();
+  });
 }
 
 // ------------------------------------------------------------------ first run
@@ -723,30 +746,32 @@ function activeCard(c, s, d) {
   const available = copyAvailability(c, d);
   const status = available.label, statusClass = available.badge;
   const used = c.share ? Math.min(100, (c.used / c.share) * 100) : 0;
-  return `<article class="card pl-card ${c.warnings?.length ? "warn" : ""}" data-key="${c.wallet}">
-    <div class="pl-head">${avatar(c.wallet, c.image, c.name, 40)}<div class="pl-id"><a href="/traders/${c.wallet}"><b>${esc(playerName(c))}</b></a>
+  const mult = available.multiplier;
+  const how = mult >= 0.999 ? "на полную" : mult > 0 ? `на ${num(mult * 100)}%` : "не копирует";
+  // 1.29: one compact row — who, state, result, how much is copied; the rest under «Подробнее»
+  return `<article class="card pl-card pl-row ${c.warnings?.length ? "warn" : ""}" data-key="${c.wallet}">
+    <div class="pl-head">${avatar(c.wallet, c.image, c.name, 36)}<div class="pl-id"><a href="/traders/${c.wallet}"><b>${c.pinned ? icon("pin", 12) + " " : ""}${esc(playerName(c))}</b></a>
       <small>${esc(c.kind_label || "")} · в составе ${days(c.active_since)} дн.</small>
-      <div class="pl-badges"><span class="badge ${statusClass}">${status}</span>${risk?.trial ? '<span class="badge badge-gray">Испытание с лимитом</span>' : ""}${c.pinned ? `<span class="badge badge-gold" title="Защищён от ротации, ограничения риска продолжают действовать">${icon("pin", 12)} Закреплён</span>` : ""}${c.recounting ? '<span class="badge badge-gray" title="Оценка пересчитывается по новым правилам">Пересчёт</span>' : ""}</div></div>
-      ${scoreRing(c.score)}</div>
-    <div class="pl-copy-result"><span>Ваш результат за всё время</span><strong class="${tone(knownCopyPnl(cp), 0, 0)}">${copyPnl(cp)}</strong>
-      <small>${copyValuationNote(cp)}</small></div>
+      <div class="pl-badges"><span class="badge ${statusClass}">${status}</span>${risk?.trial ? '<span class="badge badge-gray">Испытание</span>' : ""}</div></div>
+      <div class="pl-copy-result"><strong class="${tone(knownCopyPnl(cp), 0, 0)}" title="${esc(copyValuationNote(cp))}">${copyPnl(cp)}</strong><span>за всё время</span></div></div>
+    <div class="pl-share"><span>Копирует ${how}</span><div class="share-bar"><i style="width:${used}%"></i></div><small>${usd(c.used)} из ${usd(c.share)}</small></div>
     ${available.reason ? `<div class="pl-policy-reason">${icon(available.blocked ? "pause" : "info", 14)}<span>${esc(available.reason)}</span></div>` : ""}
-    <dl class="pl-stats">
-      <div><dt>Зафиксировано</dt><dd class="${tone(cp.realized, 0, 0)}">${cp.realized == null ? "—" : signedUsd(cp.realized)}</dd></div>
-      <div><dt>Текущее включение${episode?.history_quality === "legacy_aggregate" ? " · архив" : ""}</dt><dd class="${tone(knownCopyPnl(episode), 0, 0)}">${copyPnl(episode)}</dd></div>
-      <div><dt>Новые вложения сейчас</dt><dd>${num(available.multiplier * 100)}%<small> от базовой копии</small></dd>${available.blocked && available.baseMultiplier > 0 ? `<small>После снятия ограничения — до ${num(available.baseMultiplier * 100)}%</small>` : ""}</div>
-      <div><dt>Занято доли</dt><dd><div class="share-bar"><i style="width:${used}%"></i></div><small>${usd(c.used)} из ${usd(c.share)}</small></dd></div></dl>
-    ${analysisNote(c.analysis || pr.analysis)}
-    <div class="pl-diagnostic"><span>Историческая модель: ${sp100(pr.roi)} на позицию</span><span>Ваши копии: ${num(cp.closed || 0)} закрыто · ${p100(cp.wr)} прибыльных</span>
-      ${risk?.trial ? `<span>Испытание: ${num(risk.trial_events)} / ${num(risk.trial_need_events)} событий</span>` : ""}
-      ${risk?.profit_protected ? `<span>Возврат от пика: ${num(risk.giveback_pct, 1)}% · предел ${num(s.profit_giveback_pct)}%</span>` : ""}</div>
-    ${episode?.history_quality === "legacy_aggregate" ? '<p class="pl-legacy-note">Старые копии могли объединять несколько включений. Их распределение по эпизодам неполно.</p>' : ""}
-    ${c.warnings?.length ? `<div class="pl-warn">${icon("alert", 14)} ${c.warnings.map(esc).join(" · ")}</div>` : ""}
-    <div class="pl-actions"><button class="btn btn-sm" data-detail="${c.wallet}">${icon("info", 14)} Почему выбран</button>
-      <button class="btn btn-sm" data-act="${c.pinned ? "unpin" : "pin"}" data-w="${c.wallet}">${icon("pin", 14)} ${c.pinned ? "Открепить" : "Закрепить"}</button>
-      <button class="btn btn-sm" data-act="replace" data-w="${c.wallet}">${icon("swap", 14)} Заменить</button>
-      ${risk?.pause_latched && !risk.data_paused ? `<button class="btn btn-sm" data-risk-reset="${c.wallet}">База риска</button>` : ""}
-      <button class="btn btn-sm btn-danger-ghost" data-act="ban" data-w="${c.wallet}" title="Исключить навсегда">${icon("ban", 14)}</button></div></article>`;
+    <details class="pl-more"><summary>Подробнее</summary>
+      <dl class="pl-stats">
+        <div><dt>Зафиксировано</dt><dd class="${tone(cp.realized, 0, 0)}">${cp.realized == null ? "—" : signedUsd(cp.realized)}</dd></div>
+        <div><dt>С последнего включения</dt><dd class="${tone(knownCopyPnl(episode), 0, 0)}">${copyPnl(episode)}</dd></div>
+        <div><dt>Новые вложения</dt><dd>${num(available.multiplier * 100)}%<small> от базовой копии</small></dd>${available.blocked && available.baseMultiplier > 0 ? `<small>После снятия ограничения — до ${num(available.baseMultiplier * 100)}%</small>` : ""}</div>
+        <div><dt>Копии</dt><dd>${num(cp.closed || 0)} закрыто${cp.closed ? ` · ${p100(cp.wr)} в плюс` : ""}</dd></div></dl>
+      <div class="pl-diagnostic">${pr.roi != null ? `<span>На истории: ${sp100(pr.roi)} на ставку</span>` : ""}
+        ${risk?.trial ? `<span>Испытание: ${num(risk.trial_events)} из ${num(risk.trial_need_events)} событий</span>` : ""}
+        ${risk?.profit_protected ? `<span>Отдал от пика: ${num(risk.giveback_pct, 1)}% · предел ${num(s.profit_giveback_pct)}%</span>` : ""}
+        ${episode?.history_quality === "legacy_aggregate" ? "<span>Старые копии посчитаны вместе, по включениям неточно</span>" : ""}</div>
+      ${c.warnings?.length ? `<div class="pl-warn">${icon("alert", 14)} ${c.warnings.map(esc).join(" · ")}</div>` : ""}
+      <div class="pl-actions"><button class="btn btn-sm" data-act="${c.pinned ? "unpin" : "pin"}" data-w="${c.wallet}">${icon("pin", 14)} ${c.pinned ? "Открепить" : "Закрепить"}</button>
+        <button class="btn btn-sm" data-act="replace" data-w="${c.wallet}">${icon("swap", 14)} Заменить</button>
+        ${risk?.pause_latched && !risk.data_paused ? `<button class="btn btn-sm" data-risk-reset="${c.wallet}">База риска</button>` : ""}
+        <button class="btn btn-sm btn-danger-ghost" data-act="ban" data-w="${c.wallet}">${icon("ban", 14)} Исключить</button></div></details>
+    <button class="btn btn-sm pl-why" data-detail="${c.wallet}">${icon("info", 14)} Почему выбран</button></article>`;
 }
 
 function benchCard(c, s) {
@@ -906,12 +931,24 @@ async function activityTab(host, d, main, update = false) {
     `<a href="${withQuery({ status: k || null })}" class="${status === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div>
     <span class="muted small">Каждая сделка игроков из состава: сколько вложил игрок и сколько мы. Нажмите на строку — подробности.</span></div><div class="tablewrap" id="act"><div class="sk-block tall"></div></div>`, { preserve: update ? [".filters-row", "#act"] : [] });
   try {
-    const rows = await api("/api/autopilot/events?status=" + status);
+    let rows = await api("/api/autopilot/events?status=" + status);
     const box = $("#act");
+    const reason = route().q.get("reason");
+    const all = rows;
+    if (reason) rows = rows.filter((r) => r.status === "skipped" && reasonGroup(r.reason).key === reason);
+    // 1.29: a run of the same skipped trade (same player, market, reason) is one row with "×N"
+    const grouped = [];
+    for (const r of rows) {
+      const last = grouped[grouped.length - 1];
+      if (last && r.status === "skipped" && last.status === "skipped" && last.leader === r.leader && last.title === r.title && reasonGroup(last.reason).key === reasonGroup(r.reason).key) last.group_n = (last.group_n || 1) + 1;
+      else grouped.push({ ...r });
+    }
+    rows = grouped;
     const st = d?.settings || {};
     const slip = st.copy_mode === "limit" ? `лимитная заявка по цене игрока, ждёт ${st.limit_wait_min} мин`
       : st.copy_slip != null ? `до ${cents(st.copy_slip)} и до ${num(st.copy_slip_pct)}% цены игрока` : "";
-    patchHTML(box, rows.length ? `${delaySummary(rows) ? `<div class="pad-x">${delaySummary(rows)}</div>` : ""}${activityTable(rows, {
+    const sig = signalStats(all);
+    patchHTML(box, rows.length ? `<div class="ap-sig-head">${sig.skipped ? `<div class="ap-sig-reasons"><span class="muted small">Почему пропущено${reason ? ` · <a href="${withQuery({ reason: null })}" data-keep-scroll>сбросить «${esc(reason)}»</a>` : ""}</span>${reasonsBar(sig)}</div>` : ""}${delayHistogram(all)}</div>${activityTable(rows, {
       who: "Игрок", filled: "Скопировано", slip,
       settings: () => `<button class="btn btn-sm" type="button" data-open-settings>${icon("sliders", 14)} Изменить в настройках</button>` })}`
       : `<div class="pad">${emptyBox("Событий пока нет", "Здесь появятся сделки игроков из состава.")}</div>`);
