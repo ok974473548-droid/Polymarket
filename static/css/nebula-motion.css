@@ -286,3 +286,12 @@ body { background-color: transparent; }
   .nb-sky i, .empty-art .orbit, :root[data-live="wait"] .live-state, .modal[open], .ticket.sheet-open { animation: none !important; }
   .nb-tip, .nb-compact-head { transition: none; }
 }
+
+/* 1.27.1: крупный результат в профиле игрока подстраивается под ширину плитки и не налезает на соседнюю */
+.p-balance { container-type: inline-size; min-width: 0; }
+.p-pnl { font-size: clamp(24px, 11cqi, 52px); white-space: nowrap; }
+/* 1.27.1: телефон — в рейтинге место видно, а звезда «в избранное» убрана (она есть в профиле), чтобы PnL помещался */
+@media (max-width: 760px) {
+  .traders-table.lb th:nth-child(1), .traders-table.lb td:nth-child(1) { display: none; }
+  .traders-table.lb th:nth-child(2), .traders-table.lb td:nth-child(2) { width: 30px; padding-left: 8px; }
+}
