@@ -1,16 +1,21 @@
 // Live parts of an event page, as on polymarket.com: the crypto "Up or Down" round (the coin price against the
 // round's target, roundchart.js) and the one connection that brings prices and the round's buys (/api/live,
 // server-sent events). Probability lines are drawn by probchart.js; numbers change by rolling digits (roll.js).
-import { api, esc } from "./core.js";
+import { api, esc, pageScope } from "./core.js";
 import { fitHeight } from "./chart.js";
 import { roll } from "./roll.js";
 import { coinDecimals, money as coinMoney, roundChart } from "./roundchart.js";
 
 // ------------------------------------------------------------------ one live connection per page
 let feed = null;
+let liveCleanup = null;
+let liveEpoch = 0;
 const timers = new Set();
 const charts = new Set();
 export function stopLive() {
+  liveEpoch++;
+  liveCleanup?.();
+  liveCleanup = null;
   feed?.close();
   feed = null;
   for (const t of timers) clearInterval(t);
@@ -23,32 +28,52 @@ export function keep(c) {
   charts.add(c);
 }
 export function every(ms, fn) {
-  const t = setInterval(fn, ms);
+  let running = false;
+  const epoch = liveEpoch;
+  const t = setInterval(async () => {
+    if (running || document.hidden || epoch !== liveEpoch) return;
+    running = true;
+    try { await fn(); } finally { running = false; }
+  }, ms);
   timers.add(t);
   return t;
 }
 /** Prices of these outcome tokens (and a coin on a crypto round) as they change: onPrice(token, price, bid, ask),
  * onCoin(t, v); with `round` (a round's slug) also its buys: onTrade("up" | "down", dollars). */
-export function liveFeed(tokens, coin, onPrice, onCoin, { round = "", onTrade } = {}) {
-  feed?.close();
+export function liveFeed(tokens, coin, onPrice, onCoin, { round = "", onTrade, scope } = {}) {
+  liveCleanup?.();
   if (!window.EventSource || (!tokens.length && !coin)) return;
   const qs = new URLSearchParams();
   if (tokens.length) qs.set("tokens", tokens.slice(0, 40).join(","));
   if (coin) qs.set("crypto", coin);
   if (coin && round) qs.set("round", round);
-  feed = new EventSource("/api/live?" + qs);
-  feed.addEventListener("trade", (e) => {
-    const d = JSON.parse(e.data);
-    if (d.u) onTrade?.(d.o, d.u);
-  });
-  feed.addEventListener("price", (e) => {
-    const d = JSON.parse(e.data);
-    if (d.p != null) onPrice?.(d.t, d.p, d.b, d.a);
-  });
-  feed.addEventListener("crypto", (e) => {
-    const d = JSON.parse(e.data);
-    onCoin?.(d.t, d.v);
-  });
+  let source = null, disposed = false;
+  const active = () => !disposed && (!scope || scope.active());
+  const close = () => { source?.close(); if (feed === source) feed = null; source = null; };
+  const connect = () => {
+    if (!active() || document.hidden || source) return;
+    source = new EventSource("/api/live?" + qs);
+    feed = source;
+    const listen = (name, fn) => source.addEventListener(name, (event) => {
+      if (!active() || event.target !== source) return;
+      try { fn(JSON.parse(event.data)); } catch { /* ignore a malformed update; the stream stays connected */ }
+    });
+    listen("trade", (d) => { if (d.u) onTrade?.(d.o, d.u); });
+    listen("price", (d) => { if (d.p != null) onPrice?.(d.t, d.p, d.b, d.a); });
+    listen("crypto", (d) => onCoin?.(d.t, d.v));
+  };
+  const visibility = () => document.hidden ? close() : connect();
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    close();
+    document.removeEventListener("visibilitychange", visibility);
+    if (liveCleanup === dispose) liveCleanup = null;
+  };
+  liveCleanup = dispose;
+  document.addEventListener("visibilitychange", visibility);
+  scope?.onDispose(dispose);
+  connect();
 }
 
 // ------------------------------------------------------------------ crypto round
@@ -58,11 +83,16 @@ const hm = (s) => new Date(s * 1000).toLocaleTimeString("ru-RU", { hour: "2-digi
 const dm = (s) => new Date(s * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 
 export async function cryptoRound(host, slug, { onEnd } = {}) {
+  const scope = pageScope(host);
+  const epoch = liveEpoch;
+  const active = () => scope.active() && epoch === liveEpoch;
   host.innerHTML = '<section class="card lv-card"><div class="sk-block tall"></div></section>';
   let r;
   try {
-    r = await api("/api/crypto-round?slug=" + encodeURIComponent(slug));
+    r = await api("/api/crypto-round?slug=" + encodeURIComponent(slug), undefined, { signal: scope.signal });
+    if (!active()) return null;
   } catch (e) {
+    if (!active()) return null;
     host.innerHTML = "";
     return null;
   }
@@ -87,9 +117,11 @@ export async function cryptoRound(host, slug, { onEnd } = {}) {
   const card = host.firstElementChild, plot = $q(card, ".lv-plot");
   const chart = roundChart(plot, r, { height: fitHeight(300) });
   charts.add(chart);
+  let finishTimer = 0;
+  scope.onDispose(() => { clearTimeout(finishTimer); chart.remove(); charts.delete(chart); });
   let lastT = -Infinity;
   const show = (t, v) => {               // the price in the header and how far it is from the target
-    if (t < lastT) return;
+    if (!active() || t < lastT) return;
     lastT = t;
     roll($q(card, ".lv-now"), price(v));
     if (r.target) {
@@ -106,6 +138,7 @@ export async function cryptoRound(host, slug, { onEnd } = {}) {
   }));
   let ended = false;
   const tick = () => {
+    if (!active()) return;
     const left = Math.max(0, r.end - Date.now() / 1000);
     const two = (n) => String(Math.floor(n)).padStart(2, "0");
     if (hours) roll($q(card, ".t-h"), two(left / 3600));
@@ -118,18 +151,19 @@ export async function cryptoRound(host, slug, { onEnd } = {}) {
       $q(card, ".lv-now-label").textContent = "Итоговая цена";
       $q(card, ".lv-golive").hidden = false;
       $q(card, ".lv-round.cur").classList.add("done");
-      setTimeout(() => chart.finish(), 2500);       // the last second of the round arrives a moment later
+      finishTimer = setTimeout(() => { if (active()) chart.finish(); }, 2500);       // the last second of the round arrives a moment later
       onEnd?.(r);
     }
   };
   tick();
-  if (!r.finished) every(250, tick);
+  if (!r.finished) every(1000, tick);
   else { ended = true; card.classList.add("ended"); }
   // the target price is published a few seconds after the round starts
   if (!r.target) every(5000, async () => {
-    if (r.target) return;
+    if (r.target || !active()) return;
     try {
-      const fresh = await api("/api/crypto-round?slug=" + encodeURIComponent(slug));
+      const fresh = await api("/api/crypto-round?slug=" + encodeURIComponent(slug), undefined, { signal: scope.signal });
+      if (!active()) return;
       if (fresh.target) {
         r.target = fresh.target;
         roll($q(card, ".lv-target"), price(r.target));
@@ -142,12 +176,12 @@ export async function cryptoRound(host, slug, { onEnd } = {}) {
   return {
     info: r,
     coin(t, v) {
-      if (t > r.end + 2) return;
+      if (!active() || t > r.end + 2) return;
       chart.add(t, v);
       show(t, v);
     },
     trade(side, usd) {
-      if (!ended) chart.trade(side, usd);
+      if (active() && !ended) chart.trade(side, usd);
     },
   };
 }

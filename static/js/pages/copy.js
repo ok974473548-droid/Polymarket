@@ -1,12 +1,14 @@
 // Copy trading, as on polymarketanalytics.com/copy-trading: profiles with their own balance, Deposit / Transfer
 // from main / Withdraw, Pause all, tabs Copies / Positions / Activity / Settings and a 3-step wizard.
 import { $, $$, delaySummary, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, icon, loadSession, modal, num, route,
-  short, signedUsd, state, toast, usd, withQuery } from "../core.js";
+  short, signedUsd, state, toast, usd, withQuery, pageScope, render } from "../core.js";
 import { activityTable, bindRows } from "../trades.js";
 import { header, needLogin } from "../layout.js";
 import { positionsTable } from "./portfolio.js";
+import { patchHTML } from "../dom-update.js";
 
 const TABS = [["copies", "Копии"], ["positions", "Позиции"], ["activity", "Активность"], ["settings", "Настройки"]];
+const refreshPage = (main) => { if (pageScope(main).active()) render(); };
 let hideBalance = false;
 try {
   hideBalance = localStorage.getItem("kontur.hideCopy") === "1";
@@ -15,6 +17,8 @@ try {
 }
 
 export async function copyPage(main) {
+  const $ = (selector, root = main) => root.querySelector(selector);
+  const scope = pageScope(main);
   if (!state.user) return needLogin(main, "Копирование сделок", "Войдите, чтобы копировать сделки трейдеров на виртуальный счёт.");
   const q = route().q;
   main.innerHTML = '<div class="sk-block tall"></div>';
@@ -22,9 +26,11 @@ export async function copyPage(main) {
   try {
     profiles = await api("/api/copy/profiles");
   } catch (e) {
+    if (!scope.active()) return;
     main.innerHTML = errorBox(e);
     return;
   }
+  if (!scope.active()) return;
   if (!profiles.length) {
     main.innerHTML = `<div class="page-head"><h1>${icon("copy", 20)} Копирование сделок</h1><p>Автоматически повторяйте сделки выбранных трейдеров Polymarket на виртуальном счёте. Сделки лидеров проверяются каждые 30 секунд.</p></div>
       <div class="gate"><span class="gate-ic">${icon("users", 22)}</span><h2>Создайте профиль копирования</h2>
@@ -34,9 +40,9 @@ export async function copyPage(main) {
     $("#new-prof").onclick = newProfile;
     return;
   }
-  const p = profiles.find((x) => String(x.id) === q.get("profile")) || profiles[0];
+  let p = profiles.find((x) => String(x.id) === q.get("profile")) || profiles[0];
   const tab = TABS.some((t) => t[0] === q.get("tab")) ? q.get("tab") : "copies";
-  main.innerHTML = `<div class="nb-kicker">NEBULA / ВИРТУАЛЬНОЕ КОПИРОВАНИЕ</div><div class="copy-head nb-copy-head"><h1>${icon("copy", 20)} Копирование</h1>
+  const drawSummary = () => patchHTML(main, `<div class="nb-kicker">NEBULA / ВИРТУАЛЬНОЕ КОПИРОВАНИЕ</div><div class="copy-head nb-copy-head"><h1>${icon("copy", 20)} Копирование</h1>
       <div class="dropdown prof-switch"><button class="btn" aria-haspopup="true">${icon("wallet", 15)} ${esc(p.name)} ${icon("down", 13)}</button>
         <div class="menu" role="menu">${profiles.map((x) => `<a href="${withQuery({ profile: x.id, tab: null })}" role="menuitem" class="${x.id === p.id ? "cur" : ""}">${esc(x.name)} <small>${usd(x.total)}</small></a>`).join("")}
           <button role="menuitem" id="new-prof">${icon("plus", 15)} Новый профиль</button></div></div>
@@ -52,7 +58,8 @@ export async function copyPage(main) {
         <div><dt>Результат профиля</dt><dd class="${p.profit >= 0 ? "up" : "down"}">${hideBalance ? "••••" : signedUsd(p.profit)}</dd></div></dl>
       <label class="toggle pause-all"><input type="checkbox" id="cb-pause" ${p.paused ? "checked" : ""}><span></span> Пауза для всех копий</label></section>
     <nav class="tabs">${TABS.map(([k, l]) => `<a href="${withQuery({ tab: k === "copies" ? null : k, status: null })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
-    <div id="c-tab"></div>`;
+    <div id="c-tab"></div>`, { preserve: ["#c-tab", ...($(".prof-switch.open") ? [".prof-switch"] : [])] });
+  drawSummary();
   $("#new-prof").onclick = newProfile;
   $("#cb-eye").onclick = () => {
     hideBalance = !hideBalance;
@@ -61,23 +68,37 @@ export async function copyPage(main) {
     } catch {
       /* ignore */
     }
-    copyPage(main);
+    refreshPage(main);
   };
-  $("#cb-transfer").onclick = () => transferDialog(p, () => copyPage(main));
+  $("#cb-transfer").onclick = () => transferDialog(p, () => refreshPage(main));
   $("#cb-pause").onchange = async (e) => {
     try {
       await api("/api/copy/profile/pause", { id: p.id, paused: e.target.checked });
       toast(e.target.checked ? "Копирование профиля на паузе" : "Копирование возобновлено");
-      copyPage(main);
+      refreshPage(main);
     } catch (err) {
       toast(err.message, "bad");
     }
   };
   const host = $("#c-tab");
-  if (tab === "copies") copiesTab(host, p, main);
-  else if (tab === "positions") positionsTabCopy(host, p);
-  else if (tab === "activity") activityTab(host, p);
-  else settingsTab(host, p, profiles);
+  const drawTab = async (update = false) => {
+    if (tab === "copies") return copiesTab(host, p, main, update);
+    if (tab === "positions") return positionsTabCopy(host, p, update);
+    if (tab === "activity") return activityTab(host, p, update);
+    if (!update) return settingsTab(host, p, profiles);
+  };
+  await drawTab();
+  scope.refresh(async () => {
+    const next = await api("/api/copy/profiles", undefined, { signal: scope.signal });
+    if (!scope.active()) return;
+    const selected = next.find((profile) => profile.id === p.id);
+    if (!selected) return;
+    profiles = next;
+    p = selected;
+    drawSummary();
+    $("#cb-pause").checked = !!p.paused;
+    await drawTab(true);
+  });
 }
 
 const hide = (v) => (hideBalance ? "••••" : usd(v));
@@ -144,20 +165,22 @@ function transferDialog(p, done) {
 }
 
 // ------------------------------------------------------------------ tabs
-async function copiesTab(host, p, main) {
-  host.innerHTML = '<div class="sk-block tall"></div>';
+async function copiesTab(host, p, main, update = false) {
+  const $ = (selector, root = host) => root.querySelector(selector);
+  if (!update) host.innerHTML = '<div class="sk-block tall"></div>';
   let rows;
   try {
     rows = await api("/api/copy/trades?account=" + p.id);
   } catch (e) {
-    host.innerHTML = errorBox(e, false);
+    if (update || !pageScope(host).active()) throw e;
+    patchHTML(host, errorBox(e, false));
     return;
   }
   if (!rows.length) {
-    host.innerHTML = emptyBox("Нет копий", "Добавьте трейдера, чтобы начать копировать его сделки.", `<a class="btn btn-primary" href="/copy-trading/new?account=${p.id}">Копировать трейдера</a>`) + howItWorks();
+    patchHTML(host, emptyBox("Нет копий", "Добавьте трейдера, чтобы начать копировать его сделки.", `<a class="btn btn-primary" href="/copy-trading/new?account=${p.id}">Копировать трейдера</a>`) + howItWorks());
     return;
   }
-  host.innerHTML = `<div class="copy-list">${rows.map((c) => `<article class="card copy-item ${c.paused ? "paused" : ""}">
+  patchHTML(host, `<div class="copy-list">${rows.map((c) => `<article class="card copy-item ${c.paused ? "paused" : ""}" data-key="${c.id}">
       <div class="ci-head"><a class="trader-cell" href="/traders/${c.leader}">${avatar(c.leader, c.leader_image, c.nickname || c.leader_name, 36)}<span><b>${esc(c.nickname || c.leader_name || short(c.leader))}</b><small>${short(c.leader)}</small></span></a>
         <span class="badge ${c.paused ? "badge-red" : "badge-green"}">${c.paused ? "Пауза" : "Активна"}</span></div>
       <dl class="ci-stats"><div><dt>Размер</dt><dd>${c.sizing === "fixed" ? usd(c.amount) + " на сделку" : num(c.percent) + "% от сделки"}</dd></div>
@@ -171,7 +194,7 @@ async function copiesTab(host, p, main) {
       ${c.last_error ? `<p class="form-error small">${icon("alert", 13)} ${esc(c.last_error)}</p>` : ""}
       <div class="ci-actions"><a class="btn btn-sm" href="/copy-trading/new?edit=${c.id}">${icon("sliders", 14)} Изменить</a>
         <button class="btn btn-sm" data-pause="${c.id}" data-on="${c.paused ? 0 : 1}">${icon(c.paused ? "play" : "pause", 14)} ${c.paused ? "Возобновить" : "Пауза"}</button>
-        <button class="btn btn-sm btn-danger-ghost" data-del="${c.id}">${icon("trash", 14)} Удалить</button></div></article>`).join("")}</div>`;
+        <button class="btn btn-sm btn-danger-ghost" data-del="${c.id}">${icon("trash", 14)} Удалить</button></div></article>`).join("")}</div>`);
   host.onclick = async (e) => {
     const pb = e.target.closest("[data-pause]");
     const db = e.target.closest("[data-del]");
@@ -179,11 +202,11 @@ async function copiesTab(host, p, main) {
       if (pb) {
         await api("/api/copy/trade/pause", { id: Number(pb.dataset.pause), paused: pb.dataset.on === "1" });
         toast(pb.dataset.on === "1" ? "Копия на паузе" : "Копия возобновлена");
-        copyPage(main);
+        refreshPage(main);
       } else if (db && (await confirmBox("Удалить копию?", "Новые сделки трейдера больше не будут копироваться. Открытые позиции останутся в профиле.", "Удалить", true))) {
         await api("/api/copy/trade/delete", { id: Number(db.dataset.del) });
         toast("Копия удалена");
-        copyPage(main);
+        refreshPage(main);
       }
     } catch (err) {
       toast(err.message, "bad");
@@ -191,35 +214,40 @@ async function copiesTab(host, p, main) {
   };
 }
 
-async function positionsTabCopy(host, p) {
-  host.innerHTML = '<div class="sk-block tall"></div>';
+async function positionsTabCopy(host, p, update = false) {
+  const $ = (selector, root = host) => root.querySelector(selector);
+  if (!update) host.innerHTML = '<div class="sk-block tall"></div>';
   try {
     const rows = await api(`/api/account/positions?id=${p.id}&status=open`);
-    host.innerHTML = rows.length ? `<div class="tablewrap">${positionsTable(rows, p.id)}</div>` : emptyBox("Открытых позиций нет", "Позиции появятся, когда трейдер совершит сделку, которую профиль скопирует.");
+    patchHTML(host, rows.length ? `<div class="tablewrap">${positionsTable(rows, p.id)}</div>` : emptyBox("Открытых позиций нет", "Позиции появятся, когда трейдер совершит сделку, которую профиль скопирует."));
   } catch (e) {
-    host.innerHTML = errorBox(e, false);
+    if (update || !pageScope(host).active()) throw e;
+    patchHTML(host, errorBox(e, false));
   }
 }
 
-async function activityTab(host, p) {
+async function activityTab(host, p, update = false) {
+  const $ = (selector, root = host) => root.querySelector(selector);
   const q = route().q;
   const status = ["filled", "skipped", "failed"].includes(q.get("status")) ? q.get("status") : "";
-  host.innerHTML = `<div class="filters-row"><div class="seg">${[["", "Все"], ["filled", "Исполнено"], ["skipped", "Пропущено"], ["failed", "Ошибка"]].map(([k, l]) =>
-    `<a href="${withQuery({ status: k || null })}" class="${status === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div></div><div class="tablewrap" id="act"><div class="sk-block tall"></div></div>`;
+  patchHTML(host, `<div class="filters-row"><div class="seg">${[["", "Все"], ["filled", "Исполнено"], ["skipped", "Пропущено"], ["failed", "Ошибка"]].map(([k, l]) =>
+    `<a href="${withQuery({ status: k || null })}" class="${status === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div></div><div class="tablewrap" id="act"><div class="sk-block tall"></div></div>`, { preserve: update ? [".filters-row", "#act"] : [] });
   try {
     const rows = await api(`/api/copy/events?account=${p.id}&status=${status}`);
     const box = $("#act");
-    box.innerHTML = rows.length ? `${delaySummary(rows) ? `<div class="pad-x">${delaySummary(rows)}</div>` : ""}${activityTable(rows, {
+    patchHTML(box, rows.length ? `${delaySummary(rows) ? `<div class="pad-x">${delaySummary(rows)}</div>` : ""}${activityTable(rows, {
       who: "Трейдер", filled: "Исполнено",
       settings: (r) => `<a class="btn btn-sm" href="/copy-trading/new?edit=${r.copy_trade_id}">${icon("sliders", 14)} Изменить настройки копии</a>` })}`
-      : '<p class="muted pad">Событий пока нет. Здесь появятся скопированные, пропущенные и неудачные сделки.</p>';
+      : '<p class="muted pad">Событий пока нет. Здесь появятся скопированные, пропущенные и неудачные сделки.</p>');
     bindRows(box);
   } catch (e) {
+    if (update || !pageScope(host).active()) throw e;
     $("#act").innerHTML = errorBox(e, false);
   }
 }
 
 function settingsTab(host, p) {
+  const $ = (selector, root = host) => root.querySelector(selector);
   host.innerHTML = `<section class="card settings"><h2>Название профиля</h2>
       <form class="form row-form" id="rn-form"><input name="name" maxlength="40" value="${esc(p.name)}" required aria-label="Название профиля"><button class="btn btn-primary">Сохранить</button></form></section>
     <section class="card settings"><h2>Вывести средства</h2><p class="muted">Свободные средства профиля (${usd(p.cash)}) вернутся на основной счёт.</p>
@@ -252,6 +280,7 @@ function settingsTab(host, p) {
 
 // ------------------------------------------------------------------ wizard
 export async function copyWizard(main) {
+  const $ = (selector, root = main) => root.querySelector(selector);
   if (!state.user) return needLogin(main, "Копирование сделок", "Войдите, чтобы настроить копирование.");
   const q = route().q;
   let profiles = await api("/api/copy/profiles").catch(() => []);

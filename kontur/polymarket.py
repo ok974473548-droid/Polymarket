@@ -9,6 +9,7 @@ import math
 import re
 import threading
 import time
+from concurrent.futures import Future, TimeoutError as FutureTimeout
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
@@ -34,6 +35,10 @@ MARKET_CATEGORIES = ["politics", "sports", "crypto", "esports", "finance", "geop
 
 class UpstreamError(RuntimeError):
     """The public source failed or answered in an unexpected format."""
+
+
+class ResponseTooLarge(UpstreamError):
+    """The response needs a smaller page, not an identical network retry."""
 
 
 _pace_lock = threading.Lock()
@@ -69,6 +74,8 @@ def fetch(url, *, accept="application/json", timeout=15, gap=0.0, raw=False, lim
         try:
             status, headers, body = net.get(url, headers={"Accept": accept, "User-Agent": USER_AGENT},
                                             timeout=timeout, limit=limit)
+        except net.ResponseTooLarge as exc:
+            raise ResponseTooLarge(str(exc)) from exc
         except net.NetError as exc:
             raise UpstreamError("Источник недоступен: проверьте подключение к интернету") from exc
         if status == 429 and attempt < tries - 1:
@@ -83,7 +90,7 @@ def fetch(url, *, accept="application/json", timeout=15, gap=0.0, raw=False, lim
             raise UpstreamError(f"Источник ответил HTTP {status}")
         break
     if len(body) > limit:
-        raise UpstreamError("Слишком большой ответ источника")
+        raise ResponseTooLarge("Слишком большой ответ источника")
     if raw:
         return body, headers.get("Content-Type", "")
     try:
@@ -94,24 +101,96 @@ def fetch(url, *, accept="application/json", timeout=15, gap=0.0, raw=False, lim
 
 # ---------------------------------------------------------------- caching
 
-def cached(db, key, ttl, loader):
-    """Return {'data', 'fetched', 'stale', 'error'}; reuse a fresh copy or fall back to a stale one."""
+_cache_lock = threading.Lock()
+_cache_inflight = {}
+_cache_cleanup_at = 0
+_cache_stats = {"hits": 0, "loads": 0, "coalesced": 0, "stale": 0}
+
+
+def cache_status():
+    with _cache_lock:
+        return {**_cache_stats, "inflight": len(_cache_inflight)}
+
+
+def _cache_result(packet):
+    body, stamp, stale, error = packet
+    # Every caller owns its result. Some API routes add tags to the returned rows.
+    return {"data": json.loads(body), "fetched": stamp, "stale": stale, "error": error}
+
+
+def _cache_load(db, key, ttl, loader):
+    global _cache_cleanup_at
     now = time.time()
     row = db.execute("SELECT stamp, body FROM cache WHERE key=?", (key,)).fetchone()
     if row and 0 <= now - row["stamp"] < ttl:
-        return {"data": json.loads(row["body"]), "fetched": row["stamp"], "stale": False, "error": None}
+        with _cache_lock:
+            _cache_stats["hits"] += 1
+        return row["body"], row["stamp"], False, None
+    with _cache_lock:
+        _cache_stats["loads"] += 1
     try:
         data = loader()
     except (UpstreamError, LookupError, ValueError, KeyError, TypeError) as exc:
         if row:
-            return {"data": json.loads(row["body"]), "fetched": row["stamp"], "stale": True, "error": str(exc)}
+            with _cache_lock:
+                _cache_stats["stale"] += 1
+            return row["body"], row["stamp"], True, str(exc)
         raise
     body = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    stamp = time.time()
     db.execute("INSERT INTO cache VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET stamp=excluded.stamp, body=excluded.body",
-               (key, now, body))
-    if int(now) % 50 == 0:
-        db.execute("DELETE FROM cache WHERE stamp < ?", (now - 3 * 86400,))
-    return {"data": data, "fetched": now, "stale": False, "error": None}
+               (key, stamp, body))
+    with _cache_lock:
+        cleanup = stamp >= _cache_cleanup_at
+        if cleanup:
+            _cache_cleanup_at = stamp + 300
+    if cleanup:
+        db.execute("DELETE FROM cache WHERE stamp < ?", (stamp - 3 * 86400,))
+    return body, stamp, False, None
+
+
+def cached(db, key, ttl, loader):
+    """Reuse fresh public data; coalesce overlapping misses without changing endpoint TTLs.
+
+    Coordination is per database and key. Explicit transactions stay isolated, so a request
+    cannot wait for a writer while holding SQLite's write lock. Order books are not cached here.
+    """
+    now = time.time()
+    row = db.execute("SELECT stamp, body FROM cache WHERE key=?", (key,)).fetchone()
+    if row and 0 <= now - row["stamp"] < ttl:
+        with _cache_lock:
+            _cache_stats["hits"] += 1
+        return _cache_result((row["body"], row["stamp"], False, None))
+    if db.in_transaction:
+        return _cache_result(_cache_load(db, key, ttl, loader))
+    database = db.execute("PRAGMA database_list").fetchone()[2] or id(db)
+    flight_key = (database, key, ttl)
+    with _cache_lock:
+        flight = _cache_inflight.get(flight_key)
+        leader = flight is None
+        if leader:
+            flight = _cache_inflight[flight_key] = Future()
+        else:
+            _cache_stats["coalesced"] += 1
+    if not leader:
+        try:
+            return _cache_result(flight.result(timeout=50))
+        except FutureTimeout as exc:
+            if row:
+                return _cache_result((row["body"], row["stamp"], True, "Обновление источника ещё выполняется"))
+            raise UpstreamError("Обновление источника ещё выполняется, попробуйте позже") from exc
+    try:
+        packet = _cache_load(db, key, ttl, loader)
+    except BaseException as exc:
+        flight.set_exception(exc)
+        raise
+    else:
+        flight.set_result(packet)
+    finally:
+        with _cache_lock:
+            if _cache_inflight.get(flight_key) is flight:
+                del _cache_inflight[flight_key]
+    return _cache_result(packet)
 
 
 # ---------------------------------------------------------------- helpers

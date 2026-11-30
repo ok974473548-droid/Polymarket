@@ -1,6 +1,7 @@
 import { $, api, avatar, bar, CATEGORY_NAMES, compact, delta, errorBox, esc, go, icon, num, pager, pct, pnlBadge, route,
-  starBtn, tagChips, TAG_NAMES, thumb, unwrap, usd, winBadge, withQuery } from "../core.js";
+  starBtn, tagChips, TAG_NAMES, thumb, unwrap, usd, winBadge, withQuery, pageScope } from "../core.js";
 import { sparkline } from "./home.js";
+import { patchHTML } from "../dom-update.js";
 
 const TABS = [["leaderboard", "Лидерборд", "trophy"], ["whales", "Киты", "whale"], ["sports", "Спорт", "ball"],
   ["crypto", "Крипто", "coin"], ["politics", "Политика", "bank"]];
@@ -23,7 +24,7 @@ export function traderRows(data, sortable = true) {
     ${data.rows.map((r) => {
       const ready = r.stats_at != null;
       const dash = ready ? "—" : '<span class="calc">считается</span>';
-      return `<tr>
+      return `<tr data-key="${esc(r.wallet)}">
       <td>${starBtn("trader", r.wallet, r.name, r.image)}</td>
       <td class="muted">${r.rank}</td>
       <td><a class="trader-cell" href="/traders/${r.wallet}">${avatar(r.wallet, r.image, r.name, 28)}<b>${esc(r.name || r.wallet.slice(0, 6) + "…" + r.wallet.slice(-4))}</b></a>${showTags && r.tags?.length ? `<div class="ttags">${tagChips(r.tags)}</div>` : ""}</td>
@@ -37,6 +38,8 @@ export function traderRows(data, sortable = true) {
 }
 
 export async function tradersPage(main) {
+  const scope = pageScope(main);
+  const $ = (selector) => main.querySelector(selector);
   const q = route().q;
   const tab = TABS.some((t) => t[0] === q.get("tab")) ? q.get("tab") : "leaderboard";
   const params = new URLSearchParams(q);
@@ -54,11 +57,13 @@ export async function tradersPage(main) {
       <label class="toggle"><input type="checkbox" id="tr-tags" ${q.get("tags") === "1" ? "checked" : ""}><span></span> Показать метки</label>
       <label class="toggle"><input type="checkbox" id="tr-active" ${q.get("active") === "1" ? "checked" : ""}><span></span> Только активные</label></div>
     <div id="board" class="tablewrap">${'<div class="sk-block tall"></div>'}</div>`;
-  trio();
+  trio($("#trio"), true);
   let data;
   try {
-    data = await api("/api/traders?" + params.toString());
+    data = await api("/api/traders?" + params.toString(), undefined, { signal: scope.signal });
+    if (!scope.active()) return;
   } catch (e) {
+    if (!scope.active()) return;
     $("#board").innerHTML = errorBox(e);
     return;
   }
@@ -69,21 +74,31 @@ export async function tradersPage(main) {
   $("#tr-active").onchange = (e) => go(withQuery({ active: e.target.checked ? "1" : null, page: null }));
   const s = $("#tr-search");
   let t = 0;
+  scope.onDispose(() => clearTimeout(t));
   s.oninput = () => {
     clearTimeout(t);
     t = setTimeout(() => go(withQuery({ search: s.value.trim() || null, page: null })), 400);
   };
-  filtersPanel(data);
-  const note = data.ready < data.total
+  filtersPanel($("#fpanel"), data);
+  const drawBoard = (data) => {
+    const note = data.ready < data.total
     ? `<p class="calc-note">${icon("clock", 14)} Подробная статистика рассчитана для ${num(data.ready)} из ${num(data.total)} трейдеров. Остальные досчитываются в фоне — обновите страницу позже.</p>` : "";
-  $("#board").innerHTML = note + traderRows(data) + `<div class="table-foot">${pager(data.page, data.size, data.total, (p) => withQuery({ page: p }))}
-    <label class="rows-sel">Строк<select id="tr-size">${[10, 25, 50, 100].map((n) => `<option ${n === data.size ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>`;
-  $("#tr-size").onchange = (e) => go(withQuery({ size: e.target.value, page: null }));
+    patchHTML($("#board"), note + traderRows(data) + `<div class="table-foot">${pager(data.page, data.size, data.total, (p) => withQuery({ page: p }))}
+    <label class="rows-sel">Строк<select id="tr-size">${[10, 25, 50, 100].map((n) => `<option ${n === data.size ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>`);
+    $("#tr-size").onchange = (e) => go(withQuery({ size: e.target.value, page: null }));
+  };
+  drawBoard(data);
+  scope.refresh(async () => {
+    const fresh = await api("/api/traders?" + params, undefined, { signal: scope.signal });
+    if (!scope.active()) return;
+    drawBoard(fresh);
+    await trio($("#trio"));
+  });
 }
 
-function filtersPanel(data) {
+function filtersPanel(box, data) {
+  const $ = (selector) => box.querySelector(selector);
   const q = route().q;
-  const box = $("#fpanel");
   box.innerHTML = `<form id="fform"><div class="fgrid">
     <label class="field-sm">Метки трейдера<select name="tag"><option value="">Все метки</option>${Object.entries(data.tags).map(([k, l]) =>
       `<option value="${k}" ${q.get("tag") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
@@ -114,10 +129,12 @@ function filtersPanel(data) {
   };
 }
 
-async function trio() {
-  const host = $("#trio");
+async function trio(host, initial = false) {
+  const scope = pageScope(host);
   try {
-    const [home, markets] = await Promise.all([api("/api/home"), api("/api/markets?order=volume&offset=0")]);
+    const opts = { signal: scope.signal };
+    const [home, markets] = await Promise.all([api("/api/home", undefined, opts), api("/api/markets?order=volume&offset=0", undefined, opts)]);
+    if (!scope.active()) return;
     const v = home.volume?.data || {};
     const move = v.previous24h ? (v.total24h / v.previous24h - 1) * 100 : null;
     const movers = [];
@@ -125,15 +142,16 @@ async function trio() {
       if (c.change24h != null && c.outcomes?.[0]?.price != null) movers.push({ e, c });
     }
     movers.sort((a, b) => Math.abs(b.c.change24h) - Math.abs(a.c.change24h));
-    host.innerHTML = `
+    patchHTML(host, `
       <div class="card stack"><div class="kpi"><div><div class="kpi-val">${icon("trend", 16)} ${usd(v.total24h, 0)}</div><small>Объём Polymarket за 24 ч ${delta(move)}</small></div>${sparkline((v.chart || []).map((p) => p[1]))}</div>
         <div class="kpi"><div><div class="kpi-val">${icon("vol", 16)} ${home.markets?.count != null ? num(home.markets.count) : home.markets?.scanning ? num(home.markets.seen) + "…" : "—"}</div><small>${home.markets?.count == null && home.markets?.scanning ? "Подсчёт рынков идёт" : "Доступные рынки"}</small></div>${sparkline((home.markets?.series || []).map((p) => p[1]))}</div></div>
       <div class="card"><div class="card-head"><h3>${icon("chart", 15)} Рынки в движении</h3><a href="/markets?sort=volume" class="small">Все ${icon("right", 12)}</a></div>
-        ${movers.slice(0, 3).map(({ e, c }) => `<a class="mover" href="/event/${esc(e.slug)}?contract=${c.condition}">${thumb(c.image || e.image, 24)}<span>${esc(e.title)}</span><em>${esc(c.label || "Да")}</em>${delta(c.change24h * 100, 1, " п.п.")}</a>`).join("") || '<p class="muted small">Нет данных</p>'}</div>
+        ${movers.slice(0, 3).map(({ e, c }) => `<a class="mover" data-key="${esc(c.condition)}" href="/event/${esc(e.slug)}?contract=${c.condition}">${thumb(c.image || e.image, 24)}<span>${esc(e.title)}</span><em>${esc(c.label || "Да")}</em>${delta(c.change24h * 100, 1, " п.п.")}</a>`).join("") || '<p class="muted small">Нет данных</p>'}</div>
       <div class="card"><div class="card-head"><h3>Инструменты</h3></div>
         <div class="tool"><div><b>Копирование сделок</b><small>Повторяйте сделки лучших трейдеров на виртуальном счёте.</small></div><a class="btn btn-primary btn-sm" href="/copy-trading">${icon("copy", 14)} Начать</a></div>
-        <div class="tool"><div><b>Данные и API</b><small>JSON-доступ к рейтингу, рынкам и сделкам.</small></div><a class="btn btn-gold btn-sm" href="/api">${icon("api", 14)} Открыть API</a></div></div>`;
+        <div class="tool"><div><b>Данные и API</b><small>JSON-доступ к рейтингу, рынкам и сделкам.</small></div><a class="btn btn-gold btn-sm" href="/api">${icon("api", 14)} Открыть API</a></div></div>`);
   } catch (e) {
-    host.innerHTML = `<div class="card">${errorBox(e, false)}</div>`;
+    if (!scope.active()) return;
+    if (initial) host.innerHTML = `<div class="card">${errorBox(e, false)}</div>`;
   }
 }

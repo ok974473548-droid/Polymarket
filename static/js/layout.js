@@ -88,7 +88,7 @@ export async function hotStrip() {
   host.hidden = false;
   if (!hotCache || Date.now() - hotAt > 120000) {
     try {
-      hotCache = await api("/api/hot");
+      hotCache = await api("/api/hot", undefined, { background: true });
       hotAt = Date.now();
     } catch {
       hotCache = hotCache || [];
@@ -128,7 +128,7 @@ document.addEventListener("click", async (e) => {
 async function loadBell(box) {
   box.innerHTML = '<div class="sp-note">Загрузка…</div>';
   try {
-    const n = await api("/api/notifications");
+    const n = await api("/api/notifications", undefined, { background: true });
     box.innerHTML = `<div class="menu-head"><b>Уведомления</b></div>` + (n.rows.length
       ? n.rows.slice(0, 20).map((r) => `<a href="${esc(r.link || "/copy-trading")}" class="note ${r.read ? "" : "unread"}"><b>${esc(r.title)}</b><span>${esc(r.body)}</span><small>${ago(r.at)}</small></a>`).join("")
       : '<div class="sp-note">Пока нет уведомлений. Здесь появятся сработавшие копии сделок.</div>');
@@ -142,79 +142,116 @@ async function loadBell(box) {
   }
 }
 
-// Notifications: pushed by the server over /api/stream (SSE) the moment they appear; a slow poll stays as a fallback.
-let lastSeen = 0;
-let live = null;
-let refreshTimer = 0;
+// One event channel and one refresh scheduler per visible browser tab.
+let lastSeen = 0, live = null, liveUser = null, refreshTimer = 0;
+let lastChip = 0, lastQuiet = Date.now(), reconnecting = false;
+const pendingPages = new Set();
 const USER_PAGES = ["portfolio", "copy-trading", "autopilot"];
-// Public pages read prices that change all the time: refreshed on a timer while the tab is visible (seconds).
-const PUBLIC_EVERY = { "": 60, markets: 60, traders: 60, tags: 60, watchlist: 60 };   // an event page is live by itself (/api/live)
-let lastQuiet = Date.now();
+const PUBLIC_EVERY = { "": 60, markets: 60, traders: 60, tags: 60, watchlist: 60 };
 
 function refreshSoon(pages = USER_PAGES) {
-  // The person's data changed (a copy, a fill, new prices, a payout, the roster): redraw the open page in place.
-  clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => {
-    updateChip();
-    if (!pages.includes(route().parts[0] || "")) return;
-    lastQuiet = Date.now();
-    state.quietRefresh?.();
-  }, 700);
+  for (const page of pages) pendingPages.add(page);
+  if (refreshTimer || document.hidden) return;
+  // Coalesce bursts without a sliding debounce: a continuous price stream must
+  // neither starve updates nor rebuild a page on every individual tick.
+  refreshTimer = setTimeout(flushRefresh, Math.max(500, 5000 - (Date.now() - lastQuiet)));
 }
-
-async function updateChip() {
-  // Portfolio total in the header, without redrawing the header (an open menu stays open).
-  try {
-    await loadSession();
-    const chip = document.querySelector(".pf-chip b");
-    if (chip && state.account) chip.textContent = usd(state.account.total ?? 0);
-  } catch {
-    /* next event */
+async function flushRefresh() {
+  refreshTimer = 0;
+  if (document.hidden) return;
+  updateChip();
+  const page = route().parts[0] || "";
+  const relevant = pendingPages.has(page);
+  pendingPages.clear();
+  if (!relevant) return;
+  const result = await state.quietRefresh?.();
+  if (result) lastQuiet = Date.now();
+  else if (result === null && page === (route().parts[0] || "")) {
+    // A gesture, form or dialog deferred the update; keep one pending attempt
+    // instead of losing the event or starting an interval for each event.
+    pendingPages.add(page);
+    if (!refreshTimer) refreshTimer = setTimeout(flushRefresh, 1200);
   }
 }
 
+async function updateChip({ force = false } = {}) {
+  if (!state.user || document.hidden || (!force && Date.now() - lastChip < 10000)) return;
+  lastChip = Date.now();
+  try {
+    // Balance changes do not require downloading the entire watchlist again.
+    await loadSession({ watch: false });
+    const chip = document.querySelector(".pf-chip b");
+    if (chip && state.account) chip.textContent = usd(state.account.total ?? 0);
+  } catch { /* Retry on the next event. */ }
+}
+
+function closeLive() {
+  live?.close();
+  live = null;
+}
 function connectLive() {
-  if (live || !state.user || !window.EventSource) return;
+  const user = state.user?.id ?? null;
+  if (liveUser !== user) {
+    closeLive();
+    liveUser = user;
+    lastSeen = 0;
+    lastChip = 0;
+    reconnecting = false;
+  }
+  if (live || !user || document.hidden || !window.EventSource) return;
   live = new EventSource("/api/stream");
+  live.onopen = () => {
+    if (reconnecting) refreshSoon();
+    reconnecting = true;
+  };
   live.addEventListener("notify", () => checkNotifications());
   for (const kind of ["copy", "fill", "account", "prices"]) live.addEventListener(kind, () => refreshSoon());
   live.addEventListener("autopilot", () => refreshSoon(["autopilot"]));
-  live.onerror = () => {
-    if (!state.user && live) {
-      live.close();
-      live = null;
-    }
-  };
+  live.onerror = () => { if (!state.user || document.hidden) closeLive(); };
 }
 
-setInterval(() => {
-  // public pages on a timer; personal pages too when the live connection is down
+document.addEventListener("nebula:session", connectLive);
+setInterval(async () => {
+  if (document.hidden) return;
   const page = route().parts[0] || "";
-  const every = PUBLIC_EVERY[page] ?? (USER_PAGES.includes(page) && (!live || live.readyState !== 1) ? 30 : null);
-  if (every && Date.now() - lastQuiet >= every * 1000 && !document.hidden) {
-    lastQuiet = Date.now();
-    state.quietRefresh?.();
+  // User pages still reconcile once a minute with a healthy stream, and every
+  // thirty seconds while it is unavailable (events may be missed during sleep).
+  const every = PUBLIC_EVERY[page] ?? (USER_PAGES.includes(page) ? (live?.readyState === 1 ? 60 : 30) : null);
+  if (every && Date.now() - Math.max(lastQuiet, state.pageLoadedAt || 0) >= every * 1000) {
+    if (await state.quietRefresh?.()) lastQuiet = Date.now();
   }
 }, 5000);
 
 document.addEventListener("visibilitychange", () => {
-  // back to the tab: catch up at once instead of waiting for the next change
-  if (document.hidden || Date.now() - lastQuiet < 10000) return;
-  lastQuiet = Date.now();
-  updateChip();
-  state.quietRefresh?.();
-});
-
-setInterval(() => {
+  if (document.hidden) {
+    closeLive();
+    clearTimeout(refreshTimer);
+    refreshTimer = 0;
+    return;
+  }
   connectLive();
-  if (!live || live.readyState !== 1) checkNotifications();
+  if (Date.now() - lastQuiet < 10000) return;
+  updateChip({ force: true });
+  checkNotifications();
+  refreshSoon([route().parts[0] || ""]);
+});
+addEventListener("pagehide", closeLive);
+setInterval(() => {
+  if (document.hidden) return;
+  connectLive();
+  if (!live || live.readyState !== 1) {
+    checkNotifications();
+    updateChip();
+  }
 }, 30000);
 setTimeout(connectLive, 1500);
 
 async function checkNotifications() {
   if (!state.user || document.hidden) return;
+  const user = state.user.id;
   try {
-    const n = await api("/api/notifications");
+    const n = await api("/api/notifications", undefined, { background: true });
+    if (state.user?.id !== user) return;
     const fresh = n.rows.filter((r) => !r.read && r.id > lastSeen);
     if (lastSeen) for (const r of fresh.slice(0, 3).reverse()) toast(r.title + " — " + r.body);
     lastSeen = Math.max(lastSeen, ...n.rows.map((r) => r.id), 0);
@@ -224,7 +261,7 @@ async function checkNotifications() {
       btn?.querySelector(".dot")?.remove();
       if (btn && n.unread) btn.insertAdjacentHTML("beforeend", `<span class="dot">${n.unread > 9 ? "9+" : n.unread}</span>`);
     }
-  } catch { /* offline */ }
+  } catch { /* Offline: keep the last known count. */ }
 }
 
 // ------------------------------------------------------------ account actions

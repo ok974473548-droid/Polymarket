@@ -1,29 +1,37 @@
 // Virtual account: value, day change, available cash, profit, Deposit/Withdraw, equity chart,
 // Positions (search, sort, sell) / Open orders (cancel) / History.
 import { $, api, cents, confirmBox, dateTime, delta, emptyBox, errorBox, esc, go, icon, loadSession, modal, route, signedUsd,
-  state, thumb, toast, usd, withQuery, yesNo, shares as fmtShares } from "../core.js";
+  state, thumb, toast, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
 import { lineChart } from "../chart.js";
 import { aggregateVirtualAccounts } from "../finance.js";
 import { header, needLogin } from "../layout.js";
+import { patchHTML } from "../dom-update.js";
 
 const TABS = [["positions", "Позиции"], ["orders", "Открытые заявки"], ["history", "История"]];
 const WINDOWS = [["1d", "1Д"], ["1w", "7Д"], ["1m", "1М"], ["ytd", "YTD"], ["all", "Всё"]];
-let chart = null;
 
 export async function portfolioPage(main) {
+  const $ = (selector, root = main) => root.querySelector(selector);
+  const scope = pageScope(main);
+  let chart = null, chartAt = 0, chartSignature = "";
+  scope.onDispose(() => chart?.destroy());
   if (!state.user) return needLogin(main, "Портфель", "Войдите, чтобы видеть виртуальный счёт, позиции и заявки.");
   const q = route().q;
   const tab = TABS.some((t) => t[0] === q.get("tab")) ? q.get("tab") : "positions";
   const win = WINDOWS.some((w) => w[0] === q.get("w")) ? q.get("w") : "1w";
-  let a;
+  let a, accountSnapshot;
   try {
-    a = await api("/api/account");
+    accountSnapshot = await api("/api/accounts/summary");
+    a = accountSnapshot.accounts.find((account) => account.kind === "main");
+    if (!a) throw new Error("Основной счёт не найден");
   } catch (e) {
+    if (!scope.active()) return;
     main.innerHTML = errorBox(e);
     return;
   }
+  if (!scope.active()) return;
   state.account = a;
-  main.innerHTML = `<header class="nb-page-head"><div><div class="nb-kicker">NEBULA / ВИРТУАЛЬНЫЕ СРЕДСТВА</div><h1>Портфель</h1><p>Общий капитал всех счетов и подробности основного виртуального счёта.</p></div><div class="nb-head-links"><a href="/copy-trading">Профили копирования</a><a href="/autopilot">Автопилот</a></div></header>
+  const drawSummary = () => patchHTML(main, `<header class="nb-page-head"><div><div class="nb-kicker">NEBULA / ВИРТУАЛЬНЫЕ СРЕДСТВА</div><h1>Портфель</h1><p>Общий капитал всех счетов и подробности основного виртуального счёта.</p></div><div class="nb-head-links"><a href="/copy-trading">Профили копирования</a><a href="/autopilot">Автопилот</a></div></header>
     <div id="nb-all-accounts" class="nb-all-accounts" aria-live="polite"><div class="nb-panel-loading">Собираем данные по виртуальным счетам…</div></div>
     <div class="nb-account-scope"><div><div class="nb-kicker">ТЕКУЩАЯ ОБЛАСТЬ</div><h2>Основной счёт</h2><p>График, позиции, заявки и история ниже относятся только к основному счёту.</p></div></div>
     <div class="pf-grid nb-pf-grid">
@@ -38,40 +46,65 @@ export async function portfolioPage(main) {
         <div class="nb-chart-disclaimer">График показывает стоимость счёта, включая денежные переводы. Не является графиком торговой доходности.</div><div id="eq-plot"></div></section></div>
     <section class="nb-money-breakdown" aria-label="Состав основного счёта"><div><span>Вложено</span><strong>${usd(a.invested)}</strong><small>Себестоимость открытых позиций</small></div><div><span>Стоимость сейчас</span><strong>${usd(a.positions)}</strong><small>Оценка открытых позиций</small></div><div><span>Открытый результат</span><strong class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</strong><small>Пока не зафиксирован</small></div><div><span>Результат без переоценки</span><strong class="${a.profit - a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.profit - a.unrealized)}</strong><small>Общий результат − открытый</small></div><div><span>Резерв заявок</span><strong>${usd(a.reserved || 0)}</strong><small>Не доступен для новых входов</small></div></section>
     <nav class="tabs">${TABS.map(([k, l]) => `<a href="${withQuery({ tab: k === "positions" ? null : k })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
-    <div id="pf-tab"></div>`;
-  api(`/api/account/history?window=${win}`).then((pts) => {
-    chart?.destroy();
-    const host = $("#eq-plot");
-    if (host) chart = lineChart(host, [{ name: "Стоимость", color: "#1b60d6", area: true, points: pts }], { unit: "$", height: 200, intraday: win === "1d" || win === "1w", empty: "История появится после первых сделок" });
-  }).catch(() => {});
-  allAccountSummary(a);
+    <div id="pf-tab"></div>`, { preserve: ["#eq-plot", "#nb-all-accounts", "#pf-tab"] });
+  drawSummary();
+  const refreshChart = async (force = false) => {
+    if (!force && Date.now() - chartAt < 60000) return;
+    chartAt = Date.now();
+    try {
+      const pts = await api(`/api/account/history?window=${win}`, undefined, { signal: scope.signal });
+      if (!scope.active()) return;
+      const signature = JSON.stringify(pts);
+      if (signature === chartSignature) return;
+      chartSignature = signature;
+      chart?.destroy();
+      chart = lineChart($("#eq-plot"), [{ name: "Стоимость", color: "#1b60d6", area: true, points: pts }], { unit: "$", height: 200, intraday: win === "1d" || win === "1w", empty: "История появится после первых сделок" });
+    } catch { /* retain the last chart during temporary network failures */ }
+  };
+  const secondary = [refreshChart(true), allAccountSummary(a, main, accountSnapshot)];
   const host = $("#pf-tab");
-  if (tab === "positions") positionsTab(host, a.id);
-  else if (tab === "orders") ordersTab(host, a.id);
-  else historyTab(host, a.id);
+  let refreshTab;
+  if (tab === "positions") refreshTab = await positionsTab(host, a.id);
+  else if (tab === "orders") {
+    await ordersTab(host, a.id);
+    refreshTab = () => ordersTab(host, a.id, true);
+  } else {
+    await historyTab(host, a.id);
+    refreshTab = () => historyTab(host, a.id, true);
+  }
+  scope.refresh(async () => {
+    const [next] = await Promise.all([api("/api/accounts/summary", undefined, { signal: scope.signal }), refreshTab?.()]);
+    if (!scope.active()) return;
+    const current = next.accounts.find((account) => account.id === a.id);
+    if (!current) return;
+    a = current;
+    state.account = a;
+    drawSummary();
+    await Promise.all([allAccountSummary(a, main, next), refreshChart()]);
+  });
+  await Promise.all(secondary);
 }
 
-async function allAccountSummary(mainAccount) {
-  const host = $("#nb-all-accounts");
+async function allAccountSummary(mainAccount, main, data) {
+  const host = $("#nb-all-accounts", main);
   if (!host) return;
-  const results = await Promise.allSettled([api("/api/copy/profiles"), api("/api/autopilot")]);
-  if (!host.isConnected) return;
-  const [profilesResult, pilotResult] = results;
-  if (profilesResult.status !== "fulfilled" || pilotResult.status !== "fulfilled") {
-    host.innerHTML = `<div class="nb-aggregate-warning">${icon("info", 16)} Сводка всех счетов недоступна: часть источников не ответила. Ниже показан только основной счёт.</div>`;
-    return;
-  }
-  let accounts, total, invested, positions, profit, unrealized, cash;
+  let accounts, total, invested, positions, profit, unrealized, cash, pilot;
   try {
+    data ||= await api("/api/accounts/summary", undefined, { signal: pageScope(main).signal });
+    if (!pageScope(main).active()) return;
+    const currentMain = data.accounts.find((account) => account.id === mainAccount.id);
+    if (!currentMain) throw new Error("Основной счёт не найден в сводке");
+    mainAccount = currentMain;
+    pilot = data.accounts.find((account) => account.id === data.autopilot_account_id);
     ({ accounts, total, invested, positions, profit, unrealized, cash } = aggregateVirtualAccounts(
-      mainAccount, profilesResult.value, pilotResult.value?.account));
+      mainAccount, data.accounts.filter((account) => account.id !== mainAccount.id), null));
   } catch (error) {
-    host.innerHTML = `<div class="nb-aggregate-warning">${icon("info", 16)} Сводка недоступна: ${esc(error.message)}.</div>`;
+    if (!pageScope(main).active()) return;
+    host.innerHTML = `<div class="nb-aggregate-warning">${icon("info", 16)} Сводка недоступна: ${esc(error.message)}. Ниже показан основной счёт.</div>`;
     return;
   }
-  const profiles = accounts.filter((p) => p.kind === "copy" && p.id !== pilotResult.value?.account?.id);
-  const pilot = pilotResult.value?.account;
-  host.innerHTML = `<div class="nb-aggregate-label"><span class="nb-kicker">ВСЕ ВИРТУАЛЬНЫЕ СЧЕТА</span><small>${accounts.length} счет(а) · внутренние переводы не прибавляются повторно</small></div>
+  const profiles = accounts.filter((account) => account.kind === "copy" && account.id !== pilot?.id);
+  patchHTML(host, `<div class="nb-aggregate-label"><span class="nb-kicker">ВСЕ ВИРТУАЛЬНЫЕ СЧЕТА</span><small>${accounts.length} счет(а) · внутренние переводы не прибавляются повторно</small></div>
     <div class="nb-aggregate-grid">
       <div class="nb-aggregate-primary"><span>Капитал сейчас</span><strong>${usd(total)}</strong><small>Деньги, резервы и оценка позиций</small></div>
       <div><span>Вложено</span><strong>${usd(invested)}</strong><small>Себестоимость открытых позиций</small></div>
@@ -79,14 +112,14 @@ async function allAccountSummary(mainAccount) {
       <div><span>Свободные средства</span><strong>${usd(cash)}</strong><small>На всех доступных счетах</small></div>
       <div><span>Результат</span><strong class="${profit >= 0 ? "up" : "down"}">${signedUsd(profit)}</strong><small>Из них открытый: ${signedUsd(unrealized)}</small></div>
     </div>
-    <div class="nb-account-links"><a href="/portfolio">Основной счёт · ${usd(mainAccount.total)}</a>${pilot ? `<a href="/autopilot">Автопилот · ${usd(pilot.total)}</a>` : ""}${profiles.map((p) => `<a href="/copy-trading?profile=${encodeURIComponent(p.id)}">${esc(p.name)} · ${usd(p.total)}</a>`).join("")}</div>`;
+    <div class="nb-account-links"><a href="/portfolio">Основной счёт · ${usd(mainAccount.total)}</a>${pilot ? `<a href="/autopilot">Автопилот · ${usd(pilot.total)}</a>` : ""}${profiles.map((p) => `<a href="/copy-trading?profile=${encodeURIComponent(p.id)}">${esc(p.name)} · ${usd(p.total)}</a>`).join("")}</div>`);
 }
 
 export function positionsTable(rows, accountId) {
   return `<table class="table"><thead><tr><th>Рынок</th><th class="num">Ср. → текущая</th><th class="num">Вложено</th><th class="num">Стоимость</th><th class="num">Выплата при выигрыше</th><th></th></tr></thead><tbody>
     ${rows.map((p) => {
       const ret = p.pnl != null && p.cost ? (p.pnl / p.cost) * 100 : null;
-      return `<tr><td><a class="ev-cell" href="/event/${esc(p.event_slug)}?contract=${p.condition}">${thumb(p.image, 32)}<span>${esc(p.title)}<small class="block"><span class="pill ${/^no$/i.test(p.outcome) ? "pill-red" : "pill-green"}">${esc(yesNo(p.outcome))}</span> ${fmtShares(p.shares)} акц.</small></span></a></td>
+      return `<tr data-key="${esc(p.token)}"><td><a class="ev-cell" href="/event/${esc(p.event_slug)}?contract=${p.condition}">${thumb(p.image, 32)}<span>${esc(p.title)}<small class="block"><span class="pill ${/^no$/i.test(p.outcome) ? "pill-red" : "pill-green"}">${esc(yesNo(p.outcome))}</span> ${fmtShares(p.shares)} акц.</small></span></a></td>
       <td class="num">${cents(p.avg)} → ${cents(p.price)}</td><td class="num">${usd(p.cost)}</td>
       <td class="num">${usd(p.value)}<small class="block ${(p.pnl || 0) >= 0 ? "up" : "down"}">${p.pnl != null ? signedUsd(p.pnl) : ""} ${ret != null ? "(" + ret.toFixed(1) + "%)" : ""}</small></td>
       <td class="num">${p.to_win != null ? usd(p.to_win) : "—"}${p.to_win != null && p.cost != null ? `<small class="block ${(p.to_win - p.cost) >= 0 ? "up" : "down"}">Прибыль: ${signedUsd(p.to_win - p.cost)}</small>` : ""}</td>
@@ -146,6 +179,7 @@ function sellDialog(d0) {
 }
 
 async function positionsTab(host, aid) {
+  const $ = (selector, root = host) => root.querySelector(selector);
   const q = route().q;
   const status = q.get("status") === "closed" ? "closed" : "open";
   const sort = q.get("sort") || "value";
@@ -160,7 +194,7 @@ async function positionsTab(host, aid) {
   try {
     rows = await api(`/api/account/positions?id=${aid}&status=${status}`);
   } catch (e) {
-    $("#p-table").innerHTML = errorBox(e, false);
+    patchHTML($("#p-table"), errorBox(e, false));
     return;
   }
   const draw = () => {
@@ -170,29 +204,36 @@ async function positionsTab(host, aid) {
     if (sort === "name") list.sort((a, b) => a.title.localeCompare(b.title, "ru"));
     else if (key) list.sort((a, b) => key(b) - key(a));
     if (!list.length) {
-      $("#p-table").innerHTML = emptyBox(status === "open" ? "Нет открытых позиций" : "Нет закрытых позиций", status === "open" ? "Откройте любой рынок и купите исход в тикете." : "", status === "open" ? '<a class="btn btn-primary" href="/markets">Открыть рынки</a>' : "");
+      patchHTML($("#p-table"), emptyBox(status === "open" ? "Нет открытых позиций" : "Нет закрытых позиций", status === "open" ? "Откройте любой рынок и купите исход в тикете." : "", status === "open" ? '<a class="btn btn-primary" href="/markets">Открыть рынки</a>' : ""));
       return;
     }
-    $("#p-table").innerHTML = status === "open" ? positionsTable(list, aid)
+    patchHTML($("#p-table"), status === "open" ? positionsTable(list, aid)
       : `<table class="table"><thead><tr><th>Рынок</th><th>Итог</th><th class="num">Реализовано</th><th class="num">Закрыта</th></tr></thead><tbody>
-        ${list.map((p) => `<tr><td><a class="ev-cell" href="/event/${esc(p.event_slug)}">${thumb(p.image, 28)}<span>${esc(p.title)} <small class="muted">${esc(yesNo(p.outcome))}</small></span></a></td>
+        ${list.map((p) => `<tr data-key="${esc(p.token)}"><td><a class="ev-cell" href="/event/${esc(p.event_slug)}">${thumb(p.image, 28)}<span>${esc(p.title)} <small class="muted">${esc(yesNo(p.outcome))}</small></span></a></td>
           <td>${p.status === "redeemed" ? `<span class="badge ${p.payout > 0 ? "badge-green" : "badge-red"}">${p.payout > 0 ? "Выигрыш" : "Проигрыш"}</span>` : '<span class="badge badge-gray">Продана</span>'}</td>
-          <td class="num ${p.realized >= 0 ? "up" : "down"}">${signedUsd(p.realized)}</td><td class="num small">${dateTime(p.updated)}</td></tr>`).join("")}</tbody></table>`;
+          <td class="num ${p.realized >= 0 ? "up" : "down"}">${signedUsd(p.realized)}</td><td class="num small">${dateTime(p.updated)}</td></tr>`).join("")}</tbody></table>`);
   };
   $("#p-q").oninput = draw;
   draw();
+  return async () => {
+    const next = await api(`/api/account/positions?id=${aid}&status=${status}`);
+    if (!pageScope(host).active()) return;
+    rows = next;
+    draw();
+  };
 }
 
-async function ordersTab(host, aid) {
-  host.innerHTML = '<div class="tablewrap" id="o-table"><div class="sk-block tall"></div></div>';
+async function ordersTab(host, aid, update = false) {
+  const $ = (selector, root = host) => root.querySelector(selector);
+  if (!update) host.innerHTML = '<div class="tablewrap" id="o-table"><div class="sk-block tall"></div></div>';
   try {
     const rows = await api(`/api/account/orders?id=${aid}&status=open`);
-    $("#o-table").innerHTML = rows.length ? `<table class="table"><thead><tr><th>Рынок</th><th>Сторона</th><th class="num">Цена</th><th class="num">Исполнено</th><th class="num">Сумма</th><th>Срок</th><th></th></tr></thead><tbody>
-      ${rows.map((o) => `<tr><td><a class="ev-cell" href="/event/${esc(o.event_slug)}?contract=${o.condition}">${thumb(o.image, 28)}<span>${esc(o.title)} <small class="muted">${esc(yesNo(o.outcome))}</small></span></a></td>
+    patchHTML($("#o-table"), rows.length ? `<table class="table"><thead><tr><th>Рынок</th><th>Сторона</th><th class="num">Цена</th><th class="num">Исполнено</th><th class="num">Сумма</th><th>Срок</th><th></th></tr></thead><tbody>
+      ${rows.map((o) => `<tr data-key="${o.id}"><td><a class="ev-cell" href="/event/${esc(o.event_slug)}?contract=${o.condition}">${thumb(o.image, 28)}<span>${esc(o.title)} <small class="muted">${esc(yesNo(o.outcome))}</small></span></a></td>
         <td><span class="side ${o.side === "buy" ? "buy" : "sell"}">${o.side === "buy" ? "Покупка" : "Продажа"}</span></td><td class="num">${cents(o.price)}</td>
         <td class="num">${fmtShares(o.filled)} / ${fmtShares(o.shares)}</td><td class="num">${usd(o.shares * o.price)}</td>
         <td class="small">${o.expires ? dateTime(o.expires) : "Без срока"}</td><td class="num"><button class="btn btn-sm btn-danger-ghost" data-cancel="${o.id}">Отменить</button></td></tr>`).join("")}</tbody></table>`
-      : emptyBox("Открытых заявок нет", "Лимитные заявки, которые ещё не исполнились, появятся здесь.");
+      : emptyBox("Открытых заявок нет", "Лимитные заявки, которые ещё не исполнились, появятся здесь."));
     host.onclick = async (e) => {
       const b = e.target.closest("[data-cancel]");
       if (!b || !(await confirmBox("Отменить заявку?", "Зарезервированные средства вернутся на счёт.", "Отменить заявку", true))) return;
@@ -207,34 +248,37 @@ async function ordersTab(host, aid) {
       }
     };
   } catch (e) {
-    $("#o-table").innerHTML = errorBox(e, false);
+    if (update || !pageScope(host).active()) throw e;
+    patchHTML($("#o-table"), errorBox(e, false));
   }
 }
 
 const LEDGER = { deposit: "Пополнение", withdraw: "Вывод", transfer_in: "Перевод на счёт", transfer_out: "Перевод со счёта", trade: "Сделка",
   reserve: "Резерв заявки", release: "Возврат резерва", redeem: "Погашение" };
 
-async function historyTab(host, aid) {
+async function historyTab(host, aid, update = false) {
+  const $ = (selector, root = host) => root.querySelector(selector);
   const q = route().q;
   const kind = q.get("kind") === "orders" ? "orders" : "ledger";
-  host.innerHTML = `<div class="filters-row"><div class="seg"><a href="${withQuery({ kind: null })}" class="${kind === "ledger" ? "cur" : ""}" data-keep-scroll>Движение средств</a><a href="${withQuery({ kind: "orders" })}" class="${kind === "orders" ? "cur" : ""}" data-keep-scroll>Заявки</a></div></div>
+  if (!update) host.innerHTML = `<div class="filters-row"><div class="seg"><a href="${withQuery({ kind: null })}" class="${kind === "ledger" ? "cur" : ""}" data-keep-scroll>Движение средств</a><a href="${withQuery({ kind: "orders" })}" class="${kind === "orders" ? "cur" : ""}" data-keep-scroll>Заявки</a></div></div>
     <div class="tablewrap" id="h-table"><div class="sk-block tall"></div></div>`;
   try {
     if (kind === "orders") {
       const rows = await api(`/api/account/orders?id=${aid}&status=done`);
       const st = { filled: ["Исполнена", "badge-green"], cancelled: ["Отменена", "badge-gray"], expired: ["Истекла", "badge-gray"], rejected: ["Отклонена", "badge-red"] };
-      $("#h-table").innerHTML = rows.length ? `<table class="table"><thead><tr><th>Время</th><th>Рынок</th><th>Тип</th><th class="num">Акции</th><th class="num">Ср. цена</th><th class="num">Комиссия</th><th>Статус</th></tr></thead><tbody>
-        ${rows.map((o) => `<tr><td class="small nowrap">${dateTime(o.created)}</td><td><a class="ev-cell" href="/event/${esc(o.event_slug)}">${thumb(o.image, 24)}<span>${esc(o.title)} <small class="muted">${esc(yesNo(o.outcome))}</small></span></a></td>
+      patchHTML($("#h-table"), rows.length ? `<table class="table"><thead><tr><th>Время</th><th>Рынок</th><th>Тип</th><th class="num">Акции</th><th class="num">Ср. цена</th><th class="num">Комиссия</th><th>Статус</th></tr></thead><tbody>
+        ${rows.map((o) => `<tr data-key="${o.id}"><td class="small nowrap">${dateTime(o.created)}</td><td><a class="ev-cell" href="/event/${esc(o.event_slug)}">${thumb(o.image, 24)}<span>${esc(o.title)} <small class="muted">${esc(yesNo(o.outcome))}</small></span></a></td>
           <td><span class="side ${o.side === "buy" ? "buy" : "sell"}">${o.side === "buy" ? "Покупка" : "Продажа"}</span> <small class="muted">${o.type === "limit" ? "лимит" : "рынок"}${o.source === "copy" ? " · копия" : ""}</small></td>
           <td class="num">${fmtShares(o.filled)}</td><td class="num">${cents(o.avg)}</td><td class="num">${usd(o.fees)}</td>
-          <td><span class="badge ${(st[o.status] || ["", "badge-gray"])[1]}">${(st[o.status] || [o.status])[0]}</span>${o.reason ? `<small class="muted block">${esc(o.reason)}</small>` : ""}</td></tr>`).join("")}</tbody></table>` : emptyBox("Заявок ещё не было");
+          <td><span class="badge ${(st[o.status] || ["", "badge-gray"])[1]}">${(st[o.status] || [o.status])[0]}</span>${o.reason ? `<small class="muted block">${esc(o.reason)}</small>` : ""}</td></tr>`).join("")}</tbody></table>` : emptyBox("Заявок ещё не было"));
     } else {
       const rows = await api(`/api/account/activity?id=${aid}`);
-      $("#h-table").innerHTML = rows.length ? `<table class="table"><thead><tr><th>Время</th><th>Операция</th><th>Описание</th><th class="num">Сумма</th><th class="num">Баланс</th></tr></thead><tbody>
-        ${rows.map((r) => `<tr><td class="small nowrap">${dateTime(r.at)}</td><td>${esc(LEDGER[r.kind] || r.kind)}</td><td class="small">${esc(r.note || "")}</td>
-          <td class="num ${r.amount >= 0 ? "up" : "down"}">${signedUsd(r.amount)}</td><td class="num">${usd(r.balance_after)}</td></tr>`).join("")}</tbody></table>` : emptyBox("Операций нет");
+      patchHTML($("#h-table"), rows.length ? `<table class="table"><thead><tr><th>Время</th><th>Операция</th><th>Описание</th><th class="num">Сумма</th><th class="num">Баланс</th></tr></thead><tbody>
+        ${rows.map((r) => `<tr data-key="${r.id}"><td class="small nowrap">${dateTime(r.at)}</td><td>${esc(LEDGER[r.kind] || r.kind)}</td><td class="small">${esc(r.note || "")}</td>
+          <td class="num ${r.amount >= 0 ? "up" : "down"}">${signedUsd(r.amount)}</td><td class="num">${usd(r.balance_after)}</td></tr>`).join("")}</tbody></table>` : emptyBox("Операций нет"));
     }
   } catch (e) {
-    $("#h-table").innerHTML = errorBox(e, false);
+    if (update || !pageScope(host).active()) throw e;
+    patchHTML($("#h-table"), errorBox(e, false));
   }
 }

@@ -162,6 +162,17 @@ def trader_positions(db, query):
                         cursor=q1(query, "cursor"), title=q1(query, "title"))
 
 
+def account_summaries(db, uid):
+    """One read snapshot for all owned virtual accounts; no player/strategy payload or account creation."""
+    db.execute("SAVEPOINT account_summaries")
+    try:
+        ids = [row[0] for row in db.execute("SELECT id FROM accounts WHERE user_id=? ORDER BY kind='main' DESC, id", (uid,))]
+        return {"accounts": [trading.summary(db, uid, aid) for aid in ids],
+                "autopilot_account_id": autopilot.account_id(db, uid)}
+    finally:
+        db.execute("RELEASE SAVEPOINT account_summaries")
+
+
 # ---------------------------------------------------------------- routing
 
 SEARCH_FACETS = ("category", "side", "outcome", "behaviour", "tag", "mine", "active", "new", "whale", "end_days",
@@ -274,8 +285,11 @@ def get_routes(db, path, query, user):
                 "wallets": db.execute("SELECT COUNT(*), SUM(stats_at IS NOT NULL) FROM wallets").fetchone()[:],
                 "jobs": {k: v for w in WORKERS for k, v in w.errors.items()},
                 "trades_stream": stream.status(), "books_stream": books.status(), "copy_delay": copy_delay(db),
-                "network": dict(net.STATS), "routes": net.top_routes(), "live_clients": bus.listeners()}
+                "network": dict(net.STATS), "routes": net.top_routes(), "live_clients": bus.listeners(),
+                "cache": pm.cache_status(), "search": search.status(db)}
     # ------------------------------------------------ personal
+    if path == "/api/accounts/summary":
+        return account_summaries(db, need(user)["id"])
     if path == "/api/me":
         user = need(user)
         acc = trading.main_account(db, user["id"])
@@ -526,8 +540,11 @@ class Handler(BaseHTTPRequestHandler):
                 pass
 
     def json(self, status, obj):
+        extra = [("Cache-Control", "no-store")]
+        if getattr(self, "request_started", None) is not None:
+            extra.append(("Server-Timing", f"app;dur={(time.perf_counter() - self.request_started) * 1000:.1f}"))
         self.send(status, json.dumps(obj, ensure_ascii=False, allow_nan=False, default=str).encode(),
-                  "application/json; charset=utf-8", [("Cache-Control", "no-store")])
+                  "application/json; charset=utf-8", extra)
 
     def do_GET(self):
         self.handle_any()
@@ -539,6 +556,7 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_any()
 
     def handle_any(self):
+        self.request_started = time.perf_counter()
         self.new_session = None
         url = urlsplit(self.path)
         path = unquote(url.path)

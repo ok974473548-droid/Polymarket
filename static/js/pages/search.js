@@ -1,7 +1,7 @@
 // Search results page: the phrase as removable filter chips, tabs by kind, facets, sorting, "did you mean" notes,
 // saved searches with alerts.
 import { $, $$, api, avatar, CATEGORY_NAMES, compact, date, emptyBox, errorBox, esc, go, icon, modal, pct, price, route, short,
-  starBtn, state, tagChips, thumb, toast, usd, withQuery } from "../core.js";
+  starBtn, state, tagChips, thumb, toast, usd, withQuery, pageScope } from "../core.js";
 import { BEHAVIOUR, KIND_LABELS, badges, invalidateHome, itemIcon, itemMeta, leadLine, openPalette, trWr, visit } from "../palette.js";
 import { tradesTable } from "./trader.js";
 
@@ -45,6 +45,8 @@ const FACET_KEYS = ["category", "end_days", "price_min", "price_max", "volume_mi
 let recorded = "";
 
 export async function searchPage(main) {
+  const scope = pageScope(main);
+  const $ = (selector) => main.querySelector(selector);
   const q = route().q;
   if (q.get("saved")) return openSaved(main, q.get("saved"));
   const phrase = (q.get("q") || "").trim();
@@ -72,14 +74,16 @@ export async function searchPage(main) {
   try {
     r = await api(`/api/search/full?q=${encodeURIComponent(phrase)}${kindParam ? "&kind=" + kindParam : ""}&${params}&offset=${offset}${record}`);
   } catch (e) {
+    if (!scope.active()) return;
     host.innerHTML = errorBox(e);
     return;
   }
+  if (!scope.active()) return;
   if (r.go) return go(r.go, { replace: true });
   const kind = r.kind;
-  drawTabs(kind, phrase, params);
-  drawChips(r, phrase, kind, params);
-  drawFacets(kind, r.filters, params);
+  drawTabs(main, kind, phrase, params);
+  drawChips(main, r, phrase, kind, params);
+  drawFacets(main, kind, r.filters, params);
   const head = `<div class="s-bar">${resultCount(r)}${sortSelect(kind, r.sort)}<button class="btn btn-sm" id="s-save">${icon("bell", 14)} Сохранить поиск</button></div>
     ${notesHtml(r)}`;
   if (kind === "all") host.innerHTML = head + allHtml(r, phrase);
@@ -106,13 +110,15 @@ function notesHtml(r) {
   return bits.length ? `<div class="s-notes">${bits.map((b) => `<p>${b}</p>`).join("")}</div>` : "";
 }
 
-function drawTabs(kind, phrase, params) {
+function drawTabs(main, kind, phrase, params) {
+  const $ = (selector) => main.querySelector(selector);
   $("#s-tabs").innerHTML = TABS.filter(([k]) => k !== "mine" || state.user).map(([k, l]) =>
     `<a href="${withQuery({ kind: k, offset: null })}" class="${kind === k ? "cur" : ""}">${l}</a>`).join("");
 }
 
 // Phrase chips: kind and every recognised condition; × removes that piece of the phrase.
-function drawChips(r, phrase, kind, params) {
+function drawChips(main, r, phrase, kind, params) {
+  const $ = (selector) => main.querySelector(selector);
   const p = r.parsed || {};
   const chips = (p.chips || []).map((c, i) => `<span class="chip chip-f">${esc(c.label)}<button data-chip="${i}" aria-label="Убрать условие">${icon("x", 11)}</button></span>`);
   for (const [k, v] of params) {
@@ -136,7 +142,8 @@ function drawChips(r, phrase, kind, params) {
   };
 }
 
-function drawFacets(kind, filters, params) {
+function drawFacets(main, kind, filters, params) {
+  const $ = (selector) => main.querySelector(selector);
   const host = $("#s-facets");
   const defs = FACETS[kind];
   if (!defs) {
@@ -246,10 +253,12 @@ function pagerHtml(r, offset) {
 }
 
 function bind(host, r, phrase, kind, params) {
+  const $ = (selector) => host.querySelector(selector);
+  const visitedRows = [...lastRows];
   $("#s-sort")?.addEventListener("change", (e) => go(withQuery({ sort: e.target.value || (r.parsed?.sort ? "none" : null), offset: null })));
   host.addEventListener("click", async (e) => {
     const v = e.target.closest("[data-visit]");
-    if (v && v.dataset.visit !== "") visit(lastRows[Number(v.dataset.visit)] || {});
+    if (v && v.dataset.visit !== "") visit(visitedRows[Number(v.dataset.visit)] || {});
     const b = e.target.closest("[data-bench]");
     if (b) {
       e.preventDefault();
@@ -290,9 +299,11 @@ function saveDialog(phrase, kind, params) {
 }
 
 async function openSaved(main, id) {
+  const scope = pageScope(main);
   if (!state.user) return go("/search", { replace: true });
   try {
-    const { rows } = await api("/api/search/saved");
+    const { rows } = await api("/api/search/saved", undefined, { signal: scope.signal });
+    if (!scope.active()) return;
     const s = rows.find((x) => String(x.id) === String(id));
     if (!s) {
       toast("Сохранённый поиск не найден", "bad");
@@ -302,19 +313,25 @@ async function openSaved(main, id) {
     recorded = s.query;
     go("/search?" + q, { replace: true });
   } catch (e) {
+    if (!scope.active()) return;
     main.innerHTML = errorBox(e);
   }
 }
 
 async function emptyHome(host) {
+  const scope = pageScope(host);
+  const main = host.closest("#main");
+  const $ = (selector) => main.querySelector(selector);
+  if (!scope.active()) return;
   $("#s-tabs").innerHTML = "";
   $("#s-facets").innerHTML = `<div class="facet-tip">${icon("sparkle", 16)}<p>Нажмите <kbd>Ctrl</kbd> <kbd>K</kbd> на любой странице, чтобы искать, не уходя с неё.</p></div>`;
   const examples = ["трамп", "трейдеры политика винрейт > 70% активные", "рынки дешевле $0,20 до конца недели", "киты купили да за сутки",
     "биткоин горячие", "@", "мои позиции", "ьшфьш"];
   let h = { recent: [], saved: [], trending: [], top_traders: [] };
   try {
-    h = await api("/api/search/home");
+    h = await api("/api/search/home", undefined, { signal: scope.signal });
   } catch { /* examples are enough */ }
+  if (!scope.active()) return;
   host.innerHTML = `<section class="s-group"><div class="s-ghead"><h3>Попробуйте</h3></div><div class="s-examples">${examples.map((x) =>
       `<a class="chip" href="/search?q=${encodeURIComponent(x)}">${esc(x)}</a>`).join("")}</div></section>
     ${h.saved?.length ? `<section class="s-group"><div class="s-ghead"><h3>Сохранённые поиски</h3></div><div class="s-list">${h.saved.map(savedRow).join("")}</div></section>` : ""}
@@ -323,9 +340,11 @@ async function emptyHome(host) {
     ${h.trending?.length ? `<section class="s-group"><div class="s-ghead"><h3>Сейчас популярно</h3></div><div class="s-list s-events">${h.trending.map(eventRow).join("")}</div></section>` : ""}
     <p class="muted small">В индексе: ${h.index ? `${h.index.events} рынков, ${h.index.traders} трейдеров, ${h.index.tags} тегов` : "—"}. Индекс обновляется в фоне.</p>`;
   $("#s-clear")?.addEventListener("click", async () => {
-    await api("/api/search/recent/clear", {});
-    invalidateHome();
-    emptyHome(host);
+    try {
+      await api("/api/search/recent/clear", {});
+      invalidateHome();
+      if (scope.active()) emptyHome(host);
+    } catch (err) { toast(err.message, "bad"); }
   });
   host.onclick = async (e) => {
     const b = e.target.closest("[data-saved-act]");
@@ -336,7 +355,7 @@ async function emptyHome(host) {
       if (b.dataset.savedAct === "delete") await api("/api/search/saved/delete", { id });
       else await api("/api/search/saved/update", { id, notify: b.dataset.on !== "1" });
       invalidateHome();
-      emptyHome(host);
+      if (scope.active()) emptyHome(host);
     } catch (err) {
       toast(err.message, "bad");
     }

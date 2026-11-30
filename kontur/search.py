@@ -81,6 +81,18 @@ def index_event(db, e, keep_body=False):
             "top": _top(e),
             "prices": sorted({round(c["outcomes"][0]["price"], 4) for c in e.get("contracts") or []
                               if not c.get("closed") and c.get("outcomes") and c["outcomes"][0].get("price") is not None})[:60]}
+    if e.get("details_incomplete"):
+        # A single exceptionally large event must not stop the whole index. Retain the last
+        # known contracts, and explicitly mark that this crawl refreshed metadata only.
+        data["details_incomplete"] = True
+        old = db.execute("SELECT id, data FROM search_items WHERE kind='event' AND key=?", (e["slug"],)).fetchone()
+        if old:
+            previous = json.loads(old["data"])
+            for key in ("top", "prices", "count"):
+                data[key] = previous.get(key, data[key])
+            previous_body = db.execute("SELECT body FROM search_fts WHERE rowid=?", (old["id"],)).fetchone()
+            if previous_body:
+                body = previous_body[0]
     pop = (e.get("volume24h") or 0) + 0.05 * (e.get("volume") or 0)
     return _upsert(db, "event", e["slug"], e["title"], body, e.get("image") or "", pop, data, keep_body)
 
@@ -97,32 +109,85 @@ def note_events(db, events):
         pass
 
 
-def index_events_page(db, gap=0.35):
-    """One page of the event crawl per call: the top events by 24 h volume, then the newest."""
+def index_events_page(db, gap=0.35, now=None):
+    """One bounded crawl batch, with an exact cursor and backoff instead of retrying a huge page forever."""
+    now = time.time() if now is None else now
     state = json.loads(store.kv_get(db, "search:crawl", "{}") or "{}")
-    page = state.get("page", 0)
-    order, offset = ("volume24hr", page * EVENT_PAGE) if page < EVENT_PAGES else ("startDate", (page - EVENT_PAGES) * EVENT_PAGE)
-    params = {"active": "true", "closed": "false", "archived": "false", "limit": EVENT_PAGE, "offset": offset,
+    if now < state.get("retry_at", 0):
+        return 0
+    legacy_page = state.get("page", 0)
+    order = state.get("order") or ("volume24hr" if legacy_page < EVENT_PAGES else "startDate")
+    if order not in {"volume24hr", "startDate"}:
+        order = "volume24hr"
+    offset = max(0, int(state.get("offset", (legacy_page if legacy_page < EVENT_PAGES else legacy_page - EVENT_PAGES) * EVENT_PAGE)))
+    total = (EVENT_PAGES if order == "volume24hr" else NEW_PAGES) * EVENT_PAGE
+    size = max(1, min(EVENT_PAGE, int(state.get("batch_size", EVENT_PAGE)), total - offset))
+    params = {"active": "true", "closed": "false", "archived": "false", "offset": offset,
               "order": order, "ascending": "false"}
-    rows = pm.fetch(pm.gamma_url("/events", params), gap=gap)
+    metadata_only = False
+    reduced = False
+    try:
+        while True:
+            params["limit"] = size
+            try:
+                rows = pm.fetch(pm.gamma_url("/events", params), gap=gap)
+                break
+            except pm.ResponseTooLarge:
+                if size > 1:
+                    size = max(1, size // 2)
+                    reduced = True
+                    continue
+                # Titles/tags remain searchable if even one full event exceeds the response budget.
+                # Detailed results keep a flag; the next crawl tries the full object again.
+                params["include_markets"] = "false"
+                rows = pm.fetch(pm.gamma_url("/events", params), gap=gap)
+                metadata_only = True
+                break
+        if not isinstance(rows, list):
+            raise pm.UpstreamError("Gamma изменила формат списка событий")
+    except (pm.UpstreamError, LookupError, ValueError) as exc:
+        failures = min(int(state.get("failures", 0)) + 1, 10)
+        state.update(order=order, offset=offset, batch_size=size, failures=failures,
+                     retry_at=now + min(900, 20 * 2 ** (failures - 1)), error=str(exc)[:200])
+        store.kv_set(db, "search:crawl", json.dumps(state))
+        raise
     count = 0
+    incomplete = state.get("incomplete_events") or {}
     with store.tx(db):
-        for r in rows if isinstance(rows, list) else []:
+        for r in rows:
             if not isinstance(r, dict) or r.get("closed") is True:
                 continue
             try:
-                index_event(db, pm.event(r, full=True))
+                event = pm.event(r, full=True)
+                if metadata_only:
+                    event["details_incomplete"] = True
+                    incomplete[event["slug"]] = now
+                else:
+                    incomplete.pop(event["slug"], None)
+                index_event(db, event)
                 count += 1
             except ValueError:
                 continue
-    page = page + 1 if count and page + 1 < EVENT_PAGES + NEW_PAGES else 0
-    if page == 0:
-        state["cycle"] = time.time()
+    # The cursor advances by source rows, not valid/indexed rows or the original page size.
+    # Reducing a 50-event batch to 12 must never skip the next 38 events.
+    offset += len(rows)
+    finished = len(rows) < size or offset >= total
+    cycle_done = finished and order == "startDate"
+    if finished:
+        order, offset = ("startDate" if order == "volume24hr" else "volume24hr"), 0
+    if cycle_done:
+        state["cycle"] = now
         with store.tx(db):
-            for (rid,) in db.execute("SELECT id FROM search_items WHERE kind='event' AND updated<?", (time.time() - STALE,)).fetchall():
+            for (rid,) in db.execute("SELECT id FROM search_items WHERE kind='event' AND updated<?", (now - STALE,)).fetchall():
                 db.execute("DELETE FROM search_fts WHERE rowid=?", (rid,))
                 db.execute("DELETE FROM search_items WHERE id=?", (rid,))
-    state["page"] = page
+    # Recover throughput after passing a large event instead of crawling one event per tick forever.
+    healthy = 0 if reduced or metadata_only else int(state.get("healthy_batches", 0)) + 1
+    next_size = min(EVENT_PAGE, size * 2) if healthy >= 3 else size
+    state.update(order=order, offset=offset, batch_size=next_size, healthy_batches=0 if healthy >= 3 else healthy,
+                 failures=0, retry_at=0, error=None, updated=now,
+                 page=(0 if order == "volume24hr" else EVENT_PAGES) + offset // EVENT_PAGE,
+                 incomplete_events={k: v for k, v in incomplete.items() if now - v < STALE})
     store.kv_set(db, "search:crawl", json.dumps(state))
     return count
 
@@ -185,7 +250,9 @@ def status(db):
     counts = dict(db.execute("SELECT kind, COUNT(*) FROM search_items GROUP BY kind").fetchall())
     crawl = json.loads(store.kv_get(db, "search:crawl", "{}") or "{}")
     return {"events": counts.get("event", 0), "traders": counts.get("trader", 0), "tags": counts.get("tag", 0),
-            "cycle": crawl.get("cycle")}
+            "cycle": crawl.get("cycle"),
+            "crawl": {key: crawl.get(key) for key in ("order", "offset", "batch_size", "updated", "error", "retry_at", "failures")},
+            "incomplete_events": len(crawl.get("incomplete_events") or {})}
 
 
 # ---------------------------------------------------------------- words → index terms

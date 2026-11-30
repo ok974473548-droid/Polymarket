@@ -95,6 +95,12 @@ export function roundChart(host, r, opts = {}) {
   let hover = null;                       // css px x of the pointer over the plot
   let axisW = 64;
   const born = performance.now();
+  let inView = true;
+  const tradeTimers = new Set();
+  const defer = (fn, delay) => {
+    const id = setTimeout(() => { tradeTimers.delete(id); if (!gone) fn(); }, delay);
+    tradeTimers.add(id);
+  };
 
   // ---- size
   const resize = () => {
@@ -131,7 +137,7 @@ export function roundChart(host, r, opts = {}) {
   // ---- drawing
   function frame(ms) {
     raf = 0;
-    if (gone) return;
+    if (gone || document.hidden || !inView) return;
     if (!host.isConnected) return remove();
     const dt = lastFrame ? Math.min(250, ms - lastFrame) : 1000;
     lastFrame = ms;
@@ -141,7 +147,7 @@ export function roundChart(host, r, opts = {}) {
   }
   let settling = false, timer = 0;
   function wake(delay = 0) {
-    if (gone || raf || timer) return;
+    if (gone || document.hidden || !inView || raf || timer) return;
     if (delay) timer = setTimeout(() => { timer = 0; wake(); }, delay);
     else raf = requestAnimationFrame(frame);
   }
@@ -446,15 +452,28 @@ export function roundChart(host, r, opts = {}) {
         });
       }
     }
-    setTimeout(() => el.classList.add("out"), TRADE_LIFE);
-    setTimeout(() => el.remove(), TRADE_LIFE + 700);
+    defer(() => el.classList.add("out"), TRADE_LIFE);
+    defer(() => el.remove(), TRADE_LIFE + 700);
   }
 
+  const onVisibility = () => { if (!document.hidden) wake(); };
+  document.addEventListener("visibilitychange", onVisibility);
+  const io = window.IntersectionObserver ? new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    if (inView) wake();
+  }) : null;
+  io?.observe(host);
+
   function remove() {
+    if (gone) return;
     gone = true;
     cancelAnimationFrame(raf);
     clearTimeout(timer);
     ro?.disconnect();
+    io?.disconnect();
+    document.removeEventListener("visibilitychange", onVisibility);
+    for (const id of tradeTimers) clearTimeout(id);
+    tradeTimers.clear();
   }
 
   resize();

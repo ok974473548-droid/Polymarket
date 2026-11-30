@@ -1,134 +1,157 @@
-// Entry point: session, layout and router.
-import { $, loadSession, onRoute, render, route, state, toast } from "./core.js";
+// Page modules load on demand. A navigation owns one mounted main element and scope.
+import { $, errorBox, loadSession, onRoute, pageScope, render, route, state, toast } from "./core.js";
 import { footer, header, hotStrip, mobileBar, setupPage } from "./layout.js";
-import { homePage } from "./pages/home.js";
-import { tradersPage } from "./pages/traders.js";
-import { traderPage } from "./pages/trader.js";
-import { eventPage } from "./pages/event.js";
-import { marketsPage, tagPage, tagsPage, watchlistPage } from "./pages/browse.js";
-import { searchPage } from "./pages/search.js";
-import { copyPage, copyWizard } from "./pages/copy.js";
-import { portfolioPage } from "./pages/portfolio.js";
-import { apiPage } from "./pages/api.js";
-import { autopilotPage } from "./pages/autopilot.js";
-import { adminPage, joinPage } from "./pages/admin.js";
-import { stopLive } from "./livechart.js";
+import { captureHorizontalScroll, restoreHorizontalScroll } from "./page-lifecycle.js";
 
 const TITLES = { "": "Аналитика Polymarket", traders: "Трейдеры", markets: "Рынки", "copy-trading": "Копирование", portfolio: "Портфель",
   watchlist: "Избранное", tags: "Теги", search: "Поиск", api: "API", autopilot: "Автопилот",
   admin: "Пользователи", join: "Регистрация" };
-let lastPath = "";
+let lastPath = null, mounted = null, dirty = false, lastInteraction = 0, inputRevision = 0;
 
-function page(main) {
+async function page(main, scope) {
   const { parts } = route();
   const [a, b] = parts;
   if (state.setup && a !== "setup") return setupPage(main);
+  let module, name, parameter;
   switch (a) {
-    case undefined: return homePage(main);
-    case "setup": return state.setup ? setupPage(main) : homePage(main);
-    case "traders": return b && /^0x[0-9a-fA-F]{40}$/.test(b) ? traderPage(main, b) : tradersPage(main);
-    case "event": return b ? eventPage(main, b) : marketsPage(main);
-    case "markets": return marketsPage(main);
-    case "tags": return b ? tagPage(main, b) : tagsPage(main);
-    case "watchlist": return watchlistPage(main);
-    case "search": return searchPage(main);
-    case "copy-trading": return b === "new" ? copyWizard(main) : copyPage(main);
-    case "portfolio": return portfolioPage(main);
-    case "autopilot": return autopilotPage(main);
-    case "api": return apiPage(main);
-    case "admin": return adminPage(main);
-    case "join": return joinPage(main);
+    case undefined:
+    case "setup":
+      if (a === "setup" && state.setup) return setupPage(main);
+      module = import("./pages/home.js"); name = "homePage"; break;
+    case "traders":
+      if (b && /^0x[0-9a-fA-F]{40}$/.test(b)) {
+        module = import("./pages/trader.js"); name = "traderPage"; parameter = b;
+      } else { module = import("./pages/traders.js"); name = "tradersPage"; }
+      break;
+    case "event":
+      module = b ? import("./pages/event.js") : import("./pages/browse.js");
+      name = b ? "eventPage" : "marketsPage"; parameter = b; break;
+    case "markets": module = import("./pages/browse.js"); name = "marketsPage"; break;
+    case "tags": module = import("./pages/browse.js"); name = b ? "tagPage" : "tagsPage"; parameter = b; break;
+    case "watchlist": module = import("./pages/browse.js"); name = "watchlistPage"; break;
+    case "search": module = import("./pages/search.js"); name = "searchPage"; break;
+    case "copy-trading": module = import("./pages/copy.js"); name = b === "new" ? "copyWizard" : "copyPage"; break;
+    case "portfolio": module = import("./pages/portfolio.js"); name = "portfolioPage"; break;
+    case "autopilot": module = import("./pages/autopilot.js"); name = "autopilotPage"; break;
+    case "api": module = import("./pages/api.js"); name = "apiPage"; break;
+    case "admin": module = import("./pages/admin.js"); name = "adminPage"; break;
+    case "join": module = import("./pages/admin.js"); name = "joinPage"; break;
     default:
       main.innerHTML = `<div class="gate"><h2>Страница не найдена</h2><p>Такого раздела нет.</p><a class="btn btn-primary" href="/">На главную</a></div>`;
+      return;
   }
+  const loaded = await module;
+  if (scope.active()) return loaded[name](main, parameter);
 }
 
-function draw() {
+async function draw(options = {}) {
   dirty = false;
-  stopLive();
   const { parts, path } = route();
+  const old = $("#main");
+  const point = options.scroll || (lastPath === null ? history.state?.nebulaScroll : null) || { x: scrollX, y: scrollY };
+  const preserve = options.keepScroll ?? (lastPath === path || (lastPath === null && point.y > 0));
+  const restoreEntry = preserve && (options.reason === "history" || lastPath === null);
+  const startedAtInput = inputRevision;
+  const scrollSelectors = ".tabs, .cat-tabs, .chips";
+  const horizontal = preserve && lastPath === path ? captureHorizontalScroll(old, scrollSelectors) : new Map();
+  const oldHeight = old.getBoundingClientRect().height;
+  const oldTop = old.getBoundingClientRect().top + scrollY;
+  mounted?.dispose();
+  const main = old.cloneNode(false);
+  main.style.minHeight = preserve ? Math.ceil(Math.max(oldHeight, point.y + innerHeight - oldTop)) + "px" : "";
+  main.setAttribute("aria-busy", "true");
+  main.innerHTML = '<div class="sk-block tall" aria-label="Загрузка страницы"></div>';
+  old.replaceWith(main);
+  const scope = mounted = pageScope(main);
+  const touched = new WeakSet();
+  const touchStrip = (event) => {
+    const strip = event.target.closest?.(scrollSelectors);
+    if (strip && main.contains(strip)) touched.add(strip);
+  };
+  for (const type of ["pointerdown", "touchstart", "wheel", "keydown"]) {
+    main.addEventListener(type, touchStrip, { capture: true, passive: true, signal: scope.signal });
+  }
+  state.pageSignal = scope.signal;
+  state.pageLoadedAt = Date.now();
+  if (!preserve) scrollTo({ left: 0, top: 0, behavior: "instant" });
+  else if (restoreEntry) scrollTo({ left: point.x, top: point.y, behavior: "instant" });
+  lastPath = path;
   document.title = (TITLES[parts[0] || ""] || "Nebula") + " · Nebula";
   header();
   mobileBar();
   hotStrip();
-  const main = $("#main");
-  main.onclick = null;
-  if (path !== lastPath) scrollTo(0, 0);
-  lastPath = path;
-  Promise.resolve(page(main)).catch((e) => {
-    console.error(e);
-    main.innerHTML = `<div class="error-box"><b>Ошибка страницы</b><p>${String(e.message || e)}</p></div>`;
-  });
+  try {
+    await page(main, scope);
+    await scope.settled();
+  } catch (error) {
+    if (!scope.active() || error.name === "AbortError") return;
+    console.error(error);
+    main.innerHTML = errorBox(error);
+  } finally {
+    if (scope.active()) {
+      // Hold the document height until child requests finish. Shrinking it to a
+      // loading skeleton used to clamp mobile scroll to the top on every tab change.
+      const frame = requestAnimationFrame(() => {
+        if (!scope.active()) return;
+        main.style.minHeight = "";
+        restoreHorizontalScroll(main, scrollSelectors, horizontal, touched);
+        // Header strips and the loading placeholder can change document geometry.
+        // Finish restoring Back/Forward after layout settles, unless the user has
+        // already interacted with the destination while its data was loading.
+        if (restoreEntry && inputRevision === startedAtInput) {
+          scrollTo({ left: point.x, top: point.y, behavior: "instant" });
+        }
+        main.removeAttribute("aria-busy");
+      });
+      scope.onDispose(() => cancelAnimationFrame(frame));
+    }
+  }
 }
 
-// ------------------------------------------------------------ live refresh without flicker
-// The page is rebuilt out of sight under a snapshot of itself; once its data has arrived it takes the snapshot's
-// place, at the same scroll position (rows opened under a trade stay open: trades.js remembers them).
-let quietBusy = false;
-// Someone who started typing or choosing on the page (an order ticket, a form) keeps it as it is until they leave.
-let dirty = false;
-const markDirty = (e) => {
-  if (e.target.closest("#main") && (e.type !== "click" || e.target.closest(".ticket button, form button"))) dirty = true;
+// Background changes are applied by the visible page, in place. Never clone,
+// hide or rebuild the document and never restore an old scrollY after a request.
+const markDirty = (event) => {
+  if (event.target.closest?.("#main") && event.target.closest("form, .ticket, [data-unsaved-form]")) dirty = true;
 };
 for (const type of ["input", "change", "click"]) document.addEventListener(type, markDirty, true);
-const settled = (main, ms) => new Promise((resolve) => {
-  const t0 = Date.now();
-  const check = () => (!main.querySelector(".sk-block, .sk") && Date.now() - t0 > 120) || Date.now() - t0 > ms ? resolve() : setTimeout(check, 60);
-  check();
-});
-async function quietDraw() {
+for (const type of ["scroll", "touchstart", "touchmove", "pointerdown", "wheel", "keydown"]) addEventListener(type, (event) => {
+  lastInteraction = Date.now();
+  if (event.type !== "scroll") inputRevision++;
+}, { passive: true });
+
+state.quietRefresh = async () => {
   const main = $("#main");
-  const busy = document.activeElement && main.contains(document.activeElement) && document.activeElement.matches("input, textarea, select");
-  if (quietBusy || document.hidden || busy || dirty || document.querySelector("dialog[open]") || state.setup) return;
-  quietBusy = true;
-  const y = scrollY;
-  const lefts = [...main.querySelectorAll(".tablewrap, .tabs, .chips")].map((e) => e.scrollLeft);
-  const shot = main.cloneNode(true);
-  shot.removeAttribute("id");
-  shot.querySelectorAll("[id]").forEach((e) => e.removeAttribute("id"));
-  const from = main.querySelectorAll("canvas"), to = shot.querySelectorAll("canvas");
-  to.forEach((c, i) => {
-    try {
-      c.getContext("2d").drawImage(from[i], 0, 0);
-    } catch {
-      /* an empty chart for a moment is fine */
-    }
-  });
-  shot.classList.add("live-shot");
-  shot.inert = true;
-  shot.setAttribute("aria-hidden", "true");
-  main.after(shot);
-  main.style.top = shot.offsetTop + "px";
-  main.classList.add("live-hidden");
-  try {
-    await Promise.race([Promise.resolve(page(main)).catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
-    await settled(main, 6000);
-  } finally {
-    main.classList.remove("live-hidden");
-    main.style.top = "";
-    shot.remove();
-    scrollTo(0, y);
-    main.querySelectorAll(".tablewrap, .tabs, .chips").forEach((e, i) => lefts[i] && (e.scrollLeft = lefts[i]));
-    quietBusy = false;
+  const editing = main.contains(document.activeElement) && document.activeElement?.matches("input, textarea, select, [contenteditable]");
+  if (!mounted?.active() || !mounted.refreshable) return false;
+  if (document.hidden || editing || dirty || main.hasAttribute("aria-busy") || document.querySelector("dialog[open]") || state.setup || Date.now() - lastInteraction < 900) return null;
+  try { return await mounted.update(); }
+  catch (error) {
+    if (error.name !== "AbortError") console.debug("Background refresh deferred:", error.message);
+    return false;
   }
-}
-state.quietRefresh = quietDraw;
+};
 
-document.addEventListener("click", (e) => {
-  if (e.target.closest("[data-retry]")) render();
+document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-retry]")) render();
 });
 
+let checkingSession = false;
 state.onAuthLost = async () => {
+  if (checkingSession) return;
+  checkingSession = true;
   const had = !!state.user;
-  await loadSession().catch(() => {});
-  if (had && !state.user) {
-    toast("Сеанс завершён. Войдите снова.", "bad");
-    render();
-  }
+  try {
+    await loadSession({ watch: false });
+    if (had && !state.user) {
+      toast("Сеанс завершён. Войдите снова.", "bad");
+      render();
+    }
+  } catch { /* Retry when the connection recovers. */ }
+  finally { checkingSession = false; }
 };
 
 onRoute(draw);
 footer();
-loadSession()
+loadSession({ watch: location.pathname === "/watchlist" })
   .catch(() => toast("Сервер недоступен", "bad"))
   .finally(draw);

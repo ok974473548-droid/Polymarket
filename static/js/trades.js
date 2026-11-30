@@ -52,7 +52,15 @@ function reasonFull(reason) {
 // ------------------------------------------------------------------ expand / collapse
 const opened = new Set(); // rows the person opened stay open when a live update redraws the list
 
+const rowBindings = new WeakMap();
 export function bindRows(box, onOpen) {
+  let binding = rowBindings.get(box);
+  if (binding) {
+    binding.onOpen = onOpen;
+    box.querySelectorAll("tr.tx-row").forEach((row) => opened.has(row.dataset.key) && binding.toggle(row, true));
+    return;
+  }
+  binding = { onOpen };
   const toggle = (row, open) => {
     const more = row.nextElementSibling;
     if (!more || !more.classList.contains("tx-detail")) return;
@@ -61,8 +69,10 @@ export function bindRows(box, onOpen) {
     row.querySelector(".tx-toggle")?.setAttribute("aria-expanded", String(open));
     if (open) opened.add(row.dataset.key);
     else opened.delete(row.dataset.key);
-    if (open && onOpen) onOpen(row, more);
+    if (open && binding.onOpen) binding.onOpen(row, more);
   };
+  binding.toggle = toggle;
+  rowBindings.set(box, binding);
   box.addEventListener("click", (e) => {
     const row = e.target.closest("tr.tx-row");
     if (!row || (e.target.closest("a, button, input, select") && !e.target.closest(".tx-toggle"))) return;
@@ -111,7 +121,7 @@ export function activityTable(rows, opts) {
         <td class="num c-a" data-label="У ${whose}">${leadCell}</td>
         <td class="num c-b" data-label="У нас">${ourCell}</td>
         <td class="c-status">${badge}</td>${toggleCell}</tr>
-        <tr class="tx-detail" hidden><td colspan="7">${activityDetail(r, { ...opts, whoLow, lead, buy, out })}</td></tr>`;
+        <tr class="tx-detail" data-key="detail-ev${r.id}" hidden><td colspan="7">${activityDetail(r, { ...opts, whoLow, lead, buy, out })}</td></tr>`;
     }).join("")}</tbody></table>`;
 }
 
@@ -190,7 +200,7 @@ export function betsTable(rows, status = "") {
         <td class="num c-a" data-label="Вложено">${money(usd(r.cost), sold)}</td>
         <td class="num c-b" data-label="${open ? "Стоимость" : "Получено"}">${nowCell}</td>
         <td class="num c-c" data-label="${open ? "Выплата при выигрыше" : "Итог"}">${last}</td>${toggleCell}</tr>
-        <tr class="tx-detail" hidden><td colspan="7">${betDetail(r)}</td></tr>`;
+        <tr class="tx-detail" data-key="detail-bet${r.id}" hidden><td colspan="7">${betDetail(r)}</td></tr>`;
     }).join("")}</tbody></table>`;
 }
 
