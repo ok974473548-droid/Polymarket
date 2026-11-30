@@ -1240,6 +1240,20 @@ def action(db, uid, wallet, what):
         db.execute("UPDATE ap_players SET state='banned', pinned=0, reason='Исключён вручную', until=NULL WHERE user_id=? AND wallet=?",
                    (uid, wallet))
         log(db, uid, "ban", wallet, f"{who} исключён: автопилот больше не будет его выбирать")
+    elif what == "restore":
+        # 1.31: an excluded or retired player is put back by hand: straight into the roster when a place is free,
+        # otherwise onto the bench, where the usual trial decides. Money limits and the player's risk state stay as they are.
+        if p["state"] not in ("banned", "retired"):
+            raise ValueError("Вернуть можно исключённого или выбывшего игрока")
+        db.execute("UPDATE ap_players SET until=NULL, pinned=0, frozen=0, manual=1 WHERE user_id=? AND wallet=?", (uid, wallet))
+        if len(_players(db, uid, "active")) < s["active_count"]:
+            aid = ensure_account(db, uid)
+            _promote(db, uid, aid, wallet, "promote", f"{who} возвращён в состав вручную", early=True)
+        else:
+            now = time.time()
+            db.execute("UPDATE ap_players SET state='bench', bench_since=?, shadow=NULL, reason='' WHERE user_id=? AND wallet=?",
+                       (now, uid, wallet))
+            log(db, uid, "manual", wallet, f"{who} возвращён на скамейку: состав заполнен, войдёт после испытания")
     elif what == "remove" and p["state"] == "bench":
         # until 1.10.0 the row was deleted and the next review put the same player back on the bench at once
         days = max(MANUAL_REMOVE_DAYS, s["cooldown_days"])

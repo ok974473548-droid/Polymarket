@@ -131,7 +131,7 @@ async function verdict(main, wallet, d) {
       ${n && roi != null ? `<div class="tpv-whatif"><label>Если бы копировали по <b id="wif-a">$20</b> на ставку<input type="range" id="wif" min="5" max="100" step="5" value="20" aria-label="Сумма копии"></label>
         <span>за 180 дней ≈ <b id="wif-r" class="${roi >= 0 ? "up" : "down"}"></b> <small class="muted">${num(n)} копий, комиссия учтена</small></span></div>` : ""}
       ${!state.user ? '<p class="muted small">Войдите, чтобы автопилот проверил игрока под ваши настройки.</p>' : ""}</div>
-    <div class="tpv-actions">${m ? '<button class="btn btn-sm" id="ap-why">Почему так</button>' : ""}${state.user ? (!p?.card ? '<button class="btn btn-sm" id="ap-bench">На скамейку</button>' : '<a class="btn btn-sm" href="/autopilot">Автопилот</a>') : ""}</div></aside>`;
+    <div class="tpv-actions">${m ? '<button class="btn btn-sm" id="ap-why">Почему так</button>' : ""}${state.user ? (!p?.card ? '<button class="btn btn-sm" id="ap-bench">На скамейку</button>' : ["banned", "retired"].includes(p.card.state) ? '<button class="btn btn-sm btn-primary" id="ap-restore">Вернуть в состав</button>' : '<a class="btn btn-sm" href="/autopilot">Автопилот</a>') : ""}</div></aside>`;
   side.querySelector(".tp-verdict")?.remove();
   side.insertAdjacentHTML("beforeend", html);
   const wif = side.querySelector("#wif");
@@ -149,6 +149,17 @@ async function verdict(main, wallet, d) {
       const { playerDialog } = await import("./autopilot.js");
       if (scope.active()) playerDialog(wallet);
     } catch (err) { if (scope.active()) toast(err.message, "bad"); }
+  });
+  side.querySelector("#ap-restore")?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      const res = await api("/api/autopilot/action", { wallet, action: "restore" });
+      toast(res?.card?.state === "active" ? "Игрок вернулся в состав автопилота" : "Состав заполнен: игрок на скамейке, войдёт после испытания");
+      if (scope.active()) verdict(main, wallet, d);
+    } catch (err) {
+      toast(err.message, "bad");
+      e.currentTarget.disabled = false;
+    }
   });
   side.querySelector("#ap-bench")?.addEventListener("click", async () => {
     try {

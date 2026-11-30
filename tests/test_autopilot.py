@@ -339,6 +339,28 @@ class AutopilotTests(Base):
         with self.assertRaises(ValueError):
             autopilot.update_settings(self.db, self.uid, {"active_count": 50})
 
+    def test_restore_banned_player(self):
+        autopilot.review(self.db, self.uid)
+        star = self.players("active")[0]
+        autopilot.action(self.db, self.uid, star, "ban")
+        self.assertIn(star, self.players("banned"))
+        ct = store.one(self.db.execute("SELECT mode FROM copy_trades WHERE leader=? AND account_id=? ORDER BY id DESC", (star, self.aid)))
+        self.assertNotEqual(ct["mode"], "normal")
+        # a free place: straight back into the roster, copying again
+        out = autopilot.action(self.db, self.uid, star, "restore")
+        self.assertEqual(out["card"]["state"], "active")
+        self.assertIn(star, self.players("active"))
+        ct = store.one(self.db.execute("SELECT mode FROM copy_trades WHERE leader=? AND account_id=? ORDER BY id DESC", (star, self.aid)))
+        self.assertEqual(ct["mode"], "normal")
+        # no free place: the player waits on the bench and the roster is not overfilled
+        autopilot.action(self.db, self.uid, star, "ban")
+        autopilot.update_settings(self.db, self.uid, {"active_count": len(self.players("active"))})
+        out = autopilot.action(self.db, self.uid, star, "restore")
+        self.assertEqual(out["card"]["state"], "bench")
+        self.assertEqual(len(self.players("active")), autopilot.settings(self.db, self.uid)["active_count"])
+        with self.assertRaises(ValueError):
+            autopilot.action(self.db, self.uid, star, "restore")  # already on the bench
+
     def test_disable_pauses_account(self):
         autopilot.enable(self.db, self.uid, False)
         self.assertEqual(self.db.execute("SELECT paused FROM accounts WHERE id=?", (self.aid,)).fetchone()[0], 1)

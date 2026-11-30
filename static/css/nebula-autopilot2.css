@@ -154,3 +154,7 @@
   .pl-grid:has(.pl-row) { grid-template-columns: minmax(0, 1fr); }
 }
 .ap-subnav-slim { margin-bottom: 12px; }
+
+/* 1.31: actions of an excluded player */
+.row-card-acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) { .list-cards .row-card { flex-wrap: wrap; } .row-card-acts { width: 100%; justify-content: stretch; } .row-card-acts .btn { flex: 1; } }

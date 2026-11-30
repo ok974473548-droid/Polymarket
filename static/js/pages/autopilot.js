@@ -874,7 +874,7 @@ function rosterTab(host, d, main, update = false) {
         <td class="small">${esc(c.reason)}</td><td class="num">${c.copies?.closed ? `${c.copies.wins}–${c.copies.losses}` : "—"}</td>
         <td class="num ${(c.copies?.pnl || 0) >= 0 ? "up" : "down"}">${c.copies ? signedUsd(c.copies.pnl) : "—"}</td>
         <td class="small">${c.until && c.until > Date.now() / 1000 ? new Date(c.until * 1000).toLocaleDateString("ru-RU") : "сейчас"}</td>
-        <td class="num"><button class="btn btn-sm" data-detail="${c.wallet}">Подробнее</button></td></tr>`).join("")}</tbody></table></div>` : ""}`, { preserve: update ? [] : [] });
+        <td class="num nowrap"><button class="btn btn-sm" data-act="restore" data-w="${c.wallet}">${icon("arrow", 13)} Вернуть</button> <button class="btn btn-sm" data-detail="${c.wallet}">Подробнее</button></td></tr>`).join("")}</tbody></table></div>` : ""}`, { preserve: update ? [] : [] });
 }
 
 function benchTab(host, d, main, update = false) {
@@ -883,7 +883,8 @@ function benchTab(host, d, main, update = false) {
   patchHTML(host, `<p class="note-line">${icon("info", 14)} На скамейке игроки ${s.probation_days} дней проверяются без денег: их новые ставки оцениваются как копии. Прошедшие испытание занимают места выбывших.</p>
     ${bench.length ? `<div class="pl-grid">${bench.map((c) => benchCard(c, s)).join("")}</div>` : emptyBox("Скамейка пуста", d.scout.profiled < 20 ? "Фоновый поиск ещё проверяет кандидатов." : "Сейчас нет свободных кандидатов, прошедших отбор. Ослабьте пороги в настройках или добавьте игрока вручную во вкладке «Кандидаты».")}
     ${banned.length ? `<h2 class="sub-h">Исключённые вручную</h2><div class="list-cards">${banned.map((c) => `<div class="row-card">${avatar(c.wallet, c.image, c.name, 32)}<span><b>${esc(playerName(c))}</b><small>${short(c.wallet)}</small></span>
-      <button class="btn btn-sm" data-act="unban" data-w="${c.wallet}">Вернуть</button></div>`).join("")}</div>` : ""}`, { preserve: update ? [] : [] });
+      <span class="row-card-acts"><button class="btn btn-sm btn-primary" data-act="restore" data-w="${c.wallet}">${icon("arrow", 13)} В состав</button>
+      <button class="btn btn-sm" data-act="unban" data-w="${c.wallet}" data-tip="Автопилот снова сможет выбрать игрока сам">Снять запрет</button></span></div>`).join("")}</div>` : ""}`, { preserve: update ? [] : [] });
 }
 
 // ------------------------------------------------------------------ candidates
@@ -1083,6 +1084,7 @@ const ACTIONS = {
   ban: ["Исключить навсегда?", "Автопилот больше не будет выбирать этого игрока. Если он в составе, его новые ставки перестанут копироваться.", "Исключить", true],
   promote: ["Перевести в состав сейчас?", "Игрок войдёт в состав без завершённого испытания. Его новые покупки будут ограничены общим бюджетом испытания и правилами риска.", "Перевести", false],
   remove: ["Убрать со скамейки?", "Игрок вернётся в общий список кандидатов.", "Убрать", false],
+  restore: ["Вернуть игрока в состав?", "Если в составе есть свободное место, копирование начнётся сразу, без испытания. Если мест нет — игрок встанет на скамейку. Лимиты денег и защита прибыли действуют как обычно.", "Вернуть", false],
 };
 
 async function onPlayerAction(e, main = $("#main")) {
@@ -1096,8 +1098,9 @@ async function onPlayerAction(e, main = $("#main")) {
   const ask = ACTIONS[what];
   if (ask && !(await confirmBox(ask[0], ask[1], ask[2], ask[3], { hold: what === "ban" || what === "replace" }))) return;
   try {
-    await api("/api/autopilot/action", { wallet: b.dataset.w, action: what });
-    toast({ pin: "Игрок закреплён", unpin: "Игрок откреплён", replace: "Игрок выведен из состава, замена — в течение минуты", ban: "Игрок исключён",
+    const res = await api("/api/autopilot/action", { wallet: b.dataset.w, action: what });
+    if (what === "restore") toast(res?.card?.state === "active" ? "Игрок вернулся в состав" : "Состав заполнен: игрок на скамейке, войдёт после испытания");
+    else toast({ pin: "Игрок закреплён", unpin: "Игрок откреплён", replace: "Игрок выведен из состава, замена — в течение минуты", ban: "Игрок исключён",
       unban: "Игрок снова может быть выбран", promote: "Игрок переведён в состав", remove: "Игрок убран со скамейки", bench: "Игрок на скамейке" }[what] || "Готово");
     if (location.pathname === "/autopilot") refreshPage(main);
   } catch (err) {
@@ -1188,7 +1191,7 @@ async function playerDialog(wallet, main = $("#main")) {
       <p class="muted small">Цена за акцию при входе → при выходе. Выход по $1 — исход сыграл, по $0 — проиграл.</p>
       <div class="pb-list">${p.recent_bets.slice(0, 12).map(recentBet).join("")}</div>` : ""}
     ${decisions?.length ? `<h3 class="sub-h">Почему изменилось копирование</h3><div class="ap-decision-list">${decisions.map((x) => `<article><div><time>${dateTime(x.at)}</time><span>Политика ${num(x.policy_version)}</span></div><p>${esc(x.reason)}</p></article>`).join("")}</div>` : `<p class="muted small">${decisions == null ? "Журнал подробных решений сейчас недоступен." : "Подробные решения сохраняются с момента включения новой политики."}</p>`}
-    <div class="modal-actions">${p.card ? "" : `<button class="btn" data-act="bench" data-w="${wallet}">${icon("plus", 14)} На скамейку</button>`}
+    <div class="modal-actions">${p.card ? (["banned", "retired"].includes(p.card.state) ? `<button class="btn" data-act="restore" data-w="${wallet}">${icon("arrow", 14)} Вернуть в состав</button>` : "") : `<button class="btn" data-act="bench" data-w="${wallet}">${icon("plus", 14)} На скамейку</button>`}
       <a class="btn" href="/traders/${wallet}">${icon("user", 14)} Профиль</a><button class="btn btn-primary" data-close>Закрыть</button></div>`;
   body.addEventListener("click", (e) => {
     const reset = e.target.closest("[data-risk-reset]");
