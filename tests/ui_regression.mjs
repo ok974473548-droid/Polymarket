@@ -253,11 +253,14 @@ async function exercise(name, browserType, viewport, mobile) {
     await page.waitForFunction(() => document.querySelector("#eq-plot canvas"));
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.locator("#p-table tbody tr").count(), 2);
-    await page.keyboard.press("End");
-    await page.waitForFunction(() => {
+    const nearBottom = await page.evaluate(() => {
       const root = document.scrollingElement;
-      return Math.abs(root.scrollTop - (root.scrollHeight - root.clientHeight)) < 4;
+      const target = Math.max(0, root.scrollHeight - root.clientHeight - 24);
+      scrollTo({ top: target, left: 0, behavior: "instant" });
+      return target;
     });
+    assert.ok(nearBottom > 0, "short portfolio must have a nonzero scroll position to restore");
+    await page.waitForFunction((target) => Math.abs(scrollY - target) < 2, nearBottom);
     await page.waitForTimeout(150);
     await page.evaluate(() => { window.__navigationTrace = []; });
     const shortBefore = diagnostics.shortHistoryBefore = await scrollSnapshot();
