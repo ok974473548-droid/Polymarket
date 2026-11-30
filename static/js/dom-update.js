@@ -3,6 +3,9 @@
 const keyOf = (node) => node.nodeType === 1
   ? node.id || node.getAttribute("data-key") || ""
   : "";
+// Decorations added by the interface itself (the sliding highlight of a switch) are not page data: keep them.
+const own = (node) => node?.nodeType === 1 && node.hasAttribute("data-ui-own");
+const skip = (node) => { while (own(node)) node = node.nextSibling; return node; };
 const compatible = (a, b) => a && a.nodeType === b.nodeType && a.nodeName === b.nodeName && keyOf(a) === keyOf(b);
 
 export function patchHTML(host, html, { preserve = [] } = {}) {
@@ -29,12 +32,14 @@ export function patchHTML(host, html, { preserve = [] } = {}) {
     // Form values belong to the user. Page controllers explicitly update controls
     // only when loading a new route or applying an acknowledged action.
     if (["INPUT", "TEXTAREA", "SELECT", "CANVAS"].includes(oldNode.nodeName) || oldNode.isContentEditable) return;
+    // A rolling number draws its own digits from data-roll (ui-motion.js); the plain text is only the first render.
+    if (oldNode.hasAttribute("data-roll") && oldNode.querySelector(":scope > [data-ui-own]")) return;
     children(oldNode, newNode);
   }
 
   function children(parent, source) {
     const keyed = new Map([...parent.childNodes].filter(keyOf).map((node) => [keyOf(node), node]));
-    let cursor = parent.firstChild;
+    let cursor = skip(parent.firstChild);
     for (const next of [...source.childNodes]) {
       const key = keyOf(next);
       let current = key ? keyed.get(key) : cursor;
@@ -46,10 +51,10 @@ export function patchHTML(host, html, { preserve = [] } = {}) {
         if (current !== cursor) parent.insertBefore(current, cursor);
         patch(current, next);
       }
-      cursor = current.nextSibling;
+      cursor = skip(current.nextSibling);
     }
     while (cursor) {
-      const next = cursor.nextSibling;
+      const next = skip(cursor.nextSibling);
       cursor.remove();
       cursor = next;
     }

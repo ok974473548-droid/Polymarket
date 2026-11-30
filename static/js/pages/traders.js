@@ -20,14 +20,15 @@ export function traderRows(data, sortable = true) {
     return `<th class="num"><a class="sort ${cur ? "cur" : ""}" href="${withQuery({ sort: key, dir: next, page: null })}" data-keep-scroll>${label}<span class="sort-ic">${cur ? (data.dir === "desc" ? "▼" : "▲") : "⇅"}</span></a></th>`;
   };
   if (!data.rows.length) return `<p class="muted pad">По этим условиям трейдеров нет.</p>`;
-  return `<table class="table traders-table"><thead><tr><th class="w-star"></th><th class="w-rank">#</th><th>Трейдер</th>${COLS.map(([k, l]) => head(k, l)).join("")}</tr></thead><tbody>
+  const top = Math.max(1, ...data.rows.map((r) => Math.abs(r.pnl || 0)));
+  return `<table class="table traders-table lb"><thead><tr><th class="w-star"></th><th class="w-rank">#</th><th>Трейдер</th>${COLS.map(([k, l]) => head(k, l)).join("")}</tr></thead><tbody>
     ${data.rows.map((r) => {
       const ready = r.stats_at != null;
       const dash = ready ? "—" : '<span class="calc">считается</span>';
       return `<tr data-key="${esc(r.wallet)}">
       <td>${starBtn("trader", r.wallet, r.name, r.image)}</td>
-      <td class="muted">${r.rank}</td>
-      <td><a class="trader-cell" href="/traders/${r.wallet}">${avatar(r.wallet, r.image, r.name, 28)}<b>${esc(r.name || r.wallet.slice(0, 6) + "…" + r.wallet.slice(-4))}</b></a>${showTags && r.tags?.length ? `<div class="ttags">${tagChips(r.tags)}</div>` : ""}</td>
+      <td><span class="lb-rank ${r.rank <= 3 ? "r" + r.rank : ""}">${r.rank}</span></td>
+      <td><a class="trader-cell" href="/traders/${r.wallet}">${avatar(r.wallet, r.image, r.name, 28)}<b>${esc(r.name || r.wallet.slice(0, 6) + "…" + r.wallet.slice(-4))}</b></a>${r.pnl != null ? `<div class="lb-bar ${r.pnl < 0 ? "neg" : ""}" title="PnL относительно лучшего на странице"><i style="width:${Math.max(2, (Math.abs(r.pnl) / top) * 100).toFixed(1)}%"></i></div>` : ""}${showTags && r.tags?.length ? `<div class="ttags">${tagChips(r.tags)}</div>` : ""}</td>
       <td class="num">${r.positions != null ? num(r.positions) + (r.partial ? "+" : "") : dash}</td>
       <td class="num">${r.active != null ? num(r.active) : dash}</td>
       <td class="num">${r.gains != null ? bar(r.gains, r.losses) : dash}</td>

@@ -536,7 +536,6 @@ function ticket(main, e, cands) {
         if (res.fees) rows.push(["Комиссия", usd(res.fees)]);
         if (st.type === "limit") rows.push(["Итого", usd(res.cost)]);
         if (res.resting) rows.push(["В стакан", fmtShares(res.resting) + " акц."]);
-        rows.push(["Выплата при выигрыше", `<b class="up">${usd(res.to_win)}</b>`]);
       } else {
         rows.push(["Ср. цена", res.avg != null ? cents(res.avg) : st.type === "limit" ? cents(b.price) : "—"]);
         if (res.fees) rows.push(["Комиссия", usd(res.fees)]);
@@ -545,11 +544,20 @@ function ticket(main, e, cands) {
       }
     } else if (!empty && !state.user) {
       rows.push(["Цена", cents(fallback)]);
-      if (st.side === "buy" && st.type === "market" && fallback) rows.push(["Выплата при выигрыше ≈", usd(b.amount / fallback)]);
     }
     if (res && !empty && st.type === "market" && st.side === "buy" && res.cost != null && b.amount - res.cost > 0.01)
       rows.push(["", `<small class="muted">Ликвидности хватает на ${usd(res.cost)}</small>`]);
-    return rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("");
+    return payStrip(res, b, fallback, empty) + rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("");
+  }
+
+  // 1.26: what the bet returns when it wins, at a glance: the amount entered (or $10 before one is) → payout, ×multiple
+  function payStrip(res, b, fallback, empty) {
+    if (st.side !== "buy") return "";
+    const stake = !empty ? (res?.cost > 0 ? res.cost : b.amount) : 10;
+    const win = !empty && res?.to_win > 0 ? res.to_win : fallback > 0 && fallback < 1 ? stake / fallback : null;
+    if (!(stake > 0) || !(win > 0)) return "";
+    const x = win / stake;
+    return `<p class="tk-payout">${empty ? "Например, " : ""}<span>${usd(stake)} → <b>${usd(win)}</b> при выигрыше</span><span class="x ${x >= 1.5 ? "" : "low"}" title="${x >= 1.5 ? "Выигрыш от ×1,5 — такие ставки копирует автопилот" : "Меньше ×1,5: автопилот такие ставки не копирует"}">×${x.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}</span></p>`;
   }
 
   async function submit() {

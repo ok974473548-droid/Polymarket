@@ -5,7 +5,7 @@ import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
 import { header, needLogin } from "../layout.js";
 import { patchHTML, setText } from "../dom-update.js";
 import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
-import { PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
+import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
 
 const TABS = [["overview", "Обзор", "pilot"], ["team", "Команда", "users"], ["candidates", "Кандидаты", "search"],
   ["trades", "Сделки", "trend"], ["analytics", "Аналитика", "chart"], ["settings", "Настройки", "sliders"]];
@@ -28,6 +28,18 @@ const copyValuationNote = (cp) => cp?.unvalued_positions > 0 ? `Открытых
   : cp?.valuation_complete === false ? "Оценка открытых копий неполна"
   : "Закрытые копии и текущая оценка открытых · все включения";
 
+// 1.26: a ring fills with the used part of a limit: green to 60%, gold to 85%, red near the limit.
+function riskRing(used, limit, title, value, hint) {
+  const ok = used != null && limit > 0 && isFinite(used);
+  const share = ok ? Math.max(0, Math.min(1, used / limit)) : 0;
+  const color = share < 0.6 ? "#5ee7a0" : share < 0.85 ? "#f5c96a" : "#ff7186";
+  const len = 2 * Math.PI * 30;
+  return `<div class="risk-ring" title="${esc(hint)}"><svg viewBox="0 0 76 76" aria-hidden="true"><circle class="trk" cx="38" cy="38" r="30"/>
+    <circle class="arc" cx="38" cy="38" r="30" stroke="${color}" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - share)).toFixed(1)}" transform="rotate(-90 38 38)"/>
+    <text x="38" y="43" text-anchor="middle">${ok ? Math.round(share * 100) + "%" : "—"}</text></svg>
+    <div class="rr-list"><span>${esc(title)}</span><b>${value}</b><small class="muted">${ok ? "использовано от предела" : "ждём оценку"}</small></div></div>`;
+}
+
 function riskSummary(d) {
   const r = d.risk;
   if (!r) return "";
@@ -37,9 +49,9 @@ function riskSummary(d) {
   return `<section class="ap-policy-summary ${r.buy_paused ? "is-paused" : ""}" aria-label="Контроль риска">
     <div class="ap-policy-status">${icon(r.buy_paused ? "pause" : "shield", 18)}<div><b>${waiting ? "Новые покупки ждут котировки" : r.buy_paused ? "Новые покупки остановлены" : r.updated ? "Контроль риска включён" : "Ожидается первая оценка риска"}</b>
       <small>${waiting ? "Нужна свежая оценка открытых позиций. После обновления котировок риск проверится автоматически; сбрасывать базу не нужно." : r.buy_paused ? esc(r.reason || "Достигнут предел просадки") + ". Открытые позиции сопровождаются; их убытки могут увеличить просадку." : `При просадке ${num(r.limit_pct)}% новые покупки останавливаются. Открытые позиции сопровождаются и могут увеличить просадку.`}</small></div></div>
-    <dl><div title="${esc(r.definition || 'От наблюдаемого максимума с поправкой на переводы; не процент от текущего капитала')}"><dt>Просадка / предел</dt><dd class="${r.drawdown_latched ? "down" : ""}">${r.updated && !r.data_paused ? num(r.drawdown_pct, 1) + "%" : "—"} / ${num(r.limit_pct)}%</dd></div>
-      <div><dt>Максимум с поправкой на переводы</dt><dd>${r.updated && r.initialized !== false ? usd(r.high_water) : "—"}</dd></div>
-      <div><dt>Испытание · занято / лимит</dt><dd class="${trialFull ? "down" : ""}">${trial.used == null ? "—" : usd(trial.used)} / ${trial.budget == null ? "—" : usd(trial.budget)}</dd>${trialFull ? '<small>Новые испытательные покупки ждут свободного бюджета</small>' : ""}</div></dl>
+    <div class="ap-rings">${riskRing(r.updated && !r.data_paused ? r.drawdown_pct : null, r.limit_pct, "Просадка", `${r.updated && !r.data_paused ? num(r.drawdown_pct, 1) + "%" : "—"} из ${num(r.limit_pct)}%`, r.definition || "От наблюдаемого максимума с поправкой на переводы; не процент от текущего капитала")}
+      ${riskRing(trial.used, trial.budget, "Испытание", `${trial.used == null ? "—" : usd(trial.used)} из ${trial.budget == null ? "—" : usd(trial.budget)}`, trialFull ? "Новые испытательные покупки ждут свободного бюджета" : "Деньги в позициях игроков на испытании")}</div>
+    <dl><div><dt>Максимум с поправкой на переводы</dt><dd>${r.updated && r.initialized !== false ? usd(r.high_water) : "—"}</dd></div></dl>
     ${r.drawdown_latched && !r.data_paused ? '<button type="button" class="btn btn-sm" data-risk-reset="portfolio">Пересмотреть базу риска</button>' : ""}</section>`;
 }
 
@@ -91,7 +103,7 @@ export async function autopilotPage(main) {
   if (!d.account) return intro(main, d);
   autopilotSnapshots.set(main, d);
   const s = d.settings, a = d.account, st = d.stats;
-  main.innerHTML = `<section class="ap-command">
+  main.innerHTML = `<section class="ap-command ${d.enabled ? "beam-on" : ""}"><i class="ap-beam" aria-hidden="true"></i>
       <div class="ap-orbit" aria-hidden="true"><span>${icon("pilot", 24)}</span></div>
       <div class="ap-command-copy"><div class="ap-eyebrow"><i class="${d.enabled ? "on" : ""}"></i>${d.enabled ? "Система работает" : "Система на паузе"} · обновлено сейчас</div>
         <h1>Автопилот</h1><p>Команда виртуальных трейдеров, которую Nebula отбирает, проверяет и обновляет автоматически.</p></div>
@@ -133,6 +145,7 @@ export async function autopilotPage(main) {
     const on = $("#ap-on");
     if (on) on.checked = d.enabled;
     setText(main, ".ap-switch b", d.enabled ? "Работает" : "Выключен");
+    $(".ap-command")?.classList.toggle("beam-on", d.enabled);
     patchHTML($(".ap-eyebrow"), `<i class="${d.enabled ? "on" : ""}"></i>${d.enabled ? "Система работает" : "Система на паузе"} · обновлено сейчас`);
     setText(main, ".ap-tabs .count", d.players.active.length + d.players.bench.length);
     patchHTML($("#ap-policy-status"), riskSummary(d));
@@ -162,14 +175,14 @@ async function overviewTab(host, d, main, update = false) {
   patchHTML(host, `<div class="ap-overview">
     <section class="card ap-wallet">
       <div class="ap-card-label">${icon("wallet", 15)} Капитал автопилота · виртуальный</div>
-      <div class="ap-wallet-total"><b>${usd(a.total)}</b><span class="${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)} за всё время</span></div>
+      <div class="ap-wallet-total"><b data-roll="${esc(usd(a.total))}" data-roll-in>${usd(a.total)}</b><span class="${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)} за всё время</span></div>
       ${moneyBar(a)}
       <div class="ap-wallet-actions"><button class="btn btn-sm" id="ap-transfer">${icon("arrow", 14)} Перевести</button>
         <button class="btn btn-sm" data-deposit data-account="${a.id}">${icon("plus", 14)} Пополнить</button>
         <button class="btn btn-sm" data-withdraw data-account="${a.id}">${icon("bank", 14)} Вывести</button></div>
     </section>
     <section class="ap-metrics">
-      <article class="card ap-metric"><span>Результат копий</span><b class="${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)}</b><small>${st.closed ? `${st.wins} из ${st.closed} решённых выиграны` : "Ждём первые результаты"}</small></article>
+      <article class="card ap-metric"><span>Результат копий</span><b class="${a.profit >= 0 ? "up" : "down"}" data-roll="${esc(signedUsd(a.profit))}">${signedUsd(a.profit)}</b><small>${st.closed ? `${st.wins} из ${st.closed} решённых выиграны` : "Ждём первые результаты"}</small></article>
       <article class="card ap-metric"><span>Вложено в копии</span><b>${usd(a.invested)}</b><small>Себестоимость открытых позиций</small></article>
       <article class="card ap-metric"><span>Стоимость открытых копий</span><b>${usd(a.positions)}</b><small>${num(st.open)} копий · ${st.waiting ? `${num(st.waiting)} ждут цену` : "цены получены"}</small></article>
       <article class="card ap-metric"><span>Открытый результат</span><b class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</b><small>Не зафиксирован · базовая копия до ограничений ${usd(copySize)}</small></article>
@@ -179,6 +192,7 @@ async function overviewTab(host, d, main, update = false) {
       <div class="ap-people">${d.players.active.length ? d.players.active.slice(0, 5).map((c) => teamPreview(c, d)).join("") :
         `<div class="ap-empty-inline">${icon("search", 18)} Nebula проверяет кандидатов для первого состава</div>`}</div></section>
     <section class="card ap-pulse"><div class="ap-card-label">${icon("sparkle", 15)} Пульс системы</div>
+      <div class="ap-steps" aria-label="Путь игрока">${[["Поиск", d.scout.total > 0], ["Отбор", d.scout.profiled > 0], ["Испытание", d.players.bench.length > 0], ["Состав", d.players.active.length > 0]].map(([l, on]) => `<span class="${on ? "on" : ""}">${l}</span>`).join("")}</div>
       <div class="ap-pulse-list"><div><span>Проверено профилей</span><b>${num(d.scout.profiled)} / ${num(d.scout.total)}</b></div>
         <div><span>На испытании</span><b>${num(d.players.bench.length)}</b></div><div><span>Замен за сутки</span><b>${d.swaps_today} / ${s.max_swaps_per_day}</b></div>
         <div><span>Последний пересмотр</span><b>${d.reviewed ? ago(d.reviewed) : "скоро"}</b></div></div>
@@ -451,6 +465,8 @@ function settingsDialog(d, done) {
       const unitBefore = unit === '$' ? '<span aria-hidden="true">$</span>' : unit === 'x' ? '<span aria-hidden="true">×</span>' : '';
       const unitAfter = unit === '%' ? '<span aria-hidden="true">%</span>' : '';
       input = `<span class="apf-number">${unitBefore}<input type="number" name="${key}" step="any"${minMax} inputmode="decimal" value="${esc(saved[key])}" required>${unitAfter}</span>`;
+      // 1.26: a slider beside the number for limited values; both stay in step, the number is what is saved
+      if (limits && PRIMARY_SETTINGS.has(key)) input += `<input type="range" class="apf-slider" data-slider-for="${key}" min="${limits[0]}" max="${limits[1]}" step="${INTEGER_SETTINGS.has(key) ? 1 : "any"}" value="${esc(saved[key])}" aria-label="${esc(label)}">`;
     }
     const note = limits ? `<span class="apf-range">Допустимо: ${num(limits[0], 3)}–${num(limits[1], 3)}${unit === '%' ? '%' : unit === '$' ? ' $' : unit === 'x' ? '×' : ''}</span>` : '';
     return `<label class="apf-field" ${attrs}>
@@ -494,6 +510,24 @@ function settingsDialog(d, done) {
   </form>`, { wide: true });
   dl.classList.add('ap-settings-modal', 'ap-settings-modal-v2');
   const form = $('#set-form', dl);
+  const sliderDigits = (el) => { const span = Number(el.max) - Number(el.min); return el.step === '1' || span >= 50 ? 0 : span >= 5 ? 1 : 2; };
+  const syncSliders = () => form.querySelectorAll('[data-slider-for]').forEach((slider) => {
+    const v = Number(form.elements.namedItem(slider.dataset.sliderFor)?.value);
+    if (!isFinite(v)) return;
+    slider.value = v;
+    const lo = Number(slider.min), hi = Number(slider.max);
+    slider.style.setProperty('--fill', (hi > lo ? Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100)) : 0) + '%');
+  });
+  form.addEventListener('input', (event) => {
+    const slider = event.target.closest?.('[data-slider-for]');
+    if (!slider) { if (event.target.type === 'number') syncSliders(); return; }
+    const box = form.elements.namedItem(slider.dataset.sliderFor);
+    if (!box) return;
+    box.value = String(Number(Number(slider.value).toFixed(sliderDigits(slider))));
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  $('#set-defaults', dl)?.addEventListener('click', () => setTimeout(syncSliders, 0));
+  syncSliders();
   const controls = GROUPS.flatMap(([, items]) => items);
   const current = { group: 0, mode: 'primary', search: '', saving: false, confirming: false, count: 0, saveMarkup: null };
   const readDraft = () => Object.fromEntries(controls.map(([key, , unit]) => [key, readSettingValue(form.elements.namedItem(key), unit)]));

@@ -330,8 +330,12 @@ export function toast(text, kind = "") {
   const el = document.createElement("div");
   el.className = "toast " + kind;
   el.setAttribute("role", "status");
-  el.textContent = text;
+  el.innerHTML = '<i class="t-dot" aria-hidden="true"></i><span></span><i class="t-time" aria-hidden="true"></i>';
+  el.querySelector("span").textContent = text;
   box.append(el);
+  // keep the stack short: the oldest card leaves when a fourth arrives
+  const all = box.querySelectorAll(".toast:not(.out)");
+  if (all.length > 3) all[0].classList.add("out");
   setTimeout(() => el.classList.add("out"), 4200);
   setTimeout(() => el.remove(), 4700);
 }
@@ -451,6 +455,20 @@ export function bar(gains, losses) {
   const g = Math.max(0, gains), l = Math.abs(losses), t = g + l;
   const share = t ? (g / t) * 100 : 50;
   return `<div class="gl"><div class="gl-track"><i style="width:${share.toFixed(1)}%"></i></div><div class="gl-nums"><span class="up">+${compact(g).slice(1)}</span><span class="down">-${compact(l).slice(1)}</span></div></div>`;
+}
+// 1.26: a small line of history for a figure tile. points: [[t, value], …]; tone follows the first → last change.
+let sparkSerial = 0;
+export function spark(points, { tone } = {}) {
+  const vs = (points || []).map((p) => (Array.isArray(p) ? p[1] : p)).filter((v) => v != null && isFinite(v));
+  if (vs.length < 2) return "";
+  const lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const step = vs.length > 80 ? Math.ceil(vs.length / 80) : 1;
+  const pick = vs.filter((_, i) => i % step === 0 || i === vs.length - 1);
+  const xy = pick.map((v, i) => [(i / (pick.length - 1)) * 100, 28 - ((v - lo) / span) * 24 + 1]);
+  const line = xy.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(2) + " " + y.toFixed(2)).join("");
+  const up = (tone ?? (vs[vs.length - 1] >= vs[0] ? "up" : "down")) === "up";
+  const id = "spk" + ++sparkSerial, col = up ? "#5ee7a0" : "#ff7186";
+  return `<svg class="kspark ${up ? "up" : "down"}" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".32"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs><path class="a" d="${line}L100 30L0 30Z" fill="url(#${id})"/><path class="l" d="${line}"/></svg>`;
 }
 export function minibar(value, max, tone = "green") {
   const w = max > 0 ? Math.max(2, Math.min(100, (value / max) * 100)) : 0;

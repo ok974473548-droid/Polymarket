@@ -1,6 +1,7 @@
 // Page modules load on demand. A navigation owns one mounted main element and scope.
 import { $, errorBox, loadSession, onRoute, pageScope, render, route, state, toast } from "./core.js";
 import { footer, header, hotStrip, mobileBar, setupPage } from "./layout.js";
+import { startMotion } from "./ui-motion.js";
 import { captureHorizontalScroll, restoreHorizontalScroll, captureActiveLinks, revealActiveLinks, markCurrentLinks } from "./page-lifecycle.js";
 
 const TITLES = { "": "Аналитика Polymarket", traders: "Трейдеры", markets: "Рынки", "copy-trading": "Копирование", portfolio: "Портфель",
@@ -61,6 +62,7 @@ async function draw(options = {}) {
   const main = old.cloneNode(false);
   main.style.minHeight = preserve ? Math.ceil(Math.max(oldHeight, point.y + innerHeight - oldTop)) + "px" : "";
   main.setAttribute("aria-busy", "true");
+  main.classList.remove("page-enter");
   main.innerHTML = '<div class="sk-block tall" aria-label="Загрузка страницы"></div>';
   old.replaceWith(main);
   const scope = mounted = pageScope(main);
@@ -105,6 +107,12 @@ async function draw(options = {}) {
           scrollTo({ left: point.x, top: point.y, behavior: "instant" });
         }
         main.removeAttribute("aria-busy");
+        // a new page eases in once; a quiet refresh later must not animate it again
+        if (!preserve) {
+          main.classList.add("page-enter");
+          const done = setTimeout(() => main.classList.remove("page-enter"), 700);
+          scope.onDispose(() => clearTimeout(done));
+        }
       });
       scope.onDispose(() => cancelAnimationFrame(frame));
     }
@@ -154,6 +162,7 @@ state.onAuthLost = async () => {
 };
 
 onRoute(draw);
+startMotion();
 footer();
 loadSession({ watch: location.pathname === "/watchlist" })
   .catch(() => toast("Сервер недоступен", "bad"))
