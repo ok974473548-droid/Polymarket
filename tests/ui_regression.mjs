@@ -129,6 +129,8 @@ async function exercise(name, browserType, viewport, mobile) {
   const scrollSnapshot = () => page.evaluate(() => ({
     y: scrollY, x: scrollX, left: document.querySelector(".ap-tabs")?.scrollLeft,
     height: document.documentElement.scrollHeight, viewport: { width: innerWidth, height: innerHeight },
+    scrollRoot: { clientHeight: document.scrollingElement.clientHeight, clientWidth: document.scrollingElement.clientWidth,
+      scrollHeight: document.scrollingElement.scrollHeight, scrollWidth: document.scrollingElement.scrollWidth },
     history: structuredClone(history.state), path: location.pathname + location.search,
     mainHeight: document.querySelector("#main")?.getBoundingClientRect().height,
     chartHeight: document.querySelector("#eq-plot")?.getBoundingClientRect().height,
@@ -252,7 +254,10 @@ async function exercise(name, browserType, viewport, mobile) {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.locator("#p-table tbody tr").count(), 2);
     await page.keyboard.press("End");
-    await page.waitForFunction(() => Math.abs(scrollY - (document.documentElement.scrollHeight - innerHeight)) < 4);
+    await page.waitForFunction(() => {
+      const root = document.scrollingElement;
+      return Math.abs(root.scrollTop - (root.scrollHeight - root.clientHeight)) < 4;
+    });
     await page.waitForTimeout(150);
     await page.evaluate(() => { window.__navigationTrace = []; });
     const shortBefore = diagnostics.shortHistoryBefore = await scrollSnapshot();
