@@ -30,7 +30,7 @@ export function header() {
       ${NAV.map(([href, label, extra]) => `<a href="${href}" class="${cur === href ? "cur" : ""}" ${cur === href ? 'aria-current="page"' : ""}>${label}${extra || ""}</a>`).join("")}
       <div class="dropdown more-menu">
         <button class="nav-btn" aria-expanded="false" aria-controls="top-more-links">Ещё ${icon("down", 13)}</button>
-        <div class="menu" id="top-more-links"><a href="/portfolio">${icon("wallet", 15)} Портфель</a><a href="/tags">${icon("tag", 15)} Теги</a><a href="/api">${icon("code", 15)} API</a></div>
+        <div class="menu" id="top-more-links"><a href="/tags">${icon("tag", 15)} Теги</a><a href="/api">${icon("code", 15)} API</a></div>
       </div>
     </nav>
     <div class="top-actions">

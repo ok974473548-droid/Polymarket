@@ -40,18 +40,18 @@ export async function homePage(main) {
   const q = route().q;
   const tab = q.get("show") === "traders" ? "traders" : "markets";
   main.innerHTML = `<div class="nebula-page-head"><div><div class="nebula-eyebrow">Nebula / Polymarket</div><h1>Обзор рынков прогнозов</h1>
-    <p>Исследуйте рынки, цены исходов и сделки игроков. Ручные ставки и копирование работают с виртуальными средствами.</p></div><div class="nebula-head-actions"><a href="/markets">Все рынки</a><a href="/portfolio">Мой портфель</a></div></div>
+    <p>Исследуйте рынки, цены исходов и сделки игроков. Ручные ставки и копирование работают с виртуальными средствами.</p></div><div class="nebula-head-actions"><a href="/markets">Все рынки</a></div></div>
     <nav class="nebula-topics" aria-label="Тематики рынков">${[["Обзор", "/"], ["Политика", "/search?q=политика"], ["Экономика", "/search?q=экономика"], ["Крипто", "/search?q=крипто"], ["Спорт", "/search?q=спорт"], ["Технологии", "/search?q=технологии"], ["Все темы", "/tags"]].map(([label, url], i) => `<a href="${url}" class="${i === 0 ? "cur" : ""}">${label}</a>`).join("")}</nav>
     <div class="home-grid nebula-home-grid"><section class="card featured nebula-feature" id="featured">${'<div class="sk-block"></div>'}</section>
-      <aside class="home-side nebula-home-side"><section class="card nebula-my-card" aria-label="Виртуальная торговля"><div class="nebula-aside-top"><small>МОЙ ВИРТУАЛЬНЫЙ СЧЁТ</small><a href="/portfolio">Портфель →</a></div><div class="nebula-total-label">Стоимость портфеля</div><div class="nebula-total-value">${state.user && state.account?.total != null ? usd(state.account.total) : "—"}</div><div class="nebula-balance-note">Виртуальные средства · не реальные деньги</div><div class="nebula-side-links"><a href="/portfolio">Мои позиции</a><a href="/autopilot">Автопилот</a></div></section><div id="kpis" class="kpis"><div class="kpi sk-block"></div><div class="kpi sk-block"></div></div>
-      <section class="card hot-panel" id="hot"></section></aside></div>
+      <aside class="home-side nebula-home-side"><section class="card nebula-my-card" aria-label="Виртуальная торговля"><div class="nebula-aside-top"><small>МОЙ ВИРТУАЛЬНЫЙ СЧЁТ</small></div><div class="nebula-total-label">Стоимость портфеля</div><div class="nebula-total-value">${state.user && state.account?.total != null ? usd(state.account.total) : "—"}</div><div class="nebula-balance-note">Виртуальные средства · не реальные деньги</div><div class="nebula-side-links"><a href="/portfolio">Мои позиции</a><a href="/autopilot">Автопилот</a></div></section><div id="kpis" class="kpis"><div class="kpi sk-block"></div></div>
+      </aside></div>
     <div class="nebula-discover"><div class="nebula-discover-head"><h2>Исследовать рынки</h2><a href="/markets">Открыть каталог →</a></div><div class="switch-row"><div class="big-switch" role="tablist">
       <a href="${withQuery({ show: null })}" class="${tab === "markets" ? "cur" : ""}" role="tab" aria-selected="${tab === "markets"}" data-keep-scroll>Рынки</a>
       <a href="${withQuery({ show: "traders" })}" class="${tab === "traders" ? "cur" : ""}" role="tab" aria-selected="${tab === "traders"}" data-keep-scroll>Трейдеры</a></div></div>
     <div id="home-list"></div></div>`;
   // The catalog does not depend on the overview aggregates or featured history.
   const catalog = tab === "markets"
-    ? marketsList($("#home-list"), "oi", "", { registerRefresh: false })
+    ? marketsList($("#home-list"), "oi", "", { registerRefresh: false, teaser: true })
     : homeTraders($("#home-list"));
   scope.refresh(async () => {
     await Promise.allSettled([
@@ -59,7 +59,6 @@ export async function homePage(main) {
       api("/api/home", undefined, { signal: scope.signal }).then((fresh) => {
         if (!scope.active()) return;
         renderKpis($("#kpis"), fresh);
-        renderHot($("#hot"), fresh.hot || []);
         const balance = $(".nebula-total-value");
         if (balance) balance.textContent = state.user && state.account?.total != null ? usd(state.account.total) : "—";
       }),
@@ -76,7 +75,6 @@ export async function homePage(main) {
     return;
   }
   renderKpis($("#kpis"), data);
-  renderHot($("#hot"), data.hot || []);
   const featured = unwrap(data.featured) || [];
   renderFeatured($("#featured"), featured, scope, featuredState);
 }
@@ -86,18 +84,10 @@ function renderKpis(host, data) {
   const chartVals = (v.data?.chart || []).map((p) => p[1]);
   const vol = v.data?.total24h;
   const move = v.data?.previous24h ? (vol / v.data.previous24h - 1) * 100 : null;
-  const m = data.markets || {};
   patchHTML(host, `
-    <div class="kpi card"><div><div class="kpi-val">${icon("trend", 16)} ${vol != null ? usd(vol, 0) : "—"}</div><small>Объём Polymarket за 24 ч ${delta(move)}</small></div>${sparkline(chartVals)}</div>
-    <div class="kpi card"><div><div class="kpi-val">${icon("vol", 16)} ${m.count != null ? num(m.count) : m.scanning ? num(m.seen) + "…" : "—"}</div><small>${m.count != null ? "Доступные рынки" : m.scanning ? "Подсчёт рынков идёт" : "Доступные рынки"}</small></div>${sparkline((m.series || []).map((p) => p[1]))}</div>`);
+    <div class="kpi card"><div><div class="kpi-val">${icon("trend", 16)} ${vol != null ? usd(vol, 0) : "—"}</div><small>Объём Polymarket за 24 ч ${delta(move)}</small></div>${sparkline(chartVals)}</div>`);
 }
 
-function renderHot(host, rows) {
-  patchHTML(host, `<div class="hot-head"><a href="/traders">${icon("fire", 16)} Популярные трейдеры ${icon("right", 13)}</a><small>PnL</small><small>15д %</small></div>
-    ${rows.length ? rows.slice(0, 5).map((t) => `<a class="hot-row" data-key="${esc(t.wallet)}" href="/traders/${t.wallet}">${avatar(t.wallet, t.image, t.name, 30)}<span>${esc(t.name || t.wallet.slice(0, 8))}</span><b>${compact(t.pnl)}</b>${t.pct_15d != null ? delta(t.pct_15d, 2) : '<span class="muted">—</span>'}</a>`).join("")
-    : '<p class="muted small pad">Рейтинг загружается в фоне. Обновите страницу через минуту.</p>'}
-    <a class="btn btn-ghost btn-block" href="/traders">Все трейдеры ${icon("arrow", 14)}</a>`);
-}
 
 async function renderFeatured(host, list, scope, current) {
   const generation = ++current.generation;
@@ -163,7 +153,8 @@ async function refreshFeatured(host, scope, current) {
   }
 }
 
-export async function marketsList(host, order, tag = "", { registerRefresh = true } = {}) {
+export async function marketsList(host, order, tag = "", { registerRefresh = true, teaser = false } = {}) {
+  const CAP = 8;  // overview teaser: a handful of cards, full catalog is the Markets section
   const scope = pageScope(host);
   let offset = 0, loading = false;
   const entries = [];
@@ -176,12 +167,13 @@ export async function marketsList(host, order, tag = "", { registerRefresh = tru
     more.disabled = true;
     more.textContent = "Загрузка…";
     try {
-      const rows = unwrap(await api(`/api/markets?order=${order}&tag=${encodeURIComponent(tag)}&offset=${offset}`, undefined, { signal: scope.signal }));
+      let rows = unwrap(await api(`/api/markets?order=${order}&tag=${encodeURIComponent(tag)}&offset=${offset}`, undefined, { signal: scope.signal }));
       if (!scope.active()) return;
+      if (teaser) rows = rows.slice(0, CAP);
       entries.push(...rows);
       grid.insertAdjacentHTML("beforeend", rows.map(card).join(""));
       offset += 20;
-      more.hidden = rows.length < 20;
+      more.hidden = teaser || rows.length < 20;
       if (!grid.children.length) grid.innerHTML = '<p class="muted pad">Активных рынков в этой категории нет.</p>';
     } catch (e) {
       if (!scope.active()) return;
@@ -193,11 +185,12 @@ export async function marketsList(host, order, tag = "", { registerRefresh = tru
   }
   const refresh = async () => {
     if (loading || !scope.active()) return;
-    const rows = unwrap(await api(`/api/markets?order=${order}&tag=${encodeURIComponent(tag)}&offset=0`, undefined, { signal: scope.signal }));
+    let rows = unwrap(await api(`/api/markets?order=${order}&tag=${encodeURIComponent(tag)}&offset=0`, undefined, { signal: scope.signal }));
     if (!scope.active() || loading) return;
+    if (teaser) rows = rows.slice(0, CAP);
     // Keep the reader's order and already loaded pages; only update matching cards.
     const fresh = new Map(rows.map((row) => [row.slug, row]));
-    if (!entries.length) { entries.push(...rows); offset = 20; more.hidden = rows.length < 20; }
+    if (!entries.length) { entries.push(...rows); offset = 20; more.hidden = teaser || rows.length < 20; }
     for (let i = 0; i < entries.length; i++) if (fresh.has(entries[i].slug)) entries[i] = fresh.get(entries[i].slug);
     patchHTML(grid, entries.map(card).join("") || '<p class="muted pad">Активных рынков в этой категории нет.</p>');
   };
