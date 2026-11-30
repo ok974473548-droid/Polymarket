@@ -1,5 +1,5 @@
 // Reference of the local JSON API with a "try it" runner for public GET routes.
-import { $, esc, icon } from "../core.js";
+import { esc, icon, pageScope } from "../core.js";
 
 const GROUPS = [
   ["Рынки", [
@@ -41,6 +41,10 @@ const GROUPS = [
 ];
 
 export function apiPage(main) {
+  const $ = (selector) => main.querySelector(selector);
+  const scope = pageScope(main);
+  let pending = null;
+  scope.onDispose(() => pending?.abort());
   main.innerHTML = `<div class="page-head"><h1>${icon("api", 20)} API</h1>
     <p>Все данные приложения доступны локальным JSON API на этом же адресе. Ключ не нужен: публичные маршруты открыты, личные работают с cookie сеанса после входа. POST-запросы принимают JSON и проверяют заголовок Origin.</p></div>
     ${GROUPS.map(([title, rows]) => `<section class="card api-group"><h2>${esc(title)}</h2><div class="tablewrap"><table class="table api-table"><thead><tr><th>Метод</th><th>Маршрут</th><th>Параметры</th><th>Описание</th><th></th></tr></thead><tbody>
@@ -49,19 +53,27 @@ export function apiPage(main) {
     <section class="card" id="try-box" hidden><div class="list-head"><h2>Ответ <code id="try-url"></code></h2><button class="icon-btn" id="try-close" aria-label="Закрыть">${icon("x", 16)}</button></div><pre class="json" id="try-out"></pre></section>`;
   main.onclick = async (e) => {
     const b = e.target.closest("[data-try]");
-    if (!b) return;
+    if (!b || !scope.active()) return;
+    pending?.abort();
+    const controller = pending = new AbortController();
     const box = $("#try-box");
     box.hidden = false;
     $("#try-url").textContent = b.dataset.try;
     $("#try-out").textContent = "Загрузка…";
     box.scrollIntoView({ behavior: "smooth" });
     try {
-      const r = await fetch(b.dataset.try);
+      const r = await fetch(b.dataset.try, { signal: controller.signal });
       const text = JSON.stringify(await r.json(), null, 2);
+      if (!scope.active() || pending !== controller || controller.signal.aborted) return;
       $("#try-out").textContent = text.length > 20000 ? text.slice(0, 20000) + "\n…" : text;
     } catch (err) {
+      if (!scope.active() || pending !== controller || err.name === "AbortError") return;
       $("#try-out").textContent = String(err);
     }
   };
-  $("#try-close").onclick = () => ($("#try-box").hidden = true);
+  $("#try-close").onclick = () => {
+    pending?.abort();
+    pending = null;
+    $("#try-box").hidden = true;
+  };
 }

@@ -45,8 +45,8 @@ async function exercise(name, browserType, viewport, mobile) {
   let priceRevision = 0, apDelay = 0, writes = 0;
   const mainAccount = account(1, "main", "Основной счёт"), pilotAccount = account(2, "copy", "Автопилот"), copyAccount = account(3, "copy", "Политика");
   const positions = Array.from({ length: 60 }, (_, i) => ({ token: String(i + 1), condition: String(i + 100), event_slug: `fixture-${i}`, title: `Тестовый рынок ${i + 1}: произойдёт ли событие?`, outcome: "Yes", image: "", avg: .4, price: .5, shares: 20, cost: 8, value: 10, pnl: 2, to_win: 20, updated: now - i }));
-  const player = (i) => ({ wallet: wallet(i), name: `Трейдер ${i}`, image: "", score: 80, kind_label: "Направленный", active_since: now - 864000, share: 250, used: 100, profile: { wr: .6, lb: .53, roi: .12, n: 120, avg_entry: .4 }, copies: { closed: 10, wins: 6, losses: 4, wr: .6, pnl: 25 }, probation: { days: 8, need_days: 14, new: 8, decided: 5, wins: 3, wr: .6, ready: false, early_ok: false, need_bets: 5 } });
-  const events = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, at: now - i * 60, leader: wallet(i + 1), side: "buy", outcome: "Yes", status: "filled", amount: 10, shares: 20, price: .5, fees: .1, leader_size: 100, leader_price: .48, leader_ts: now - i * 60 - 2, detected: now - i * 60 - 1, source: "stream", event_slug: `fixture-${i}`, title: `Копия на тестовый рынок ${i + 1}`, copy_trade_id: 1, image: "" }));
+  const player = (i) => ({ wallet: wallet(i), name: `Трейдер ${i}`, image: "", score: 80, kind_label: "Направленный", active_since: now - 864000, share: 250, used: 100, profile: { wr: .6, lb: .53, roi: .12, n: 120, avg_entry: .4 }, copies: { closed: 10, wins: 6, losses: 4, wr: .6, pnl: 25 }, probation: { days: 8, need_days: 14, shadow: { new: 8, decided: 5, wins: 3, wr: .6 }, ready: false, early_ok: false, need_bets: 5 } });
+  const events = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, at: now - i * 60, leader: wallet(i + 1), side: "buy", outcome: "Yes", status: "filled", amount: 10, shares: 20, price: .5, fee: .1, leader_size: 100, leader_price: .48, leader_ts: now - i * 60 - 2, detected: now - i * 60 - 1, source: "stream", event_slug: `fixture-${i}`, title: `Копия на тестовый рынок ${i + 1}`, copy_trade_id: 1, image: "" }));
   const pilot = () => ({ settings: { ...settings, active_count: 20, bench_size: 12, enabled: true }, defaults: settings, enabled: true,
     account: { ...pilotAccount, total: pilotAccount.total + priceRevision }, share: 100, selections: {}, payout_price: .65,
     stats: { closed: 20, wins: 12, wr: .6, open: 30, waiting: 0, expected_wr: .6, expected_roi: .12 },
@@ -201,11 +201,13 @@ async function exercise(name, browserType, viewport, mobile) {
     await navigate("/portfolio");
     await page.evaluate(() => scrollTo(0, 700));
     await page.waitForTimeout(150);
-    const returnY = await page.evaluate(() => scrollY);
+    const historyBefore = diagnostics.historyBefore = await scrollSnapshot();
     await navigate("/autopilot?tab=team");
     await page.goBack(); await ready(); await page.waitForTimeout(120);
     assert.equal(new URL(page.url()).pathname, "/portfolio");
-    assert.ok(Math.abs(await page.evaluate(() => scrollY) - returnY) < 5, "Back lost entry scroll position");
+    const historyAfter = diagnostics.historyAfter = await scrollSnapshot();
+    assert.ok(Math.abs(historyAfter.y - historyBefore.y) < 5,
+      `Back lost entry scroll position: before=${historyBefore.y}, actual=${historyAfter.y}; ${JSON.stringify({ before: historyBefore, after: historyAfter })}`);
     await page.goForward(); await ready();
     assert.equal(new URL(page.url()).pathname, "/autopilot");
     assert.equal(writes, 0, "UI regressions must not submit mutations");

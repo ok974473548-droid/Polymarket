@@ -6,7 +6,7 @@ import { captureHorizontalScroll, restoreHorizontalScroll } from "./page-lifecyc
 const TITLES = { "": "Аналитика Polymarket", traders: "Трейдеры", markets: "Рынки", "copy-trading": "Копирование", portfolio: "Портфель",
   watchlist: "Избранное", tags: "Теги", search: "Поиск", api: "API", autopilot: "Автопилот",
   admin: "Пользователи", join: "Регистрация" };
-let lastPath = null, mounted = null, dirty = false, lastInteraction = 0;
+let lastPath = null, mounted = null, dirty = false, lastInteraction = 0, inputRevision = 0;
 
 async function page(main, scope) {
   const { parts } = route();
@@ -50,6 +50,8 @@ async function draw(options = {}) {
   const old = $("#main");
   const point = options.scroll || (lastPath === null ? history.state?.nebulaScroll : null) || { x: scrollX, y: scrollY };
   const preserve = options.keepScroll ?? (lastPath === path || (lastPath === null && point.y > 0));
+  const restoreEntry = preserve && (options.reason === "history" || lastPath === null);
+  const startedAtInput = inputRevision;
   const scrollSelectors = ".tabs, .cat-tabs, .chips";
   const horizontal = preserve && lastPath === path ? captureHorizontalScroll(old, scrollSelectors) : new Map();
   const oldHeight = old.getBoundingClientRect().height;
@@ -72,7 +74,7 @@ async function draw(options = {}) {
   state.pageSignal = scope.signal;
   state.pageLoadedAt = Date.now();
   if (!preserve) scrollTo({ left: 0, top: 0, behavior: "instant" });
-  else if (options.reason === "history" || lastPath === null) scrollTo({ left: point.x, top: point.y, behavior: "instant" });
+  else if (restoreEntry) scrollTo({ left: point.x, top: point.y, behavior: "instant" });
   lastPath = path;
   document.title = (TITLES[parts[0] || ""] || "Nebula") + " · Nebula";
   header();
@@ -93,6 +95,12 @@ async function draw(options = {}) {
         if (!scope.active()) return;
         main.style.minHeight = "";
         restoreHorizontalScroll(main, scrollSelectors, horizontal, touched);
+        // Header strips and the loading placeholder can change document geometry.
+        // Finish restoring Back/Forward after layout settles, unless the user has
+        // already interacted with the destination while its data was loading.
+        if (restoreEntry && inputRevision === startedAtInput) {
+          scrollTo({ left: point.x, top: point.y, behavior: "instant" });
+        }
         main.removeAttribute("aria-busy");
       });
       scope.onDispose(() => cancelAnimationFrame(frame));
@@ -106,7 +114,10 @@ const markDirty = (event) => {
   if (event.target.closest?.("#main") && event.target.closest("form, .ticket, [data-unsaved-form]")) dirty = true;
 };
 for (const type of ["input", "change", "click"]) document.addEventListener(type, markDirty, true);
-for (const type of ["scroll", "touchstart", "pointerdown", "keydown"]) addEventListener(type, () => { lastInteraction = Date.now(); }, { passive: true });
+for (const type of ["scroll", "touchstart", "touchmove", "pointerdown", "wheel", "keydown"]) addEventListener(type, (event) => {
+  lastInteraction = Date.now();
+  if (event.type !== "scroll") inputRevision++;
+}, { passive: true });
 
 state.quietRefresh = async () => {
   const main = $("#main");

@@ -337,6 +337,7 @@ kbd { font: 600 10.5px ui-monospace, monospace; padding: 2px 5px; border-radius:
 
 /* hot traders strip */
 .hotstrip { border-bottom: 1px solid var(--border); background: rgba(11, 16, 21, .55); }
+.hotstrip:not([hidden]) { min-height: 41px; }
 .hs-row { display: flex; align-items: center; gap: 14px; height: 40px; overflow: hidden; }
 .hs-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--gold); flex: none; }
 .hs-viewport { overflow: hidden; flex: 1; mask-image: linear-gradient(90deg, transparent, #000 30px, #000 calc(100% - 30px), transparent); }

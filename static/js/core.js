@@ -204,8 +204,9 @@ export function api(path, body, { signal, background = false } = {}) {
   }
   // POST is never deduplicated or aborted just because a page changed.
   const send = () => request(path, body, signal);
-  // Quotes are read-only POSTs; typing in an order ticket must not block reads.
-  return path === "/api/quote" ? send() : mutations.write(send);
+  // Neither a quote nor a historical simulation changes balances or positions.
+  // A long backtest must not hold navigation and every unrelated GET behind it.
+  return path === "/api/quote" || path === "/api/autopilot/backtest" ? send() : mutations.write(send);
 }
 // Many public routes wrap their payload: {data, fetched, stale, error}.
 export const unwrap = (r) => (r && "data" in r && "fetched" in r ? r.data : r);
