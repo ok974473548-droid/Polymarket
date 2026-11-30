@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from kontur import autopilot, autopilot_policy as policy, packs, scout, trading
+from kontur import autopilot, autopilot_policy as policy, copytrade, packs, scout, trading
 from kontur import db as store
 from kontur import polymarket as pm
 from test_autopilot import NOW, bets_events, wallet
@@ -262,6 +262,7 @@ class ProfitPolicyTests(Base):
         for i in range(20):
             self.buy(self.ct() if i % 2 else second)
         snapshot = autopilot.risk_snapshot(self.db, self.uid)
+        self.assertEqual(snapshot["trial"]["minimum_copy"], copytrade.MIN_COPY)
         self.assertLessEqual(snapshot["trial"]["used"], snapshot["trial"]["budget"] + 1e-5)
         self.assertGreater(snapshot["trial"]["used"], snapshot["trial"]["budget"] - 2)
         self.assertGreater(self.db.execute("SELECT COUNT(*) FROM orders WHERE account_id=? AND status='open'", (self.aid,)).fetchone()[0], 1)

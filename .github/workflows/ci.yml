@@ -39,9 +39,9 @@ jobs:
       - name: Mobile and desktop navigation regressions
         run: node tests/ui_regression.mjs
       - name: Upload browser diagnostics
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-regression-failure
+          name: browser-regression-diagnostics
           path: test-results/
           retention-days: 7

@@ -1,5 +1,5 @@
 import { $, api, avatar, bar, CATEGORY_NAMES, compact, delta, errorBox, esc, go, icon, num, pager, pct, pnlBadge, route,
-  starBtn, tagChips, TAG_NAMES, thumb, unwrap, usd, winBadge, withQuery, pageScope } from "../core.js";
+  starBtn, tagChips, TAG_NAMES, thumb, unwrap, usd, winBadge, withQuery, pageScope, replaceQuery } from "../core.js";
 import { sparkline } from "./home.js";
 import { patchHTML } from "../dom-update.js";
 
@@ -73,11 +73,22 @@ export async function tradersPage(main) {
   $("#tr-tags").onchange = (e) => go(withQuery({ tags: e.target.checked ? "1" : null }));
   $("#tr-active").onchange = (e) => go(withQuery({ active: e.target.checked ? "1" : null, page: null }));
   const s = $("#tr-search");
-  let t = 0;
-  scope.onDispose(() => clearTimeout(t));
+  let t = 0, boardRequest = null, boardRevision = 0;
+  scope.onDispose(() => { clearTimeout(t); boardRequest?.abort(); });
   s.oninput = () => {
     clearTimeout(t);
-    t = setTimeout(() => go(withQuery({ search: s.value.trim() || null, page: null })), 400);
+    const filterSearch = $("#fpanel input[name=search]");
+    if (filterSearch) filterSearch.value = s.value;
+    boardRevision++;
+    boardRequest?.abort();
+    t = setTimeout(() => {
+      const phrase = s.value.trim();
+      if (phrase) params.set("search", phrase);
+      else params.delete("search");
+      params.delete("page");
+      replaceQuery({ search: phrase || null, page: null });
+      refreshBoard();
+    }, 400);
   };
   filtersPanel($("#fpanel"), data);
   const drawBoard = (data) => {
@@ -88,10 +99,24 @@ export async function tradersPage(main) {
     $("#tr-size").onchange = (e) => go(withQuery({ size: e.target.value, page: null }));
   };
   drawBoard(data);
+  const refreshBoard = async (quiet = false) => {
+    const revision = ++boardRevision;
+    boardRequest?.abort();
+    const controller = boardRequest = new AbortController();
+    const current = () => scope.active() && revision === boardRevision && !controller.signal.aborted;
+    $("#board").setAttribute("aria-busy", "true");
+    try {
+      const fresh = await api("/api/traders?" + params, undefined, { signal: controller.signal });
+      if (current()) drawBoard(fresh);
+    } catch (error) {
+      if (current() && !quiet && error.name !== "AbortError") patchHTML($("#board"), errorBox(error));
+    } finally {
+      if (current()) $("#board").removeAttribute("aria-busy");
+    }
+  };
   scope.refresh(async () => {
-    const fresh = await api("/api/traders?" + params, undefined, { signal: scope.signal });
+    await refreshBoard(true);
     if (!scope.active()) return;
-    drawBoard(fresh);
     await trio($("#trio"));
   });
 }

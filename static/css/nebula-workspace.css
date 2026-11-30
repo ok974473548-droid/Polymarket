@@ -13,7 +13,7 @@
 .nb-head-links { display:flex; align-items:center; flex-wrap:wrap; gap:9px; flex:none; }
 .nb-head-links a { display:inline-flex; align-items:center; padding:9px 13px; border-radius:11px; border:1px solid var(--border-strong); background:rgba(255,255,255,.025); color:var(--text2); font-weight:630; font-size:12px; }
 .nb-head-links a:hover { border-color:rgba(103,232,249,.42); color:var(--nb-cyan); }
-.nb-breadcrumb { display:flex; align-items:center; gap:11px; margin:4px 0 22px; color:var(--muted); font-size:12px; }
+.nb-breadcrumb { display:flex; flex-wrap:wrap; align-items:center; gap:11px; margin:4px 0 22px; color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
 .nb-breadcrumb a { color:#b6cdf3; }
 .nb-breadcrumb a:hover { color:var(--nb-cyan); }
 .nb-breadcrumb > span:not(:last-child) { opacity:.5; }
@@ -120,8 +120,8 @@
 @media(max-width:760px) {
   .nb-page-head { flex-direction:column; align-items:flex-start; padding-top:0; }
   .nb-page-head h1 { font-size:27px; }
-  .nb-head-links { width:100%; flex-wrap:nowrap; }
-  .nb-head-links a { flex:1; text-align:center; justify-content:center; }
+  .nb-head-links { width:100%; flex-wrap:wrap; }
+  .nb-head-links a { flex:1 1 120px; min-height:44px; text-align:center; justify-content:center; }
   .nb-aggregate-label { align-items:flex-start; flex-direction:column; gap:4px; }
   .nb-aggregate-grid { grid-template-columns:repeat(2,minmax(0,1fr)); padding:8px 8px 13px; }
   .nb-aggregate-grid > div { padding:12px; }
@@ -129,7 +129,7 @@
   .nb-aggregate-grid > div:nth-child(2n) { border-left:0; }
   .nb-aggregate-primary strong { font-size:36px; }
   .nb-account-links { padding:12px; }
-  .nb-account-links a { font-size:10px; }
+  .nb-account-links a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; font-size:12px; overflow-wrap:anywhere; }
   .nb-money-breakdown { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .nb-money-breakdown > div { padding:13px 11px; border-top:1px solid var(--nb-outline); }
   .nb-money-breakdown > div:first-child,.nb-money-breakdown > div:nth-child(2) { border-top:0; }
@@ -139,6 +139,7 @@
   .nb-copy-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .nb-copy-stats > div { min-width:0; }
   .nb-event-head { flex-wrap:wrap; }
+  .ap-overview .ap-people { grid-template-columns:1fr; }
   .pl-grid { grid-template-columns:1fr; }
 }
 @media(prefers-reduced-motion:reduce){.nb-account-links a,.mcard,.pl-card{transition:none!important}}

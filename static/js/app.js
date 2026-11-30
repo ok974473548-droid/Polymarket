@@ -1,7 +1,7 @@
 // Page modules load on demand. A navigation owns one mounted main element and scope.
 import { $, errorBox, loadSession, onRoute, pageScope, render, route, state, toast } from "./core.js";
 import { footer, header, hotStrip, mobileBar, setupPage } from "./layout.js";
-import { captureHorizontalScroll, restoreHorizontalScroll } from "./page-lifecycle.js";
+import { captureHorizontalScroll, restoreHorizontalScroll, captureActiveLinks, revealActiveLinks, markCurrentLinks } from "./page-lifecycle.js";
 
 const TITLES = { "": "Аналитика Polymarket", traders: "Трейдеры", markets: "Рынки", "copy-trading": "Копирование", portfolio: "Портфель",
   watchlist: "Избранное", tags: "Теги", search: "Поиск", api: "API", autopilot: "Автопилот",
@@ -54,6 +54,7 @@ async function draw(options = {}) {
   const startedAtInput = inputRevision;
   const scrollSelectors = ".tabs, .cat-tabs, .chips";
   const horizontal = preserve && lastPath === path ? captureHorizontalScroll(old, scrollSelectors) : new Map();
+  const activeLinks = preserve && lastPath === path ? captureActiveLinks(old, scrollSelectors) : new Map();
   const oldHeight = old.getBoundingClientRect().height;
   const oldTop = old.getBoundingClientRect().top + scrollY;
   mounted?.dispose();
@@ -95,6 +96,8 @@ async function draw(options = {}) {
         if (!scope.active()) return;
         main.style.minHeight = "";
         restoreHorizontalScroll(main, scrollSelectors, horizontal, touched);
+        markCurrentLinks(main);
+        revealActiveLinks(main, scrollSelectors, activeLinks, touched);
         // Header strips and the loading placeholder can change document geometry.
         // Finish restoring Back/Forward after layout settles, unless the user has
         // already interacted with the destination while its data was loading.

@@ -1,6 +1,6 @@
 // Markets, tags (+ one tag), watchlist and search pages.
 import { $, api, avatar, CATEGORY_NAMES, compact, emptyBox, errorBox, esc, go, icon, num, route, short, starBtn, state, thumb,
-  unwrap, withQuery, pageScope } from "../core.js";
+  unwrap, withQuery, pageScope, replaceQuery } from "../core.js";
 import { marketCard } from "../cards.js";
 import { marketsList } from "./home.js";
 import { needLogin } from "../layout.js";
@@ -17,7 +17,7 @@ export function marketsPage(main) {
   const titles = { oi: "Топ рынков по открытому интересу", new: "Новые рынки", volume: "Топ рынков по объёму за 24 ч", liquidity: "Топ рынков по ликвидности" };
   main.innerHTML = `<header class="nb-page-head"><div><div class="nb-kicker">NEBULA / ПОИСК И СОПОСТАВЛЕНИЕ</div><h1>Рынки Polymarket</h1><p>События, исходы, цены и объёмы. Откройте рынок, чтобы изучить правила и совершить виртуальную ставку.</p></div></header>
     <nav class="cat-tabs" aria-label="Категории">
-      <a href="${withQuery({ sort: null, category: null })}" class="${!tag && order === "oi" ? "cur" : ""}">${icon("trend", 14)} Обзор</a>
+      <a href="${withQuery({ sort: null, category: null })}" class="${!tag && order !== "new" ? "cur" : ""}">${icon("trend", 14)} Обзор</a>
       <a href="${withQuery({ sort: "new", category: null })}" class="${!tag && order === "new" ? "cur" : ""}">${icon("plus", 14)} Новые</a>
       ${MARKET_TABS.map((t) => `<a href="${withQuery({ category: t })}" class="${tag === t ? "cur" : ""}">${esc(CATEGORY_NAMES[t] || t)}</a>`).join("")}</nav>
     <div class="list-head"><h2>${tag ? esc(CATEGORY_NAMES[tag] || tag) + " · " : ""}${titles[order]}</h2>
@@ -33,27 +33,39 @@ export async function tagsPage(main) {
   const scope = pageScope(main);
   const $ = (selector) => main.querySelector(selector);
   const q = route().q;
-  const phrase = q.get("q") || "";
+  let phrase = q.get("q") || "";
   main.innerHTML = `<div class="page-head"><h1>Теги</h1><p>Темы Polymarket. Число событий считается по 2 000 самых активных событий за сутки и обновляется в фоне.</p></div>
     <div class="filters-row"><div class="search-inline">${icon("search", 15)}<input id="tag-q" type="search" placeholder="Найти тег" value="${esc(phrase)}" aria-label="Найти тег"></div><span class="muted small" id="tag-meta"></span></div>
     <div id="tag-grid" class="tag-grid"><div class="sk-block tall"></div></div>`;
-  let t = 0;
-  scope.onDispose(() => clearTimeout(t));
+  let t = 0, request = null, revision = 0;
+  scope.onDispose(() => { clearTimeout(t); request?.abort(); });
   $("#tag-q").oninput = (e) => {
     clearTimeout(t);
-    t = setTimeout(() => go(withQuery({ q: e.target.value.trim() || null }), { replace: true }), 400);
+    revision++;
+    request?.abort();
+    phrase = e.target.value.trim();
+    t = setTimeout(() => {
+      replaceQuery({ q: phrase || null });
+      refresh(true);
+    }, 400);
   };
   const refresh = async (initial = false) => {
+    const currentRevision = ++revision;
+    request?.abort();
+    const controller = request = new AbortController();
+    const current = () => scope.active() && revision === currentRevision && !controller.signal.aborted;
+    $("#tag-grid").setAttribute("aria-busy", "true");
     try {
-      const d = await api("/api/tags?q=" + encodeURIComponent(phrase), undefined, { signal: scope.signal });
-      if (!scope.active()) return;
+      const d = await api("/api/tags?q=" + encodeURIComponent(phrase), undefined, { signal: controller.signal });
+      if (!current()) return;
       $("#tag-meta").textContent = d.at ? `Просмотрено событий: ${num(d.events)}` : "Подсчёт тегов идёт в фоне…";
       patchHTML($("#tag-grid"), d.rows.length ? d.rows.slice(0, 300).map((r) => `<div class="tag-card" data-key="${esc(r.slug)}"><a href="/tags/${esc(r.slug)}">${icon("tag", 15)}<b>${esc(r.label)}</b></a>
         <small>${r.count != null ? num(r.count) + " событ." : ""}</small>${starBtn("tag", r.slug, r.label)}</div>`).join("")
         : emptyBox(phrase ? "Теги не найдены" : "Теги ещё считаются", phrase ? "Попробуйте другое слово." : "Обновите страницу через пару минут."));
     } catch (e) {
-      if (!scope.active()) return;
-      if (initial) $("#tag-grid").innerHTML = errorBox(e);
+      if (current() && initial && e.name !== "AbortError") patchHTML($("#tag-grid"), errorBox(e));
+    } finally {
+      if (current()) $("#tag-grid").removeAttribute("aria-busy");
     }
   };
   scope.refresh(() => refresh());

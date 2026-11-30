@@ -318,6 +318,7 @@ def risk_snapshot(db, uid):
     total = _equity(db, aid)["total"] if aid else 0.0
     state["trial"] = _trial_budget(db, uid, aid, total, s) if aid else {
         "budget": 0.0, "used": 0.0, "remaining": 0.0, "pct": s["trial_budget_pct"]}
+    state["trial"]["minimum_copy"] = copytrade.MIN_COPY
     return state
 
 

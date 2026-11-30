@@ -91,6 +91,34 @@ export function restoreHorizontalScroll(root, selector, positions, touched = new
   }
 }
 
+const activeLink = (element) => element.querySelector('a.cur, a[aria-current="page"]');
+
+export function captureActiveLinks(root, selector) {
+  return new Map(scrollContainers(root, selector).map(([key, element]) => [key, activeLink(element)?.getAttribute("href")]));
+}
+
+export function revealActiveLinks(root, selector, previous = new Map(), touched = new WeakSet()) {
+  for (const [key, element] of scrollContainers(root, selector)) {
+    const active = activeLink(element);
+    if (!active || touched.has(element) || previous.get(key) === active.getAttribute("href")) continue;
+    if (element.scrollWidth <= element.clientWidth) continue;
+    const bounds = element.getBoundingClientRect(), link = active.getBoundingClientRect();
+    const left = bounds.left + element.clientLeft, right = left + element.clientWidth;
+    // Only move the horizontal strip: scrollIntoView can also move the entire page.
+    if (link.left < left + 4) element.scrollLeft += link.left - left - 4;
+    else if (link.right > right - 4) element.scrollLeft += link.right - right + 4;
+  }
+}
+
+export function markCurrentLinks(root) {
+  for (const strip of root.querySelectorAll(".tabs, .cat-tabs")) {
+    for (const link of strip.querySelectorAll("a[href]")) {
+      if (link.classList.contains("cur")) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  }
+}
+
 /** Scroll history belongs to history entries, including two visits to one URL. */
 export class ScrollHistory {
   constructor(limit = 100) { this.limit = limit; this.positions = new Map(); }

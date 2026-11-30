@@ -1,9 +1,10 @@
 // Autopilot: auto-selected roster copied from one budget, bench with probation, automatic replacement.
 import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, icon, loadSession, modal, num, route,
-  short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render } from "../core.js";
+  short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
 import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
 import { header, needLogin } from "../layout.js";
 import { patchHTML, setText } from "../dom-update.js";
+import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
 import { PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
 
 const TABS = [["overview", "Обзор", "pilot"], ["team", "Команда", "users"], ["candidates", "Кандидаты", "search"],
@@ -16,11 +17,9 @@ const sp100 = (v, d = 1) => (v == null || !isFinite(v) ? "—" : (v > 0 ? "+" : 
 const days = (ts) => (ts ? Math.max(0, Math.floor((Date.now() / 1000 - ts) / 86400)) : 0);
 const playerName = (p) => p.name || short(p.wallet);
 const tone = (v, good, bad) => (v == null ? "" : v >= good ? "up" : v < bad ? "down" : "");
-const POLICY_STATES = { normal: ["Копируется", "badge-green"], watch: ["Наблюдение", "badge-gold"],
-  reduced: ["Вложения уменьшены", "badge-gold"], paused: ["Покупки на паузе", "badge-red"] };
 const GATE_ROLES = { hard: "Обязательный", ranking: "Влияет на оценку", warning: "Предупреждение", diagnostic: "Для наблюдения" };
-const policyState = (c) => c.risk?.data_paused && !c.risk?.pause_latched ? ["Ждём котировки", "badge-gold"]
-  : POLICY_STATES[c.risk?.state] || POLICY_STATES[c.frozen ? "paused" : "normal"];
+const autopilotSnapshots = new WeakMap();
+const candidateRequests = new WeakMap();
 const lifetimeCopies = (c) => c.copies_lifetime || c.copies || {};
 const knownCopyPnl = (cp) => cp?.unvalued_positions > 0 ? null : cp?.pnl;
 const copyPnl = (cp) => knownCopyPnl(cp) == null ? "—" : (cp.valuation_complete === false ? "≈ " : "") + signedUsd(cp.pnl);
@@ -34,12 +33,13 @@ function riskSummary(d) {
   if (!r) return "";
   const trial = r.trial || {};
   const waiting = r.data_paused && !r.drawdown_latched;
+  const trialFull = trialBudgetExhausted(d);
   return `<section class="ap-policy-summary ${r.buy_paused ? "is-paused" : ""}" aria-label="Контроль риска">
     <div class="ap-policy-status">${icon(r.buy_paused ? "pause" : "shield", 18)}<div><b>${waiting ? "Новые покупки ждут котировки" : r.buy_paused ? "Новые покупки остановлены" : r.updated ? "Контроль риска включён" : "Ожидается первая оценка риска"}</b>
       <small>${waiting ? "Нужна свежая оценка открытых позиций. После обновления котировок риск проверится автоматически; сбрасывать базу не нужно." : r.buy_paused ? esc(r.reason || "Достигнут предел просадки") + ". Открытые позиции сопровождаются; их убытки могут увеличить просадку." : `При просадке ${num(r.limit_pct)}% новые покупки останавливаются. Открытые позиции сопровождаются и могут увеличить просадку.`}</small></div></div>
     <dl><div title="${esc(r.definition || 'От наблюдаемого максимума с поправкой на переводы; не процент от текущего капитала')}"><dt>Просадка / предел</dt><dd class="${r.drawdown_latched ? "down" : ""}">${r.updated && !r.data_paused ? num(r.drawdown_pct, 1) + "%" : "—"} / ${num(r.limit_pct)}%</dd></div>
       <div><dt>Максимум с поправкой на переводы</dt><dd>${r.updated && r.initialized !== false ? usd(r.high_water) : "—"}</dd></div>
-      <div><dt>Испытание · занято / лимит</dt><dd>${trial.used == null ? "—" : usd(trial.used)} / ${trial.budget == null ? "—" : usd(trial.budget)}</dd></div></dl>
+      <div><dt>Испытание · занято / лимит</dt><dd class="${trialFull ? "down" : ""}">${trial.used == null ? "—" : usd(trial.used)} / ${trial.budget == null ? "—" : usd(trial.budget)}</dd>${trialFull ? '<small>Новые испытательные покупки ждут свободного бюджета</small>' : ""}</div></dl>
     ${r.drawdown_latched && !r.data_paused ? '<button type="button" class="btn btn-sm" data-risk-reset="portfolio">Пересмотреть базу риска</button>' : ""}</section>`;
 }
 
@@ -89,6 +89,7 @@ export async function autopilotPage(main) {
   }
   if (!scope.active()) return;
   if (!d.account) return intro(main, d);
+  autopilotSnapshots.set(main, d);
   const s = d.settings, a = d.account, st = d.stats;
   main.innerHTML = `<section class="ap-command">
       <div class="ap-orbit" aria-hidden="true"><span>${icon("pilot", 24)}</span></div>
@@ -96,17 +97,20 @@ export async function autopilotPage(main) {
         <h1>Автопилот</h1><p>Команда виртуальных трейдеров, которую Nebula отбирает, проверяет и обновляет автоматически.</p></div>
       <div class="ap-controls"><label class="toggle ap-switch"><input type="checkbox" id="ap-on" ${d.enabled ? "checked" : ""}><span></span><b>${d.enabled ? "Работает" : "Выключен"}</b></label>
         <button class="btn" id="ap-settings">${icon("sliders", 15)} Настроить</button></div></section>
-    <nav class="tabs ap-tabs">${TABS.map(([k, l, ic]) => `<a href="${withQuery({ tab: k === "overview" ? null : k, view: null, status: null })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${icon(ic, 15)} ${l}${
+    <nav class="tabs ap-tabs" aria-label="Разделы автопилота">${TABS.map(([k, l, ic]) => `<a href="${withQuery({ tab: k === "overview" ? null : k, view: null, status: null })}" class="${tab === k ? "cur" : ""}" ${tab === k ? 'aria-current="page"' : ""} data-keep-scroll>${icon(ic, 15)} ${l}${
       k === "team" ? ` <span class="count">${d.players.active.length + d.players.bench.length}</span>` : ""}</a>`).join("")}</nav>
     <div id="ap-policy-status">${riskSummary(d)}</div><div id="ap-tab"></div>`;
   $("#ap-on").onchange = async (e) => {
+    const control = e.target, requested = control.checked;
+    control.disabled = true;
     try {
-      await api("/api/autopilot/enable", { on: e.target.checked });
-      toast(e.target.checked ? "Автопилот включён" : "Автопилот выключен: новые копии не делаются");
+      await api("/api/autopilot/enable", { on: requested });
+      toast(requested ? "Автопилот включён" : "Автопилот выключен: новые копии не делаются");
       refreshPage(main);
     } catch (err) {
+      control.checked = d.enabled;
       toast(err.message, "bad");
-    }
+    } finally { control.disabled = false; }
   };
   $("#ap-settings").onclick = () => settingsDialog(d, () => refreshPage(main));
   $("#ap-policy-status").onclick = (event) => {
@@ -125,6 +129,7 @@ export async function autopilotPage(main) {
     const next = await api("/api/autopilot", undefined, { signal: scope.signal });
     if (!scope.active() || !next.account) return;
     d = next;
+    autopilotSnapshots.set(main, d);
     const on = $("#ap-on");
     if (on) on.checked = d.enabled;
     setText(main, ".ap-switch b", d.enabled ? "Работает" : "Выключен");
@@ -143,10 +148,10 @@ function moneyBar(a) {
     <div class="ap-money-legend"><span><i class="free"></i>Свободно ${usd(a.cash)}</span><span><i class="used"></i>В позициях ${usd(a.positions)}</span>${a.reserved ? `<span><i class="reserved"></i>Резерв заявок ${usd(a.reserved)}</span>` : ""}</div>`;
 }
 
-function teamPreview(c) {
+function teamPreview(c, d) {
   const cp = lifetimeCopies(c);
   return `<article class="ap-person" data-key="${c.wallet}"><a href="/traders/${c.wallet}">${avatar(c.wallet, c.image, c.name, 34)}<span><b>${esc(playerName(c))}</b>
-    <small>${policyState(c)[0]}${c.risk?.trial ? " · испытание" : ""}</small></span></a>
+    <small>${copyAvailability(c, d).label}${c.risk?.trial ? " · испытание" : ""}</small></span></a>
     <strong title="${esc(copyValuationNote(cp))}" class="${tone(knownCopyPnl(cp), 0, 0)}">${copyPnl(cp)}</strong></article>`;
 }
 
@@ -171,7 +176,7 @@ async function overviewTab(host, d, main, update = false) {
     </section>
     <section class="card ap-team-glance"><div class="ap-section-head"><div><span class="ap-card-label">${icon("users", 15)} Команда</span>
       <h2>${d.players.active.length} из ${s.active_count} мест занято</h2></div><a class="btn btn-sm" href="${withQuery({ tab: "team" })}">Открыть команду ${icon("right", 13)}</a></div>
-      <div class="ap-people">${d.players.active.length ? d.players.active.slice(0, 5).map(teamPreview).join("") :
+      <div class="ap-people">${d.players.active.length ? d.players.active.slice(0, 5).map((c) => teamPreview(c, d)).join("") :
         `<div class="ap-empty-inline">${icon("search", 18)} Nebula проверяет кандидатов для первого состава</div>`}</div></section>
     <section class="card ap-pulse"><div class="ap-card-label">${icon("sparkle", 15)} Пульс системы</div>
       <div class="ap-pulse-list"><div><span>Проверено профилей</span><b>${num(d.scout.profiled)} / ${num(d.scout.total)}</b></div>
@@ -678,10 +683,11 @@ function scoreRing(score) {
   return `<span class="ring" style="--v:${v}" title="Балл игрока">${score == null ? "—" : Math.round(v)}</span>`;
 }
 
-function activeCard(c, s) {
+function activeCard(c, s, d) {
   const pr = c.profile || {}, cp = lifetimeCopies(c), episode = c.copies_episode;
   const risk = Number.isFinite(c.risk?.multiplier) ? c.risk : null;
-  const [status, statusClass] = policyState(c);
+  const available = copyAvailability(c, d);
+  const status = available.label, statusClass = available.badge;
   const used = c.share ? Math.min(100, (c.used / c.share) * 100) : 0;
   return `<article class="card pl-card ${c.warnings?.length ? "warn" : ""}" data-key="${c.wallet}">
     <div class="pl-head">${avatar(c.wallet, c.image, c.name, 40)}<div class="pl-id"><a href="/traders/${c.wallet}"><b>${esc(playerName(c))}</b></a>
@@ -690,11 +696,11 @@ function activeCard(c, s) {
       ${scoreRing(c.score)}</div>
     <div class="pl-copy-result"><span>Ваш результат за всё время</span><strong class="${tone(knownCopyPnl(cp), 0, 0)}">${copyPnl(cp)}</strong>
       <small>${copyValuationNote(cp)}</small></div>
-    ${risk?.reason ? `<div class="pl-policy-reason">${icon(risk.state === "paused" ? "pause" : "info", 14)}<span>${esc(risk.reason)}</span></div>` : ""}
+    ${available.reason ? `<div class="pl-policy-reason">${icon(available.blocked ? "pause" : "info", 14)}<span>${esc(available.reason)}</span></div>` : ""}
     <dl class="pl-stats">
       <div><dt>Зафиксировано</dt><dd class="${tone(cp.realized, 0, 0)}">${cp.realized == null ? "—" : signedUsd(cp.realized)}</dd></div>
       <div><dt>Текущее включение${episode?.history_quality === "legacy_aggregate" ? " · архив" : ""}</dt><dd class="${tone(knownCopyPnl(episode), 0, 0)}">${copyPnl(episode)}</dd></div>
-      <div><dt>Новые вложения</dt><dd>${risk ? `${num(risk.multiplier * 100)}%` : c.frozen ? "Пауза" : "100%"}<small> от базовой копии</small></dd></div>
+      <div><dt>Новые вложения сейчас</dt><dd>${num(available.multiplier * 100)}%<small> от базовой копии</small></dd>${available.blocked && available.baseMultiplier > 0 ? `<small>После снятия ограничения — до ${num(available.baseMultiplier * 100)}%</small>` : ""}</div>
       <div><dt>Занято доли</dt><dd><div class="share-bar"><i style="width:${used}%"></i></div><small>${usd(c.used)} из ${usd(c.share)}</small></dd></div></dl>
     ${analysisNote(c.analysis || pr.analysis)}
     <div class="pl-diagnostic"><span>Историческая модель: ${sp100(pr.roi)} на позицию</span><span>Ваши копии: ${num(cp.closed || 0)} закрыто · ${p100(cp.wr)} прибыльных</span>
@@ -739,7 +745,7 @@ function rosterTab(host, d, main, update = false) {
   const s = d.settings, act = d.players.active, ret = d.players.retired;
   const empty = s.active_count - act.length;
   patchHTML(host, `${!d.enabled ? `<p class="note-line">${icon("pause", 14)} Автопилот выключен: состав не меняется, новые ставки не копируются.</p>` : ""}
-    <div class="pl-grid">${act.map((c) => activeCard(c, s)).join("")}
+    <div class="pl-grid">${act.map((c) => activeCard(c, s, d)).join("")}
       ${empty > 0 ? Array.from({ length: Math.min(empty, 4) }, () => `<article class="card pl-card empty"><span>${icon("users", 22)}</span><b>Свободное место</b>
         <small>${d.players.bench.some((b) => b.probation?.ready || b.probation?.early_ok) ? "Займёт лучший со скамейки при следующем пересмотре" :
           d.scout.profiled < 20 ? "Идёт проверка кандидатов…" : "Ждём, пока кто-то пройдёт испытание"}</small></article>`).join("") : ""}</div>
@@ -766,6 +772,13 @@ const CAND_SORTS = { score: (r) => r.score, wr: (r) => r.wr ?? -1, lb: (r) => r.
 
 async function candidatesTab(host, d, main, update = false) {
   const $ = (selector, root = host) => root.querySelector(selector);
+  const scope = pageScope(host);
+  let pending = candidateRequests.get(host);
+  if (!pending) {
+    pending = { timer: 0, controller: null, revision: 0 };
+    candidateRequests.set(host, pending);
+    scope.onDispose(() => { clearTimeout(pending.timer); pending.controller?.abort(); });
+  }
   const q = route().q;
   const passed = q.get("passed") !== "0";
   const sort = CAND_SORTS[q.get("sort")] ? q.get("sort") : "score";
@@ -773,15 +786,18 @@ async function candidatesTab(host, d, main, update = false) {
       <label class="toggle"><input type="checkbox" id="c-passed" ${passed ? "checked" : ""}><span></span> Только прошедшие отбор</label>
       <form class="add-wallet" id="c-add"><input name="w" placeholder="Добавить по адресу 0x…" pattern="0x[0-9a-fA-F]{40}" required spellcheck="false" aria-label="Адрес игрока"><button class="btn btn-sm">${icon("plus", 14)} На скамейку</button></form></div>
     <p class="muted small" id="c-meta"></p><div class="tablewrap" id="c-table"><div class="sk-block tall"></div></div>`, { preserve: update ? [".filters-row", "#c-table"] : [] });
-  let t = 0;
-  pageScope(host).onDispose(() => clearTimeout(t));
   $("#c-q").oninput = (e) => {
-    clearTimeout(t);
-    t = setTimeout(() => go(withQuery({ q: e.target.value.trim() || null }), { replace: true }), 400);
+    clearTimeout(pending.timer);
+    pending.revision++;
+    pending.controller?.abort();
+    pending.timer = setTimeout(() => {
+      if (!scope.active()) return;
+      replaceQuery({ q: e.target.value.trim() || null });
+      void candidatesTab(host, autopilotSnapshots.get(main) || d, main, true);
+    }, 400);
   };
   $("#c-passed").onchange = (e) => go(withQuery({ passed: e.target.checked ? null : "0" }));
-  $("#c-add").onsubmit = async (e) => {
-    e.preventDefault();
+  $("#c-add").onsubmit = guardSubmit($("#c-add"), async (e) => {
     try {
       await api("/api/autopilot/action", { wallet: e.target.w.value.trim(), action: "bench" });
       toast("Игрок добавлен на скамейку. Его история проверяется в фоне");
@@ -789,9 +805,14 @@ async function candidatesTab(host, d, main, update = false) {
     } catch (err) {
       toast(err.message, "bad");
     }
-  };
+  });
+  pending.controller?.abort();
+  const controller = pending.controller = new AbortController(), revision = ++pending.revision;
+  const current = () => scope.active() && pending.revision === revision && !controller.signal.aborted;
+  $("#c-table").setAttribute("aria-busy", "true");
   try {
-    const res = await api(`/api/autopilot/candidates?passed=${passed ? 1 : 0}&q=${encodeURIComponent(q.get("q") || "")}`);
+    const res = await api(`/api/autopilot/candidates?passed=${passed ? 1 : 0}&q=${encodeURIComponent(q.get("q") || "")}`, undefined, { signal: controller.signal });
+    if (!current()) return;
     const dir = q.get("dir") === "asc" ? 1 : -1;
     const rows = res.rows.slice().sort((a, b) => dir * (CAND_SORTS[sort](a) - CAND_SORTS[sort](b)));
     $("#c-meta").textContent = `Проверено игроков: ${num(res.scout.profiled)} из ${num(res.scout.total)} найденных в рейтингах Polymarket. Отбор пересчитывается с вашими порогами.`;
@@ -816,8 +837,10 @@ async function candidatesTab(host, d, main, update = false) {
         <td class="num nowrap"><button class="btn btn-sm" data-detail="${r.wallet}" title="Подробнее">${icon("info", 14)}<span class="btn-label">Подробнее</span></button>${!r.state ? ` <button class="btn btn-sm" data-act="bench" data-w="${r.wallet}" title="На скамейку">${icon("plus", 14)}<span class="btn-label">На скамейку</span></button>` : ""}</td></tr>`).join("")}</tbody></table>`
       : `<div class="pad">${emptyBox(res.scout.profiled ? "Никто не проходит отбор" : "Кандидаты ещё проверяются", res.scout.profiled ? "Снимите флажок «Только прошедшие отбор», чтобы увидеть всех, или ослабьте пороги в настройках." : "Фоновый поиск читает рейтинги Polymarket и историю игроков. Первые результаты появятся через несколько минут.")}</div>`);
   } catch (e) {
-    if (update || !pageScope(host).active()) throw e;
+    if (!current() || e.name === "AbortError") return;
     patchHTML($("#c-table"), errorBox(e, false));
+  } finally {
+    if (current()) $("#c-table").removeAttribute("aria-busy");
   }
 }
 
@@ -995,6 +1018,7 @@ async function playerDialog(wallet, main = $("#main")) {
   }
   const months = m.monthly || [], card = p.card, cp = card && lifetimeCopies(card);
   const risk = Number.isFinite(card?.risk?.multiplier) ? card.risk : null;
+  const available = copyAvailability(card, autopilotSnapshots.get(main));
   const analysis = card?.analysis || p.analysis || m.analysis || v.analysis;
   body.innerHTML = `<div class="pl-head">${avatar(wallet, p.image, p.name, 44)}<div class="pl-id"><a href="/traders/${wallet}"><b>${esc(p.name || short(wallet))}</b></a>
       <small>${esc(p.kind_label)} · проверен ${ago(p.profiled)}${m.partial ? " · история прочитана частично" : ""}</small></div>${scoreRing(v.score)}</div>
@@ -1002,8 +1026,8 @@ async function playerDialog(wallet, main = $("#main")) {
       <div><small>Зафиксировано</small><strong class="${tone(cp.realized, 0, 0)}">${cp.realized == null ? "—" : signedUsd(cp.realized)}</strong><span>Продажи и разрешённые позиции</span></div>
       <div><small>Текущее включение</small><strong class="${tone(knownCopyPnl(card.copies_episode), 0, 0)}">${copyPnl(card.copies_episode)}</strong><span>С ${dateTime(card.active_since || card.since)}${card.copies_episode?.history_quality === "legacy_aggregate" ? " · старые агрегированные данные" : ""}</span></div></section>` : ""}
     ${cp?.history_quality === "legacy_aggregate" ? '<p class="muted small">В старой истории покупки одного токена могли объединяться между включениями. Общий финансовый результат сохранён; точность распределения старых копий по эпизодам ограничена.</p>' : ""}
-    ${risk ? `<section class="ap-player-policy"><div><span class="badge ${policyState(card)[1]}">${policyState(card)[0]}</span>${risk.trial ? '<span class="badge badge-gray">Испытание с лимитом</span>' : ""}</div><p>${esc(risk.reason || "Новые покупки разрешены в пределах действующих лимитов")}</p>
-      <dl><div><dt>Новые вложения</dt><dd>${num(risk.multiplier * 100)}% базового размера</dd></div><div><dt>База риска игрока</dt><dd>${usd(risk.baseline)}</dd></div>
+    ${risk ? `<section class="ap-player-policy"><div><span class="badge ${available.badge}">${available.label}</span>${risk.trial ? '<span class="badge badge-gray">Испытание с лимитом</span>' : ""}</div><p>${esc(available.reason || "Новые покупки разрешены в пределах действующих лимитов")}</p>
+      <dl><div><dt>Новые вложения сейчас</dt><dd>${num(available.multiplier * 100)}% базового размера</dd></div><div><dt>База риска игрока</dt><dd>${usd(risk.baseline)}</dd></div>
       <div><dt>Наблюдаемый пик результата</dt><dd>${signedUsd(risk.profit_peak || 0)}</dd></div><div><dt>Защита прибыли</dt><dd>${risk.data_paused ? "Ждём свежую оценку" : risk.profit_protected ? `Действует · возврат ${num(risk.giveback_pct, 1)}%` : "Порог ещё не достигнут"}</dd></div></dl>
       <small>Максимум сохраняется по наблюдаемым оценкам; прошлый пик не восстанавливается из сегодняшних цен. Пауза покупок сохраняет сопровождение открытых позиций.</small>
       ${risk.pause_latched && !risk.data_paused ? `<button class="btn btn-sm" data-risk-reset="${wallet}">Пересмотреть базу риска игрока</button>` : ""}</section>` : ""}

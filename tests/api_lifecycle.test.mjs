@@ -132,7 +132,9 @@ test("finishing an invitation after leaving admin does not redraw the abandoned 
   };
   const form = { note: { value: "Example" }, days: { value: "7" }, isConnected: true };
   const dialogNodes = { "#inv-form": form, "#inv-url": { select() {} }, "#inv-copy": {} };
-  const dialog = { isConnected: false, addEventListener() {}, showModal() {}, querySelector: (selector) => dialogNodes[selector] };
+  const attributes = new Map();
+  const dialog = { isConnected: false, addEventListener() {}, showModal() {}, querySelector: (selector) => dialogNodes[selector],
+    setAttribute: (name, value) => attributes.set(name, value), getAttribute: (name) => attributes.get(name) ?? null };
   document.createElement = () => dialog;
   document.body = { append: (element) => { element.isConnected = true; } };
   const nodes = { "#inv-new": {}, "#inv-list": {}, "#usr-list": {} };
@@ -153,4 +155,42 @@ test("finishing an invitation after leaving admin does not redraw the abandoned 
   assert.deepEqual(calls, ["/api/admin/invites", "/api/admin/users", "/api/admin/invite"]);
   assert.equal(typeof dialogNodes["#inv-copy"].onclick, "function", "a still-open invitation dialog keeps its result");
   state.user = null;
+});
+
+test("form submission admits one write while pending and preserves disabled controls", async (t) => {
+  environment(t);
+  const { guardSubmit } = await freshCore();
+  const write = deferred();
+  const controls = [{ disabled: false }, { disabled: true }];
+  const attributes = new Map();
+  const form = { querySelectorAll: () => controls, getAttribute: (key) => attributes.get(key) ?? null,
+    setAttribute: (key, value) => attributes.set(key, value), removeAttribute: (key) => attributes.delete(key) };
+  let calls = 0, prevented = 0;
+  const submit = guardSubmit(form, async () => { calls++; await write.promise; return "saved"; });
+  const event = { preventDefault() { prevented++; } };
+  const first = submit(event);
+  assert.equal(attributes.get("aria-busy"), "true");
+  assert.deepEqual(controls.map((button) => button.disabled), [true, true]);
+  await submit(event);
+  assert.equal(calls, 1, "a second submit must not create a second write");
+  write.resolve();
+  assert.equal(await first, "saved");
+  assert.equal(prevented, 2);
+  assert.equal(attributes.has("aria-busy"), false);
+  assert.deepEqual(controls.map((button) => button.disabled), [false, true]);
+});
+
+test("a failed form submission releases pending state and allows a deliberate retry", async (t) => {
+  environment(t);
+  const { guardSubmit } = await freshCore();
+  const controls = [{ disabled: false }], attributes = new Map([["aria-busy", "false"]]);
+  const form = { querySelectorAll: () => controls, getAttribute: (key) => attributes.get(key) ?? null,
+    setAttribute: (key, value) => attributes.set(key, value), removeAttribute: (key) => attributes.delete(key) };
+  let calls = 0;
+  const submit = guardSubmit(form, async () => { if (++calls === 1) throw new Error("insufficient funds"); return "saved"; });
+  await assert.rejects(submit({ preventDefault() {} }), /insufficient funds/);
+  assert.equal(controls[0].disabled, false);
+  assert.equal(attributes.get("aria-busy"), "false");
+  assert.equal(await submit({ preventDefault() {} }), "saved");
+  assert.equal(calls, 2);
 });
