@@ -418,7 +418,8 @@ def handle(db, ct, trade, uid, *, infos=None, source="poll", detected=None):
             elif ct.get("autopilot"):
                 from . import autopilot  # imported here: autopilot builds on this module
                 side = (trade.get("side") or "").upper()
-                status, reason, extra = (autopilot.copy_buy if side == "BUY" else autopilot.copy_sell)(db, uid, ct, trade, info)
+                with trading.account_lock(ct["account_id"]):
+                    status, reason, extra = (autopilot.copy_buy if side == "BUY" else autopilot.copy_sell)(db, uid, ct, trade, info)
             elif (trade.get("side") or "").upper() == "BUY":
                 status, reason, extra = _copy_buy(db, uid, ct, trade, info)
             else:

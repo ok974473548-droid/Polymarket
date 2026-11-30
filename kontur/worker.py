@@ -124,6 +124,13 @@ def job_marks(db):
         for tok, bk in _books(missing[:40]).items():
             marks[tok] = _mid(bk)
     trading.mark_prices(db, marks)
+    # The money limit is independent of the ten-minute roster review.
+    for uid in autopilot.users(db):
+        aid = autopilot.account_id(db, uid)
+        if aid:
+            with trading.account_lock(aid):
+                autopilot.sync_bets(db, uid)
+                autopilot.check_risk(db, uid)
 
 
 def job_settle(db):
@@ -230,12 +237,17 @@ def job_tags(db):
 def job_autopilot(db):
     """Review each user's autopilot every 10 minutes, or right away after a change."""
     for uid in autopilot.users(db):
-        due = store.kv_get(db, f"ap:{uid}:review_now", "") == "1"
-        last = float(store.kv_get(db, f"ap:{uid}:reviewed", "0") or 0)
-        if due or time.time() - last >= autopilot.REVIEW_EVERY:
-            autopilot.review(db, uid)
-        else:
-            autopilot.sync_bets(db, uid)
+        aid = autopilot.account_id(db, uid)
+        if not aid:
+            continue
+        with trading.account_lock(aid):
+            due = store.kv_get(db, f"ap:{uid}:review_now", "") == "1"
+            last = float(store.kv_get(db, f"ap:{uid}:reviewed", "0") or 0)
+            if due or time.time() - last >= autopilot.REVIEW_EVERY:
+                autopilot.review(db, uid)
+            else:
+                autopilot.sync_bets(db, uid)
+                autopilot.check_risk(db, uid)
 
 
 def _scouting(db):

@@ -22,8 +22,36 @@ MIN_BUY = 1.0
 EPS = 1e-9
 # Callables (db, order, event, shares, cost) told about resting orders, inside the transaction of the change:
 # "fill" when the book reached a resting order, "end" when it was cancelled or expired. The autopilot records
-# its limit copies this way.
+# its limit copies this way. Manual sell executions also use the hook so copied lots receive
+# their share of actual proceeds after fees, rather than a later mark-price approximation.
 ORDER_HOOKS = []
+_account_locks = {}
+_account_locks_guard = threading.Lock()
+
+
+def account_lock(aid):
+    """Keep allocation checks and copy attribution together across concurrent leaders/fills."""
+    with _account_locks_guard:
+        return _account_locks.setdefault(int(aid), threading.RLock())
+
+
+def _copy_buy_reason(db, aid, cid, *, refresh=False):
+    if cid is None:
+        return None
+    ct = store.one(db.execute("""SELECT c.autopilot, c.mode, c.paused, a.user_id,
+                                  a.paused AS account_paused, u.blocked
+                                  FROM copy_trades c JOIN accounts a ON a.id=c.account_id
+                                  JOIN users u ON u.id=a.user_id WHERE c.id=? AND c.account_id=?""", (cid, aid)))
+    if not ct:
+        return "Профиль копирования удалён: новая покупка отменена"
+    if ct["paused"] or ct["account_paused"] or ct["blocked"] or ct["mode"] != "normal":
+        return "Копирование приостановлено: новая покупка отменена"
+    if ct["autopilot"]:
+        from . import autopilot  # local: autopilot uses the trading engine
+        if refresh:
+            autopilot.check_risk(db, ct["user_id"])
+        return autopilot.buy_guard(db, ct["user_id"], copy_trade_id=cid, refresh=False)
+    return None
 
 
 def _hook(db, order, event, shares=0.0, cost=0.0):
@@ -307,6 +335,10 @@ def place(db, uid, body, *, account_id=None, source="manual", copy_trade_id=None
     """Validate, match against the live book and store an order. Returns the stored order."""
     spec = _spec(body)
     acc = owned_account(db, uid, account_id or body.get("account") or main_account(db, uid)["id"])
+    if spec["side"] == "buy" and copy_trade_id is not None:
+        reason = _copy_buy_reason(db, acc["id"], copy_trade_id, refresh=True)
+        if reason:
+            raise ValueError(reason)
     info = info or market_info(spec["cond"], spec["token"])
     if info["closed"] or not info["accepting"]:
         raise ValueError("Рынок закрыт для торговли")
@@ -323,6 +355,10 @@ def place(db, uid, body, *, account_id=None, source="manual", copy_trade_id=None
     now = time.time()
     with store.tx(db):
         acc = store.one(db.execute("SELECT * FROM accounts WHERE id=?", (acc["id"],)))
+        if side == "buy" and copy_trade_id is not None:
+            reason = _copy_buy_reason(db, acc["id"], copy_trade_id)
+            if reason:
+                raise ValueError(reason)
         if side == "sell" and spec["shares"] > available_shares(db, acc["id"], spec["token"]) + 1e-6:
             raise ValueError("Недостаточно акций для продажи")
         budget = None
@@ -380,6 +416,9 @@ def place(db, uid, body, *, account_id=None, source="manual", copy_trade_id=None
                     db.execute("UPDATE orders SET status='open', updated=? WHERE id=?", (now, order["id"]))
         db.execute("UPDATE positions SET outcome_index=COALESCE(outcome_index, ?) WHERE account_id=? AND token_id=?",
                    (info["index"], acc["id"], spec["token"]))
+        if source == "manual" and side == "sell" and filled > EPS:
+            fresh = store.one(db.execute("SELECT * FROM orders WHERE id=?", (order["id"],)))
+            _hook(db, fresh, "fill", filled, r6(fresh["filled_cost"] - fresh["fees"]))
     return public_order(store.one(db.execute("SELECT * FROM orders WHERE id=?", (order["id"],))))
 
 
@@ -429,35 +468,54 @@ def match_resting(db, tokens_books, now=None):
     for tok, bk in tokens_books.items():
         orders = store.rows(db.execute("SELECT * FROM orders WHERE status='open' AND token_id=? ORDER BY created", (tok,)))
         for order in orders:
-            rest = r6(order["shares"] - order["filled_shares"])
-            if rest <= 1e-6:
-                continue
-            if order["filled_shares"] > 1e-6 and now - order["updated"] < REFILL_AFTER:
-                continue
-            if order["side"] == "buy":
-                avail = sum(s for p, s in bk["asks"] if p <= order["limit_price"] + EPS)
-            else:
-                avail = sum(s for p, s in bk["bids"] if p >= order["limit_price"] - EPS)
-            q = r6(min(rest, avail))
-            if q <= 1e-6:
-                continue
-            fee = 0.0 if order["taker_only"] else r6(q * fee_per_share(order["limit_price"], order["fee_rate"], order["fee_exponent"]))
-            with store.tx(db):
-                fresh = store.one(db.execute("SELECT * FROM orders WHERE id=? AND status='open'", (order["id"],)))
-                if not fresh:
-                    continue
-                if fresh["side"] == "sell" and available_shares(db, fresh["account_id"], tok) + r6(fresh["shares"] - fresh["filled_shares"]) + 1e-6 < q:
-                    _release(db, fresh, "Недостаточно акций", "cancelled")
-                    continue
-                _apply_fills(db, fresh, [(fresh["limit_price"], q, fee)], "maker")
-                left = r6(fresh["shares"] - fresh["filled_shares"] - q)
-                if left <= 1e-6:
-                    db.execute("UPDATE orders SET status='filled', reserved=0, updated=? WHERE id=?", (time.time(), fresh["id"]))
-                _hook(db, store.one(db.execute("SELECT * FROM orders WHERE id=?", (fresh["id"],))), "fill",
-                      q, r6(q * fresh["limit_price"] + fee))
-            bus.publish("fill", {"account_id": fresh["account_id"], "order_id": fresh["id"]})
-            done += 1
+            with account_lock(order["account_id"]):
+                done += _match_resting_order(db, order["id"], bk, now)
     return done
+
+
+def _match_resting_order(db, oid, bk, now):
+    order = store.one(db.execute("SELECT * FROM orders WHERE id=? AND status='open'", (oid,)))
+    if not order:
+        return 0
+    if order["side"] == "buy":
+        reason = _copy_buy_reason(db, order["account_id"], order["copy_trade_id"], refresh=True)
+        if reason:
+            with store.tx(db):
+                fresh = store.one(db.execute("SELECT * FROM orders WHERE id=? AND status='open'", (oid,)))
+                if fresh:
+                    _release(db, fresh, reason, "cancelled")
+            return 0
+    rest = r6(order["shares"] - order["filled_shares"])
+    if rest <= 1e-6 or (order["filled_shares"] > 1e-6 and now - order["updated"] < REFILL_AFTER):
+        return 0
+    if order["side"] == "buy":
+        avail = sum(s for p, s in bk["asks"] if p <= order["limit_price"] + EPS)
+    else:
+        avail = sum(s for p, s in bk["bids"] if p >= order["limit_price"] - EPS)
+    q = r6(min(rest, avail))
+    if q <= 1e-6:
+        return 0
+    fee = 0.0 if order["taker_only"] else r6(q * fee_per_share(order["limit_price"], order["fee_rate"], order["fee_exponent"]))
+    with store.tx(db):
+        fresh = store.one(db.execute("SELECT * FROM orders WHERE id=? AND status='open'", (oid,)))
+        if not fresh:
+            return 0
+        if fresh["side"] == "buy":
+            reason = _copy_buy_reason(db, fresh["account_id"], fresh["copy_trade_id"])
+            if reason:
+                _release(db, fresh, reason, "cancelled")
+                return 0
+        if fresh["side"] == "sell" and available_shares(db, fresh["account_id"], fresh["token_id"]) + r6(fresh["shares"] - fresh["filled_shares"]) + 1e-6 < q:
+            _release(db, fresh, "Недостаточно акций", "cancelled")
+            return 0
+        _apply_fills(db, fresh, [(fresh["limit_price"], q, fee)], "maker")
+        left = r6(fresh["shares"] - fresh["filled_shares"] - q)
+        if left <= 1e-6:
+            db.execute("UPDATE orders SET status='filled', reserved=0, updated=? WHERE id=?", (time.time(), oid))
+        net = q * fresh["limit_price"] + (fee if fresh["side"] == "buy" else -fee)
+        _hook(db, store.one(db.execute("SELECT * FROM orders WHERE id=?", (oid,))), "fill", q, r6(net))
+    bus.publish("fill", {"account_id": fresh["account_id"], "order_id": oid})
+    return 1
 
 
 def expire_orders(db):

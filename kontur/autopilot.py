@@ -6,9 +6,13 @@ States of a player for a user: bench (probation without money) → active (copie
 """
 
 import json
+import math
 import time
+from contextlib import nullcontext
 from datetime import datetime, timezone
 
+from . import autopilot_policy as policy
+from . import autopilot_accounting
 from . import bus
 from . import categories
 from . import copytrade
@@ -25,8 +29,12 @@ EPS = 1e-6
 SHARE_MAX_X = 2.0           # the budget is shared among players actually copied, at most twice the nominal share (1.13.0)
 EXPECTED_CAP = 0.25         # the most one player adds to the expected return of a copy (1.12.1)
 MANUAL_REMOVE_DAYS = 7      # at least this long a player taken off the bench by hand stays off
+RISK_QUOTE_TTL = 180        # stale marks pause new buys; they never become zero-value positions
 
 SETTINGS = {
+    "policy_version": 2, "retention_mode": "profit", "history_window": "auto", "history_min_events": 15,
+    "max_portfolio_drawdown_pct": 10, "profit_giveback_pct": 30, "profit_activation_pct": 5,
+    "profit_floor_usd": 5, "trial_budget_pct": 10, "preferred_horizon_days": 30, "reduction_pct": 50,
     # roster and money
     "active_count": 8, "bench_size": 4, "copy_pct": 10, "event_cap_pct": 10,
     # selection (same keys as scout.DEFAULTS)
@@ -43,6 +51,11 @@ SETTINGS = {
     "rotation": True, "rotation_margin": 15, "min_tenure_days": 21, "max_swaps_per_day": 3, "cooldown_days": 30,
 }
 LIMITS = {
+    "retention_mode": (str, ("profit", "legacy")), "history_window": (str, ("auto", "7", "30", "90", "180")),
+    "history_min_events": (int, 5, 100), "max_portfolio_drawdown_pct": (float, 1, 50),
+    "profit_giveback_pct": (float, 5, 90), "profit_activation_pct": (float, 1, 50),
+    "profit_floor_usd": (float, 0, 10000), "trial_budget_pct": (float, 0, 50),
+    "preferred_horizon_days": (int, 1, 365), "reduction_pct": (float, 10, 90),
     "active_count": (int, 3, 20), "bench_size": (int, 0, 12), "copy_pct": (float, 2, 50), "event_cap_pct": (float, 2, 50),
     "min_bets": (int, 15, 300), "min_wr": (float, 50, 95), "min_lb": (float, 40, 90), "min_roi": (float, -10, 50),
     "min_edge": (float, 0, 0.2), "max_top_share": (float, 10, 100), "min_recent": (int, 0, 30), "max_slip": (float, 0.005, 0.1),
@@ -58,16 +71,23 @@ LIMITS = {
     "max_swaps_per_day": (int, 1, 10), "cooldown_days": (int, 0, 365),
 }
 NAMES = {  # as in the settings dialog, for error messages
+    "retention_mode": "Как удерживать игроков", "history_window": "Окно анализа",
+    "history_min_events": "Событий для оценки, от",
+    "max_portfolio_drawdown_pct": "Предельная просадка автопилота, %",
+    "profit_giveback_pct": "Допустимый возврат прибыли игрока, %",
+    "profit_activation_pct": "Защищать прибыль от, % базовой доли",
+    "profit_floor_usd": "Защищать прибыль от, $", "trial_budget_pct": "Общий бюджет испытаний, %",
+    "preferred_horizon_days": "Предпочтительный срок разрешения, дней", "reduction_pct": "Снижение новых вложений, %",
     "active_count": "Игроков в составе",
     "bench_size": "Мест на скамейке",
     "copy_pct": "Копия ставки, % доли игрока",
     "event_cap_pct": "Лимит на одно событие, % бюджета",
     "min_wr": "Доля выигрышей копий, от",
     "min_lb": "Надёжная граница (Уилсон), от",
-    "min_bets": "Решённых ставок за 180 дней, от",
+    "min_bets": "Решённых позиций в выбранном окне, от",
     "min_roi": "Доходность на ставку, от",
     "min_edge": "Преимущество над ценой, от",
-    "max_top_share": "Доля прибыли от лучшей ставки, до",
+    "max_top_share": "Доля прибыли от лучшего события, до",
     "min_recent": "Новых ставок за 14 дней, от",
     "max_slip": "Проскальзывание через 60 с, до",
     "price_min": "Цена ставки, от",
@@ -81,7 +101,7 @@ NAMES = {  # as in the settings dialog, for error messages
     "selection": "Как отбирать игроков",
     "cat_mode": "Категории",
     "cat_min_events": "Событий в категории для оценки, от",
-    "min_skill_edge": "Доходность сверх цены, от",
+    "min_skill_edge": "Доходность после модельных затрат, от",
     "probation_days": "Срок испытания, дней",
     "probation_min_bets": "Новых ставок за испытание, от",
     "early_days": "Досрочно — после дней на скамейке",
@@ -108,28 +128,35 @@ def settings(db, uid):
 
 
 def _save_settings(db, uid, s):
+    s["policy_version"] = policy.VERSION
     store.kv_set(db, f"ap:{uid}:settings", json.dumps(s))
 
 
 def update_settings(db, uid, body):
     s = settings(db, uid)
     changed = []
+    if body and "reset" in body and not isinstance(body["reset"], bool):
+        raise ValueError("«Сброс настроек»: требуется логическое значение")
     for key, value in (body or {}).items():
         if key not in LIMITS:
             continue
         spec = LIMITS[key]
         if spec[0] is bool:
-            v = bool(value)
+            if not isinstance(value, bool):
+                raise ValueError(f"«{NAMES.get(key, key)}»: требуется логическое значение")
+            v = value
         elif spec[0] is str:
             v = str(value)
             if v not in spec[1]:
                 raise ValueError(f"«{NAMES.get(key, key)}»: неизвестный вариант")
         else:
             v = pm.num(value)
-            if v is None or not spec[1] <= v <= spec[2]:
+            if isinstance(value, bool) or v is None or not math.isfinite(v) or not spec[1] <= v <= spec[2]:
                 lo, hi = (f"{x:g}".replace(".", ",") for x in spec[1:3])
                 raise ValueError(f"«{NAMES.get(key, key)}»: допустимо от {lo} до {hi}")
-            v = int(round(v)) if spec[0] is int else round(float(v), 4)
+            if spec[0] is int and not float(v).is_integer():
+                raise ValueError(f"«{NAMES.get(key, key)}»: требуется целое число")
+            v = int(v) if spec[0] is int else round(float(v), 4)
         if s.get(key) != v:
             s[key] = v
             changed.append(key)
@@ -142,6 +169,7 @@ def update_settings(db, uid, body):
     _save_settings(db, uid, s)
     if changed:
         log(db, uid, "settings", "", "Настройки изменены" if changed != ["reset"] else "Настройки сброшены по умолчанию")
+        policy.record_decision(db, uid, "settings", "Изменены параметры политики", {"changed": changed, "settings": s}, now=time.time())
         store.kv_set(db, f"ap:{uid}:review_now", "1")
     return s
 
@@ -236,14 +264,235 @@ def player_share(db, uid, s, total):
     return total / max(copied, s["active_count"] / SHARE_MAX_X, 1)
 
 
+def _portfolio_key(uid):
+    return f"ap:{uid}:risk:portfolio"
+
+
+def _player_key(uid, wallet):
+    return f"ap:{uid}:risk:player:{wallet}"
+
+
+def _risk_display_state(state):
+    """Discrete UI changes; price ticks and high-water updates already have their own stream."""
+    return tuple((state or {}).get(key) for key in (
+        "state", "buy_paused", "multiplier", "trial", "profit_protected", "pause_latched",
+        "drawdown_latched", "data_paused", "analysis_pending"))
+
+
+def _net_flows(db, aid):
+    return db.execute("""SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account_id=?
+                         AND kind IN ('deposit','withdraw','transfer_in','transfer_out')""", (aid,)).fetchone()[0]
+
+
+def _valuation_complete(db, aid, now):
+    return not db.execute("""SELECT 1 FROM positions WHERE account_id=? AND status='open' AND shares>?
+                             AND (last_price IS NULL OR COALESCE(price_at,updated,0)<?) LIMIT 1""",
+                          (aid, EPS, now - RISK_QUOTE_TTL)).fetchone()
+
+
+def _trial_budget(db, uid, aid, total, s):
+    # Episodes remain trial allocations after a player leaves the roster; their open exposure
+    # must not disappear from the shared cap when another candidate replaces them.
+    ids = [r[0] for r in db.execute("""SELECT c.id FROM copy_trades c JOIN kv k ON k.key=? || c.id
+                                     WHERE c.account_id=? AND c.autopilot=1 AND k.value='1'""",
+                                  (f"ap:{uid}:trial:", aid))]
+    used = 0.0
+    if ids:
+        marks = ",".join("?" for _ in ids)
+        used = db.execute(f"""SELECT COALESCE(SUM(CASE WHEN bought>0 THEN cost*shares/bought ELSE 0 END),0)
+                              FROM ap_bets WHERE user_id=? AND status='open' AND copy_trade_id IN ({marks})""",
+                          (uid, *ids)).fetchone()[0]
+        used += db.execute(f"""SELECT COALESCE(SUM(reserved),0) FROM orders WHERE account_id=? AND side='buy'
+                                AND status='open' AND copy_trade_id IN ({marks})""", (aid, *ids)).fetchone()[0]
+    budget = max(0.0, total) * s["trial_budget_pct"] / 100
+    return {"budget": budget, "used": used, "remaining": max(0.0, budget - used), "pct": s["trial_budget_pct"]}
+
+
+def risk_snapshot(db, uid):
+    """Read the observed state without moving peaks or creating historical observations."""
+    s, aid = settings(db, uid), account_id(db, uid)
+    state = policy.load(db, _portfolio_key(uid)) or {
+        "version": policy.VERSION, "state": "normal", "buy_paused": False, "reason": "",
+        "drawdown_pct": 0.0, "limit_pct": s["max_portfolio_drawdown_pct"], "equity": 0.0,
+        "high_water": 0.0, "adjusted_equity": 0.0, "net_flows": 0.0, "baseline_equity": 0.0, "updated": None}
+    total = _equity(db, aid)["total"] if aid else 0.0
+    state["trial"] = _trial_budget(db, uid, aid, total, s) if aid else {
+        "budget": 0.0, "used": 0.0, "remaining": 0.0, "pct": s["trial_budget_pct"]}
+    return state
+
+
+def _cancel_risk_buys(db, aid, *, wallet=None, reason):
+    sql = ("SELECT o.* FROM orders o WHERE o.account_id=? AND o.side='buy' AND o.status='open' AND o.source='copy'"
+           " AND o.copy_trade_id IN (SELECT id FROM copy_trades WHERE autopilot=1)")
+    params = [aid]
+    if wallet:
+        sql += " AND o.copy_trade_id IN (SELECT id FROM copy_trades WHERE account_id=? AND leader=?)"
+        params += [aid, wallet]
+    for order in store.rows(db.execute(sql, params)):
+        # The caller owns the transaction. cancel_copy_orders starts its own transaction.
+        trading._release(db, order, reason, "cancelled")
+
+
+def _player_risk(db, uid, p, s, total, now, reset=False):
+    lifetime = copy_stats(db, uid, p["wallet"])
+    episode = copy_stats(db, uid, p["wallet"], copy_trade_id=p.get("copy_trade_id")) if p.get("copy_trade_id") else {
+        **lifetime, "completed_events": 0}
+    cand = scout.candidate(db, p["wallet"])
+    raw = (cand or {}).get("metrics") or {}
+    m = scout.metric_view(raw, s) if raw and hasattr(scout, "metric_view") else raw
+    top_share = m.get("event_top_share") if m.get("event_top_share") is not None else m.get("top_share")
+    concentration = top_share is not None and top_share * 100 > s["max_top_share"]
+    problem = ""
+    verdict = None
+    if cand and scout.current(raw):
+        _, verdict = _verdict(db, p["wallet"], s, relaxed=True)
+        if verdict and not verdict["passed"]:
+            problem = "Историческая оценка требует наблюдения: " + ", ".join(verdict["failed"]).lower()
+    key = _player_key(uid, p["wallet"])
+    old = policy.load(db, key)
+    state = policy.player(old, lifetime=lifetime, episode=episode, baseline=total / max(s["active_count"], 1),
+                          copy_trade_id=p.get("copy_trade_id"), settings=s, now=now,
+                          concentration=concentration, history_problem=problem,
+                          history_pending=not scout.current(raw) or bool((m.get("analysis") or {}).get("pending")), reset=reset)
+    changed = not old or state["evidence"] != old.get("evidence") or reset
+    if changed:
+        policy.save(db, key, state)
+        if not old or reset or old["state"] != state["state"] or old.get("trial") != state["trial"]:
+            policy.record_decision(db, uid, "player_reset" if reset else "player_risk", state["reason"] or "Оценка риска игрока",
+                                   {"risk": state, "copies_lifetime": lifetime, "copies_episode": episode,
+                                    "settings": s, "analysis": m.get("analysis"), "verdict": verdict},
+                                   wallet=p["wallet"], copy_trade_id=p.get("copy_trade_id"), now=now)
+    if p.get("copy_trade_id"):
+        trial_key = f"ap:{uid}:trial:{p['copy_trade_id']}"
+        trial_value = "1" if state["trial"] else "0"
+        if store.kv_get(db, trial_key, "") != trial_value:
+            store.kv_set(db, trial_key, trial_value)
+    return state
+
+
+def check_risk(db, uid, now=None):
+    """Observe current finances and enforce buy-only pauses; no network or position liquidation."""
+    now = now or time.time()
+    aid, s = account_id(db, uid), settings(db, uid)
+    if not aid:
+        return risk_snapshot(db, uid)
+    lock = trading.account_lock(aid) if hasattr(trading, "account_lock") else nullcontext()
+    visible_change = False
+    with lock, (nullcontext() if db.in_transaction else store.tx(db)):
+        raw = json.loads(store.kv_get(db, f"ap:{uid}:settings", "{}") or "{}")
+        if raw.get("policy_version", 0) < policy.VERSION:
+            _save_settings(db, uid, s)
+        if not store.kv_get(db, f"ap:{uid}:policy_started", ""):
+            store.kv_set(db, f"ap:{uid}:policy_started", str(now))
+        eq = _equity(db, aid)
+        old = policy.load(db, _portfolio_key(uid))
+        state = policy.portfolio(old, equity=eq["total"], net_flows=_net_flows(db, aid),
+                                 limit_pct=s["max_portfolio_drawdown_pct"], now=now,
+                                 valuation_complete=_valuation_complete(db, aid, now))
+        visible_change = _risk_display_state(old) != _risk_display_state(state)
+        if not old or old.get("evidence") != state["evidence"]:
+            policy.save(db, _portfolio_key(uid), state)
+            if not old or old["state"] != state["state"]:
+                policy.record_decision(db, uid, "portfolio_risk", state["reason"] or "Начато наблюдение за капиталом",
+                                       state, now=now)
+        if state["buy_paused"]:
+            _cancel_risk_buys(db, aid, reason=state["reason"])
+        for p in _players(db, uid, "active"):
+            before = _risk_display_state(policy.load(db, _player_key(uid, p["wallet"])))
+            baseline_total = eq["total"] if state["valuation_complete"] else 0.0
+            pr = _player_risk(db, uid, p, s, baseline_total, now)
+            visible_change |= before != _risk_display_state(pr)
+            # A pin and legacy comparison mode never bypass mandatory financial protection.
+            frozen = int(state["buy_paused"] or pr["state"] == "paused")
+            if s["retention_mode"] == "profit" or frozen:
+                if bool(p.get("frozen")) != bool(frozen):
+                    db.execute("UPDATE ap_players SET frozen=? WHERE user_id=? AND wallet=?", (frozen, uid, p["wallet"]))
+                    visible_change = True
+            if pr["state"] == "paused":
+                _cancel_risk_buys(db, aid, wallet=p["wallet"], reason=pr["reason"])
+        trial = _trial_budget(db, uid, aid, eq["total"], s)
+        if trial["used"] > trial["budget"] + EPS:
+            # A lower balance or a new cap can make old reservations too large. Existing
+            # positions stay; withdraw waiting trial buys so they cannot exceed the new cap.
+            for order in store.rows(db.execute("""SELECT o.* FROM orders o JOIN kv k ON k.key=? || o.copy_trade_id
+                                                   WHERE o.account_id=? AND o.side='buy' AND o.status='open' AND k.value='1'""",
+                                                (f"ap:{uid}:trial:", aid))):
+                trading._release(db, order, "Общий бюджет испытания занят", "cancelled")
+        result = risk_snapshot(db, uid)
+    # Every production caller observes before entering an execution transaction. Never publish
+    # an uncommitted nested observation; its owner remains responsible for post-commit events.
+    if visible_change and not db.in_transaction:
+        bus.publish("autopilot", {"user_id": uid})
+    return result
+
+
+def buy_guard(db, uid, copy_trade_id=None, refresh=False):
+    """Pure final read inside an execution transaction; sells never call this guard."""
+    if refresh:
+        if db.in_transaction:
+            raise RuntimeError("Проверка риска с обновлением должна выполняться до транзакции исполнения")
+        check_risk(db, uid)
+    s, aid = settings(db, uid), account_id(db, uid)
+    if not aid:
+        return "Счёт автопилота не найден"
+    state = policy.load(db, _portfolio_key(uid)) or {}
+    if state.get("buy_paused"):
+        return state.get("reason") or "Новые покупки приостановлены защитой капитала"
+    if copy_trade_id is None:
+        return None
+    ct = store.one(db.execute("SELECT * FROM copy_trades WHERE id=? AND account_id=? AND autopilot=1", (copy_trade_id, aid)))
+    if not ct or ct["mode"] != "normal":
+        return "Игрок выведен из состава: повторяются только его продажи"
+    p = store.one(db.execute("SELECT * FROM ap_players WHERE user_id=? AND wallet=? AND state='active' AND copy_trade_id=?",
+                             (uid, ct["leader"], copy_trade_id)))
+    if not p:
+        return "Эпизод копирования уже завершён"
+    pr = policy.load(db, _player_key(uid, ct["leader"])) or {}
+    if pr.get("state") == "paused":
+        return pr.get("reason") or "Новые покупки игрока приостановлены"
+    if p.get("frozen"):
+        return "Новые покупки игрока приостановлены; копируются только его продажи"
+    if pr.get("trial"):
+        budget = _trial_budget(db, uid, aid, _equity(db, aid)["total"], s)
+        if budget["pct"] <= 0 or budget["used"] > budget["budget"] + EPS:
+            return "Общий бюджет испытания занят"
+    return None
+
+
+def reset_risk(db, uid, wallet=None):
+    """Explicitly restart observation at today's value; enabling or depositing never does this."""
+    aid, s, now = account_id(db, uid), settings(db, uid), time.time()
+    if not aid:
+        raise LookupError("Счёт автопилота не найден")
+    lock = trading.account_lock(aid) if hasattr(trading, "account_lock") else nullcontext()
+    with lock, (nullcontext() if db.in_transaction else store.tx(db)):
+        total = _equity(db, aid)["total"]
+        if not _valuation_complete(db, aid, now):
+            raise ValueError("Дождитесь свежих котировок всех открытых позиций перед возобновлением покупок")
+        if wallet:
+            wallet = pm.address(wallet).lower()
+            p = store.one(db.execute("SELECT * FROM ap_players WHERE user_id=? AND wallet=?", (uid, wallet)))
+            if not p:
+                raise LookupError("Игрока нет в автопилоте")
+            _player_risk(db, uid, p, s, total, now, reset=True)
+        else:
+            state = policy.portfolio(None, equity=total, net_flows=_net_flows(db, aid),
+                                     limit_pct=s["max_portfolio_drawdown_pct"], now=now, reset=True,
+                                     valuation_complete=_valuation_complete(db, aid, now))
+            policy.save(db, _portfolio_key(uid), state)
+            policy.record_decision(db, uid, "portfolio_reset", "Наблюдение за просадкой начато заново по запросу пользователя", state, now=now)
+    check_risk(db, uid, now)
+    return risk_snapshot(db, uid) if not wallet else policy.load(db, _player_key(uid, wallet))
+
+
 def copy_buy(db, uid, ct, trade, info):
     """Size and place an autopilot copy of a leader's buy. Returns (status, reason, extra) like copytrade."""
     if ct.get("mode") != "normal":
         return "skipped", "Игрок выведен из состава: повторяются только его продажи", {}
-    frozen = db.execute("SELECT frozen FROM ap_players WHERE user_id=? AND wallet=? AND state='active'",
-                        (uid, ct["leader"])).fetchone()
-    if frozen and frozen[0]:
-        return "skipped", "Игрок не проходит отбор и ждёт замены: копируются только его продажи", {}
+    check_risk(db, uid)
+    blocked = buy_guard(db, uid, ct["id"])
+    if blocked:
+        return "skipped", blocked, {}
     s = settings(db, uid)
     price, size = trade.get("price"), trade.get("size")
     if price is None or size is None:
@@ -270,6 +519,18 @@ def copy_buy(db, uid, ct, trade, info):
     eq = _equity(db, aid)
     share = player_share(db, uid, s, eq["total"])
     amount = share * s["copy_pct"] / 100
+    pr = policy.load(db, _player_key(uid, ct["leader"])) or {}
+    amount *= pr.get("multiplier", 1.0)
+    if end and end - time.time() > s["preferred_horizon_days"] * DAY:
+        amount *= 0.5
+    if pr.get("trial"):
+        trial = _trial_budget(db, uid, aid, eq["total"], s)
+        if trial["remaining"] < copytrade.MIN_COPY:
+            return "skipped", "Общий бюджет испытания занят", {}
+        # New fees/spread reduce equity immediately. Reserve room even for the conservative
+        # case in which the new position initially has no market value, so the order itself
+        # cannot overshoot the shared percentage cap after it executes.
+        amount = min(amount, trial["remaining"] / (1 + trial["pct"] / 100))
     room = share - _open_cost(db, uid, wallet=ct["leader"])
     if room < copytrade.MIN_COPY:
         return "skipped", "Доля игрока занята открытыми ставками", {}
@@ -279,7 +540,7 @@ def copy_buy(db, uid, ct, trade, info):
         return "skipped", "Достигнут лимит автопилота на одно событие", {}
     amount = min(amount, event_room)
     cash = db.execute("SELECT balance FROM accounts WHERE id=?", (aid,)).fetchone()[0]
-    amount = round(min(amount, cash), 2)
+    amount = math.floor(max(0.0, min(amount, cash)) * 100 + 1e-7) / 100
     if amount < copytrade.MIN_COPY:
         return "skipped", "Недостаточно свободных денег в автопилоте" if cash < copytrade.MIN_COPY else "Размер копии меньше $1", {}
     if s["copy_mode"] == "limit":
@@ -304,9 +565,11 @@ def _category_skip(db, ct, trade, info, s):
         return None
     cand = scout.candidate(db, ct["leader"])
     m = (cand or {}).get("metrics") or {}
+    if m and hasattr(scout, "metric_view"):
+        m = scout.metric_view(m, s)
     slug = info.get("event_slug") or trade.get("event_slug") or ""
     cat = categories.of_event(db, slug, info.get("event_title") or trade.get("title") or "", fetch=True)
-    ok, verdict = scout.cat_decision(m, cat, s, _cut(db), _cat_cut(db))
+    ok, verdict = scout.cat_decision(m, cat, s, _cut(db, settings=s), _cat_cut(db, settings=s))
     if ok:
         return None
     name = categories.CATS.get(cat, cat)
@@ -321,7 +584,8 @@ def category_table(m, s, db):
     """Rows of the player's skill by category for the player view (best first)."""
     if not scout.current(m):
         return []
-    cut, ccut = _cut(db), _cat_cut(db)
+    m = scout.metric_view(m, s) if hasattr(scout, "metric_view") else m
+    cut, ccut = _cut(db, settings=s), _cat_cut(db, settings=s)
     rows = []
     for cat, cs in (m.get("cats") or {}).items():
         ok, v = scout.cat_decision(m, cat, {**s, "cat_mode": s["cat_mode"] if s["cat_mode"] != "off" else "soft"}, cut, ccut)
@@ -339,10 +603,11 @@ def _limit_buy(db, uid, ct, trade, info, s, amount, cash):
     +6.3% per copy (95% interval +2.9…+10.1%) against +1.5% for buying at once, with 42% of buys filled. What is
     not filled in time is cancelled; what fills later is recorded by _on_order."""
     price = trade["price"]
-    shares = round(int(amount / price * 100) / 100, 2)
+    unit_cost = price + trading.fee_per_share(price, info["fee_rate"], info["fee_exponent"])
+    shares = round(int(amount / unit_cost * 100) / 100, 2)
     if shares < info["min_size"]:
-        need = info["min_size"] * price
-        if need > min(amount * 2, cash):
+        need = info["min_size"] * unit_cost
+        if need > min(amount, cash) + EPS:
             return "skipped", f"Копия меньше минимальной заявки рынка ({info['min_size']:g} акций)", {"amount": amount}
         shares = info["min_size"]
     wait = s["limit_wait_min"]
@@ -366,8 +631,8 @@ def _limit_buy(db, uid, ct, trade, info, s, amount, cash):
 def _record_buy(db, uid, aid, ct, info, trade, shares, spent):
     if shares <= EPS:
         return
-    row = db.execute("SELECT id FROM ap_bets WHERE user_id=? AND wallet=? AND token_id=? AND status='open'",
-                     (uid, ct["leader"], info["token"])).fetchone()
+    row = db.execute("SELECT id FROM ap_bets WHERE user_id=? AND wallet=? AND token_id=? AND copy_trade_id=? AND status='open'",
+                     (uid, ct["leader"], info["token"], ct["id"])).fetchone()
     if row:
         db.execute("UPDATE ap_bets SET shares=shares+?, bought=bought+?, cost=cost+? WHERE id=?", (shares, shares, spent, row[0]))
     else:
@@ -410,6 +675,7 @@ def _on_order(db, order, event, shares, cost):
 
 
 trading.ORDER_HOOKS.append(_on_order)
+trading.ORDER_HOOKS.append(autopilot_accounting.record_manual_sale)
 
 
 def _close_part(db, bet, shares, proceeds):
@@ -426,8 +692,8 @@ def copy_sell(db, uid, ct, trade, info):
     """Mirror a leader's sale within the shares this player's copies hold."""
     # a copy still waiting for the player's price is not bought after the player has left
     withdrawn = trading.cancel_copy_orders(db, ct["account_id"], info["token"], ct["id"], "Игрок продал до исполнения")
-    bet = store.one(db.execute("SELECT * FROM ap_bets WHERE user_id=? AND wallet=? AND token_id=? AND status='open'",
-                               (uid, ct["leader"], info["token"])))
+    bet = store.one(db.execute("SELECT * FROM ap_bets WHERE user_id=? AND wallet=? AND token_id=? AND copy_trade_id=? AND status='open'",
+                               (uid, ct["leader"], info["token"], ct["id"])))
     if not bet:
         return "skipped", ("Покупка ещё ждала цену игрока — снята" if withdrawn else "У автопилота нет копии этой позиции"), {}
     # Until 1.4.4 the Data API position was taken as post-sale even when it was not updated yet: a full exit of the
@@ -479,17 +745,20 @@ def sync_bets(db, uid):
 
 # ---------------------------------------------------------------- player statistics
 
-def _copies(db, uid, wallet, since=None):
+def _copies(db, uid, wallet, since=None, copy_trade_id=None):
     sql = "SELECT * FROM ap_bets WHERE user_id=? AND wallet=?"
     params = [uid, wallet]
     if since:
         sql += " AND opened>=?"
         params.append(since)
+    if copy_trade_id is not None:
+        sql += " AND copy_trade_id=?"
+        params.append(copy_trade_id)
     return store.rows(db.execute(sql + " ORDER BY opened", params))
 
 
-def copy_stats(db, uid, wallet, since=None):
-    bets = _copies(db, uid, wallet, since)
+def copy_stats(db, uid, wallet, since=None, copy_trade_id=None):
+    bets = _copies(db, uid, wallet, since, copy_trade_id)
     aid = account_id(db, uid)
     closed = sorted([b for b in bets if b["status"] == "closed" and abs(b["pnl"] or 0) > 0.002 * max(b["cost"], 1)],
                     key=lambda b: b["closed"])
@@ -505,6 +774,8 @@ def copy_stats(db, uid, wallet, since=None):
             break
     last = closed[-20:]
     open_cost = open_value = partial = 0.0
+    unvalued = stale = 0
+    now = time.time()
     for b in bets:
         if b["status"] != "open":
             continue
@@ -512,27 +783,51 @@ def copy_stats(db, uid, wallet, since=None):
         open_cost += b["cost"] * held
         # Money from a partial sale of a copy that is still open (1.4.2; before, it was left out of the result).
         partial += (b["proceeds"] or 0.0) - b["cost"] * (1 - held) if b["bought"] else 0
-        price = db.execute("SELECT last_price FROM positions WHERE account_id=? AND token_id=?", (aid, b["token_id"])).fetchone()
-        open_value += b["shares"] * (price[0] if price and price[0] is not None else 0)
+        price = db.execute("SELECT last_price, COALESCE(price_at,updated,0) FROM positions WHERE account_id=? AND token_id=?", (aid, b["token_id"])).fetchone()
+        if price and price[0] is not None:
+            open_value += b["shares"] * price[0]
+            stale += int(price[1] < now - RISK_QUOTE_TTL)
+        else:
+            # Unknown marks are not a 100% loss. Keep cost basis and expose incomplete valuation.
+            open_value += b["cost"] * held
+            unvalued += 1
     realized = sum(b["pnl"] or 0 for b in bets if b["status"] == "closed") + partial
+    events = {}
+    for b in bets:
+        key = b["event_slug"] or b["condition_id"] or b["token_id"]
+        events.setdefault(key, []).append(b)
+    completed = sum(1 for rows in events.values() if all(b["status"] == "closed" for b in rows))
+    observed_since = float(store.kv_get(db, f"ap:{uid}:policy_started", "0") or 0)
+    legacy = any(not b["copy_trade_id"] or not observed_since or b["opened"] < observed_since for b in bets)
     return {"closed": len(closed), "wins": wins, "losses": len(closed) - wins, "wr": wins / len(closed) if closed else None,
             "streak": streak, "recent_n": len(last), "recent_wr": (sum(1 for b in last if b["pnl"] > 0) / len(last)) if last else None,
             "open": sum(1 for b in bets if b["status"] == "open"), "open_cost": open_cost, "open_value": open_value,
             "realized": realized, "pnl": realized + open_value - open_cost,
-            "last_copy": max((b["opened"] for b in bets), default=None)}
+            "last_copy": max((b["opened"] for b in bets), default=None),
+            "completed_events": completed, "events": len(events), "valuation_complete": unvalued == 0 and stale == 0,
+            "unvalued_positions": unvalued, "stale_positions": stale,
+            "history_quality": "legacy_aggregate" if legacy else "observed_episodes"}
 
 
-def shadow_stats(db, wallet, since):
+def shadow_stats(db, wallet, since, settings=None):
     """Probation: the player's new bets since `since`, valued as copies (no money involved)."""
     cand = scout.candidate(db, wallet)
     slip = (cand["metrics"] or {}).get("slip") if cand and cand["metrics"] else scout.DEFAULT_SLIP
-    decided, open_r, new = [], [], 0
+    decided, open_r, new, events = [], [], 0, {}
     for b in scout.stored_bets(db, wallet):
         if b["opened"] < since or b["short"] or not scout.PRICE_MIN <= b["entry"] <= scout.PRICE_MAX:
             continue
         if b["entry"] * b["size"] < scout.MIN_COST:
             continue
+        if settings and settings["retention_mode"] == "profit":
+            if b["entry"] < settings["price_min"] or b["entry"] > scout.payout_price(settings["min_payout"]):
+                continue
+            if b["entry"] * b["size"] < settings["min_leader_trade"]:
+                continue
+            if settings["max_days_to_end"] and b.get("end") and b["end"] - b["opened"] > settings["max_days_to_end"] * DAY:
+                continue
         new += 1
+        events.setdefault(b.get("event_slug") or b.get("condition") or b["token"], []).append(b["state"] != "open")
         if b["state"] == "open":
             if b["mark"] is not None:
                 open_r.append(scout.copy_result(b["entry"], b["mark"], slip or scout.DEFAULT_SLIP, False)[0])
@@ -545,7 +840,8 @@ def shadow_stats(db, wallet, since):
     every = decided + open_r
     return {"new": new, "decided": len(decided), "wins": wins, "wr": wins / len(decided) if decided else None,
             "roi": sum(decided) / len(decided) if decided else None, "open": len(open_r),
-            "roi_all": sum(every) / len(every) if every else None}
+            "roi_all": sum(every) / len(every) if every else None,
+            "events": len(events), "completed_events": sum(all(states) for states in events.values()), "modelled": True}
 
 
 def _relaxed(s):
@@ -558,15 +854,15 @@ def _relaxed(s):
             "min_edge": max(0.0, s["min_edge"] - 0.01), "max_slip": s["max_slip"] + 0.01}
 
 
-def _cut(db, relaxed=False):
+def _cut(db, relaxed=False, settings=None):
     """Significance threshold of skill; a selected player keeps their place up to twice the threshold (at least 2%)."""
-    cut = scout.skill_cut(db)
+    cut = scout.skill_cut(db, settings=settings)
     return max(cut * 2, 0.02) if relaxed else cut
 
 
-def _cat_cut(db, relaxed=False):
+def _cat_cut(db, relaxed=False, settings=None):
     """The same for skill in one category (Benjamini–Hochberg over all player-category pairs)."""
-    cut = scout.cat_cut(db)
+    cut = scout.cat_cut(db, settings=settings)
     return max(cut * 2, 0.02) if relaxed else cut
 
 
@@ -578,13 +874,27 @@ def _verdict(db, wallet, s, relaxed=False):
         # counted by an older version and waiting to be recomputed (worker.job_rescore): not judged until then, or
         # a change of the rules (1.10.0: skill against the price) dropped players for a figure not counted yet
         return cand, None
-    return cand, scout.judge(cand["metrics"], cand["kind"], _relaxed(s) if relaxed else s, _cut(db, relaxed), _cat_cut(db, relaxed))
+    return cand, scout.judge(cand["metrics"], cand["kind"], _relaxed(s) if relaxed else s,
+                             _cut(db, relaxed, s), _cat_cut(db, relaxed, s))
 
 
 def _probation(db, player, s, now):
-    shadow = shadow_stats(db, player["wallet"], player["bench_since"])
+    shadow = shadow_stats(db, player["wallet"], player["bench_since"], s)
     days = (now - player["bench_since"]) / DAY
     cand, verdict = _verdict(db, player["wallet"], s, relaxed=True)
+    if s["retention_mode"] == "profit":
+        need = max(s["probation_min_bets"], s["history_min_events"])
+        enough = shadow["completed_events"] >= need
+        fail = None
+        if enough and shadow["roi_all"] is not None and shadow["roi_all"] < -0.25:
+            fail = f"Результат теневых копий {shadow['roi_all'] * 100:.0f}% на {shadow['completed_events']} событиях"
+        elif days >= 2 * s["probation_days"] and shadow["new"] < 2:
+            fail = "За время испытания почти нет новых ставок"
+        healthy = fail is None and bool(verdict and verdict["passed"]) and (shadow["roi_all"] is None or shadow["roi_all"] >= -0.05)
+        return {"days": days, "need_days": s["probation_days"], "need_bets": s["probation_min_bets"],
+                "need_events": need, "ready": healthy and days >= s["probation_days"] and enough,
+                "early_ok": healthy and days >= s["early_days"] and shadow["events"] > 0,
+                "fail": fail, "shadow": shadow}
     target = s["min_wr"] / 100
     fail = None
     if verdict is not None and not verdict["passed"] and cand["profiled"] and cand["profiled"] > player["bench_since"]:
@@ -604,6 +914,12 @@ def _probation(db, player, s, now):
 
 
 def _active_problem(db, uid, player, s, share, now):
+    if s["retention_mode"] == "profit":
+        # The risk machine controls allocation and buy pauses. A low win rate or several small
+        # losses never retires a profitable player; replacement remains a separate roster decision.
+        st = copy_stats(db, uid, player["wallet"])
+        risk = policy.load(db, _player_key(uid, player["wallet"])) or {}
+        return None, {**st, "risk": risk}
     st = copy_stats(db, uid, player["wallet"], player["active_since"])
     if st["closed"] >= 5:
         if st["streak"] <= -s["loss_streak"]:
@@ -647,6 +963,15 @@ def _stop_copy(db, player):
         db.execute("UPDATE copy_trades SET mode='exit' WHERE id=? AND mode='normal'", (player["copy_trade_id"],))
 
 
+def _decision_context(db, uid, wallet, s):
+    cand, verdict = _verdict(db, wallet, s)
+    raw = (cand or {}).get("metrics") or {}
+    view = scout.metric_view(raw, s) if raw else {}
+    return {"settings": s, "profiled": (cand or {}).get("profiled"), "kind": (cand or {}).get("kind"),
+            "analysis": view.get("analysis"), "verdict": verdict,
+            "metrics": {k: view.get(k) for k in ("n", "wr", "roi", "skill", "top_share", "slip")}}
+
+
 def _promote(db, uid, aid, wallet, kind, text, early=False):
     ctid = _start_copy(db, uid, aid, wallet)
     now = time.time()
@@ -655,6 +980,9 @@ def _promote(db, uid, aid, wallet, kind, text, early=False):
                   early=?, copy_trade_id=?, reason=''""",
                (uid, wallet, now, now, int(early), ctid, now, int(early), ctid))
     log(db, uid, kind, wallet, text)
+    store.kv_set(db, f"ap:{uid}:trial:{ctid}", "1")
+    policy.record_decision(db, uid, "promote", text, {"early": early, **_decision_context(db, uid, wallet, settings(db, uid))},
+                           wallet=wallet, copy_trade_id=ctid, now=now)
 
 
 def _retire(db, uid, player, kind, reason, s, cooldown=True):
@@ -664,6 +992,11 @@ def _retire(db, uid, player, kind, reason, s, cooldown=True):
                (reason, until, uid, player["wallet"]))
     verb = {"replace": "заменён", "rotate": "выведен из состава", "fail": "не прошёл испытание", "retire": "выбыл"}.get(kind, "выбыл")
     log(db, uid, kind, player["wallet"], f"{_who(db, player['wallet'])} {verb}: {reason[:1].lower() + reason[1:]}")
+    policy.record_decision(db, uid, kind, reason,
+                           {"risk": policy.load(db, _player_key(uid, player["wallet"])),
+                            "copies_lifetime": copy_stats(db, uid, player["wallet"]),
+                            **_decision_context(db, uid, player["wallet"], s)},
+                           wallet=player["wallet"], copy_trade_id=player.get("copy_trade_id"), now=time.time())
 
 
 def _players(db, uid, state=None):
@@ -702,6 +1035,7 @@ def review(db, uid, now=None):
     if not aid:
         return
     sync_bets(db, uid)
+    portfolio_risk = check_risk(db, uid, now)
     for p in _players(db, uid, "retired"):
         if p["until"] and p["until"] < now:
             db.execute("DELETE FROM ap_players WHERE user_id=? AND wallet=?", (uid, p["wallet"]))
@@ -717,6 +1051,11 @@ def review(db, uid, now=None):
     # 1. active players that fall behind
     takers = None
     for p in sorted(_players(db, uid, "active"), key=lambda r: r["active_since"] or 0):
+        if s["retention_mode"] == "profit":
+            pr = policy.load(db, _player_key(uid, p["wallet"])) or {}
+            reason = portfolio_risk.get("reason") or pr.get("reason") or ""
+            db.execute("UPDATE ap_players SET checked=?, reason=? WHERE user_id=? AND wallet=?", (now, reason, uid, p["wallet"]))
+            continue
         problem, st = _active_problem(db, uid, p, s, share, now)
         # a player who no longer passes keeps the seat until someone can take it, but their buys are no longer
         # copied (1.13.0: 7 such players lost $35 in a day, the ones who passed $2); a pinned player is the user's call
@@ -756,15 +1095,43 @@ def review(db, uid, now=None):
             if not pr or not (pr["ready"] or (not only_ready and pr["early_ok"])):
                 continue
             cand = scout.candidate(db, p["wallet"])
-            out.append((scout.score(cand["metrics"], s["selection"]) if cand and cand["metrics"] else 0, p, pr))
+            _, verdict = _verdict(db, p["wallet"], s)
+            out.append((verdict["score"] if verdict else 0, p, pr))
         return sorted(out, key=lambda x: -x[0])
+
+    if s["retention_mode"] == "profit" and swaps_left > 0 and not portfolio_risk["buy_paused"]:
+        ready = bench_by_score(only_ready=True)
+        for p in _players(db, uid, "active"):
+            if not ready or swaps_left <= 0:
+                break
+            if p["pinned"]:
+                continue
+            risk = policy.load(db, _player_key(uid, p["wallet"])) or {}
+            st = copy_stats(db, uid, p["wallet"])
+            # One unresolved quote move can pause exposure, but it cannot force a replacement.
+            # Require several independent finished events and a fully tested successor.
+            financial_pause = risk.get("pause_latched") and not risk.get("data_paused") and st["completed_events"] >= 3
+            cand = scout.candidate(db, p["wallet"])
+            latest = max(x for x in (packs.latest(db, p["wallet"]), st["last_copy"], p["active_since"]) if x)
+            inactive = (cand and cand.get("profiled") and cand["profiled"] >= now - scout.ROSTER_TTL
+                        and now - latest >= s["inactive_days"] * DAY
+                        and now - p["active_since"] >= s["min_tenure_days"] * DAY
+                        and st["open"] == 0 and _open_cost(db, uid, wallet=p["wallet"]) <= EPS)
+            if not financial_pause and not inactive:
+                continue
+            reason = risk.get("reason") if financial_pause else "Нет новых ставок; место передано прошедшему испытание игроку"
+            _retire(db, uid, p, "replace", reason, s)
+            _, successor, _ = ready.pop(0)
+            _promote(db, uid, aid, successor["wallet"], "promote",
+                     f"{_who(db, successor['wallet'])} вошёл в состав вместо {_who(db, p['wallet'])} после испытания")
+            probation.pop(successor["wallet"], None)
+            swaps_left -= 1
 
     # 3. fill free places
     active = _players(db, uid, "active")
     if len(active) > s["active_count"]:
         extra = sorted([p for p in active if not p["pinned"]],
-                       key=lambda p: scout.score((scout.candidate(db, p["wallet"]) or {}).get("metrics") or {"n": 0},
-                                                 s["selection"]))[:len(active) - s["active_count"]]
+                       key=lambda p: (_verdict(db, p["wallet"], s)[1] or {}).get("score", 0))[:len(active) - s["active_count"]]
         for p in extra:
             _retire(db, uid, p, "retire", "Размер состава уменьшен", s, cooldown=False)
         active = _players(db, uid, "active")
@@ -797,8 +1164,13 @@ def review(db, uid, now=None):
         for p in _players(db, uid, "active"):
             if p["pinned"] or now - (p["active_since"] or now) < s["min_tenure_days"] * DAY:
                 continue
-            cand = scout.candidate(db, p["wallet"])
-            settled.append((scout.score(cand["metrics"], s["selection"]) if cand and cand["metrics"] else 0, p))
+            if s["retention_mode"] == "profit":
+                life = copy_stats(db, uid, p["wallet"])
+                risk = policy.load(db, _player_key(uid, p["wallet"])) or {}
+                if life["pnl"] > 0 and not risk.get("pause_latched"):
+                    continue  # a higher historical score alone cannot replace a profitable live copier
+            _, verdict = _verdict(db, p["wallet"], s)
+            settled.append((verdict["score"] if verdict else 0, p))
         settled.sort(key=lambda x: x[0])
         if ready and settled and ready[0][0] >= settled[0][0] + s["rotation_margin"]:
             weak_score, weak = settled[0]
@@ -818,6 +1190,7 @@ def review(db, uid, now=None):
             log(db, uid, "bench", c["wallet"], f"{c['name'] or c['wallet'][:10]} на скамейке: начато испытание (балл {c['score']:.0f})")
     _finish_exits(db, uid, aid)
     _sync_waiting(db, aid)
+    check_risk(db, uid, now)
     if len(_players(db, uid, "active")) >= s["active_count"]:
         # the size it was full at: a bigger roster later fills its new places the same way (until 1.10.0 a flag,
         # and places added after the first full roster waited a week or two for the bench)
@@ -888,8 +1261,9 @@ def action(db, uid, wallet, what):
 
 def _card(db, uid, p, s, share, now):
     cand = scout.candidate(db, p["wallet"])
-    m = (cand or {}).get("metrics") or {}
-    verdict = scout.judge(m, cand["kind"], s, _cut(db), _cat_cut(db)) if scout.current(m) else None
+    raw = (cand or {}).get("metrics") or {}
+    verdict = scout.judge(raw, cand["kind"], s, _cut(db, settings=s), _cat_cut(db, settings=s)) if scout.current(raw) else None
+    m = scout.metric_view(raw, s) if raw and hasattr(scout, "metric_view") else raw
     card = {"wallet": p["wallet"], "name": (cand or {}).get("name") or "", "image": (cand or {}).get("image") or "",
             "state": p["state"], "pinned": bool(p["pinned"]), "manual": bool(p["manual"]), "early": bool(p["early"]),
             "frozen": bool(p.get("frozen")),
@@ -900,14 +1274,18 @@ def _card(db, uid, p, s, share, now):
                                                   "recent_wr", "slip_live", "slip_live_n")},
                         "skill": m.get("skill")} if m else None,
             "score": verdict["score"] if verdict else None, "passed": verdict["passed"] if verdict else None,
-            "failed": verdict["failed"] if verdict else [], "recounting": bool(m) and not scout.current(m)}
+            "failed": verdict["failed"] if verdict else [], "recounting": bool(raw) and not scout.current(raw),
+            "analysis": m.get("analysis"), "risk": policy.load(db, _player_key(uid, p["wallet"]))}
     if p["state"] in ("active", "retired"):
-        st = copy_stats(db, uid, p["wallet"], p["active_since"])
+        st = copy_stats(db, uid, p["wallet"])
         card["copies"] = st
+        card["copies_lifetime"] = st
+        card["copies_episode"] = copy_stats(db, uid, p["wallet"], copy_trade_id=p["copy_trade_id"]) if p["copy_trade_id"] else None
+        card["history_quality"] = st["history_quality"]
         card["share"] = share
         card["used"] = st["open_cost"]
         warn = []
-        if st["streak"] <= -2:
+        if s["retention_mode"] == "legacy" and st["streak"] <= -2:
             warn.append(f"{-st['streak']} проигрыша подряд")
         if p["reason"] and p["state"] == "active":
             warn.append(p["reason"] + (" — игрок закреплён" if p["pinned"] else ""))
@@ -937,6 +1315,7 @@ def overview(db, uid):
     returns = [expected_return(c["profile"]) for c in cards["active"] if c.get("profile")]
     returns = [r for r in returns if r is not None]
     return {"settings": s, "defaults": SETTINGS, "enabled": s["enabled"], "account": acc, "share": share,
+            "risk": risk_snapshot(db, uid),
             "selections": scout.SELECTIONS, "payout_price": scout.payout_price(s["min_payout"]),
             "stats": {"closed": len(closed), "wins": wins, "wr": wins / len(closed) if closed else None,
                       "realized": sum(b["pnl"] or 0 for b in closed),
@@ -988,8 +1367,10 @@ def player(db, uid, wallet):
            "kind": (cand or {}).get("kind"), "kind_label": scout.TYPES.get((cand or {}).get("kind"), ""),
            "facts": (cand or {}).get("facts"), "sources": (cand or {}).get("sources") or [], "metrics": None, "verdict": None}
     if cand and cand["metrics"]:
-        out["metrics"] = cand["metrics"]
-        out["verdict"] = scout.judge(cand["metrics"], cand["kind"], s, _cut(db), _cat_cut(db)) if scout.current(cand["metrics"]) else None
+        out["metrics"] = scout.metric_view(cand["metrics"], s) if hasattr(scout, "metric_view") else cand["metrics"]
+        out["metric_windows"] = cand["metrics"].get("windows", {})
+        out["analysis"] = out["metrics"].get("analysis")
+        out["verdict"] = scout.judge(cand["metrics"], cand["kind"], s, _cut(db, settings=s), _cat_cut(db, settings=s)) if scout.current(cand["metrics"]) else None
         out["categories"] = category_table(cand["metrics"], s, db)
     keys = ("title", "outcome", "event_slug", "entry", "exit", "state", "mark", "opened", "closed", "size")
     recent = [{k: b[k] for k in keys} for b in sorted(scout.stored_bets(db, wallet), key=lambda b: -b["opened"])[:25]]

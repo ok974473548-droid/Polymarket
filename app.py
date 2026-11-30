@@ -356,6 +356,17 @@ def autopilot_get(db, path, query, uid):
         return autopilot.bets(db, uid, q1(query, "status"), q1(query, "wallet"))
     if path == "/api/autopilot/log":
         return autopilot.log_rows(db, uid)
+    if path == "/api/autopilot/decisions":
+        wallet = q1(query, "wallet")
+        limit = max(1, min(200, int(q1(query, "limit") or 100)))
+        sql, params = "SELECT * FROM ap_decisions WHERE user_id=?", [uid]
+        if wallet:
+            sql += " AND wallet=?"
+            params.append(pm.address(wallet))
+        rows = store.rows(db.execute(sql + " ORDER BY id DESC LIMIT ?", (*params, limit)))
+        for row in rows:
+            row["snapshot"] = json.loads(row["snapshot"])
+        return rows
     if path == "/api/autopilot/events":
         aid = autopilot.account_id(db, uid)
         return copytrade.events(db, uid, aid, q1(query, "status")) if aid else []
@@ -426,6 +437,9 @@ def post_routes(db, path, body, user, handler):
         return autopilot.enable(db, uid, bool(body.get("on")), budget if budget and budget > 0 else None)
     if path == "/api/autopilot/settings":
         return autopilot.update_settings(db, uid, body)
+    if path == "/api/autopilot/risk/reset":
+        wallet = pm.address(body["wallet"]) if body.get("wallet") else None
+        return autopilot.reset_risk(db, uid, wallet=wallet)
     if path == "/api/autopilot/action":
         return autopilot.action(db, uid, body.get("wallet"), body.get("action"))
     if path == "/api/autopilot/backtest":
