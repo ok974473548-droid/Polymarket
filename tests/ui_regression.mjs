@@ -45,6 +45,30 @@ async function exercise(name, browserType, viewport, mobile) {
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   const errors = [], unknown = [], requests = [], counts = new Map(), diagnostics = {};
+  const startedAt = Date.now();
+  diagnostics.lifecycle = [];
+  const lifecycle = (event, details = {}) => diagnostics.lifecycle.push({ at: Date.now() - startedAt, event, ...details });
+  browser.on("disconnected", () => lifecycle("browser-disconnected"));
+  context.on("close", () => lifecycle("context-closed"));
+  page.on("close", () => lifecycle("page-closed"));
+  page.on("crash", () => lifecycle("page-crashed"));
+  page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) lifecycle("document-committed", { url: frame.url() }); });
+  page.on("domcontentloaded", () => lifecycle("dom-content-loaded", { url: page.url() }));
+  page.on("load", () => lifecycle("document-loaded", { url: page.url() }));
+  page.on("console", (message) => {
+    const value = message.text();
+    if (value.startsWith("UI_LIFECYCLE ") && diagnostics.lifecycle.length < 200) lifecycle("window-lifecycle", { message: value.slice(13, 2000) });
+  });
+  page.on("dialog", async (dialog) => {
+    lifecycle("native-dialog", { type: dialog.type(), message: dialog.message() });
+    await dialog.dismiss().catch((error) => lifecycle("dialog-dismiss-failed", { message: error.message }));
+  });
+  page.on("response", (response) => {
+    if (response.request().isNavigationRequest()) lifecycle("document-response", { url: response.url(), status: response.status() });
+  });
+  page.on("requestfinished", (request) => { if (request.isNavigationRequest()) lifecycle("document-finished", { url: request.url() }); });
+  page.on("requestfailed", (request) => lifecycle("request-failed", { url: request.url(), failure: request.failure()?.errorText }));
+  await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
   let priceRevision = 0, apDelay = 0, writes = 0, riskPaused = false, riskDataPaused = false;
   let pilotEnabled = true, trialExhausted = false, delayedSearch = false, paletteDelay = 0, moneyDelay = 0, noPositions = false;
   const mainAccount = account(1, "main", "Основной счёт"), pilotAccount = account(2, "copy", "Автопилот"), copyAccount = account(3, "copy", "Политика");
@@ -120,6 +144,12 @@ async function exercise(name, browserType, viewport, mobile) {
   };
   page.on("pageerror", (error) => errors.push(error.message));
   await context.addInitScript(() => {
+    const report = (event, persisted) => console.info("UI_LIFECYCLE " + JSON.stringify({ event, persisted, url: location.href, visibility: document.visibilityState }));
+    for (const type of ["pagehide", "pageshow", "unload"]) addEventListener(type, (event) => {
+      report(type, event.persisted);
+      if (type === "pagehide") queueMicrotask(() => report("pagehide-microtask", event.persisted));
+    });
+    document.addEventListener("visibilitychange", () => report("visibilitychange"));
     window.__streams = [];
     window.EventSource = class extends EventTarget {
       constructor(url) { super(); this.url = url; this.readyState = 1; window.__streams.push(this); queueMicrotask(() => this.onopen?.(new Event("open"))); }
@@ -364,6 +394,7 @@ async function exercise(name, browserType, viewport, mobile) {
 
     // A deep link exposes the selected tab horizontally without moving the whole page.
     await page.setViewportSize({ width: 390, height: 844 });
+    diagnostics.beforeDeepLink = await page.evaluate(() => ({ url: location.href, history: history.state, readyState: document.readyState, dialogs: document.querySelectorAll("dialog[open]").length }));
     await page.goto(base + "/autopilot?tab=settings"); await ready();
     await page.waitForFunction(() => {
       const link = document.querySelector('.ap-tabs a.cur'), strip = link?.closest('.ap-tabs');
@@ -495,13 +526,15 @@ async function exercise(name, browserType, viewport, mobile) {
 
     assert.deepEqual(unknown, [], "all fixture endpoints must be declared");
     assert.deepEqual(errors, [], "browser errors");
+    await context.tracing.stop();
     results.push({ browser: name, viewport, checks: 21, status: "passed" });
     console.log(`${name}: 21 UI regression scenarios passed`);
   } catch (error) {
     diagnostics.failure = await scrollSnapshot().catch((snapshotError) => ({ error: snapshotError.message }));
+    await mkdir(path.join(root, "test-results"), { recursive: true });
+    await context.tracing.stop({ path: path.join(root, "test-results", `${name}-trace.zip`) }).catch((traceError) => { diagnostics.traceError = traceError.message; });
     const report = { browser: name, error: error.stack, diagnostics, errors, unknown, requests };
     console.error("UI_REGRESSION_FAILURE " + JSON.stringify(report));
-    await mkdir(path.join(root, "test-results"), { recursive: true });
     await page.screenshot({ path: path.join(root, "test-results", `${name}-failure.png`), fullPage: true }).catch(() => {});
     await writeFile(path.join(root, "test-results", `${name}-failure.json`), JSON.stringify(report, null, 2));
     throw error;
