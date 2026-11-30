@@ -952,7 +952,8 @@ async function onPlayerAction(e, main = $("#main")) {
 
 function checkValue(c) {
   if (c.value == null) return "—";
-  if (["wr", "lb", "roi", "top"].includes(c.key)) return String(c.value).replace(".", ",") + "%";
+  if (["wr", "lb", "roi", "top"].includes(c.key) || (c.key === "edge" && c.group === "skill")) return String(c.value).replace(".", ",") + "%";
+  if (c.key === "excess") return String(c.value).replace(".", ",") + " п. п.";
   if (["edge", "slip"].includes(c.key)) return "$" + Number(c.value).toFixed(3).replace(".", ",");
   return esc(String(c.value));
 }
