@@ -2,6 +2,7 @@
 import { $, errorBox, loadSession, onRoute, pageScope, render, route, state, toast } from "./core.js";
 import { footer, header, hotStrip, mobileBar, setupPage } from "./layout.js";
 import { startMotion } from "./ui-motion.js";
+import { startShell } from "./ui-shell.js";
 import { captureHorizontalScroll, restoreHorizontalScroll, captureActiveLinks, revealActiveLinks, markCurrentLinks } from "./page-lifecycle.js";
 
 const TITLES = { "": "Аналитика Polymarket", traders: "Трейдеры", markets: "Рынки", "copy-trading": "Копирование", portfolio: "Портфель",
@@ -163,6 +164,7 @@ state.onAuthLost = async () => {
 
 onRoute(draw);
 startMotion();
+startShell();
 footer();
 loadSession({ watch: location.pathname === "/watchlist" })
   .catch(() => toast("Сервер недоступен", "bad"))

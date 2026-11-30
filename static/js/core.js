@@ -378,6 +378,39 @@ export function fitDialogViewport(dialog) {
   }, { once: true });
 }
 
+// 1.27: on a phone a dialog is a sheet from the bottom; pulling its handle down far enough closes it.
+export function sheetDrag(sheet, handle, close, canStart = () => true) {
+  if (!handle) return;
+  let y0 = null, dy = 0;
+  const phone = () => window.matchMedia?.("(max-width: 760px)").matches;
+  handle.addEventListener("pointerdown", (e) => {
+    if (!phone() || e.button !== 0 || e.target.closest("button, a, input, select") || !canStart(e)) return;
+    y0 = e.clientY; dy = 0;
+    handle.setPointerCapture?.(e.pointerId);
+    sheet.classList.add("dragging");
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (y0 == null) return;
+    dy = Math.max(0, e.clientY - y0);
+    sheet.style.translate = `0 ${dy}px`;
+  });
+  const end = () => {
+    if (y0 == null) return;
+    y0 = null;
+    sheet.classList.remove("dragging");
+    sheet.style.transition = "translate .22s ease";
+    if (dy > Math.min(140, sheet.offsetHeight * 0.25)) {
+      sheet.style.translate = "0 100%";
+      setTimeout(() => { close(); sheet.style.translate = ""; sheet.style.transition = ""; }, 200);
+    } else {
+      sheet.style.translate = "";
+      setTimeout(() => { sheet.style.transition = ""; }, 240);
+    }
+  };
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+}
+
 let modalSerial = 0;
 export function modal(title, html, { wide = false, onClose } = {}) {
   const opener = document.activeElement;
@@ -398,6 +431,7 @@ export function modal(title, html, { wide = false, onClose } = {}) {
     }
   });
   fitDialogViewport(d);
+  sheetDrag(d, $(".modal-head", d), () => d.close());
   d.showModal();
   return d;
 }
@@ -421,8 +455,13 @@ export function loading(rows = 3) {
 export function errorBox(e, retry = true) {
   return `<div class="error-box">${icon("alert", 18)}<div><b>Не удалось загрузить данные</b><p>${esc(e?.message || e)}</p></div>${retry ? '<button class="btn btn-sm" data-retry>Повторить</button>' : ""}</div>`;
 }
+// 1.27: an empty state with its own small nebula drawing, one line and, where it helps, an action.
+const EMPTY_ART = `<svg class="empty-art" viewBox="0 0 116 84" aria-hidden="true"><defs><radialGradient id="emptyCore"><stop offset="0" stop-color="#f5d0fe"/><stop offset=".45" stop-color="#9f7aea"/><stop offset="1" stop-color="#9f7aea" stop-opacity="0"/></radialGradient></defs>
+  <circle class="core" cx="58" cy="42" r="22"/><ellipse class="ring" cx="58" cy="42" rx="46" ry="15" transform="rotate(-16 58 42)"/>
+  <g class="orbit"><circle class="star" cx="104" cy="36" r="2.4"/><circle class="star" cx="14" cy="48" r="1.6" opacity=".7"/></g>
+  <circle class="star" cx="22" cy="14" r="1.2" opacity=".6"/><circle class="star" cx="96" cy="70" r="1" opacity=".5"/><circle class="star" cx="84" cy="10" r=".9" opacity=".6"/></svg>`;
 export function emptyBox(title, text = "", action = "") {
-  return `<div class="empty-box"><span class="empty-ic">${icon("search", 20)}</span><b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ""}${action}</div>`;
+  return `<div class="empty-box">${EMPTY_ART}<b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ""}${action ? `<div class="empty-act">${action}</div>` : ""}</div>`;
 }
 
 export function starBtn(kind, key, label = "", image = "", withText = false) {

@@ -199,3 +199,90 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 }
 .pf-spark { width: min(280px, 100%); }
 .apf-slider { width: 100%; margin: 4px 0 0; }
+
+/* ===================== 1.27.0 — оболочка интерфейса ===================== */
+
+/* ---------- подсказки: одно стекло вместо системных title */
+.nb-tip {
+  position: fixed; left: 0; top: 0; z-index: 120; max-width: min(300px, calc(100vw - 16px)); pointer-events: none;
+  padding: 8px 11px; border-radius: 11px; font-size: 12.5px; line-height: 1.4; color: var(--text);
+  background: rgba(30, 24, 44, .92); border: 1px solid rgba(229, 224, 255, .16); backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 16px 36px -14px rgba(0, 0, 0, .9); opacity: 0; translate: 0 4px; transition: opacity .14s ease, translate .14s ease;
+}
+.nb-tip.below { translate: 0 -4px; }
+.nb-tip.on { opacity: 1; translate: 0 0; }
+.info { cursor: help; border-radius: 50%; }
+.info:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+/* ---------- сжатая шапка страницы */
+.nb-compact-head {
+  position: fixed; left: 0; right: 0; z-index: 25; display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 8px max(16px, env(safe-area-inset-left)); border: 0; border-bottom: 1px solid var(--border); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  background: rgba(14, 10, 22, .82); backdrop-filter: blur(16px) saturate(140%);
+  transform: translateY(-110%); opacity: 0; pointer-events: none; transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
+}
+.nb-compact-head.on { transform: none; opacity: 1; pointer-events: auto; }
+.nb-compact-head .ch-title { font-weight: 750; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.nb-compact-head .ch-fig { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nb-compact-head .ch-fig.up { color: var(--green); } .nb-compact-head .ch-fig.down { color: var(--red); }
+.nb-compact-head .ch-up { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--well); color: var(--muted); flex: none; }
+@media (min-width: 761px) { .nb-compact-head { padding-inline: max(24px, calc((100vw - 1880px) / 2 + 24px)); } }
+
+/* ---------- живой фон: туманность медленно дрейфует, оттенок — по результату дня */
+.nb-sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.nb-sky i { position: absolute; border-radius: 50%; opacity: .5; will-change: transform; animation: sky-drift 48s ease-in-out infinite alternate; }
+.nb-sky i:nth-child(1) { width: 62vmax; height: 62vmax; left: -18vmax; top: -24vmax; background: radial-gradient(closest-side, rgba(159, 122, 234, .28), transparent); }
+.nb-sky i:nth-child(2) { width: 54vmax; height: 54vmax; right: -16vmax; top: -12vmax; background: radial-gradient(closest-side, rgba(236, 72, 153, .16), transparent); animation-duration: 62s; animation-delay: -20s; }
+.nb-sky i:nth-child(3) { width: 58vmax; height: 58vmax; left: 20vmax; bottom: -34vmax; background: radial-gradient(closest-side, var(--sky-mood, rgba(103, 232, 249, .1)), transparent); animation-duration: 74s; animation-delay: -40s; transition: background 2s ease; }
+:root[data-mood="up"] { --sky-mood: rgba(94, 231, 160, .16); }
+:root[data-mood="down"] { --sky-mood: rgba(255, 113, 134, .14); }
+@keyframes sky-drift { 0% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(4vmax, 3vmax, 0) scale(1.08); } 100% { transform: translate3d(-3vmax, 5vmax, 0) scale(.96); } }
+
+/* ---------- индикатор связи в шапке */
+body { background-color: transparent; }
+.acct-btn { position: relative; }
+.live-state { position: absolute; left: 20px; top: 20px; width: 9px; height: 9px; border-radius: 50%; background: #6b6478; border: 2px solid #120d1c; }
+:root[data-live="on"] .live-state { background: var(--green); box-shadow: 0 0 0 3px rgba(94, 231, 160, .14), 0 0 8px rgba(94, 231, 160, .7); }
+:root[data-live="wait"] .live-state { background: var(--gold); animation: live-wait 1.2s ease-in-out infinite; }
+@keyframes live-wait { 50% { opacity: .35; } }
+
+/* ---------- пустые состояния с рисунком */
+.empty-box { padding: 36px 20px 34px; }
+.empty-art { width: 116px; height: 84px; margin-bottom: 4px; }
+.empty-art .ring { fill: none; stroke: rgba(196, 165, 255, .35); stroke-width: 1.2; }
+.empty-art .core { fill: url(#emptyCore); }
+.empty-art .star { fill: #e9ddff; }
+.empty-art .orbit { transform-origin: 58px 42px; animation: empty-orbit 14s linear infinite; }
+@keyframes empty-orbit { to { transform: rotate(360deg); } }
+.empty-box b { font-size: 16px; }
+.empty-box .empty-act { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+/* ---------- шторки на телефоне: окна выезжают снизу и смахиваются вниз */
+.sheet-backdrop { position: fixed; inset: 0; z-index: 59; background: rgba(5, 4, 9, .6); backdrop-filter: blur(4px); opacity: 0; transition: opacity .25s ease; }
+.sheet-backdrop.on { opacity: 1; }
+@media (max-width: 760px) {
+  .modal[open], .modal.wide[open], .modal.ap-settings-modal[open] {
+    top: auto !important; bottom: max(0px, calc(100dvh - var(--dialog-viewport-top, 0px) - var(--dialog-viewport-height, 100dvh))); transform: none !important;
+    width: 100% !important; max-width: 100% !important; margin: 0 !important; border-radius: 22px 22px 0 0 !important; border-bottom: 0;
+    max-height: min(92dvh, var(--dialog-viewport-height, 100dvh)) !important; padding-bottom: env(safe-area-inset-bottom);
+    animation: sheet-in .38s cubic-bezier(.2, .9, .25, 1);
+  }
+  .modal .modal-head { position: relative; padding-top: 20px !important; touch-action: none; cursor: grab; }
+  .modal .modal-head::before, .ticket.sheet-open::before {
+    content: ""; position: absolute; top: 8px; left: 50%; width: 42px; height: 4px; margin-left: -21px; border-radius: 9px; background: rgba(255, 255, 255, .24);
+  }
+  .modal.dragging, .ticket.dragging { animation: none; transition: none !important; }
+  .ticket.sheet-open {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; margin: 0; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain;
+    border-radius: 22px 22px 0 0 !important; padding-top: 26px !important; padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+    background: #1a1525 !important; box-shadow: 0 -24px 60px -20px rgba(0, 0, 0, .9); animation: sheet-in .38s cubic-bezier(.2, .9, .25, 1);
+  }
+  .ticket .tk-sheet-close { display: inline-grid; }
+}
+.ticket .tk-sheet-close { display: none; position: absolute; right: 12px; top: 12px; z-index: 2; }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-sky i, .empty-art .orbit, :root[data-live="wait"] .live-state, .modal[open], .ticket.sheet-open { animation: none !important; }
+  .nb-tip, .nb-compact-head { transition: none; }
+}

@@ -1,7 +1,7 @@
 // Event card, modelled on polymarketanalytics.com/event/<slug>: header with tags and watchlist, Chart / Largest
 // holders / Trades tabs, period selector with a custom range, outcome rows with buy buttons, short rules,
 // Live News sidebar and the order ticket (Buy/Sell, Market/Limit, Yes/No, $ amount, To win).
-import { $, $$, ago, api, avatar, cents, compact, date, delta, errorBox, esc, go, icon, loadSession, pct, route, short,
+import { $, $$, ago, api, sheetDrag, avatar, cents, compact, date, delta, errorBox, esc, go, icon, loadSession, pct, route, short,
   signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
 import { PALETTE } from "../chart.js";
 import { cryptoRound, liveFeed, stopLive } from "../livechart.js";
@@ -163,7 +163,7 @@ async function linesTab(host, e, cands, v) {
   const first = v.lines[0];
   const head = single
     ? `<div class="lv-single"><small>${esc(outcomeWord(first.name))}</small>
-        <div><b><span data-p="${first.token}">${rollHtml(pct(first.price))}</span> вероятность</b>${changeOf(e, first)}</div></div>`
+        <div><b><span data-p="${first.token}" data-head-figure>${rollHtml(pct(first.price))}</span> вероятность</b>${changeOf(e, first)}</div></div>`
     : `<div class="lv-teams">${v.lines.map((l) => `<span><i style="background:${l.color}"></i>${esc(yesNo(l.name))}</span>`).join("")}</div>
        ${e.live ? '<span class="lv-live">В эфире</span>' : ""}`;
   host.innerHTML = `<section class="card chart-card lv-card ${single ? "lv-one" : ""}">
@@ -271,8 +271,42 @@ function outcomes(host, e, cands) {
     const b = ev.target.closest("[data-pick]");
     if (!b) return;
     ticketCtl?.select(b.dataset.pick, Number(b.dataset.o), "buy");
-    if (innerWidth < 1000) $("#ticket").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (window.matchMedia?.("(max-width: 760px)").matches) openTicketSheet(host.closest("#main") || document);
+    else if (innerWidth < 1000) $("#ticket").scrollIntoView({ behavior: "smooth", block: "start" });
   };
+}
+
+// 1.27: on a phone the ticket rises as a sheet over the page; a tap on the shade, Escape or a pull down puts it back.
+function openTicketSheet(root) {
+  const box = root.querySelector("#ticket");
+  if (!box || box.classList.contains("sheet-open")) return;
+  const shade = document.createElement("div");
+  shade.className = "sheet-backdrop";
+  document.body.append(shade);
+  requestAnimationFrame(() => shade.classList.add("on"));
+  box.classList.add("sheet-open");
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-label", "Ставка");
+  const close = () => {
+    box.classList.remove("sheet-open");
+    box.removeAttribute("role");
+    box.removeAttribute("aria-label");
+    shade.remove();
+    removeEventListener("keydown", onKey);
+    observer.disconnect();
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  shade.addEventListener("click", close);
+  addEventListener("keydown", onKey);
+  // the page went away: take the shade with it
+  const observer = new MutationObserver(() => { if (!box.isConnected) close(); });
+  observer.observe(document.body, { childList: true, subtree: true });
+  if (!box.dataset.sheetDrag) {
+    box.dataset.sheetDrag = "1";
+    sheetDrag(box, box, () => box.dispatchEvent(new CustomEvent("sheet-close")), (e) => box.classList.contains("sheet-open") && e.clientY - box.getBoundingClientRect().top < 44);
+  }
+  box.addEventListener("sheet-close", close, { once: true });
+  box.focus?.({ preventScroll: true });
 }
 
 // ------------------------------------------------------------------ largest holders

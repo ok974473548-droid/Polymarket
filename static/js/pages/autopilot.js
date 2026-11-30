@@ -175,7 +175,7 @@ async function overviewTab(host, d, main, update = false) {
   patchHTML(host, `<div class="ap-overview">
     <section class="card ap-wallet">
       <div class="ap-card-label">${icon("wallet", 15)} Капитал автопилота · виртуальный</div>
-      <div class="ap-wallet-total"><b data-roll="${esc(usd(a.total))}" data-roll-in>${usd(a.total)}</b><span class="${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)} за всё время</span></div>
+      <div class="ap-wallet-total"><b data-roll="${esc(usd(a.total))}" data-roll-in data-head-figure>${usd(a.total)}</b><span class="${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)} за всё время</span></div>
       ${moneyBar(a)}
       <div class="ap-wallet-actions"><button class="btn btn-sm" id="ap-transfer">${icon("arrow", 14)} Перевести</button>
         <button class="btn btn-sm" data-deposit data-account="${a.id}">${icon("plus", 14)} Пополнить</button>

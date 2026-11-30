@@ -19,6 +19,14 @@ function currentSection() {
   return section === "event" || (section === "tags" && detail) ? "/markets" : "/" + (section || "");
 }
 
+// 1.27: the state of the live stream as a dot on the avatar: green — online, amber — reconnecting, grey — off.
+const LIVE_TEXT = { on: "Онлайн: изменения приходят сразу", wait: "Переподключение… данные обновляются раз в 30 с", off: "Живой поток выключен" };
+const liveDot = () => `<span class="live-state" title="${LIVE_TEXT[document.documentElement.dataset.live || "off"]}" aria-hidden="true"></span>`;
+function setLive(stateName) {
+  document.documentElement.dataset.live = stateName;
+  for (const el of document.querySelectorAll(".live-state")) { el.removeAttribute("data-tip"); el.setAttribute("title", LIVE_TEXT[stateName]); }
+}
+
 export function header() {
   const cur = currentSection();
   const u = state.user, a = state.account;
@@ -45,7 +53,7 @@ export function header() {
           <div class="menu bell-menu" id="top-notifications"></div>
         </div>
         <div class="dropdown acct">
-          <button class="acct-btn" aria-expanded="false" aria-controls="top-account-links" aria-label="Меню аккаунта">${avatar("0x" + (u.username || "").padEnd(4, "0").slice(0, 4).split("").map((c) => c.charCodeAt(0).toString(16)).join("").slice(0, 4), "", u.username, 26)}${icon("down", 13)}</button>
+          <button class="acct-btn" aria-expanded="false" aria-controls="top-account-links" aria-label="Меню аккаунта">${liveDot()}${avatar("0x" + (u.username || "").padEnd(4, "0").slice(0, 4).split("").map((c) => c.charCodeAt(0).toString(16)).join("").slice(0, 4), "", u.username, 26)}${icon("down", 13)}</button>
           <div class="menu" id="top-account-links">
             <div class="menu-head"><b>${esc(u.username)}</b><small>Виртуальный счёт · ${usd(a?.cash ?? 0)} свободно</small></div>
             <a href="/portfolio">${icon("wallet", 15)} Портфель</a>
@@ -232,6 +240,7 @@ async function updateChip({ force = false } = {}) {
 function closeLive() {
   live?.close();
   live = null;
+  setLive("off");
 }
 function connectLive() {
   const user = state.user?.id ?? null;
@@ -244,14 +253,19 @@ function connectLive() {
   }
   if (live || !user || document.hidden || !window.EventSource) return;
   live = new EventSource("/api/stream");
+  setLive("wait");
   live.onopen = () => {
+    setLive("on");
     if (reconnecting) refreshSoon();
     reconnecting = true;
   };
   live.addEventListener("notify", () => checkNotifications());
   for (const kind of ["copy", "fill", "account", "prices"]) live.addEventListener(kind, () => refreshSoon());
   live.addEventListener("autopilot", () => refreshSoon(["autopilot"]));
-  live.onerror = () => { if (!state.user || document.hidden) closeLive(); };
+  live.onerror = () => {
+    if (!state.user || document.hidden) closeLive();
+    else setLive(live?.readyState === 1 ? "on" : "wait");
+  };
 }
 
 document.addEventListener("nebula:session", connectLive);

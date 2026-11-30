@@ -58,7 +58,7 @@ function side(main, d) {
       <div><h1>${esc(name)}</h1>${d.overall?.rank ? `<span class="rank-chip">#${num(d.overall.rank)}</span>` : ""}</div>
       <button class="p-address" data-copyaddr="${d.wallet}" title="Скопировать адрес">${short(d.wallet)} ${icon("copy", 13)}</button></div></div>
       <div class="p-actions"><a class="btn btn-primary" href="/copy-trading/new?leader=${d.wallet}">${icon("copy", 15)} Копировать</a>${starBtn("trader", d.wallet, name, s.image, true).replace("star-btn", "star-btn btn")}</div></div>
-    <div class="p-hero-grid"><section class="p-balance"><span>${resultWord} за всё время</span><div class="p-pnl ${pnl >= 0 ? "up" : "down"}">${signedUsd(pnl || 0)}</div>
+    <div class="p-hero-grid"><section class="p-balance"><span>${resultWord} за всё время</span><div class="p-pnl ${pnl >= 0 ? "up" : "down"}" data-head-figure>${signedUsd(pnl || 0)}</div>
       <small>${ready ? "за всё время на Polymarket" : "статистика считается"}</small>
       ${ready ? `<div class="p-bar">${bar(s.gains, s.losses).replace('class="gl"', 'class="gl gl-wide"')}</div>` : ""}</section>
     <dl class="p-stats p-primary-stats">

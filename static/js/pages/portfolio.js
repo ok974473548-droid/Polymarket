@@ -42,7 +42,7 @@ export async function portfolioPage(main) {
     <div class="nb-account-scope"><div><div class="nb-kicker">ВЫБРАННЫЙ СЧЁТ</div><h2>${esc(accLabel(a))}</h2><p>График, позиции, заявки и история ниже — по выбранному счёту.</p></div>
       ${accountSnapshot.accounts.length > 1 ? `<div class="nb-acc-switch" role="tablist" aria-label="Виртуальные счета">${accountSnapshot.accounts.map((acc) => `<a href="${withQuery({ acc: acc.kind === "main" ? null : acc.id, tab: null })}" class="nb-acc-pill ${acc.id === a.id ? "cur" : ""}" role="tab" aria-selected="${acc.id === a.id}" data-keep-scroll><span>${esc(accLabel(acc))}</span><b>${usd(acc.total)}</b></a>`).join("")}</div>` : ""}</div>
     <div class="pf-grid nb-pf-grid">
-      <section class="card pf-value"><div class="pf-top"><div><small>Капитал · ${esc(accLabel(a))}</small><div class="pf-big" data-roll="${esc(usd(a.total))}" data-roll-in>${usd(a.total)}</div><div id="pf-spark" class="pf-spark"></div>
+      <section class="card pf-value"><div class="pf-top"><div><small>Капитал · ${esc(accLabel(a))}</small><div class="pf-big" data-roll="${esc(usd(a.total))}" data-roll-in data-head-figure>${usd(a.total)}</div><div id="pf-spark" class="pf-spark"></div>
         <div class="${a.day_change >= 0 ? "up" : "down"} small">${signedUsd(a.day_change)} ${delta(a.day_change_pct, 2)} <span class="muted">за сутки</span></div></div>
         <div class="pf-cash"><small>Доступно для торговли</small><b>${usd(a.cash)}</b>${a.reserved ? `<small class="muted">${usd(a.reserved)} в заявках</small>` : ""}</div></div>
         ${a.kind === "main"
@@ -258,7 +258,7 @@ async function ordersTab(host, aid, update = false) {
         <td data-label="Сторона"><span class="cell-value"><span class="side ${o.side === "buy" ? "buy" : "sell"}">${o.side === "buy" ? "Покупка" : "Продажа"}</span></span></td><td class="num" data-label="Цена"><span class="cell-value">${cents(o.price)}</span></td>
         <td class="num" data-label="Исполнено"><span class="cell-value">${fmtShares(o.filled)} / ${fmtShares(o.shares)}</span></td><td class="num" data-label="Сумма"><span class="cell-value">${usd(o.shares * o.price)}</span></td>
         <td class="small" data-label="Срок"><span class="cell-value">${o.expires ? dateTime(o.expires) : "Без срока"}</span></td><td class="num account-actions"><button class="btn btn-sm btn-danger-ghost" data-cancel="${o.id}">Отменить</button></td></tr>`).join("")}</tbody></table>`
-      : emptyBox("Открытых заявок нет", "Лимитные заявки, которые ещё не исполнились, появятся здесь."));
+      : emptyBox("Открытых заявок нет", "Лимитные заявки, которые ещё не исполнились, появятся здесь.", '<a class="btn" href="/markets">Открыть рынки</a>'));
     host.onclick = async (e) => {
       const b = e.target.closest("[data-cancel]");
       if (!b || !(await confirmBox("Отменить заявку?", "Зарезервированные средства вернутся на счёт.", "Отменить заявку", true))) return;
