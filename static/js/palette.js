@@ -1,6 +1,6 @@
 // Smart search palette (Ctrl/Cmd+K, "/" or the header search): one box for markets, traders, tags, the user's
 // own data and commands, with a preview of the highlighted item and quick actions.
-import { $, $$, api, avatar, compact, date, esc, go, icon, pct, price, short, starBtn, state, tagChips, thumb, toast, unwrap, usd } from "./core.js";
+import { $, $$, api, avatar, compact, date, esc, fitDialogViewport, go, icon, pct, price, short, starBtn, state, tagChips, thumb, toast, unwrap, usd } from "./core.js";
 
 export const KIND_LABELS = { events: "Рынки", traders: "Трейдеры", tags: "Теги", mine: "Моё", commands: "Команды" };
 export const BEHAVIOUR = { directional: "Направленный", short_crypto: "Короткая крипта", market_maker: "Маркет-мейкер", sniper: "Снайпер",
@@ -70,14 +70,23 @@ export function visit(it) {
 }
 
 // ------------------------------------------------------------ palette
-let dlg = null, items = [], cur = 0, timer = 0, ctl = null, homeData = null;
+let dlg = null, items = [], cur = 0, timer = 0, ctl = null, homeData = null, lookupRevision = 0;
+
+function cancelLookup() {
+  clearTimeout(timer);
+  timer = 0;
+  lookupRevision++;
+  ctl?.abort();
+  ctl = null;
+}
 
 export function openPalette(initial = "") {
-  if (dlg) {
+  if (dlg?.open) {
     $("input", dlg).focus();
     return;
   }
   dlg = document.createElement("dialog");
+  const dialog = dlg;
   dlg.className = "pal";
   dlg.setAttribute("aria-label", "Умный поиск");
   dlg.innerHTML = `<div class="pal-box">
@@ -91,8 +100,12 @@ export function openPalette(initial = "") {
   const input = $("input", dlg);
   input.value = initial;
   dlg.addEventListener("close", () => {
-    dlg.remove();
-    dlg = null;
+    if (dlg === dialog) {
+      cancelLookup();
+      dlg = null;
+      items = [];
+    }
+    dialog.remove();
   });
   dlg.addEventListener("click", (e) => {
     if (e.target === dlg || e.target.closest("[data-pal-close]")) return dlg.close();
@@ -100,7 +113,10 @@ export function openPalette(initial = "") {
     if (row && !e.target.closest("button, .star-btn")) {
       e.preventDefault();
       choose(Number(row.dataset.i), e.ctrlKey || e.metaKey);
+      return;
     }
+    // Group links and the empty-result link are ordinary SPA navigation too.
+    if (e.target.closest("a[href]") && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) dialog.close();
     const act = e.target.closest("[data-act]");
     if (act) action(act.dataset.act, items[cur]);
   });
@@ -109,7 +125,13 @@ export function openPalette(initial = "") {
     if (row && Number(row.dataset.i) !== cur) select(Number(row.dataset.i), false);
   });
   input.addEventListener("input", () => {
-    clearTimeout(timer);
+    cancelLookup();
+    items = [];
+    input.removeAttribute("aria-activedescendant");
+    for (const row of $$(".pal-row.cur", dialog)) {
+      row.classList.remove("cur");
+      row.setAttribute("aria-selected", "false");
+    }
     timer = setTimeout(() => lookup(input.value), 140);
   });
   input.addEventListener("keydown", (e) => {
@@ -126,7 +148,8 @@ export function openPalette(initial = "") {
       lookup(input.value);
     }
   });
-  dlg.showModal();
+  fitDialogViewport(dialog);
+  dialog.showModal();
   input.focus();
   lookup(initial);
 }
@@ -260,23 +283,28 @@ function chipsHtml(parsed, notes) {
 }
 
 async function lookup(raw) {
-  if (!dlg) return;
+  if (!dlg?.open) return;
+  cancelLookup();
+  const dialog = dlg, revision = lookupRevision;
+  const controller = ctl = new AbortController();
+  const current = () => dlg === dialog && dialog.open && revision === lookupRevision && !controller.signal.aborted;
   const q = raw.trim();
-  const chips = $(".pal-chips", dlg);
+  const chips = $(".pal-chips", dialog);
   if (q.startsWith(">")) {
     chips.hidden = true;
     return draw([["Команды", commands(q.slice(1))]]);
   }
-  ctl?.abort();
-  ctl = new AbortController();
   if (!q) {
     chips.hidden = true;
     try {
-      homeData = homeData || (await api("/api/search/home", undefined, { signal: ctl.signal }));
-    } catch {
+      const home = homeData || (await api("/api/search/home", undefined, { signal: controller.signal }));
+      if (!current()) return;
+      homeData = home;
+    } catch (error) {
+      if (!current() || error.name === "AbortError") return;
       homeData = { recent: [], opened: [], saved: [], trending: [], top_traders: [] };
     }
-    if (!dlg) return;
+    if (!current()) return;
     const h = homeData;
     return draw([
       ["Недавние запросы", h.recent.map((t) => ({ kind: "query", key: t, title: t, subtitle: "Повторить поиск" }))],
@@ -288,8 +316,8 @@ async function lookup(raw) {
     ]);
   }
   try {
-    const r = unwrap(await api("/api/search?q=" + encodeURIComponent(q), undefined, { signal: ctl.signal }));
-    if (!dlg) return;
+    const r = unwrap(await api("/api/search?q=" + encodeURIComponent(q), undefined, { signal: controller.signal }));
+    if (!current()) return;
     if (r.go) {
       chips.hidden = true;
       return draw([["Переход", [{ kind: "command", key: r.go, title: r.go.startsWith("/traders/") ? "Открыть профиль трейдера " + short(r.go.split("/")[2]) : "Открыть " + r.go, url: r.go, icon: "arrow", subtitle: "Распознана ссылка или адрес" }]]]);
@@ -314,7 +342,7 @@ async function lookup(raw) {
     sections.push(["", [{ kind: "all", q, key: "all", title: `Все результаты по «${q}»`, url: "/search?q=" + encodeURIComponent(q), subtitle: "Фильтры, сортировка, сохранение поиска" }]]);
     draw(sections, relaxed);
   } catch (e) {
-    if (e.name !== "AbortError" && dlg) $(".pal-list", dlg).innerHTML = `<div class="pal-empty">${icon("alert", 18)}<b>${esc(e.message)}</b></div>`;
+    if (e.name !== "AbortError" && current()) $(".pal-list", dialog).innerHTML = `<div class="pal-empty">${icon("alert", 18)}<b>${esc(e.message)}</b></div>`;
   }
 }
 
@@ -339,3 +367,8 @@ document.addEventListener("click", (e) => {
 export function invalidateHome() {
   homeData = null;
 }
+document.addEventListener("nebula:session", () => {
+  invalidateHome();
+  cancelLookup();
+  dlg?.close();
+});

@@ -304,6 +304,11 @@ export function withQuery(changes, base = location.pathname + location.search) {
   }
   return u.pathname + (u.search || "");
 }
+// Live filters update their own results without replacing the focused input or
+// adding one Back-history entry for every pause in typing.
+export function replaceQuery(changes) {
+  history.replaceState({ ...history.state, nebulaKey: historyKey, nebulaScroll: scrollPoint() }, "", withQuery(changes));
+}
 document.addEventListener("click", (ev) => {
   const a = ev.target.closest("a[href]");
   if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
@@ -331,18 +336,64 @@ export function toast(text, kind = "") {
   setTimeout(() => el.remove(), 4700);
 }
 
+export function guardSubmit(form, handle) {
+  let pending = false;
+  return async (event) => {
+    event.preventDefault();
+    if (pending) return;
+    pending = true;
+    const controls = [...form.querySelectorAll('button:not([type]), button[type="submit"], input[type="submit"]')];
+    const disabled = controls.map((control) => control.disabled);
+    const busy = form.getAttribute("aria-busy");
+    form.setAttribute("aria-busy", "true");
+    controls.forEach((control) => { control.disabled = true; });
+    try { return await handle(event); }
+    finally {
+      pending = false;
+      controls.forEach((control, index) => { control.disabled = disabled[index]; });
+      if (busy == null) form.removeAttribute("aria-busy");
+      else form.setAttribute("aria-busy", busy);
+    }
+  };
+}
+
+export function fitDialogViewport(dialog) {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  const sync = () => {
+    dialog.style.setProperty("--dialog-viewport-height", viewport.height + "px");
+    dialog.style.setProperty("--dialog-viewport-top", viewport.offsetTop + "px");
+    dialog.classList.toggle("is-short-viewport", viewport.height <= 700);
+  };
+  sync();
+  viewport.addEventListener("resize", sync);
+  viewport.addEventListener("scroll", sync);
+  dialog.addEventListener("close", () => {
+    viewport.removeEventListener("resize", sync);
+    viewport.removeEventListener("scroll", sync);
+  }, { once: true });
+}
+
+let modalSerial = 0;
 export function modal(title, html, { wide = false, onClose } = {}) {
+  const opener = document.activeElement;
+  const titleId = "nebula-dialog-title-" + ++modalSerial;
   const d = document.createElement("dialog");
   d.className = "modal" + (wide ? " wide" : "");
-  d.innerHTML = `<div class="modal-head"><h2>${esc(title)}</h2><button class="icon-btn" data-close aria-label="Закрыть">${icon("x", 18)}</button></div><div class="modal-body">${html}</div>`;
+  d.setAttribute("aria-labelledby", titleId);
+  d.innerHTML = `<div class="modal-head"><h2 id="${titleId}">${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Закрыть">${icon("x", 18)}</button></div><div class="modal-body">${html}</div>`;
   document.body.append(d);
   d.addEventListener("click", (e) => {
     if (e.target === d || e.target.closest("[data-close]")) d.close();
   });
   d.addEventListener("close", () => {
-    onClose?.();
     d.remove();
+    onClose?.();
+    if (document.activeElement === document.body || document.activeElement === d) {
+      (opener?.isConnected ? opener : $("#main"))?.focus({ preventScroll: true });
+    }
   });
+  fitDialogViewport(d);
   d.showModal();
   return d;
 }

@@ -3,8 +3,8 @@
   display: flex;
   flex-direction: column;
   width: min(1120px, calc(100vw - 32px));
-  height: min(890px, calc(100dvh - 26px));
-  max-height: calc(100dvh - 26px);
+  height: min(890px, calc(var(--dialog-viewport-height, 100dvh) - 26px));
+  max-height: calc(var(--dialog-viewport-height, 100dvh) - 26px);
   padding: 0;
   overflow: hidden;
   border: 1px solid rgba(146, 185, 218, .24);
@@ -272,7 +272,7 @@
   outline: 0;
 }
 .ap-settings-v2 .apf-number input[aria-invalid="true"] { color: #ff9a95; }
-.ap-settings-v2 .apf-select { width: 100%; height: auto; min-height: 42px; margin: 0; padding: 8px 11px; border: 1px solid rgba(137, 171, 203, .25); border-radius: 8px; background: #0b1725; color: #f0f7ff; font-size: 12px; }
+.ap-settings-v2 .apf-select { width: 100%; height: auto; min-height: 42px; margin: 0; padding: 8px 32px 8px 11px; border: 1px solid rgba(137, 171, 203, .25); border-radius: 8px; background-color: #0b1725; color: #f0f7ff; font-size: 12px; }
 .apf-description, .apf-option-description { display: block; line-height: 1.48; font-weight: 400; color: #90a6bb; font-size: 11px; }
 .apf-option-description { color: #a9bfd5; }
 .apf-money-hint { display: block; color: #8be4e9; font-size: 11px; font-weight: 630; line-height: 1.45; }
@@ -315,7 +315,8 @@
   .ap-settings-v2 .apf-pages { padding: 18px; }
 }
 @media (max-width: 640px) {
-  .modal.ap-settings-modal-v2 { width: 100vw; height: 100dvh; max-height: 100dvh; max-width: none; margin: 0; border: 0; border-radius: 0; }
+  .modal.ap-settings-modal-v2 { width: 100vw; height: var(--dialog-viewport-height, 100dvh); max-height: var(--dialog-viewport-height, 100dvh); max-width: none; margin: 0; border: 0; border-radius: 0;
+    top: var(--dialog-viewport-top, 0px); transform: none; }
   .ap-settings-modal-v2 .modal-head { padding: 11px 15px; }
   .ap-settings-v2 .apf-heading { padding: 13px 15px 11px; gap: 11px; }
   .apf-heading-row { gap: 10px; }
@@ -343,6 +344,36 @@
   .apf-actions .apf-changes { order: 1; flex: 1; text-align: right; }
   .apf-actions .apf-cancel { order: 2; flex: 1; }
   .apf-actions .apf-save { order: 3; flex: 1.6; min-width: 0; }
+}
+@media (max-width: 760px) {
+  .ap-settings-modal-v2 .modal-head { padding-top: max(10px, env(safe-area-inset-top)); }
+  .ap-settings-v2 .apf-search input, .ap-settings-v2 .apf-select { font-size: 16px; }
+  .ap-settings-v2 .apf-search, .ap-settings-v2 .apf-select, .apf-mode button, .apf-switch { min-height: 44px; }
+  .apf-actions .apf-defaults { min-height: 44px; }
+  .apf-heading-row { flex-wrap: wrap; }
+  .apf-dirty-status { margin-top: 0; }
+  .apf-heading-row > div { flex: 1 1 180px; }
+}
+
+/* The form remains usable in landscape and above an on-screen keyboard. */
+.ap-settings-modal-v2.is-short-viewport .apf-heading-row,
+.ap-settings-modal-v2.is-short-viewport .apf-impact { display: none; }
+.ap-settings-modal-v2.is-short-viewport .apf-heading { padding: 8px 12px; gap: 0; }
+.ap-settings-modal-v2.is-short-viewport .apf-toolbar { flex-direction: row; gap: 8px; }
+.ap-settings-modal-v2.is-short-viewport .apf-search { min-width: 0; }
+.ap-settings-modal-v2.is-short-viewport .apf-mode button { min-height: 40px; height: 40px; padding-inline: 7px; font-size: 11px; }
+.ap-settings-modal-v2.is-short-viewport .apf-actions { flex-wrap: nowrap; padding: 8px 12px max(8px, env(safe-area-inset-bottom)); }
+.ap-settings-modal-v2.is-short-viewport .apf-actions .apf-changes { display: none; }
+.ap-settings-modal-v2.is-short-viewport .apf-actions .apf-defaults { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; font-size: 0; }
+@media (max-height: 700px) {
+  .ap-settings-modal-v2 .apf-heading-row, .ap-settings-modal-v2 .apf-impact { display: none; }
+  .ap-settings-modal-v2 .apf-heading { padding: 8px 12px; gap: 0; }
+  .ap-settings-modal-v2 .apf-toolbar { flex-direction: row; gap: 8px; }
+  .ap-settings-modal-v2 .apf-search { min-width: 0; }
+  .ap-settings-modal-v2 .apf-mode button { min-height: 40px; height: 40px; padding-inline: 7px; font-size: 11px; }
+  .ap-settings-modal-v2 .apf-actions { flex-wrap: nowrap; padding: 8px 12px max(8px, env(safe-area-inset-bottom)); }
+  .ap-settings-modal-v2 .apf-actions .apf-changes { display: none; }
+  .ap-settings-modal-v2 .apf-actions .apf-defaults { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; font-size: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .apf-field, .apf-switch-track, .apf-switch-track::after { transition: none !important; } }
 

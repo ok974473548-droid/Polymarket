@@ -1,6 +1,6 @@
 // Copy trading, as on polymarketanalytics.com/copy-trading: profiles with their own balance, Deposit / Transfer
 // from main / Withdraw, Pause all, tabs Copies / Positions / Activity / Settings and a 3-step wizard.
-import { $, $$, delaySummary, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, icon, loadSession, modal, num, route,
+import { $, $$, delaySummary, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, guardSubmit, icon, loadSession, modal, num, route,
   short, signedUsd, state, toast, usd, withQuery, pageScope, render } from "../core.js";
 import { activityTable, bindRows } from "../trades.js";
 import { header, needLogin } from "../layout.js";
@@ -117,23 +117,28 @@ async function newProfile() {
     <p class="muted small">Свободно на основном счёте: ${usd(state.account?.cash || 0)}</p><p class="form-error" hidden></p>
     <button class="btn btn-primary btn-block">Создать профиль</button></form>`);
   const f = $("#np-form", d);
+  let created = null;
   f.name.focus();
-  f.onsubmit = async (e) => {
+  f.onsubmit = guardSubmit(f, async (e) => {
     e.preventDefault();
     try {
-      const p = await api("/api/copy/profile", { name: f.name.value });
-      if (Number(f.amount.value) > 0) await api("/api/account/transfer", { id: p.id, amount: Number(f.amount.value) });
+      if (!created) {
+        created = await api("/api/copy/profile", { name: f.name.value });
+        f.name.readOnly = true;
+      }
+      if (Number(f.amount.value) > 0) await api("/api/account/transfer", { id: created.id, amount: Number(f.amount.value) });
       d.close();
       await loadSession();
       header();
       toast("Профиль создан");
-      go("/copy-trading?profile=" + p.id);
+      go("/copy-trading?profile=" + created.id);
     } catch (err) {
       const el = $(".form-error", f);
-      el.textContent = err.message;
+      el.textContent = created ? "Профиль уже создан, перевод не выполнен: " + err.message + ". Измените сумму и повторите перевод или укажите 0, чтобы открыть профиль." : err.message;
       el.hidden = false;
+      if (created) $("button[type=submit], button:not([type])", f).textContent = "Продолжить с созданным профилем";
     }
-  };
+  });
 }
 
 function transferDialog(p, done) {
@@ -147,7 +152,7 @@ function transferDialog(p, done) {
     const c = e.target.closest("[data-p]");
     if (c) f.amount.value = Math.floor(((state.account?.cash || 0) * Number(c.dataset.p)) / 100 * 100) / 100;
   });
-  f.onsubmit = async (e) => {
+  f.onsubmit = guardSubmit(f, async (e) => {
     e.preventDefault();
     try {
       await api("/api/account/transfer", { id: p.id, amount: Number(f.amount.value) });
@@ -161,7 +166,7 @@ function transferDialog(p, done) {
       el.textContent = err.message;
       el.hidden = false;
     }
-  };
+  });
 }
 
 // ------------------------------------------------------------------ tabs
@@ -349,6 +354,7 @@ export async function copyWizard(main) {
       <label>Профиль копирования<select name="account">${profiles.map((x) => `<option value="${x.id}" ${x.id === s.account ? "selected" : ""}>${esc(x.name)} — ${usd(x.cash)} свободно</option>`).join("")}<option value="new">+ Новый профиль…</option></select></label>
       <p class="form-error" hidden></p><div class="wz-nav"><span></span><button class="btn btn-primary">Далее ${icon("right", 14)}</button></div></form>`;
     const f = $("#wz1");
+    let createdProfile = null;
     if (!profiles.length) f.account.value = "new";
     api("/api/traders?size=8").then((d) => {
       $("#wz-top").innerHTML = (d.rows || []).map((r) => `<button type="button" class="wz-trader ${r.wallet === s.leader ? "cur" : ""}" data-w="${r.wallet}" data-n="${esc(r.name || "")}">${avatar(r.wallet, r.image, r.name, 26)}<span>${esc(r.name || short(r.wallet))}</span><b class="${(r.pnl || 0) >= 0 ? "up" : "down"}">${r.pnl != null ? signedUsd(r.pnl, 0) : ""}</b></button>`).join("") || '<p class="muted small">Рейтинг ещё загружается.</p>';
@@ -359,16 +365,16 @@ export async function copyWizard(main) {
       f.leader.value = b.dataset.w;
       $$(".wz-trader", f).forEach((x) => x.classList.toggle("cur", x === b));
     });
-    f.onsubmit = async (e) => {
+    f.onsubmit = guardSubmit(f, async (e) => {
       e.preventDefault();
       const err = $(".form-error", f);
       s.leader = f.leader.value.trim().toLowerCase();
       s.nickname = f.nickname.value.trim();
       try {
         if (f.account.value === "new") {
-          const p = await api("/api/copy/profile", { name: s.nickname ? "Копии: " + s.nickname : "Профиль копирования" });
+          if (!createdProfile) createdProfile = await api("/api/copy/profile", { name: s.nickname ? "Копии: " + s.nickname : "Профиль копирования" });
+          s.account = createdProfile.id;
           profiles = await api("/api/copy/profiles");
-          s.account = p.id;
         } else s.account = Number(f.account.value);
         await loadLeader();
         if (!leaderInfo) throw new Error("Не удалось найти трейдера с таким адресом");
@@ -378,7 +384,7 @@ export async function copyWizard(main) {
         err.textContent = ex.message;
         err.hidden = false;
       }
-    };
+    });
   }
 
   function stepSizing(body) {
@@ -473,7 +479,7 @@ export async function copyWizard(main) {
       step = 2;
       draw();
     };
-    f.onsubmit = async (e) => {
+    f.onsubmit = guardSubmit(f, async (e) => {
       e.preventDefault();
       sync();
       const payload = { account: s.account, leader: s.leader, nickname: s.nickname, sizing: s.sizing, amount: Number(s.amount), percent: Number(s.percent),
@@ -489,7 +495,7 @@ export async function copyWizard(main) {
         el.textContent = ex.message;
         el.hidden = false;
       }
-    };
+    });
   }
 
   draw();

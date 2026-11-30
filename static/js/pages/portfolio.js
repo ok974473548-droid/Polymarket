@@ -1,7 +1,7 @@
 // Virtual account: value, day change, available cash, profit, Deposit/Withdraw, equity chart,
 // Positions (search, sort, sell) / Open orders (cancel) / History.
-import { $, api, cents, confirmBox, dateTime, delta, emptyBox, errorBox, esc, go, icon, loadSession, modal, route, signedUsd,
-  state, thumb, toast, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
+import { $, api, cents, confirmBox, dateTime, delta, emptyBox, errorBox, esc, go, guardSubmit, icon, loadSession, modal, route, signedUsd,
+  state, thumb, toast, usd, withQuery, yesNo, shares as fmtShares, pageScope, replaceQuery } from "../core.js";
 import { lineChart } from "../chart.js";
 import { aggregateVirtualAccounts } from "../finance.js";
 import { header, needLogin } from "../layout.js";
@@ -116,14 +116,14 @@ async function allAccountSummary(mainAccount, main, data) {
 }
 
 export function positionsTable(rows, accountId) {
-  return `<table class="table"><thead><tr><th>Рынок</th><th class="num">Ср. → текущая</th><th class="num">Вложено</th><th class="num">Стоимость</th><th class="num">Выплата при выигрыше</th><th></th></tr></thead><tbody>
+  return `<table class="table position-table account-table"><thead><tr><th>Рынок</th><th class="num">Ср. → текущая</th><th class="num">Вложено</th><th class="num">Стоимость</th><th class="num">Выплата при выигрыше</th><th></th></tr></thead><tbody>
     ${rows.map((p) => {
       const ret = p.pnl != null && p.cost ? (p.pnl / p.cost) * 100 : null;
-      return `<tr data-key="${esc(p.token)}"><td><a class="ev-cell" href="/event/${esc(p.event_slug)}?contract=${p.condition}">${thumb(p.image, 32)}<span>${esc(p.title)}<small class="block"><span class="pill ${/^no$/i.test(p.outcome) ? "pill-red" : "pill-green"}">${esc(yesNo(p.outcome))}</span> ${fmtShares(p.shares)} акц.</small></span></a></td>
-      <td class="num">${cents(p.avg)} → ${cents(p.price)}</td><td class="num">${usd(p.cost)}</td>
-      <td class="num">${usd(p.value)}<small class="block ${(p.pnl || 0) >= 0 ? "up" : "down"}">${p.pnl != null ? signedUsd(p.pnl) : ""} ${ret != null ? "(" + ret.toFixed(1) + "%)" : ""}</small></td>
-      <td class="num">${p.to_win != null ? usd(p.to_win) : "—"}${p.to_win != null && p.cost != null ? `<small class="block ${(p.to_win - p.cost) >= 0 ? "up" : "down"}">Прибыль: ${signedUsd(p.to_win - p.cost)}</small>` : ""}</td>
-      <td class="num"><button class="btn btn-sm" data-sell="${p.token}" data-cond="${p.condition}" data-acc="${accountId}" data-max="${p.shares}" data-title="${esc(p.title)}" data-outcome="${esc(yesNo(p.outcome))}">Продать</button></td></tr>`;
+      return `<tr data-key="${esc(p.token)}"><td class="account-market"><a class="ev-cell" href="/event/${esc(p.event_slug)}?contract=${p.condition}">${thumb(p.image, 32)}<span>${esc(p.title)}<small class="block"><span class="pill ${/^no$/i.test(p.outcome) ? "pill-red" : "pill-green"}">${esc(yesNo(p.outcome))}</span> ${fmtShares(p.shares)} акц.</small></span></a></td>
+      <td class="num" data-label="Ср. → текущая"><span class="cell-value">${cents(p.avg)} → ${cents(p.price)}</span></td><td class="num" data-label="Вложено"><span class="cell-value">${usd(p.cost)}</span></td>
+      <td class="num" data-label="Стоимость"><span class="cell-value">${usd(p.value)}<small class="block ${(p.pnl || 0) >= 0 ? "up" : "down"}">${p.pnl != null ? signedUsd(p.pnl) : ""} ${ret != null ? "(" + ret.toFixed(1) + "%)" : ""}</small></span></td>
+      <td class="num" data-label="Выплата при выигрыше"><span class="cell-value">${p.to_win != null ? usd(p.to_win) : "—"}${p.to_win != null && p.cost != null ? `<small class="block ${(p.to_win - p.cost) >= 0 ? "up" : "down"}">Прибыль: ${signedUsd(p.to_win - p.cost)}</small>` : ""}</span></td>
+      <td class="num account-actions"><button class="btn btn-sm" data-sell="${p.token}" data-cond="${p.condition}" data-acc="${accountId}" data-max="${p.shares}" data-title="${esc(p.title)}" data-outcome="${esc(yesNo(p.outcome))}">Продать</button></td></tr>`;
     }).join("")}</tbody></table>`;
 }
 
@@ -161,7 +161,7 @@ function sellDialog(d0) {
     quote();
   });
   quote();
-  f.onsubmit = async (e) => {
+  f.onsubmit = guardSubmit(f, async (e) => {
     e.preventDefault();
     try {
       const o = await api("/api/order", { ...base, shares: Math.min(max, Number(f.shares.value)) });
@@ -175,7 +175,7 @@ function sellDialog(d0) {
       el.textContent = err.message;
       el.hidden = false;
     }
-  };
+  });
 }
 
 async function positionsTab(host, aid) {
@@ -204,16 +204,29 @@ async function positionsTab(host, aid) {
     if (sort === "name") list.sort((a, b) => a.title.localeCompare(b.title, "ru"));
     else if (key) list.sort((a, b) => key(b) - key(a));
     if (!list.length) {
+      if (phrase && rows.length) {
+        patchHTML($("#p-table"), emptyBox("По запросу ничего не найдено", "Попробуйте другое название рынка или очистите поиск.", '<button type="button" class="btn" data-clear-position-search>Очистить поиск</button>'));
+        $("[data-clear-position-search]").onclick = () => {
+          $("#p-q").value = "";
+          replaceQuery({ q: null });
+          draw();
+          $("#p-q").focus();
+        };
+        return;
+      }
       patchHTML($("#p-table"), emptyBox(status === "open" ? "Нет открытых позиций" : "Нет закрытых позиций", status === "open" ? "Откройте любой рынок и купите исход в тикете." : "", status === "open" ? '<a class="btn btn-primary" href="/markets">Открыть рынки</a>' : ""));
       return;
     }
     patchHTML($("#p-table"), status === "open" ? positionsTable(list, aid)
-      : `<table class="table"><thead><tr><th>Рынок</th><th>Итог</th><th class="num">Реализовано</th><th class="num">Закрыта</th></tr></thead><tbody>
-        ${list.map((p) => `<tr data-key="${esc(p.token)}"><td><a class="ev-cell" href="/event/${esc(p.event_slug)}">${thumb(p.image, 28)}<span>${esc(p.title)} <small class="muted">${esc(yesNo(p.outcome))}</small></span></a></td>
-          <td>${p.status === "redeemed" ? `<span class="badge ${p.payout > 0 ? "badge-green" : "badge-red"}">${p.payout > 0 ? "Выигрыш" : "Проигрыш"}</span>` : '<span class="badge badge-gray">Продана</span>'}</td>
-          <td class="num ${p.realized >= 0 ? "up" : "down"}">${signedUsd(p.realized)}</td><td class="num small">${dateTime(p.updated)}</td></tr>`).join("")}</tbody></table>`);
+      : `<table class="table account-table"><thead><tr><th>Рынок</th><th>Итог</th><th class="num">Реализовано</th><th class="num">Закрыта</th></tr></thead><tbody>
+        ${list.map((p) => `<tr data-key="${esc(p.token)}"><td class="account-market"><a class="ev-cell" href="/event/${esc(p.event_slug)}">${thumb(p.image, 28)}<span>${esc(p.title)} <small class="muted">${esc(yesNo(p.outcome))}</small></span></a></td>
+          <td data-label="Итог"><span class="cell-value">${p.status === "redeemed" ? `<span class="badge ${p.payout > 0 ? "badge-green" : "badge-red"}">${p.payout > 0 ? "Выигрыш" : "Проигрыш"}</span>` : '<span class="badge badge-gray">Продана</span>'}</span></td>
+          <td class="num ${p.realized >= 0 ? "up" : "down"}" data-label="Реализовано"><span class="cell-value">${signedUsd(p.realized)}</span></td><td class="num small" data-label="Закрыта"><span class="cell-value">${dateTime(p.updated)}</span></td></tr>`).join("")}</tbody></table>`);
   };
-  $("#p-q").oninput = draw;
+  $("#p-q").oninput = () => {
+    replaceQuery({ q: $("#p-q").value.trim() || null });
+    draw();
+  };
   draw();
   return async () => {
     const next = await api(`/api/account/positions?id=${aid}&status=${status}`);
@@ -228,11 +241,11 @@ async function ordersTab(host, aid, update = false) {
   if (!update) host.innerHTML = '<div class="tablewrap" id="o-table"><div class="sk-block tall"></div></div>';
   try {
     const rows = await api(`/api/account/orders?id=${aid}&status=open`);
-    patchHTML($("#o-table"), rows.length ? `<table class="table"><thead><tr><th>Рынок</th><th>Сторона</th><th class="num">Цена</th><th class="num">Исполнено</th><th class="num">Сумма</th><th>Срок</th><th></th></tr></thead><tbody>
-      ${rows.map((o) => `<tr data-key="${o.id}"><td><a class="ev-cell" href="/event/${esc(o.event_slug)}?contract=${o.condition}">${thumb(o.image, 28)}<span>${esc(o.title)} <small class="muted">${esc(yesNo(o.outcome))}</small></span></a></td>
-        <td><span class="side ${o.side === "buy" ? "buy" : "sell"}">${o.side === "buy" ? "Покупка" : "Продажа"}</span></td><td class="num">${cents(o.price)}</td>
-        <td class="num">${fmtShares(o.filled)} / ${fmtShares(o.shares)}</td><td class="num">${usd(o.shares * o.price)}</td>
-        <td class="small">${o.expires ? dateTime(o.expires) : "Без срока"}</td><td class="num"><button class="btn btn-sm btn-danger-ghost" data-cancel="${o.id}">Отменить</button></td></tr>`).join("")}</tbody></table>`
+    patchHTML($("#o-table"), rows.length ? `<table class="table account-table"><thead><tr><th>Рынок</th><th>Сторона</th><th class="num">Цена</th><th class="num">Исполнено</th><th class="num">Сумма</th><th>Срок</th><th></th></tr></thead><tbody>
+      ${rows.map((o) => `<tr data-key="${o.id}"><td class="account-market"><a class="ev-cell" href="/event/${esc(o.event_slug)}?contract=${o.condition}">${thumb(o.image, 28)}<span>${esc(o.title)} <small class="muted">${esc(yesNo(o.outcome))}</small></span></a></td>
+        <td data-label="Сторона"><span class="cell-value"><span class="side ${o.side === "buy" ? "buy" : "sell"}">${o.side === "buy" ? "Покупка" : "Продажа"}</span></span></td><td class="num" data-label="Цена"><span class="cell-value">${cents(o.price)}</span></td>
+        <td class="num" data-label="Исполнено"><span class="cell-value">${fmtShares(o.filled)} / ${fmtShares(o.shares)}</span></td><td class="num" data-label="Сумма"><span class="cell-value">${usd(o.shares * o.price)}</span></td>
+        <td class="small" data-label="Срок"><span class="cell-value">${o.expires ? dateTime(o.expires) : "Без срока"}</span></td><td class="num account-actions"><button class="btn btn-sm btn-danger-ghost" data-cancel="${o.id}">Отменить</button></td></tr>`).join("")}</tbody></table>`
       : emptyBox("Открытых заявок нет", "Лимитные заявки, которые ещё не исполнились, появятся здесь."));
     host.onclick = async (e) => {
       const b = e.target.closest("[data-cancel]");
@@ -266,16 +279,16 @@ async function historyTab(host, aid, update = false) {
     if (kind === "orders") {
       const rows = await api(`/api/account/orders?id=${aid}&status=done`);
       const st = { filled: ["Исполнена", "badge-green"], cancelled: ["Отменена", "badge-gray"], expired: ["Истекла", "badge-gray"], rejected: ["Отклонена", "badge-red"] };
-      patchHTML($("#h-table"), rows.length ? `<table class="table"><thead><tr><th>Время</th><th>Рынок</th><th>Тип</th><th class="num">Акции</th><th class="num">Ср. цена</th><th class="num">Комиссия</th><th>Статус</th></tr></thead><tbody>
-        ${rows.map((o) => `<tr data-key="${o.id}"><td class="small nowrap">${dateTime(o.created)}</td><td><a class="ev-cell" href="/event/${esc(o.event_slug)}">${thumb(o.image, 24)}<span>${esc(o.title)} <small class="muted">${esc(yesNo(o.outcome))}</small></span></a></td>
-          <td><span class="side ${o.side === "buy" ? "buy" : "sell"}">${o.side === "buy" ? "Покупка" : "Продажа"}</span> <small class="muted">${o.type === "limit" ? "лимит" : "рынок"}${o.source === "copy" ? " · копия" : ""}</small></td>
-          <td class="num">${fmtShares(o.filled)}</td><td class="num">${cents(o.avg)}</td><td class="num">${usd(o.fees)}</td>
-          <td><span class="badge ${(st[o.status] || ["", "badge-gray"])[1]}">${(st[o.status] || [o.status])[0]}</span>${o.reason ? `<small class="muted block">${esc(o.reason)}</small>` : ""}</td></tr>`).join("")}</tbody></table>` : emptyBox("Заявок ещё не было"));
+      patchHTML($("#h-table"), rows.length ? `<table class="table account-table"><thead><tr><th>Время</th><th>Рынок</th><th>Тип</th><th class="num">Акции</th><th class="num">Ср. цена</th><th class="num">Комиссия</th><th>Статус</th></tr></thead><tbody>
+        ${rows.map((o) => `<tr data-key="${o.id}"><td class="small" data-label="Время"><span class="cell-value">${dateTime(o.created)}</span></td><td class="account-market"><a class="ev-cell" href="/event/${esc(o.event_slug)}">${thumb(o.image, 24)}<span>${esc(o.title)} <small class="muted">${esc(yesNo(o.outcome))}</small></span></a></td>
+          <td data-label="Тип"><span class="cell-value"><span class="side ${o.side === "buy" ? "buy" : "sell"}">${o.side === "buy" ? "Покупка" : "Продажа"}</span> <small class="muted">${o.type === "limit" ? "лимит" : "рынок"}${o.source === "copy" ? " · копия" : ""}</small></span></td>
+          <td class="num" data-label="Акции"><span class="cell-value">${fmtShares(o.filled)}</span></td><td class="num" data-label="Ср. цена"><span class="cell-value">${cents(o.avg)}</span></td><td class="num" data-label="Комиссия"><span class="cell-value">${usd(o.fees)}</span></td>
+          <td data-label="Статус"><span class="cell-value"><span class="badge ${(st[o.status] || ["", "badge-gray"])[1]}">${(st[o.status] || [o.status])[0]}</span>${o.reason ? `<small class="muted block">${esc(o.reason)}</small>` : ""}</span></td></tr>`).join("")}</tbody></table>` : emptyBox("Заявок ещё не было"));
     } else {
       const rows = await api(`/api/account/activity?id=${aid}`);
-      patchHTML($("#h-table"), rows.length ? `<table class="table"><thead><tr><th>Время</th><th>Операция</th><th>Описание</th><th class="num">Сумма</th><th class="num">Баланс</th></tr></thead><tbody>
-        ${rows.map((r) => `<tr data-key="${r.id}"><td class="small nowrap">${dateTime(r.at)}</td><td>${esc(LEDGER[r.kind] || r.kind)}</td><td class="small">${esc(r.note || "")}</td>
-          <td class="num ${r.amount >= 0 ? "up" : "down"}">${signedUsd(r.amount)}</td><td class="num">${usd(r.balance_after)}</td></tr>`).join("")}</tbody></table>` : emptyBox("Операций нет"));
+      patchHTML($("#h-table"), rows.length ? `<table class="table account-table"><thead><tr><th>Время</th><th>Операция</th><th>Описание</th><th class="num">Сумма</th><th class="num">Баланс</th></tr></thead><tbody>
+        ${rows.map((r) => `<tr data-key="${r.id}"><td class="small" data-label="Время"><span class="cell-value">${dateTime(r.at)}</span></td><td data-label="Операция"><span class="cell-value">${esc(LEDGER[r.kind] || r.kind)}</span></td><td class="small" data-label="Описание"><span class="cell-value">${esc(r.note || "") || "—"}</span></td>
+          <td class="num ${r.amount >= 0 ? "up" : "down"}" data-label="Сумма"><span class="cell-value">${signedUsd(r.amount)}</span></td><td class="num" data-label="Баланс"><span class="cell-value">${usd(r.balance_after)}</span></td></tr>`).join("")}</tbody></table>` : emptyBox("Операций нет"));
     }
   } catch (e) {
     if (update || !pageScope(host).active()) throw e;

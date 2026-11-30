@@ -35,14 +35,42 @@ const eventually = async (check, message, timeout = 10000) => {
 const wallet = (i) => "0x" + i.toString(16).padStart(40, "0");
 const now = Math.floor(Date.now() / 1000);
 const account = (id, kind, name) => ({ id, kind, name, total: 2000, cash: 1500, positions: 500, invested: 400, unrealized: 100, profit: 100, reserved: 0, day_change: 25, day_change_pct: 1.25, paused: false });
+const selectedBrowser = process.env.UI_BROWSER;
+if (selectedBrowser && !["chromium", "webkit"].includes(selectedBrowser)) throw new Error("UI_BROWSER must be chromium or webkit");
 
 async function exercise(name, browserType, viewport, mobile) {
-  const browser = await browserType.launch({ headless: true });
+  const executablePath = browserType === chromium ? process.env.UI_CHROMIUM_PATH : undefined;
+  const browser = await browserType.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
   const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   const errors = [], unknown = [], requests = [], counts = new Map(), diagnostics = {};
+  const startedAt = Date.now();
+  diagnostics.lifecycle = [];
+  const lifecycle = (event, details = {}) => diagnostics.lifecycle.push({ at: Date.now() - startedAt, event, ...details });
+  browser.on("disconnected", () => lifecycle("browser-disconnected"));
+  context.on("close", () => lifecycle("context-closed"));
+  page.on("close", () => lifecycle("page-closed"));
+  page.on("crash", () => lifecycle("page-crashed"));
+  page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) lifecycle("document-committed", { url: frame.url() }); });
+  page.on("domcontentloaded", () => lifecycle("dom-content-loaded", { url: page.url() }));
+  page.on("load", () => lifecycle("document-loaded", { url: page.url() }));
+  page.on("console", (message) => {
+    const value = message.text();
+    if (value.startsWith("UI_LIFECYCLE ") && diagnostics.lifecycle.length < 200) lifecycle("window-lifecycle", { message: value.slice(13, 2000) });
+  });
+  page.on("dialog", async (dialog) => {
+    lifecycle("native-dialog", { type: dialog.type(), message: dialog.message() });
+    await dialog.dismiss().catch((error) => lifecycle("dialog-dismiss-failed", { message: error.message }));
+  });
+  page.on("response", (response) => {
+    if (response.request().isNavigationRequest()) lifecycle("document-response", { url: response.url(), status: response.status() });
+  });
+  page.on("requestfinished", (request) => { if (request.isNavigationRequest()) lifecycle("document-finished", { url: request.url() }); });
+  page.on("requestfailed", (request) => lifecycle("request-failed", { url: request.url(), failure: request.failure()?.errorText }));
+  await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
   let priceRevision = 0, apDelay = 0, writes = 0, riskPaused = false, riskDataPaused = false;
+  let pilotEnabled = true, trialExhausted = false, delayedSearch = false, paletteDelay = 0, moneyDelay = 0, noPositions = false;
   const mainAccount = account(1, "main", "Основной счёт"), pilotAccount = account(2, "copy", "Автопилот"), copyAccount = account(3, "copy", "Политика");
   const positions = Array.from({ length: 60 }, (_, i) => ({ token: String(i + 1), condition: String(i + 100), event_slug: `fixture-${i}`, title: `Тестовый рынок ${i + 1}: произойдёт ли событие?`, outcome: "Yes", image: "", avg: .4, price: .5, shares: 20, cost: 8, value: 10, pnl: 2, to_win: 20, updated: now - i }));
   const analysis = { requested: "auto", selected_days: 90, reason: "За 90 дней достаточно завершённых событий", events: 32, sufficient: true, pending: false, cohort_basis: "opened_at", cohort_label: "По дате открытия позиции", partial: false, as_of: now,
@@ -58,9 +86,9 @@ async function exercise(name, browserType, viewport, mobile) {
       reason: [3, 4].includes(i) ? "Покупки ждут свежие котировки" : i === 1 ? "Возврат прибыли 20%: новые вложения сокращены" : "Риск в пределах лимитов", baseline: 250, profit_peak: 31.25, profit_protected: true, giveback_pct: 20, trial: i === 2, trial_events: 2, trial_need_events: 5, updated: now },
     probation: { days: 8, need_days: 14, shadow: { new: 8, decided: 5, wins: 3, wr: .6, completed_events: 4 }, ready: false, early_ok: false, need_bets: 5, need_events: 15 } });
   const events = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, at: now - i * 60, leader: wallet(i + 1), side: "buy", outcome: "Yes", status: "filled", amount: 10, shares: 20, price: .5, fee: .1, leader_size: 100, leader_price: .48, leader_ts: now - i * 60 - 2, detected: now - i * 60 - 1, source: "stream", event_slug: `fixture-${i}`, title: `Копия на тестовый рынок ${i + 1}`, copy_trade_id: 1, image: "" }));
-  const pilot = () => ({ settings: { ...settings, active_count: 20, bench_size: 12, enabled: true }, defaults: settings, enabled: true,
+  const pilot = () => ({ settings: { ...settings, active_count: 20, bench_size: 12, enabled: pilotEnabled }, defaults: settings, enabled: pilotEnabled,
     account: { ...pilotAccount, total: pilotAccount.total + priceRevision }, share: 100, selections: {}, payout_price: .65,
-    risk: { version: 2, state: riskPaused || riskDataPaused ? "paused" : "normal", buy_paused: riskPaused || riskDataPaused, drawdown_latched: riskPaused, data_paused: riskDataPaused, valuation_complete: !riskDataPaused, reason: riskPaused ? "Просадка достигла 10%" : "", drawdown_pct: riskPaused ? 10 : 0, limit_pct: 10, equity: 2000, high_water: 2000, adjusted_equity: 2000, net_flows: 0, baseline_equity: 2000, updated: now, trial: { budget: 200, used: 80, remaining: 120, pct: 10 } },
+    risk: { version: 2, state: riskPaused || riskDataPaused ? "paused" : "normal", buy_paused: riskPaused || riskDataPaused, drawdown_latched: riskPaused, data_paused: riskDataPaused, valuation_complete: !riskDataPaused, reason: riskPaused ? "Просадка достигла 10%" : "", drawdown_pct: riskPaused ? 10 : 0, limit_pct: 10, equity: 2000, high_water: 2000, adjusted_equity: 2000, net_flows: 0, baseline_equity: 2000, updated: now, trial: { budget: 200, used: trialExhausted ? 200 : 80, remaining: trialExhausted ? 0 : 120, pct: 10 } },
     stats: { closed: 20, wins: 12, wr: .6, open: 30, waiting: 0, expected_wr: .6, expected_roi: .12 },
     players: { active: Array.from({ length: 20 }, (_, i) => player(i + 1)), bench: Array.from({ length: 12 }, (_, i) => player(i + 31)), retired: [], banned: [] },
     scout: { profiled: 5000, total: 5000 }, swaps_today: 1, reviewed: now });
@@ -72,6 +100,11 @@ async function exercise(name, browserType, viewport, mobile) {
       case "/api/autopilot": return pilot();
       case "/api/autopilot/log": return Array.from({ length: 6 }, (_, i) => ({ kind: "review", text: `Проверка команды ${i + 1}`, at: now - i * 60 }));
       case "/api/autopilot/events": return events;
+      case "/api/autopilot/candidates": {
+        const phrase = url.searchParams.get("q");
+        return { scout: { profiled: 5000, total: 5000 }, rows: phrase ? [{ wallet: wallet(199), name: phrase, image: "", kind_label: "Направленный",
+          score: 80, n: 120, wr: .6, lb: .53, roi: .12, new_14d: 10, slip: .01, skill_edge: .06, analysis, passed: true, failed: [] }] : [] };
+      }
       case "/api/autopilot/player": {
         const card = player(parseInt(url.searchParams.get("wallet").slice(-4), 16));
         return { ...card, card, metrics: card.profile, profiled: now, facts: {}, categories: [], recent_bets: [], verdict: { score: 80, passed: true, failed: [], analysis, checks: [
@@ -83,18 +116,40 @@ async function exercise(name, browserType, viewport, mobile) {
       case "/api/account": return mainAccount;
       case "/api/accounts/summary": return { accounts: [{ ...mainAccount, total: mainAccount.total + priceRevision, profit: mainAccount.profit + priceRevision }, pilotAccount, copyAccount], autopilot_account_id: 2 };
       case "/api/account/history": return [];
-      case "/api/account/positions": return positions.map((item) => ({ ...item, price: item.price + priceRevision / 1000 }));
+      case "/api/account/positions": return noPositions ? [] : positions.map((item) => ({ ...item, price: item.price + priceRevision / 1000 }));
       case "/api/account/orders": return positions.map((item, i) => ({ ...item, id: i + 1, side: "buy", type: "limit", filled: 0, status: "open", expires: 0 }));
       case "/api/account/activity": return [];
       case "/api/copy/profiles": return [copyAccount];
       case "/api/copy/events": return events;
       case "/api/copy/trades": return [];
+      case "/api/home": return { volume: { data: { total24h: 10000, previous24h: 9000, chart: [] } }, markets: { count: 60, series: [] } };
+      case "/api/traders": {
+        const phrase = url.searchParams.get("search") || "Трейдер";
+        const rows = Array.from({ length: 10 }, (_, i) => ({ wallet: wallet(i + 100), name: `${phrase} ${i + 1}`, rank: i + 1,
+          image: "", stats_at: now, positions: 20, active: 5, gains: 120, losses: 20, win_rate: 60, networth: 1000, pnl: 100, tags: [] }));
+        return { rows, total: rows.length, ready: rows.length, page: 1, size: 10, sort: "pnl", dir: "desc", category: "overall", tags: {}, ranges: {} };
+      }
+      case "/api/tags": {
+        const phrase = url.searchParams.get("q") || "Тема";
+        return { at: now, events: 60, rows: [{ slug: "fixture-topic", label: `${phrase}: тема`, count: 10 }] };
+      }
+      case "/api/search/home": return { recent: [], opened: [], saved: [], trending: [], top_traders: [], index: { events: 60, traders: 10, tags: 1 } };
+      case "/api/search/saved": return { rows: [] };
+      case "/api/search": return { groups: { events: { total: 10, rows: [{ kind: "event", key: "fixture-search", title: `Результат: ${url.searchParams.get("q")}`,
+        url: "/event/fixture-search", image: "", data: { top: [], volume24h: 1000 } }] } }, parsed: { chips: [], words: [] }, notes: [] };
+      case "/api/search/full": return { kind: url.searchParams.get("kind") || "all", groups: {}, rows: [], total: 0, filters: {}, parsed: { chips: [], words: [] }, notes: [] };
       case "/api/markets": return { data: positions.slice(0, 20).map((item) => ({ slug: item.event_slug, title: item.title, image: "", volume: 1000, contracts: [{ condition: item.condition, outcomes: [{ name: "Yes", price: .5 }, { name: "No", price: .5 }] }] })), fetched: now, stale: false };
       default: unknown.push(url.pathname); return { error: "Unknown fixture " + url.pathname };
     }
   };
   page.on("pageerror", (error) => errors.push(error.message));
   await context.addInitScript(() => {
+    const report = (event, persisted) => console.info("UI_LIFECYCLE " + JSON.stringify({ event, persisted, url: location.href, visibility: document.visibilityState }));
+    for (const type of ["pagehide", "pageshow", "unload"]) addEventListener(type, (event) => {
+      report(type, event.persisted);
+      if (type === "pagehide") queueMicrotask(() => report("pagehide-microtask", event.persisted));
+    });
+    document.addEventListener("visibilitychange", () => report("visibilitychange"));
     window.__streams = [];
     window.EventSource = class extends EventTarget {
       constructor(url) { super(); this.url = url; this.readyState = 1; window.__streams.push(this); queueMicrotask(() => this.onopen?.(new Event("open"))); }
@@ -108,9 +163,18 @@ async function exercise(name, browserType, viewport, mobile) {
     if (url.origin !== base) return route.abort();
     if (!url.pathname.startsWith("/api/")) return route.continue();
     counts.set(url.pathname, (counts.get(url.pathname) || 0) + 1);
-    if (route.request().method() !== "GET") { writes++; return route.fulfill({ status: 400, json: { error: "Mutations are disabled in UI fixtures" } }); }
+    if (route.request().method() !== "GET") {
+      writes++;
+      if (url.pathname === "/api/account/deposit" && moneyDelay) await sleep(moneyDelay);
+      return route.fulfill({ status: 400, json: { error: "Mutations are disabled in UI fixtures" } });
+    }
     const body = JSON.stringify(fixture(url));
     if (url.pathname === "/api/autopilot" && apDelay) await sleep(apDelay);
+    if (url.pathname === "/api/search" && paletteDelay) await sleep(paletteDelay);
+    if (delayedSearch && ["/api/traders", "/api/tags", "/api/autopilot/candidates"].includes(url.pathname)) {
+      const phrase = url.searchParams.get("search") || url.searchParams.get("q");
+      if (phrase) await sleep(phrase === "альфа" ? 1000 : 70);
+    }
     try { await route.fulfill({ status: 200, contentType: "application/json", body }); } catch { /* navigation can cancel a delayed fixture */ }
   });
   const ready = () => page.waitForFunction(() => document.querySelector("#main h1") && !document.querySelector("#main").hasAttribute("aria-busy"));
@@ -286,16 +350,191 @@ async function exercise(name, browserType, viewport, mobile) {
       `Back lost entry scroll position: before=${historyBefore.y}, actual=${historyAfter.y}; ${JSON.stringify({ before: historyBefore, after: historyAfter })}`);
     await page.goForward(); await ready();
     assert.equal(new URL(page.url()).pathname, "/autopilot");
-    assert.equal(writes, 0, "UI regressions must not submit mutations");
+    assert.equal(writes, 0, "navigation and inspection must not submit mutations");
+
+    // Effective buying status includes account-wide stops and the aggregate trial budget.
+    const trialCard = () => page.locator('[data-key="' + wallet(2) + '"]');
+    for (const [state, label] of [["disabled", /Автопилот выключен/], ["paused", /Общая пауза покупок/], ["trial", /Ожидает бюджета испытания/]]) {
+      pilotEnabled = state !== "disabled";
+      riskPaused = state === "paused";
+      trialExhausted = state === "trial";
+      await refresh();
+      assert.match(await trialCard().textContent(), label, `effective status: ${state}`);
+      assert.doesNotMatch(await trialCard().locator(".pl-head").textContent(), /Копируется/, `blocked player advertised as copying: ${state}`);
+      assert.match(await trialCard().locator(".pl-stats").textContent(), /Новые вложения(?: сейчас)?\s*0%/);
+    }
+    pilotEnabled = true; riskPaused = false; trialExhausted = false;
+    await refresh();
+
+    // Money, position actions and order cancellation fit without horizontal page scrolling.
+    await mkdir(path.join(root, "test-results"), { recursive: true });
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await navigate("/portfolio");
+      await page.locator("#p-table [data-sell]").first().scrollIntoViewIfNeeded();
+      const positionLayout = await page.locator("#p-table").evaluate((table) => {
+        const button = table.querySelector("[data-sell]").getBoundingClientRect();
+        return { pageWidth: document.documentElement.scrollWidth, width: innerWidth, tableWidth: table.clientWidth, tableScroll: table.scrollWidth,
+          left: button.left, right: button.right, top: button.top, bottom: button.bottom, height: innerHeight };
+      });
+      assert.ok(positionLayout.pageWidth <= positionLayout.width + 1, `portfolio page overflow at ${width}: ${JSON.stringify(positionLayout)}`);
+      assert.ok(positionLayout.tableScroll <= positionLayout.tableWidth + 1, `positions still require horizontal scrolling at ${width}`);
+      assert.ok(positionLayout.left >= 0 && positionLayout.right <= width + 1 && positionLayout.top >= 0 && positionLayout.bottom <= positionLayout.height + 1,
+        `Sell is outside the visible position card: ${JSON.stringify(positionLayout)}`);
+      if (mobile && width === 390) await page.screenshot({ path: path.join(root, "test-results", `${name}-portfolio-390.png`) });
+      await navigate("/portfolio?tab=orders");
+      await page.locator("#o-table [data-cancel]").first().scrollIntoViewIfNeeded();
+      const orderLayout = await page.locator("#o-table").evaluate((table) => {
+        const button = table.querySelector("[data-cancel]").getBoundingClientRect();
+        return { pageWidth: document.documentElement.scrollWidth, width: innerWidth, tableWidth: table.clientWidth, tableScroll: table.scrollWidth, left: button.left, right: button.right };
+      });
+      assert.ok(orderLayout.pageWidth <= width + 1 && orderLayout.tableScroll <= orderLayout.tableWidth + 1 && orderLayout.left >= 0 && orderLayout.right <= width + 1,
+        `open orders overflow at ${width}: ${JSON.stringify(orderLayout)}`);
+    }
+
+    // A deep link exposes the selected tab horizontally without moving the whole page.
+    await page.setViewportSize({ width: 390, height: 844 });
+    diagnostics.beforeDeepLink = await page.evaluate(() => ({ url: location.href, history: history.state, readyState: document.readyState, dialogs: document.querySelectorAll("dialog[open]").length }));
+    await page.goto(base + "/autopilot?tab=settings"); await ready();
+    await page.waitForFunction(() => {
+      const link = document.querySelector('.ap-tabs a.cur'), strip = link?.closest('.ap-tabs');
+      if (!link || !strip) return false;
+      const a = link.getBoundingClientRect(), b = strip.getBoundingClientRect();
+      return a.left >= b.left - 1 && a.right <= b.right + 1;
+    });
+    const deepLinkY = await page.evaluate(() => scrollY);
+    assert.ok(deepLinkY < 2, `revealing the selected tab moved the page to ${deepLinkY}`);
+    await refresh();
+    assert.ok(Math.abs(await page.evaluate(() => scrollY) - deepLinkY) < 2, "quiet refresh moved the deep-linked page");
+
+    // Short viewports retain a scrollable editor and reachable Save/Close controls.
+    for (const size of [{ width: 844, height: 390 }, { width: 390, height: 500 }]) {
+      await page.setViewportSize(size);
+      await page.locator("#ap-settings").click();
+      await page.getByRole("dialog", { name: "Настройки автопилота", exact: true }).waitFor();
+      await page.locator('[data-set-tab="1"]').click();
+      const lastInput = page.locator('[data-set-page="1"] input[name="min_recent"]');
+      await lastInput.scrollIntoViewIfNeeded();
+      const editor = await page.locator("dialog[open]").evaluate((dialog) => {
+        const rect = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height }; };
+        const pages = dialog.querySelector(".apf-pages"), select = dialog.querySelector('select[name="history_window"]');
+        return { width: innerWidth, height: innerHeight, dialog: rect(dialog), pages: rect(pages), scrollHeight: pages.scrollHeight, clientHeight: pages.clientHeight,
+          close: rect(dialog.querySelector(".modal-head [data-close]")), save: rect(dialog.querySelector("#set-save")),
+          input: rect(dialog.querySelector('[name="min_recent"]')), footer: rect(dialog.querySelector(".apf-actions")),
+          selectArrow: getComputedStyle(select).backgroundImage, selectAppearance: getComputedStyle(select).appearance };
+      });
+      diagnostics[`editor-${size.width}x${size.height}`] = editor;
+      assert.ok(editor.pages.height >= 80 && editor.scrollHeight > editor.clientHeight, `editor content cannot scroll: ${JSON.stringify(editor)}`);
+      for (const control of [editor.close, editor.save]) assert.ok(control.left >= 0 && control.right <= size.width + 1 && control.top >= 0 && control.bottom <= size.height + 1,
+        `dialog action is outside ${size.width}x${size.height}: ${JSON.stringify(editor)}`);
+      assert.ok(editor.input.top >= editor.pages.top - 1 && editor.input.bottom <= Math.min(editor.pages.bottom, editor.footer.top) + 1,
+        `last field is hidden behind the editor footer: ${JSON.stringify(editor)}`);
+      assert.ok(editor.selectAppearance !== "none" || editor.selectArrow !== "none", "a custom select lost its dropdown indicator");
+      if (mobile) await page.screenshot({ path: path.join(root, "test-results", `${name}-settings-${size.width}x${size.height}.png`) });
+      await page.locator("dialog[open] .modal-head [data-close]").click();
+      await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    }
+    await page.setViewportSize(viewport);
+
+    // Debounced searches keep the editing node and ignore an older, slower result.
+    for (const [url, inputSelector, endpoint, resultSelector, param] of [
+      ["/traders", "#tr-search", "/api/traders", "#board", "search"],
+      ["/tags", "#tag-q", "/api/tags", "#tag-grid", "q"],
+      ["/autopilot?tab=candidates", "#c-q", "/api/autopilot/candidates", "#c-table", "q"],
+    ]) {
+      await navigate(url);
+      const input = page.locator(inputSelector), previousCount = counts.get(endpoint) || 0;
+      await input.focus();
+      await input.evaluate((node) => { window.__editingInput = node; });
+      delayedSearch = true;
+      await input.fill("альфа");
+      await eventually(() => counts.get(endpoint) > previousCount, `${endpoint} did not start the first search`);
+      await input.fill("бета ");
+      await eventually(() => counts.get(endpoint) >= previousCount + 2, `${endpoint} did not start the newer search`);
+      await page.waitForFunction((selector) => document.querySelector(selector)?.textContent.includes("бета"), resultSelector);
+      await page.waitForTimeout(1100);
+      assert.equal(await input.evaluate((node) => node === window.__editingInput && document.activeElement === node), true,
+        `${inputSelector} was replaced or lost focus during results loading`);
+      assert.equal(await input.inputValue(), "бета ", "typing must not be normalized by a completed response");
+      assert.match(await page.locator(resultSelector).textContent(), /бета/);
+      assert.doesNotMatch(await page.locator(resultSelector).textContent(), /альфа/);
+      assert.equal(new URL(page.url()).searchParams.get(param), "бета");
+      delayedSearch = false;
+    }
+
+    // An older palette lookup cannot replace commands; ordinary result links close the overlay.
+    await page.locator("[data-palette]:visible").first().click();
+    await page.getByRole("dialog", { name: "Умный поиск", exact: true }).waitFor();
+    const paletteInput = page.locator("dialog.pal input"), paletteBefore = counts.get("/api/search") || 0;
+    paletteDelay = 700;
+    await paletteInput.fill("альфа");
+    await eventually(() => counts.get("/api/search") > paletteBefore, "palette did not start the delayed lookup");
+    await paletteInput.fill(">портфель");
+    await page.waitForFunction(() => document.querySelector(".pal-list")?.textContent.includes("Портфель"));
+    await page.waitForTimeout(800);
+    assert.match(await page.locator(".pal-list").textContent(), /Портфель/);
+    assert.doesNotMatch(await page.locator(".pal-list").textContent(), /Результат: альфа/);
+    paletteDelay = 0;
+    await paletteInput.fill("рынок");
+    await page.locator(".pal-more").first().click();
+    await ready();
+    assert.equal(new URL(page.url()).pathname, "/search");
+    assert.equal(await page.locator("dialog.pal[open]").count(), 0, "following a result group left the search overlay open");
+
+    // An empty search is distinguishable from an account that owns no positions.
+    await navigate("/portfolio");
+    await page.locator("#p-q").fill("несуществующая позиция");
+    assert.match(await page.locator("#p-table").textContent(), /По запросу ничего не найдено/);
+    assert.doesNotMatch(await page.locator("#p-table").textContent(), /Нет открытых позиций/);
+    await page.locator("[data-clear-position-search]").click();
+    assert.equal(await page.locator("#p-q").inputValue(), "");
+    assert.equal(await page.locator("#p-table tbody tr").count(), positions.length);
+    noPositions = true;
+    await refresh();
+    assert.match(await page.locator("#p-table").textContent(), /Нет открытых позиций/);
+    noPositions = false;
+
+    // A dropdown closes with Escape and returns focus to its trigger.
+    await navigate("/copy-trading");
+    const profileTrigger = page.locator(".prof-switch > button");
+    await profileTrigger.click();
+    await page.locator(".prof-switch .menu a").first().focus();
+    await page.keyboard.press("Escape");
+    assert.equal(await profileTrigger.getAttribute("aria-expanded"), "false");
+    assert.equal(await profileTrigger.evaluate((node) => document.activeElement === node), true);
+    assert.equal(await page.locator(".prof-switch.open").count(), 0);
+
+    // Repeated submit events cannot double-charge; a rejected fixture restores the form.
+    assert.equal(writes, 0, "read-only flows submitted an unexpected mutation");
+    await page.locator("#main [data-deposit]").first().click();
+    await page.getByRole("dialog", { name: "Пополнить виртуальный счёт", exact: true }).waitFor();
+    await page.locator('#money-form input[name="amount"]').fill("100");
+    moneyDelay = 450;
+    const moneyBefore = counts.get("/api/account/deposit") || 0;
+    await page.locator("#money-form").evaluate((form) => { form.requestSubmit(); form.requestSubmit(); });
+    assert.equal(await page.locator("#money-form").getAttribute("aria-busy"), "true");
+    assert.equal(await page.locator("#money-form button.btn-primary").isDisabled(), true);
+    await page.waitForFunction(() => {
+      const form = document.querySelector("#money-form"), error = form?.querySelector(".form-error");
+      return error && !error.hidden && form.getAttribute("aria-busy") !== "true";
+    });
+    assert.equal(counts.get("/api/account/deposit") - moneyBefore, 1, "a repeated submit sent duplicate money requests");
+    assert.equal(writes, 1, "only the deliberately rejected money fixture may receive a write");
+    assert.equal(await page.locator("#money-form button.btn-primary").isEnabled(), true, "failed request left the submit button disabled");
+    await page.locator("dialog[open] .modal-head [data-close]").click();
+    moneyDelay = 0;
+
     assert.deepEqual(unknown, [], "all fixture endpoints must be declared");
     assert.deepEqual(errors, [], "browser errors");
-    results.push({ browser: name, viewport, checks: 12, status: "passed" });
-    console.log(`${name}: 12 UI regression scenarios passed`);
+    await context.tracing.stop();
+    results.push({ browser: name, viewport, checks: 21, status: "passed" });
+    console.log(`${name}: 21 UI regression scenarios passed`);
   } catch (error) {
     diagnostics.failure = await scrollSnapshot().catch((snapshotError) => ({ error: snapshotError.message }));
+    await mkdir(path.join(root, "test-results"), { recursive: true });
+    await context.tracing.stop({ path: path.join(root, "test-results", `${name}-trace.zip`) }).catch((traceError) => { diagnostics.traceError = traceError.message; });
     const report = { browser: name, error: error.stack, diagnostics, errors, unknown, requests };
     console.error("UI_REGRESSION_FAILURE " + JSON.stringify(report));
-    await mkdir(path.join(root, "test-results"), { recursive: true });
     await page.screenshot({ path: path.join(root, "test-results", `${name}-failure.png`), fullPage: true }).catch(() => {});
     await writeFile(path.join(root, "test-results", `${name}-failure.json`), JSON.stringify(report, null, 2));
     throw error;
@@ -303,9 +542,9 @@ async function exercise(name, browserType, viewport, mobile) {
 }
 
 try {
-  await exercise("chromium-mobile", chromium, { width: 390, height: 844 }, true);
-  await exercise("webkit-mobile", webkit, { width: 390, height: 844 }, true);
-  await exercise("chromium-desktop", chromium, { width: 1440, height: 900 }, false);
+  if (!selectedBrowser || selectedBrowser === "chromium") await exercise("chromium-mobile", chromium, { width: 390, height: 844 }, true);
+  if (!selectedBrowser || selectedBrowser === "webkit") await exercise("webkit-mobile", webkit, { width: 390, height: 844 }, true);
+  if (!selectedBrowser || selectedBrowser === "chromium") await exercise("chromium-desktop", chromium, { width: 1440, height: 900 }, false);
   await mkdir(path.join(root, "test-results"), { recursive: true });
   await writeFile(path.join(root, "test-results", "ui-regression.json"), JSON.stringify(results, null, 2));
 } finally { await new Promise((resolve) => server.close(resolve)); }

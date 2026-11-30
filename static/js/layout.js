@@ -1,6 +1,6 @@
 // Header, hot-traders strip, footer, mobile bar, search box, notifications, account menu, sign-in.
 import "./palette.js";
-import { $, $$, api, ago, avatar, compact, esc, go, icon, loadSession, modal, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
+import { $, $$, api, ago, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
 
 export function brand() {
   return `<a href="/" class="brand" aria-label="Nebula — на главную"><span class="brand-mark">${icon("logo", 20)}</span><span class="brand-text"><small>Prediction studio</small><b>Nebula</b></span></a>`;
@@ -14,41 +14,46 @@ const NAV = [
   ["/autopilot", "Автопилот", '<span class="hot-badge new">NEW</span>'],
 ];
 
+function currentSection() {
+  const [section, detail] = route().parts;
+  return section === "event" || (section === "tags" && detail) ? "/markets" : "/" + (section || "");
+}
+
 export function header() {
-  const cur = "/" + (route().parts[0] || "");
+  const cur = currentSection();
   const u = state.user, a = state.account;
   $("#top").innerHTML = `<div class="wrap top-row">
     <button class="icon-btn nav-burger" data-mobile-menu aria-label="Меню">${icon("menu", 20)}</button>
     ${brand()}
     <button class="search-trigger" data-palette aria-label="Умный поиск: рынки, трейдеры, теги">${icon("search", 16)}<span>Поиск рынков и трейдеров</span></button>
     <nav class="main-nav" aria-label="Основная навигация">
-      ${NAV.map(([href, label, extra]) => `<a href="${href}" class="${cur === href ? "cur" : ""}">${label}${extra || ""}</a>`).join("")}
+      ${NAV.map(([href, label, extra]) => `<a href="${href}" class="${cur === href ? "cur" : ""}" ${cur === href ? 'aria-current="page"' : ""}>${label}${extra || ""}</a>`).join("")}
       <div class="dropdown more-menu">
-        <button class="nav-btn" aria-haspopup="true" aria-expanded="false">Ещё ${icon("down", 13)}</button>
-        <div class="menu" role="menu"><a href="/portfolio" role="menuitem">${icon("wallet", 15)} Портфель</a><a href="/tags" role="menuitem">${icon("tag", 15)} Теги</a><a href="/api" role="menuitem">${icon("code", 15)} API</a></div>
+        <button class="nav-btn" aria-expanded="false" aria-controls="top-more-links">Ещё ${icon("down", 13)}</button>
+        <div class="menu" id="top-more-links"><a href="/portfolio">${icon("wallet", 15)} Портфель</a><a href="/tags">${icon("tag", 15)} Теги</a><a href="/api">${icon("code", 15)} API</a></div>
       </div>
     </nav>
     <div class="top-actions">
-      <a href="/watchlist" class="watch-link ${cur === "/watchlist" ? "cur" : ""}">${icon("star", 15)}<span>Избранное</span></a>
+      <a href="/watchlist" class="watch-link ${cur === "/watchlist" ? "cur" : ""}" ${cur === "/watchlist" ? 'aria-current="page"' : ""}>${icon("star", 15)}<span>Избранное</span></a>
       <button class="search-box" data-palette aria-label="Умный поиск (Ctrl+K)">
         ${icon("search", 15)}<span>Поиск рынков, трейдеров…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd>
       </button>
-      ${u ? `<a href="/portfolio" class="pf-chip"><small>Портфель</small><b>${usd(a?.total ?? 0)}</b></a>
+      ${u ? `<a href="/portfolio" class="pf-chip" ${cur === "/portfolio" ? 'aria-current="page"' : ""}><small>Портфель</small><b>${usd(a?.total ?? 0)}</b></a>
         <button class="btn btn-primary btn-sm" data-deposit>Пополнить</button>
         <div class="dropdown bell">
-          <button class="icon-btn bell-btn" aria-label="Уведомления" aria-haspopup="true">${icon("bell", 18)}${state.unread ? `<span class="dot">${state.unread > 9 ? "9+" : state.unread}</span>` : ""}</button>
-          <div class="menu bell-menu" role="menu"></div>
+          <button class="icon-btn bell-btn" aria-label="Уведомления" aria-expanded="false" aria-controls="top-notifications">${icon("bell", 18)}${state.unread ? `<span class="dot">${state.unread > 9 ? "9+" : state.unread}</span>` : ""}</button>
+          <div class="menu bell-menu" id="top-notifications"></div>
         </div>
         <div class="dropdown acct">
-          <button class="acct-btn" aria-haspopup="true" aria-label="Меню аккаунта">${avatar("0x" + (u.username || "").padEnd(4, "0").slice(0, 4).split("").map((c) => c.charCodeAt(0).toString(16)).join("").slice(0, 4), "", u.username, 26)}${icon("down", 13)}</button>
-          <div class="menu" role="menu">
+          <button class="acct-btn" aria-expanded="false" aria-controls="top-account-links" aria-label="Меню аккаунта">${avatar("0x" + (u.username || "").padEnd(4, "0").slice(0, 4).split("").map((c) => c.charCodeAt(0).toString(16)).join("").slice(0, 4), "", u.username, 26)}${icon("down", 13)}</button>
+          <div class="menu" id="top-account-links">
             <div class="menu-head"><b>${esc(u.username)}</b><small>Виртуальный счёт · ${usd(a?.cash ?? 0)} свободно</small></div>
-            <a href="/portfolio" role="menuitem">${icon("wallet", 15)} Портфель</a>
-            <a href="/copy-trading" role="menuitem">${icon("copy", 15)} Копирование</a>
-            <a href="/autopilot" role="menuitem">${icon("pilot", 15)} Автопилот</a>
-            ${u.is_admin ? `<a href="/admin" role="menuitem">${icon("users", 15)} Пользователи</a>` : ""}
-            <button role="menuitem" data-password>${icon("key", 15)} Сменить пароль</button>
-            <button role="menuitem" class="danger" data-logout>${icon("logout", 15)} Выйти</button>
+            <a href="/portfolio">${icon("wallet", 15)} Портфель</a>
+            <a href="/copy-trading">${icon("copy", 15)} Копирование</a>
+            <a href="/autopilot">${icon("pilot", 15)} Автопилот</a>
+            ${u.is_admin ? `<a href="/admin">${icon("users", 15)} Пользователи</a>` : ""}
+            <button data-password>${icon("key", 15)} Сменить пароль</button>
+            <button class="danger" data-logout>${icon("logout", 15)} Выйти</button>
           </div>
         </div>`
       : `<button class="btn btn-primary btn-sm" data-login>Войти</button>`}
@@ -67,12 +72,12 @@ export function footer() {
 }
 
 export function mobileBar() {
-  const cur = "/" + (route().parts[0] || "");
+  const cur = currentSection();
   const items = [["/", "Главная", "home"], ["/markets", "Рынки", "chart"], ["/traders", "Трейдеры", "users"],
     ["/autopilot", "Автопилот", "pilot"], ["/portfolio", "Портфель", "wallet"], ["#menu", "Меню", "menu"]];
   $("#mobile").innerHTML = items.map(([href, label, ic]) => href === "#menu"
     ? `<button data-mobile-menu>${icon(ic, 20)}<span>${label}</span></button>`
-    : `<a href="${href}" class="${cur === href ? "cur" : ""}">${icon(ic, 20)}<span>${label}</span></a>`).join("");
+    : `<a href="${href}" class="${cur === href ? "cur" : ""}" ${cur === href ? 'aria-current="page"' : ""}>${icon(ic, 20)}<span>${label}</span></a>`).join("");
 }
 
 // ------------------------------------------------------------ hot traders strip
@@ -108,12 +113,18 @@ export async function hotStrip() {
 }
 
 // ------------------------------------------------------------ dropdowns
+function closeDropdown(dropdown, restoreFocus = false) {
+  dropdown.classList.remove("open");
+  const trigger = dropdown.querySelector(":scope > button");
+  trigger?.setAttribute("aria-expanded", "false");
+  if (restoreFocus) trigger?.focus({ preventScroll: true });
+}
+
 document.addEventListener("click", async (e) => {
   const btn = e.target.closest(".dropdown > button");
   const open = $$(".dropdown.open");
   for (const d of open) if (!btn || d !== btn.parentElement) {
-    d.classList.remove("open");
-    d.querySelector("button")?.setAttribute("aria-expanded", "false");
+    closeDropdown(d);
   }
   if (btn) {
     const d = btn.parentElement;
@@ -121,8 +132,41 @@ document.addEventListener("click", async (e) => {
     btn.setAttribute("aria-expanded", on);
     if (on && d.classList.contains("bell")) loadBell(d.querySelector(".bell-menu"));
   } else if (e.target.closest(".menu a, .menu button")) {
-    for (const d of $$(".dropdown.open")) d.classList.remove("open");
+    for (const d of $$(".dropdown.open")) closeDropdown(d);
   }
+});
+
+document.addEventListener("keydown", (event) => {
+  const dropdown = event.target.closest?.(".dropdown");
+  if (!dropdown) return;
+  if (event.key === "Escape" && dropdown.classList.contains("open")) {
+    event.preventDefault(); event.stopPropagation();
+    closeDropdown(dropdown, true);
+    return;
+  }
+  const menu = dropdown.querySelector(":scope > .menu");
+  // Filters retain ordinary form keyboard behaviour; arrow keys must keep editing fields.
+  if (!menu || menu.querySelector("input, select, textarea")) return;
+  const trigger = dropdown.querySelector(":scope > button");
+  const fromTrigger = event.target === trigger || trigger?.contains(event.target);
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) ||
+      (fromTrigger && ["Home", "End"].includes(event.key))) return;
+  if (!dropdown.classList.contains("open")) {
+    if (!fromTrigger) return;
+    trigger.click();
+  }
+  const items = [...menu.querySelectorAll("a[href], button:not(:disabled)")].filter((item) => item.getClientRects().length);
+  if (!items.length) return;
+  event.preventDefault();
+  const current = items.indexOf(document.activeElement);
+  const index = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 :
+    fromTrigger ? (event.key === "ArrowUp" ? items.length - 1 : 0) :
+    (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+  items[index].focus();
+});
+
+document.addEventListener("focusin", (event) => {
+  for (const dropdown of $$(".dropdown.open")) if (!dropdown.contains(event.target)) closeDropdown(dropdown);
 });
 
 async function loadBell(box) {
@@ -354,7 +398,7 @@ export function moneyDialog(kind, accountId) {
     const c = e.target.closest("[data-v]");
     if (c) f.amount.value = c.dataset.v;
   });
-  f.onsubmit = async (ev) => {
+  f.onsubmit = guardSubmit(f, async (ev) => {
     ev.preventDefault();
     try {
       await api("/api/account/" + kind, { id: accountId ? Number(accountId) : undefined, amount: Number(f.amount.value) });
@@ -367,7 +411,7 @@ export function moneyDialog(kind, accountId) {
       p.textContent = err.message;
       p.hidden = false;
     }
-  };
+  });
 }
 
 function mobileMenu() {
