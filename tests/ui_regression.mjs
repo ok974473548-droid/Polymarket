@@ -42,7 +42,7 @@ async function exercise(name, browserType, viewport, mobile) {
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   const errors = [], unknown = [], requests = [], counts = new Map(), diagnostics = {};
-  let priceRevision = 0, apDelay = 0, writes = 0;
+  let priceRevision = 0, apDelay = 0, writes = 0, shortPortfolio = false;
   const mainAccount = account(1, "main", "Основной счёт"), pilotAccount = account(2, "copy", "Автопилот"), copyAccount = account(3, "copy", "Политика");
   const positions = Array.from({ length: 60 }, (_, i) => ({ token: String(i + 1), condition: String(i + 100), event_slug: `fixture-${i}`, title: `Тестовый рынок ${i + 1}: произойдёт ли событие?`, outcome: "Yes", image: "", avg: .4, price: .5, shares: 20, cost: 8, value: 10, pnl: 2, to_win: 20, updated: now - i }));
   const player = (i) => ({ wallet: wallet(i), name: `Трейдер ${i}`, image: "", score: 80, kind_label: "Направленный", active_since: now - 864000, share: 250, used: 100, profile: { wr: .6, lb: .53, roi: .12, n: 120, avg_entry: .4 }, copies: { closed: 10, wins: 6, losses: 4, wr: .6, pnl: 25 }, probation: { days: 8, need_days: 14, shadow: { new: 8, decided: 5, wins: 3, wr: .6 }, ready: false, early_ok: false, need_bets: 5 } });
@@ -62,8 +62,8 @@ async function exercise(name, browserType, viewport, mobile) {
       case "/api/autopilot/events": return events;
       case "/api/account": return mainAccount;
       case "/api/accounts/summary": return { accounts: [{ ...mainAccount, total: mainAccount.total + priceRevision, profit: mainAccount.profit + priceRevision }, pilotAccount, copyAccount], autopilot_account_id: 2 };
-      case "/api/account/history": return [];
-      case "/api/account/positions": return positions.map((item) => ({ ...item, price: item.price + priceRevision / 1000 }));
+      case "/api/account/history": return shortPortfolio ? Array.from({ length: 96 }, (_, i) => [now - (96 - i) * 3600, 1900 + i * 2]) : [];
+      case "/api/account/positions": return (shortPortfolio ? positions.slice(0, 2) : positions).map((item) => ({ ...item, price: item.price + priceRevision / 1000 }));
       case "/api/account/orders": return positions.map((item, i) => ({ ...item, id: i + 1, side: "buy", type: "limit", filled: 0, status: "open", expires: 0 }));
       case "/api/account/activity": return [];
       case "/api/copy/profiles": return [copyAccount];
@@ -76,6 +76,36 @@ async function exercise(name, browserType, viewport, mobile) {
   page.on("pageerror", (error) => errors.push(error.message));
   await context.addInitScript(() => {
     window.__streams = [];
+    window.__navigationTrace = [];
+    const record = (phase, extra = {}) => {
+      const main = document.querySelector("#main");
+      window.__navigationTrace.push({
+        phase, at: Math.round(performance.now()), url: location.pathname + location.search,
+        y: scrollY, height: document.documentElement?.scrollHeight, viewportHeight: innerHeight,
+        mainHeight: main?.getBoundingClientRect().height, minHeight: main?.style.minHeight,
+        busy: main?.hasAttribute("aria-busy"), history: structuredClone(history.state), ...extra,
+      });
+      if (window.__navigationTrace.length > 160) window.__navigationTrace.shift();
+    };
+    for (const type of ["pointerdown", "click"]) document.addEventListener(type, (event) => {
+      const link = event.target.closest?.("a[href]");
+      if (!link) return;
+      record(type + ":capture", { href: link.getAttribute("href") });
+      queueMicrotask(() => record(type + ":after", { href: link.getAttribute("href") }));
+    }, true);
+    addEventListener("popstate", () => {
+      record("popstate:before");
+      queueMicrotask(() => record("popstate:after"));
+      requestAnimationFrame(() => record("popstate:frame"));
+    });
+    addEventListener("scroll", () => record("scroll"), { passive: true });
+    const scroll = window.scrollTo;
+    window.scrollTo = (...args) => {
+      record("scrollTo:before", { args });
+      const result = scroll.apply(window, args);
+      record("scrollTo:after", { args });
+      return result;
+    };
     window.EventSource = class extends EventTarget {
       constructor(url) { super(); this.url = url; this.readyState = 1; window.__streams.push(this); queueMicrotask(() => this.onopen?.(new Event("open"))); }
       close() { this.readyState = 2; }
@@ -99,6 +129,9 @@ async function exercise(name, browserType, viewport, mobile) {
   const scrollSnapshot = () => page.evaluate(() => ({
     y: scrollY, x: scrollX, left: document.querySelector(".ap-tabs")?.scrollLeft,
     height: document.documentElement.scrollHeight, viewport: { width: innerWidth, height: innerHeight },
+    history: structuredClone(history.state), path: location.pathname + location.search,
+    mainHeight: document.querySelector("#main")?.getBoundingClientRect().height,
+    chartHeight: document.querySelector("#eq-plot")?.getBoundingClientRect().height,
     busy: document.querySelector("#main")?.hasAttribute("aria-busy"),
     strips: [...document.querySelectorAll("#main .tabs, #main .cat-tabs, #main .chips")].map((element) => ({
       id: element.id, classes: element.className, left: element.scrollLeft,
@@ -210,13 +243,40 @@ async function exercise(name, browserType, viewport, mobile) {
       `Back lost entry scroll position: before=${historyBefore.y}, actual=${historyAfter.y}; ${JSON.stringify({ before: historyBefore, after: historyAfter })}`);
     await page.goForward(); await ready();
     assert.equal(new URL(page.url()).pathname, "/autopilot");
+
+    // Production has short accounts with real charts, and navigation normally
+    // happens through a visible sticky/fixed link rather than a direct go() call.
+    shortPortfolio = true;
+    await navigate("/portfolio");
+    await page.waitForFunction(() => document.querySelector("#eq-plot canvas"));
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await page.locator("#p-table tbody tr").count(), 2);
+    await page.keyboard.press("End");
+    await page.waitForFunction(() => Math.abs(scrollY - (document.documentElement.scrollHeight - innerHeight)) < 4);
+    await page.waitForTimeout(150);
+    await page.evaluate(() => { window.__navigationTrace = []; });
+    const shortBefore = diagnostics.shortHistoryBefore = await scrollSnapshot();
+    const pilotLink = page.locator(mobile ? '#mobile a[href="/autopilot"]' : '#top .main-nav a[href="/autopilot"]');
+    await pilotLink.click();
+    await ready();
+    assert.equal(new URL(page.url()).pathname, "/autopilot");
+    diagnostics.shortAutopilot = await scrollSnapshot();
+    await page.goBack(); await ready();
+    await page.waitForFunction(() => document.querySelector("#eq-plot canvas"));
+    await page.waitForTimeout(300);
+    const shortAfter = diagnostics.shortHistoryAfter = await scrollSnapshot();
+    diagnostics.navigationTrace = await page.evaluate(() => window.__navigationTrace);
+    assert.ok(Math.abs(shortAfter.y - shortBefore.y) < 5,
+      `Back after a real navigation click lost the short portfolio position: before=${shortBefore.y}, actual=${shortAfter.y}; ${JSON.stringify({ before: shortBefore, autopilot: diagnostics.shortAutopilot, after: shortAfter })}`);
+
     assert.equal(writes, 0, "UI regressions must not submit mutations");
     assert.deepEqual(unknown, [], "all fixture endpoints must be declared");
     assert.deepEqual(errors, [], "browser errors");
-    results.push({ browser: name, viewport, checks: 9, status: "passed" });
-    console.log(`${name}: 9 UI regression scenarios passed`);
+    results.push({ browser: name, viewport, checks: 10, status: "passed" });
+    console.log(`${name}: 10 UI regression scenarios passed`);
   } catch (error) {
     diagnostics.failure = await scrollSnapshot().catch((snapshotError) => ({ error: snapshotError.message }));
+    diagnostics.navigationTrace = await page.evaluate(() => window.__navigationTrace).catch(() => []);
     const report = { browser: name, error: error.stack, diagnostics, errors, unknown, requests };
     console.error("UI_REGRESSION_FAILURE " + JSON.stringify(report));
     await mkdir(path.join(root, "test-results"), { recursive: true });
