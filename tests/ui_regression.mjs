@@ -183,8 +183,16 @@ async function exercise(name, browserType, viewport, mobile) {
     await page.locator('[data-set-tab="1"]').click();
     await page.locator('dialog[open] select[name="history_window"]').selectOption("7");
     await page.locator('dialog[open] input[name="history_min_events"]').fill("4");
+    await page.waitForFunction(() => document.querySelector('#set-form [name="history_min_events"]')?.getAttribute("aria-invalid") === "true");
+    await page.evaluate(() => { window.__saveIconBeforeClick = document.querySelector("#set-save svg"); });
     await page.locator("#set-save").click();
+    await page.waitForFunction(() => {
+      const error = document.querySelector("#set-error");
+      return error && !error.hidden && /Допустимо/.test(error.textContent);
+    });
     assert.match(await page.locator("#set-error").textContent(), /Допустимо/);
+    assert.equal(await page.evaluate(() => document.querySelector("#set-save svg") === window.__saveIconBeforeClick), true,
+      "committing an input must preserve Save's children until the actual click is handled");
     assert.equal(writes, 0, "invalid evidence must be rejected before an API write");
     await page.locator('dialog[open] input[name="history_min_events"]').fill("15");
     await refresh();

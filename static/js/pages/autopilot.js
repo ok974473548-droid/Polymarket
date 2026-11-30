@@ -38,7 +38,7 @@ function riskSummary(d) {
     <div class="ap-policy-status">${icon(r.buy_paused ? "pause" : "shield", 18)}<div><b>${waiting ? "Новые покупки ждут котировки" : r.buy_paused ? "Новые покупки остановлены" : r.updated ? "Контроль риска включён" : "Ожидается первая оценка риска"}</b>
       <small>${waiting ? "Нужна свежая оценка открытых позиций. После обновления котировок риск проверится автоматически; сбрасывать базу не нужно." : r.buy_paused ? esc(r.reason || "Достигнут предел просадки") + ". Открытые позиции сопровождаются; их убытки могут увеличить просадку." : `При просадке ${num(r.limit_pct)}% новые покупки останавливаются. Открытые позиции сопровождаются и могут увеличить просадку.`}</small></div></div>
     <dl><div title="${esc(r.definition || 'От наблюдаемого максимума с поправкой на переводы; не процент от текущего капитала')}"><dt>Просадка / предел</dt><dd class="${r.drawdown_latched ? "down" : ""}">${r.updated && !r.data_paused ? num(r.drawdown_pct, 1) + "%" : "—"} / ${num(r.limit_pct)}%</dd></div>
-      <div><dt>Максимум с поправкой на переводы</dt><dd>${r.updated ? usd(r.high_water) : "—"}</dd></div>
+      <div><dt>Максимум с поправкой на переводы</dt><dd>${r.updated && r.initialized !== false ? usd(r.high_water) : "—"}</dd></div>
       <div><dt>Испытание · занято / лимит</dt><dd>${trial.used == null ? "—" : usd(trial.used)} / ${trial.budget == null ? "—" : usd(trial.budget)}</dd></div></dl>
     ${r.drawdown_latched && !r.data_paused ? '<button type="button" class="btn btn-sm" data-risk-reset="portfolio">Пересмотреть базу риска</button>' : ""}</section>`;
 }
@@ -46,7 +46,7 @@ function riskSummary(d) {
 async function resetRisk(wallet, main, after) {
   const player = wallet && wallet !== "portfolio";
   const accepted = await confirmBox("Начать отсчёт риска заново?", player
-    ? "Наблюдаемый пик результата и базовая доля игрока будут пересчитаны по текущим данным. История копий сохранится. Если убыток уже превышает действующий предел, покупки останутся на паузе."
+    ? "Новый отсчёт результата начнётся от текущей точки; базовая доля будет пересчитана. Прежний убыток и история копий сохранятся. Другие лимиты и общая пауза автопилота продолжают действовать."
     : "Текущий капитал станет новой базой отсчёта просадки. Это снимет общую паузу новых покупок. Прошлый убыток и история операций сохранятся; лимит просадки начнёт действовать от новой базы.", "Принять новую базу", true);
   if (!accepted) return;
   try {
@@ -490,7 +490,7 @@ function settingsDialog(d, done) {
   dl.classList.add('ap-settings-modal', 'ap-settings-modal-v2');
   const form = $('#set-form', dl);
   const controls = GROUPS.flatMap(([, items]) => items);
-  const current = { group: 0, mode: 'primary', search: '', saving: false, confirming: false, count: 0 };
+  const current = { group: 0, mode: 'primary', search: '', saving: false, confirming: false, count: 0, saveMarkup: null };
   const readDraft = () => Object.fromEntries(controls.map(([key, , unit]) => [key, readSettingValue(form.elements.namedItem(key), unit)]));
   const option = (key) => form.elements.namedItem(key);
   const changed = () => settingChanges(GROUPS, saved, readDraft());
@@ -563,7 +563,13 @@ function settingsDialog(d, done) {
     });
     const save = $('#set-save', form);
     save.disabled = !current.count || current.saving;
-    save.innerHTML = current.saving ? `${icon('clock', 15)} Сохранение…` : `${icon('check', 15)} Сохранить${current.count ? ` · ${current.count}` : ''}`;
+    const saveMarkup = current.saving ? `${icon('clock', 15)} Сохранение…` : `${icon('check', 15)} Сохранить${current.count ? ` · ${current.count}` : ''}`;
+    // WebKit commits the focused number input before activating Save. Replacing the button's
+    // children during that change event can discard the pending click, even when text is unchanged.
+    if (saveMarkup !== current.saveMarkup) {
+      save.innerHTML = saveMarkup;
+      current.saveMarkup = saveMarkup;
+    }
     form.querySelectorAll('[data-set-mode]').forEach((button) => {
       const selected = button.dataset.setMode === current.mode;
       button.classList.toggle('cur', selected);
