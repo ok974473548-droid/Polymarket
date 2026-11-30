@@ -10,18 +10,28 @@ export const SETTING_RANGES = Object.freeze({
   loss_streak: [3, 20], recent_min_wr: [20, 90], max_drawdown_pct: [5, 90],
   inactive_days: [3, 90], rotation_margin: [5, 50], min_tenure_days: [3, 120],
   max_swaps_per_day: [1, 10], cooldown_days: [0, 365],
+  history_min_events: [5, 100], max_portfolio_drawdown_pct: [1, 50],
+  profit_giveback_pct: [5, 90], profit_activation_pct: [1, 50], profit_floor_usd: [0, 10000],
+  trial_budget_pct: [0, 50], preferred_horizon_days: [1, 365], reduction_pct: [10, 90],
+});
+export const SETTING_OPTIONS = Object.freeze({
+  history_window: ['auto', '7', '30', '90', '180'], retention_mode: ['profit', 'legacy'],
+  selection: ['skill', 'winrate'], cat_mode: ['off', 'soft', 'strict'], copy_mode: ['limit', 'market'],
 });
 export const INTEGER_SETTINGS = new Set([
   'active_count', 'bench_size', 'min_bets', 'min_recent', 'max_days_to_end',
   'limit_wait_min', 'cat_min_events', 'probation_days', 'probation_min_bets', 'early_days',
   'loss_streak', 'inactive_days', 'min_tenure_days', 'max_swaps_per_day', 'cooldown_days',
+  'history_min_events', 'preferred_horizon_days',
 ]);
 export const PRIMARY_SETTINGS = new Set([
   'active_count', 'bench_size', 'copy_pct', 'event_cap_pct',
   'selection', 'min_skill_edge', 'min_recent', 'max_slip', 'cat_mode',
   'copy_mode', 'limit_wait_min', 'copy_slip_pct', 'copy_slip', 'min_payout', 'min_leader_trade', 'max_days_to_end',
   'probation_days', 'probation_min_bets', 'allow_early', 'early_days', 'bootstrap',
-  'loss_streak', 'recent_min_wr', 'max_drawdown_pct', 'inactive_days', 'rotation', 'max_swaps_per_day',
+  'max_drawdown_pct', 'inactive_days', 'rotation', 'max_swaps_per_day',
+  'history_window', 'history_min_events', 'max_portfolio_drawdown_pct', 'profit_giveback_pct',
+  'trial_budget_pct', 'preferred_horizon_days', 'retention_mode', 'reduction_pct',
 ]);
 export const SETTING_GUIDES = Object.freeze({
   active_count: 'Число игроков, чьи покупки система может копировать одновременно.',
@@ -29,13 +39,13 @@ export const SETTING_GUIDES = Object.freeze({
   copy_pct: 'Доля средств, выделенных игроку, для одной новой копии. Не процент от общего баланса.',
   event_cap_pct: 'Общий предел себестоимости открытых копий одного события, даже если его торгуют разные игроки.',
   selection: 'Выбирает метод исторического отбора. Высокий процент выигрышей сам по себе не доказывает преимущество.',
-  min_skill_edge: 'Минимальное подтверждённое преимущество над ценой, выраженное в процентных пунктах.',
+  min_skill_edge: 'Минимальная модельная доходность копии с поправкой на объём истории. Историческая оценка не гарантирует будущий результат.',
   min_wr: 'Минимальная историческая доля выигравших копий в режиме отбора по выигрышам.',
   min_lb: 'Нижняя статистическая граница доли выигрышей (метод Уилсона).',
-  min_bets: 'Сколько разрешённых исходов нужно для оценки игрока в режиме доли выигрышей.',
+  min_bets: 'Минимум завершённых позиций в выбранном окне. Несколько позиций одного события не заменяют независимые наблюдения.',
   min_roi: 'Исторический порог результата на ставку. Не прогноз будущего дохода.',
   min_edge: 'Минимальное историческое превосходство над ценой контракта.',
-  max_top_share: 'Ограничивает влияние одной чрезвычайно прибыльной ставки на оценку игрока.',
+  max_top_share: 'Порог концентрации прибыли в лучшей ставке. В режиме доходности это предупреждение и снижение оценки, а не самостоятельное исключение прибыльного игрока.',
   min_recent: 'Минимум новых сделок за последние две недели, чтобы считать игрока активным.',
   max_slip: 'Максимально допустимое отклонение цены после сигнала при проверке игрока.',
   cat_mode: 'Решает, учитывать ли специализацию игрока по типам событий.',
@@ -49,20 +59,39 @@ export const SETTING_GUIDES = Object.freeze({
   min_leader_trade: 'Игнорировать сигналы об исходных сделках игрока меньше указанной суммы.',
   max_days_to_end: 'Игнорировать события, у которых слишком далёкий срок. 0 — без ограничения.',
   probation_days: 'Минимальное время наблюдения за игроком на скамейке.',
-  probation_min_bets: 'Сколько новых сделок игрок должен совершить для окончания испытания.',
-  allow_early: 'Разрешить досрочное включение готового кандидата, когда нет подходящей замены.',
+  probation_min_bets: 'В режиме доходности нужны завершённые события: действует больший минимум из этого значения и требования к истории. В прежнем режиме считаются новые позиции.',
+  allow_early: 'Разрешить досрочное включение кандидата с ограниченным бюджетом испытания, когда нет готовой замены.',
   early_days: 'Самый ранний день, когда досрочное включение возможно.',
-  bootstrap: 'Разрешить первоначальное заполнение пустого состава без полного испытания.',
-  loss_streak: 'После стольких проигрышей подряд игрок становится кандидатом на замену.',
-  recent_min_wr: 'Порог доли выигрышей в последних двадцати копиях, ниже которого возможно исключение.',
-  max_drawdown_pct: 'Максимальный убыток копий игрока относительно выделенной ему доли.',
+  bootstrap: 'Разрешить первый набор без полного наблюдения на скамейке. Новые игроки используют общий ограниченный бюджет испытания.',
+  loss_streak: 'Порог исключения в прежней политике. В режиме доходности серия проигрышей остаётся диагностикой и сама по себе не исключает игрока.',
+  recent_min_wr: 'Порог исключения в прежней политике. В режиме доходности доля выигрышей сама по себе не исключает игрока.',
+  max_drawdown_pct: 'Предельный убыток копий игрока относительно базовой доли. Останавливает новые покупки независимо от закрепления и числа закрытых копий.',
   inactive_days: 'Если игрок не совершает новых ставок указанное время, проверить его на замену.',
   rotation: 'Разрешить замену работающего игрока кандидатом с более сильной оценкой.',
   rotation_margin: 'Насколько баллов кандидат должен быть сильнее текущего игрока.',
   min_tenure_days: 'Минимальный срок в составе до обычной ротации.',
   max_swaps_per_day: 'Защита от слишком частого обновления состава.',
   cooldown_days: 'Пауза перед повторным рассмотрением выбывшего игрока.',
+  history_window: 'Период открытия позиций для исторической оценки. Авто выбирает объём данных, а не самый прибыльный отрезок. Результат учитывает только уже завершённые позиции.',
+  history_min_events: 'Минимальное число завершённых событий для оценки. Окна перекрываются: их наблюдения нельзя складывать.',
+  max_portfolio_drawdown_pct: 'Падение капитала от наблюдаемого максимума с поправкой на переводы. При превышении новые покупки останавливаются; открытые позиции сопровождаются и могут увеличить дальнейшую просадку.',
+  profit_giveback_pct: 'При потере этой доли значимой пиковой прибыли новые покупки останавливаются. На трети порога начинается наблюдение, на двух третях — уменьшение вложений. История сохраняется между включениями.',
+  profit_activation_pct: 'Защита прибыли включается после достижения этой доли базового капитала игрока и денежного минимума ниже.',
+  profit_floor_usd: 'Минимальная прибыль для включения её защиты. Действует больший порог: эта сумма или процент базовой доли.',
+  trial_budget_pct: 'Общий предел открытых вложений и ожидающих покупок всех игроков на испытании. Это доля всего капитала, а не каждого игрока.',
+  preferred_horizon_days: 'Предпочтительный срок до разрешения. Для более далёкого события размер новой копии уменьшается вдвое; жёсткий срок задаётся отдельно.',
+  retention_mode: 'Доходность учитывает результат собственных копий и риск. Прежняя политика оставлена для сравнения и может исключать прибыльного игрока по проценту побед.',
+  reduction_pct: 'На сколько процентов уменьшать новые вложения при ухудшении. На испытании применяется не больший размер копии. Открытые позиции продолжают сопровождаться.',
 });
+
+export function settingApplies(key, draft, dependency = '') {
+  if (['loss_streak', 'recent_min_wr'].includes(key) && draft.retention_mode !== 'legacy') return false;
+  return !dependency || ({
+    skill: draft.selection === 'skill', winrate: draft.selection === 'winrate',
+    limit: draft.copy_mode === 'limit', market: draft.copy_mode === 'market',
+    early: draft.allow_early, rotation: draft.rotation, category: draft.cat_mode !== 'off',
+  })[dependency] === true;
+}
 
 export function maxPriceForPayout(times) {
   const fee = (price) => 0.05 * price * (1 - price);
@@ -103,6 +132,7 @@ export function validateSettingDraft(groups, draft) {
       if (typeof value !== 'boolean') errors[key] = 'Нужно выбрать состояние переключателя.';
     } else if (unit === 'select') {
       if (typeof value !== 'string' || !value) errors[key] = 'Нужно выбрать вариант.';
+      else if (SETTING_OPTIONS[key] && !SETTING_OPTIONS[key].includes(value)) errors[key] = 'Выберите доступный вариант.';
     } else {
       const limits = SETTING_RANGES[key];
       if (!Number.isFinite(value)) errors[key] = 'Введите число.';
@@ -123,5 +153,9 @@ export function settingPreview(draft, account, share, oldActiveCount) {
   const cap = Number.isFinite(total) && total >= 0 ? total * draft.event_cap_pct / 100 : null;
   const size = draft.active_count === oldActiveCount && Number.isFinite(share)
     ? share * draft.copy_pct / 100 : null;
-  return { maxEventCost: cap, nextCopyAmount: size, needsShareRecalculation: draft.active_count !== oldActiveCount };
+  const trial = Number.isFinite(total) && total >= 0 && Number.isFinite(draft.trial_budget_pct)
+    ? total * draft.trial_budget_pct / 100 : null;
+  const reduced = size != null && Number.isFinite(draft.reduction_pct) ? size * (1 - draft.reduction_pct / 100) : null;
+  return { maxEventCost: cap, nextCopyAmount: size, trialBudget: trial, reducedCopyAmount: reduced,
+    needsShareRecalculation: draft.active_count !== oldActiveCount };
 }

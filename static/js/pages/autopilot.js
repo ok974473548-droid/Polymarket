@@ -4,7 +4,7 @@ import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emp
 import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
 import { header, needLogin } from "../layout.js";
 import { patchHTML, setText } from "../dom-update.js";
-import { PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
+import { PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
 
 const TABS = [["overview", "Обзор", "pilot"], ["team", "Команда", "users"], ["candidates", "Кандидаты", "search"],
   ["trades", "Сделки", "trend"], ["analytics", "Аналитика", "chart"], ["settings", "Настройки", "sliders"]];
@@ -16,6 +16,60 @@ const sp100 = (v, d = 1) => (v == null || !isFinite(v) ? "—" : (v > 0 ? "+" : 
 const days = (ts) => (ts ? Math.max(0, Math.floor((Date.now() / 1000 - ts) / 86400)) : 0);
 const playerName = (p) => p.name || short(p.wallet);
 const tone = (v, good, bad) => (v == null ? "" : v >= good ? "up" : v < bad ? "down" : "");
+const POLICY_STATES = { normal: ["Копируется", "badge-green"], watch: ["Наблюдение", "badge-gold"],
+  reduced: ["Вложения уменьшены", "badge-gold"], paused: ["Покупки на паузе", "badge-red"] };
+const GATE_ROLES = { hard: "Обязательный", ranking: "Влияет на оценку", warning: "Предупреждение", diagnostic: "Для наблюдения" };
+const policyState = (c) => c.risk?.data_paused && !c.risk?.pause_latched ? ["Ждём котировки", "badge-gold"]
+  : POLICY_STATES[c.risk?.state] || POLICY_STATES[c.frozen ? "paused" : "normal"];
+const lifetimeCopies = (c) => c.copies_lifetime || c.copies || {};
+const knownCopyPnl = (cp) => cp?.unvalued_positions > 0 ? null : cp?.pnl;
+const copyPnl = (cp) => knownCopyPnl(cp) == null ? "—" : (cp.valuation_complete === false ? "≈ " : "") + signedUsd(cp.pnl);
+const copyValuationNote = (cp) => cp?.unvalued_positions > 0 ? `Открытых позиций без котировки: ${num(cp.unvalued_positions)}`
+  : cp?.stale_positions > 0 ? `Позиций с устаревшей котировкой: ${num(cp.stale_positions)}. Оценка ожидает обновления`
+  : cp?.valuation_complete === false ? "Оценка открытых копий неполна"
+  : "Закрытые копии и текущая оценка открытых · все включения";
+
+function riskSummary(d) {
+  const r = d.risk;
+  if (!r) return "";
+  const trial = r.trial || {};
+  const waiting = r.data_paused && !r.drawdown_latched;
+  return `<section class="ap-policy-summary ${r.buy_paused ? "is-paused" : ""}" aria-label="Контроль риска">
+    <div class="ap-policy-status">${icon(r.buy_paused ? "pause" : "shield", 18)}<div><b>${waiting ? "Новые покупки ждут котировки" : r.buy_paused ? "Новые покупки остановлены" : r.updated ? "Контроль риска включён" : "Ожидается первая оценка риска"}</b>
+      <small>${waiting ? "Нужна свежая оценка открытых позиций. После обновления котировок риск проверится автоматически; сбрасывать базу не нужно." : r.buy_paused ? esc(r.reason || "Достигнут предел просадки") + ". Открытые позиции сопровождаются; их убытки могут увеличить просадку." : `При просадке ${num(r.limit_pct)}% новые покупки останавливаются. Открытые позиции сопровождаются и могут увеличить просадку.`}</small></div></div>
+    <dl><div title="${esc(r.definition || 'От наблюдаемого максимума с поправкой на переводы; не процент от текущего капитала')}"><dt>Просадка / предел</dt><dd class="${r.drawdown_latched ? "down" : ""}">${r.updated && !r.data_paused ? num(r.drawdown_pct, 1) + "%" : "—"} / ${num(r.limit_pct)}%</dd></div>
+      <div><dt>Максимум с поправкой на переводы</dt><dd>${r.updated ? usd(r.high_water) : "—"}</dd></div>
+      <div><dt>Испытание · занято / лимит</dt><dd>${trial.used == null ? "—" : usd(trial.used)} / ${trial.budget == null ? "—" : usd(trial.budget)}</dd></div></dl>
+    ${r.drawdown_latched && !r.data_paused ? '<button type="button" class="btn btn-sm" data-risk-reset="portfolio">Пересмотреть базу риска</button>' : ""}</section>`;
+}
+
+async function resetRisk(wallet, main, after) {
+  const player = wallet && wallet !== "portfolio";
+  const accepted = await confirmBox("Начать отсчёт риска заново?", player
+    ? "Наблюдаемый пик результата и базовая доля игрока будут пересчитаны по текущим данным. История копий сохранится. Если убыток уже превышает действующий предел, покупки останутся на паузе."
+    : "Текущий капитал станет новой базой отсчёта просадки. Это снимет общую паузу новых покупок. Прошлый убыток и история операций сохранятся; лимит просадки начнёт действовать от новой базы.", "Принять новую базу", true);
+  if (!accepted) return;
+  try {
+    await api("/api/autopilot/risk/reset", player ? { wallet } : {});
+    toast("Новая база риска сохранена. Следующие покупки проверяются по действующим ограничениям.", "good");
+    after?.();
+    refreshPage(main);
+  } catch (error) { toast(error.message, "bad"); }
+}
+
+function analysisNote(analysis) {
+  if (!analysis) return "";
+  const status = analysis.pending ? "пересчитывается" : analysis.sufficient ? `${num(analysis.events)} событий` : `мало данных: ${num(analysis.events)} событий`;
+  return `<div class="ap-analysis-note" title="${esc(analysis.reason || "")}">${icon("chart", 13)}<span>${analysis.selected_days} дн. · ${status}${analysis.partial ? " · частичная история" : ""}</span></div>`;
+}
+
+function analysisWindows(analysis) {
+  if (!analysis) return "";
+  return `<section class="ap-analysis-detail"><h3 class="sub-h">Период анализа: ${num(analysis.selected_days)} дней</h3>
+    <p>${esc(analysis.reason || "")}</p><p class="muted small">Позиции сгруппированы по дате открытия. Это оценка завершённых позиций выбранного периода, а не прибыль, полученная за эти дни. Окна перекрываются.</p>
+    ${analysis.windows?.length ? `<div class="tablewrap"><table class="table ap-window-table"><thead><tr><th>Окно</th><th class="num">Позиции</th><th class="num">События</th><th class="num">Модельная доходность</th><th>Данные</th></tr></thead><tbody>${analysis.windows.map((w) => `<tr class="${w.days === analysis.selected_days ? "is-selected" : ""}"><td>${num(w.days)} дн.${w.days === analysis.selected_days ? " · основное" : ""}</td><td class="num">${w.available ? num(w.bets) : "—"}</td><td class="num">${w.available ? num(w.events) : "—"}</td><td class="num ${tone(w.roi, 0.0001, 0)}">${w.available ? sp100(w.roi) : "—"}</td><td>${!w.available ? "Пересчёт" : w.sufficient ? "Данных достаточно" : "Недостаточно наблюдений"}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    <p class="muted small">${esc(analysis.model_costs?.label || "Историческая модель: оценочные комиссии и исполнение")}${analysis.partial ? ". История прочитана частично." : "."} ${analysis.as_of ? `Рассчитано ${dateTime(analysis.as_of)}.` : ""}</p></section>`;
+}
 
 export async function autopilotPage(main) {
   const $ = (selector, root = main) => root.querySelector(selector);
@@ -44,7 +98,7 @@ export async function autopilotPage(main) {
         <button class="btn" id="ap-settings">${icon("sliders", 15)} Настроить</button></div></section>
     <nav class="tabs ap-tabs">${TABS.map(([k, l, ic]) => `<a href="${withQuery({ tab: k === "overview" ? null : k, view: null, status: null })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${icon(ic, 15)} ${l}${
       k === "team" ? ` <span class="count">${d.players.active.length + d.players.bench.length}</span>` : ""}</a>`).join("")}</nav>
-    <div id="ap-tab"></div>`;
+    <div id="ap-policy-status">${riskSummary(d)}</div><div id="ap-tab"></div>`;
   $("#ap-on").onchange = async (e) => {
     try {
       await api("/api/autopilot/enable", { on: e.target.checked });
@@ -55,6 +109,10 @@ export async function autopilotPage(main) {
     }
   };
   $("#ap-settings").onclick = () => settingsDialog(d, () => refreshPage(main));
+  $("#ap-policy-status").onclick = (event) => {
+    const button = event.target.closest("[data-risk-reset]");
+    if (button) void resetRisk(button.dataset.riskReset, main);
+  };
   const host = $("#ap-tab");
   const drawTab = async (update = false) => {
     const renderer = { overview: overviewTab, team: teamTab, candidates: candidatesTab, trades: tradesTab, analytics: analyticsTab, settings: settingsTab }[tab];
@@ -72,6 +130,7 @@ export async function autopilotPage(main) {
     setText(main, ".ap-switch b", d.enabled ? "Работает" : "Выключен");
     patchHTML($(".ap-eyebrow"), `<i class="${d.enabled ? "on" : ""}"></i>${d.enabled ? "Система работает" : "Система на паузе"} · обновлено сейчас`);
     setText(main, ".ap-tabs .count", d.players.active.length + d.players.bench.length);
+    patchHTML($("#ap-policy-status"), riskSummary(d));
     await drawTab(true);
   });
 }
@@ -85,10 +144,10 @@ function moneyBar(a) {
 }
 
 function teamPreview(c) {
-  const cp = c.copies || {};
+  const cp = lifetimeCopies(c);
   return `<article class="ap-person" data-key="${c.wallet}"><a href="/traders/${c.wallet}">${avatar(c.wallet, c.image, c.name, 34)}<span><b>${esc(playerName(c))}</b>
-    <small>${c.frozen ? "Только продажи" : "Копируется"} · балл ${Math.round(c.score || 0)}</small></span></a>
-    <strong class="${(cp.pnl || 0) >= 0 ? "up" : "down"}">${signedUsd(cp.pnl || 0)}</strong></article>`;
+    <small>${policyState(c)[0]}${c.risk?.trial ? " · испытание" : ""}</small></span></a>
+    <strong title="${esc(copyValuationNote(cp))}" class="${tone(knownCopyPnl(cp), 0, 0)}">${copyPnl(cp)}</strong></article>`;
 }
 
 async function overviewTab(host, d, main, update = false) {
@@ -108,7 +167,7 @@ async function overviewTab(host, d, main, update = false) {
       <article class="card ap-metric"><span>Результат копий</span><b class="${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)}</b><small>${st.closed ? `${st.wins} из ${st.closed} решённых выиграны` : "Ждём первые результаты"}</small></article>
       <article class="card ap-metric"><span>Вложено в копии</span><b>${usd(a.invested)}</b><small>Себестоимость открытых позиций</small></article>
       <article class="card ap-metric"><span>Стоимость открытых копий</span><b>${usd(a.positions)}</b><small>${num(st.open)} копий · ${st.waiting ? `${num(st.waiting)} ждут цену` : "цены получены"}</small></article>
-      <article class="card ap-metric"><span>Открытый результат</span><b class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</b><small>Не зафиксирован · новая копия ${usd(copySize)}</small></article>
+      <article class="card ap-metric"><span>Открытый результат</span><b class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</b><small>Не зафиксирован · базовая копия до ограничений ${usd(copySize)}</small></article>
     </section>
     <section class="card ap-team-glance"><div class="ap-section-head"><div><span class="ap-card-label">${icon("users", 15)} Команда</span>
       <h2>${d.players.active.length} из ${s.active_count} мест занято</h2></div><a class="btn btn-sm" href="${withQuery({ tab: "team" })}">Открыть команду ${icon("right", 13)}</a></div>
@@ -183,13 +242,14 @@ function settingsTab(host, d, main, update = false) {
       <button class="btn btn-primary" id="ap-settings-page">${icon("sliders", 15)} Изменить настройки</button></div>
     <div class="ap-settings-overview">
       ${item("wallet", "Капитал", `${s.active_count} игроков · копия ${num(s.copy_pct)}%`, `До ${usd((a.total * s.event_cap_pct) / 100)} на одно событие`)}
-      ${item("trophy", "Отбор", s.selection === "skill" ? "Умение против цены" : "Доля выигрышей", `${s.min_recent} новых ставок за 14 дней, проскальзывание до ${cents(s.max_slip)}`)}
+      ${item("chart", "История", s.history_window === "auto" ? "Авто: 90 → 180 дней" : `${s.history_window} дней`, `От ${s.history_min_events} завершённых событий; окна 7 и 30 дней — для текущей формы`)}
+      ${item("trophy", "Отбор", s.selection === "skill" ? "Модельная доходность" : "Доля выигрышей", `${s.min_recent} новых ставок за 14 дней, проскальзывание до ${cents(s.max_slip)}`)}
       ${item("trend", "Исполнение", s.copy_mode === "limit" ? "По цене игрока" : "Сразу по рынку", s.copy_mode === "limit" ? `Лимитная заявка ждёт ${s.limit_wait_min} минут` : `Допуск ${cents(s.copy_slip)} и ${num(s.copy_slip_pct)}%`)}
-      ${item("users", "Испытание", `${s.probation_days} дней`, `Нужно ${s.probation_min_bets} новых ставок, мест на скамейке — ${s.bench_size}`)}
-      ${item("swap", "Замены", `До ${s.max_swaps_per_day} в сутки`, `После ${s.loss_streak} проигрышей подряд или ${s.inactive_days} дней без ставок`)}
-      ${item("shield", "Категории", { off: "Не учитываются", soft: "Мягкий режим", strict: "Строгий режим" }[s.cat_mode], `Оценка от ${s.cat_min_events} событий категории`)}</div>
-    <section class="card ap-settings-note">${icon("info", 18)}<div><b>Текущая конфигурация</b><p>Одна копия — ${usd((d.share * s.copy_pct) / 100)}. При выигрыше ставка должна вернуть не меньше ×${num(s.min_payout)}. Все сделки виртуальные.</p></div></section>`, { preserve: update ? [] : [] });
-  $("#ap-settings-page").onclick = () => settingsDialog(d, () => refreshPage(main || document.querySelector("#main")));
+      ${item("users", "Испытание", `До ${num(s.trial_budget_pct)}% капитала`, `Общий бюджет всех новых игроков · на скамейке ${s.probation_days} дней без вложений`)}
+      ${item("swap", "Удержание", s.retention_mode === "legacy" ? "Прежние правила" : "Результат собственных копий", s.retention_mode === "legacy" ? `Серия ${s.loss_streak} проигрышей и доля побед могут вызвать замену` : `До порога — наблюдение и снижение доли; возврат ${num(s.profit_giveback_pct)}% значимой прибыли → пауза покупок`)}
+      ${item("shield", "Общая просадка", `До ${num(s.max_portfolio_drawdown_pct)}%`, "От наблюдаемого максимума с поправкой на переводы; превышение приостанавливает покупки")}</div>
+    <section class="card ap-settings-note">${icon("info", 18)}<div><b>Текущая конфигурация</b><p>Базовая новая копия — до ${usd((d.share * s.copy_pct) / 100)}; состояние игрока и лимиты могут её уменьшить. Предпочтительный срок события — ${s.preferred_horizon_days} дней. Все сделки виртуальные.</p></div></section>`, { preserve: update ? [] : [] });
+  $("#ap-settings-page").onclick = () => settingsDialog(d, () => refreshPage(main));
 }
 
 // ------------------------------------------------------------------ first run
@@ -197,13 +257,13 @@ function intro(main, d) {
   const $ = (selector, root = main) => root.querySelector(selector);
   main.innerHTML = `<div class="ap-intro"><span class="gate-ic big">${icon("pilot", 28)}</span>
     <h1>Автопилот копирования</h1>
-    <p>Система сама находит трейдеров Polymarket, чьи ставки выгодно повторять, держит из них состав и меняет тех, кто начал проигрывать. Цель — копировать тех, кто выигрывает чаще, чем обещает цена, и только ставки, где выигрыш хотя бы в полтора раза больше вложенного.</p>
+    <p>Nebula оценивает трейдеров Polymarket, формирует команду и копирует сделки на виртуальный счёт. Отбор учитывает модельную доходность и качество данных, удержание — результат ваших копий. Риск ограничивает новые покупки независимо от рейтинга.</p>
     <ol class="ap-steps">
-      <li><b>Отбор по истории</b><span>Для каждого кандидата считается, выигрывали бы ваши копии его ставок чаще, чем обещала цена, с задержкой и комиссией, и не удача ли это. Учитываются и проигрыши, которые Polymarket оставляет «открытыми».</span></li>
+      <li><b>Отбор по истории</b><span>Модель оценивает доходность копирования после издержек и достаточность завершённых событий. Учитываются и разрешённые убыточные позиции, которые источник оставляет «открытыми».</span></li>
       <li><b>Испытание на скамейке</b><span>Новые игроки две недели проверяются без денег на своих свежих ставках.</span></li>
       <li><b>Состав и замены</b><span>${d.defaults.active_count} игроков делят общий бюджет. Серия проигрышей, падение доли выигрышей или убыток — и место занимает лучший со скамейки.</span></li></ol>
     <button class="btn btn-primary btn-lg" id="ap-start">${icon("bolt", 16)} Включить автопилот</button>
-    <p class="muted small">Деньги виртуальные. Поиск проверяет тысячи кошельков из рейтингов Polymarket. Игроков с доказанным умением немного, поэтому состав заполняется постепенно: первые — через полчаса-час, полностью — за несколько часов.</p></div>`;
+    <p class="muted small">Деньги виртуальные. Поиск проверяет кошельки из рейтингов Polymarket в фоне. Состав заполняется по мере появления кандидатов, проходящих ваши правила; недостаток данных виден в их оценке.</p></div>`;
   $("#ap-start").onclick = () => enableDialog(d, () => refreshPage(main));
 }
 
@@ -269,16 +329,21 @@ function transferDialog(a, done) {
 
 // ------------------------------------------------------------------ settings
 const GROUPS = [
-  ["Состав и деньги", [
-    ["active_count", "Игроков в составе", "", 1], ["bench_size", "Мест на скамейке", "", 1],
-    ["copy_pct", "Копия ставки, % доли игрока", "%", 1], ["event_cap_pct", "Лимит на одно событие, % бюджета", "%", 1]]],
+  ["Капитал и обязательный риск", [
+    ["active_count", "Игроков в составе", "", 1], ["copy_pct", "Одна копия, % доли игрока", "%", 1],
+    ["max_portfolio_drawdown_pct", "Просадка всего автопилота, до", "%", 1],
+    ["event_cap_pct", "Лимит одного события, % капитала", "%", 1],
+    ["max_drawdown_pct", "Убыток игрока, % базовой доли", "%", 1]]],
+  ["Период и достаточность истории", [
+    ["history_window", "Период анализа", "select"], ["history_min_events", "Завершённых событий для оценки, от", "", 1],
+    ["min_bets", "Завершённых позиций в окне, от", "", 1], ["min_recent", "Новых ставок за 14 дней, от", "", 1]]],
   ["Отбор игроков", [
     ["selection", "Как отбирать", "select"],
-    ["min_skill_edge", "Доходность сверх цены, от", "%", 0.5, "skill"],
+    ["min_skill_edge", "Модельная доходность с поправкой, от", "%", 0.5, "skill"],
     ["min_wr", "Доля выигрышей копий, от", "%", 1, "winrate"], ["min_lb", "Надёжная граница (Уилсон), от", "%", 1, "winrate"],
-    ["min_bets", "Решённых ставок за 180 дней, от", "", 1, "winrate"], ["min_roi", "Доходность на ставку, от", "%", 0.5, "winrate"],
-    ["min_edge", "Преимущество над ценой, от", "$", 0.005, "winrate"], ["max_top_share", "Доля прибыли от лучшей ставки, до", "%", 1],
-    ["min_recent", "Новых ставок за 14 дней, от", "", 1], ["max_slip", "Проскальзывание, до", "$", 0.005],
+    ["min_roi", "Доходность на ставку, от", "%", 0.5, "winrate"],
+    ["min_edge", "Преимущество над ценой, от", "$", 0.005, "winrate"], ["max_top_share", "Порог концентрации прибыли", "%", 1],
+    ["max_slip", "Проскальзывание, до", "$", 0.005],
     ["cat_mode", "Категории", "select"], ["cat_min_events", "Событий в категории для оценки, от", "", 1]]],
   ["Что копировать и как", [
     ["copy_mode", "Как покупать копию", "select"],
@@ -286,34 +351,49 @@ const GROUPS = [
     ["copy_slip_pct", "Копия дороже игрока, % цены, не больше", "%", 0.5, "market"],
     ["copy_slip", "Копия дороже игрока, $, не больше", "$", 0.005, "market"],
     ["min_payout", "Выигрыш при успехе, не меньше", "x", 0.1], ["price_min", "Цена ставки, от", "$", 0.01],
-    ["min_leader_trade", "Сделка игрока, от", "$", 1], ["max_days_to_end", "До разрешения рынка, дней (0 — без лимита)", "", 1]]],
-  ["Испытание на скамейке", [
-    ["probation_days", "Срок испытания, дней", "", 1], ["probation_min_bets", "Новых ставок за испытание, от", "", 1],
+    ["min_leader_trade", "Сделка игрока, от", "$", 1], ["preferred_horizon_days", "Предпочтительный срок события, дней", "", 1],
+    ["max_days_to_end", "Жёсткий срок, дней (0 — без лимита)", "", 1]]],
+  ["Новые игроки и испытание", [
+    ["bench_size", "Мест на скамейке", "", 1], ["trial_budget_pct", "Общий бюджет испытания, % капитала", "%", 1],
+    ["probation_days", "Срок испытания, дней", "", 1], ["probation_min_bets", "Наблюдений для завершения испытания, от", "", 1],
     ["allow_early", "Брать досрочно, если готовых нет", "bool"], ["early_days", "Досрочно — после дней на скамейке", "", 1],
     ["bootstrap", "Первый набор состава без испытания", "bool"]]],
-  ["Замена отстающих", [
+  ["Удержание, прибыль и замены", [
+    ["retention_mode", "Политика удержания", "select"],
+    ["profit_giveback_pct", "Пауза при возврате пиковой прибыли", "%", 1],
+    ["profit_activation_pct", "Защищать прибыль от % базовой доли", "%", 1],
+    ["profit_floor_usd", "Защищать прибыль не меньше", "$", 1],
+    ["reduction_pct", "Сокращать новые вложения на", "%", 1],
     ["loss_streak", "Проигрышей подряд", "", 1], ["recent_min_wr", "Доля выигрышей последних 20 копий, ниже", "%", 1],
-    ["max_drawdown_pct", "Убыток копий игрока, % его доли", "%", 1], ["inactive_days", "Нет новых ставок, дней", "", 1],
+    ["inactive_days", "Нет новых ставок, дней", "", 1],
     ["rotation", "Ротация на более сильных со скамейки", "bool"], ["rotation_margin", "Ротация, если сильнее на баллов", "", 1],
     ["min_tenure_days", "Ротация не раньше, дней в составе", "", 1], ["max_swaps_per_day", "Замен в сутки, не больше", "", 1],
     ["cooldown_days", "Выбывший может вернуться через, дней", "", 1]]],
 ];
 const GROUP_META = [
-  ["wallet", "Состав", "Капитал и размер копии"],
+  ["shield", "Капитал и риск", "Обязательные ограничения"],
+  ["chart", "История", "Период и качество данных"],
   ["trophy", "Отбор", "Кого считать сильным"],
   ["trend", "Исполнение", "Какие ставки копировать"],
-  ["clock", "Испытание", "Проверка без денег"],
-  ["swap", "Замены", "Когда обновлять состав"],
+  ["clock", "Испытание", "Общий бюджет новых игроков"],
+  ["swap", "Удержание", "Прибыль, снижение доли, замены"],
 ];
 
 // choices: value, label, what it means
 const CHOICES = {
+  history_window: [["auto", "Автоматически (рекомендуется)", "Основная оценка — 90 дней. При недостатке завершённых наблюдений окно расширяется до 180 дней; 7 и 30 дней служат для наблюдения за изменениями. Самый прибыльный период не выбирается."],
+    ["7", "7 дней", "Короткое окно быстрее отражает изменения, но часто содержит недостаточно завершённых событий."],
+    ["30", "30 дней", "Оценка позиций, открытых в последний месяц. Незавершённые позиции показаны отдельно."],
+    ["90", "90 дней", "Фиксированное основное окно: последние 90 дней открытия позиций."],
+    ["180", "180 дней", "Больше истории для редких решений; старые результаты могут слабее описывать текущее поведение."]],
+  retention_mode: [["profit", "Результат копий и риск (рекомендуется)", "Низкий процент побед не исключает прибыльного игрока. При ухудшении сначала сокращаются новые вложения; обязательный риск может сразу остановить покупки."],
+    ["legacy", "Прежняя политика — для сравнения", "Возвращает исключение по серии проигрышей и проценту побед. Прибыльный игрок тоже может выбыть. Ограничения риска, бюджет испытания и уменьшение новых вложений продолжают действовать."]],
   cat_mode: [["off", "Без учёта категорий", "Игрок оценивается в целом, копируются его ставки во всех категориях."],
-    ["soft", "Мягко: кроме слабых категорий", "Не копируются ставки в категориях, где копии игрока проигрывают цене. В категориях, где данных мало, — только если умение игрока доказано в целом. В состав попадают и узкие специалисты: сильные хотя бы в одной категории."],
-    ["strict", "Строго: только сильные категории", "Копируются только ставки в категориях, где умение игрока доказано (10+ событий, проверка на удачу по всем парам «игрок × категория»). Копий меньше."]],
-  selection: [["skill", "Умение против цены (рекомендуется)", "Игрок выигрывает чаще, чем обещала цена его ставок, и это не удача: проверено поправкой на сотни сравнений. Покупатель дорогих исходов с 90% выигрышей сюда не проходит — у него выигрывает цена, а не умение."],
+    ["soft", "Мягко: кроме слабых категорий", "Не копируются ставки в категориях со слабой модельной оценкой. При недостатке данных категории используется общая оценка игрока. Отбор могут пройти и узкие специалисты."],
+    ["strict", "Строго: только сильные категории", "Копируются только категории, прошедшие модельную оценку при достаточном числе событий. Минимум событий задаётся ниже. Копий будет меньше."]],
+  selection: [["skill", "Модельная доходность (рекомендуется)", "Оценка доходности копии после модельных издержек с поправкой на объём истории и число сравнений. Это статистический фильтр, а не доказательство будущей прибыли."],
     ["winrate", "Доля выигрышей копий (как до 1.10)", "Отбор по доле выигрышных копий и надёжной границе. Выбирает в основном покупателей дорогих исходов."]],
-  copy_mode: [["limit", "Лимитная по цене игрока (рекомендуется)", "Заявка по цене игрока ждёт несколько минут: сразу после его покупки дешёвые предложения выкуплены, но часто возвращаются. Что не исполнилось — снимается. По истории 1 512 кошельков: +6,3% на копию против +1,5% у покупки сразу, исполняется около 40% копий."],
+  copy_mode: [["limit", "Лимитная по цене игрока", "Заявка ждёт указанную цену ограниченное время. Цена может не вернуться, поэтому часть сигналов останется без исполнения. При паузе новые покупки снимаются."],
     ["market", "Сразу по рынку", "Покупка сразу, но не дороже допуска: в долларах и в процентах цены игрока (срабатывает меньший)."]],
 };
 
@@ -322,7 +402,8 @@ const payoutPrice = maxPriceForPayout;
 const MONEY_HINTS = {
   copy_pct: (v, d) => `Сейчас одна копия — ${usd((d.share * v) / 100)} (доля игрока ${usd(d.share)})`,
   event_cap_pct: (v, d) => `Не больше ${usd(((d.account?.total || 0) * v) / 100)} на одно событие`,
-  min_payout: (v) => v > 1 ? `Копия $10 при выигрыше вернёт не меньше ${usd(10 * v)}: копируются покупки до ${cents(payoutPrice(v))} за акцию (с комиссией)` : "",
+  trial_budget_pct: (v, d) => `Для всех игроков на испытании вместе — до ${usd(((d.account?.total || 0) * v) / 100)}`,
+  min_payout: (v) => v > 1 ? `Для копии $10 целевая полная выплата при успехе — ${usd(10 * v)}: порог входа ${cents(payoutPrice(v))} за акцию с оценочной комиссией` : "",
 };
 
 // The player's skill by category: what is copied and why (1.16.0)
@@ -338,13 +419,14 @@ function catTable(rows) {
 }
 
 function settingsDialog(d, done) {
-  const saved = d.settings;
+  const saved = { ...d.defaults, ...d.settings };
   const groupDescription = [
-    'Сколько игроков может торговать и какая часть капитала приходится на новые копии.',
+    'Размер копии и пределы риска. Закрепление игрока и лимит замен не отменяют эти ограничения.',
+    'Окна содержат позиции по дате открытия. Их результат не равен прибыли, заработанной за эти календарные дни.',
     'Как выбирать игроков: оценка по истории, активность и специализация.',
     'Какие сигналы разрешено повторять и как ограничивать цену входа.',
-    'Когда кандидат готов перейти из наблюдения в действующий состав.',
-    'При каких условиях игрок уходит из состава и кто может его заменить.',
+    'На скамейке — наблюдение без вложений; после включения новые игроки делят ограниченный бюджет испытания.',
+    'Главное — результат ваших копий. Ограничение новых покупок сохраняет сопровождение уже открытых позиций.',
   ];
   const dependentOn = (key, mode) => mode || ({
     early_days: 'early', cat_min_events: 'category', rotation_margin: 'rotation', min_tenure_days: 'rotation',
@@ -370,6 +452,7 @@ function settingsDialog(d, done) {
       <span class="apf-title"><span>${esc(label)}</span><em data-dirty-dot="${key}" hidden>Изменено</em></span>
       ${input}
       <span class="apf-description">${esc(help)}</span>
+      ${['loss_streak', 'recent_min_wr'].includes(key) ? '<span class="apf-inactive-note">Применяется только в прежней политике удержания</span>' : ''}
       ${unit === 'select' ? `<span class="apf-option-description" data-hint="${key}"></span>` : ''}
       ${MONEY_HINTS[key] ? `<span class="apf-money-hint" data-money="${key}"></span>` : ''}
       ${note}
@@ -385,7 +468,8 @@ function settingsDialog(d, done) {
       <div class="apf-impact" aria-label="Влияние настроек на капитал">
         <div><small>Капитал автопилота</small><strong>${usd(d.account?.total)}</strong><span>Виртуальные средства</span></div>
         <div><small>Размер новой копии</small><strong id="set-impact-copy">—</strong><span id="set-impact-copy-note">От доли одного игрока</span></div>
-        <div><small>Предел на событие</small><strong id="set-impact-cap">—</strong><span>От капитала автопилота</span></div></div>
+        <div><small>Предел на событие</small><strong id="set-impact-cap">—</strong><span>От капитала автопилота</span></div>
+        <div><small>Бюджет испытания</small><strong id="set-impact-trial">—</strong><span>Общий для всех новых игроков</span></div></div>
       <div class="apf-toolbar"><label class="apf-search">${icon('search', 17)}<input type="search" id="set-search" placeholder="Найти параметр: копия, испытание, замены…" autocomplete="off" aria-label="Поиск по настройкам"></label>
         <div class="apf-mode" aria-label="Количество параметров"><button type="button" class="cur" data-set-mode="primary" aria-pressed="true">Основные</button><button type="button" data-set-mode="all" aria-pressed="false">Все параметры</button></div></div>
     </header>
@@ -433,17 +517,11 @@ function settingsDialog(d, done) {
       const key = el.dataset.fieldKey;
       const group = Number(el.dataset.fieldGroup);
       const dep = el.dataset.dependency;
-      const relevant = !dep || (
-        dep === 'skill' && draft.selection === 'skill' ||
-        dep === 'winrate' && draft.selection === 'winrate' ||
-        dep === 'limit' && draft.copy_mode === 'limit' ||
-        dep === 'market' && draft.copy_mode === 'market' ||
-        dep === 'early' && draft.allow_early ||
-        dep === 'rotation' && draft.rotation ||
-        dep === 'category' && draft.cat_mode !== 'off'
-      );
-      const show = relevant && (current.mode === 'all' || el.dataset.primary === '1' || !!search) && (!search || el.dataset.search.includes(search));
+      const relevant = settingApplies(key, draft, dep);
+      const legacyDiagnostic = ['loss_streak', 'recent_min_wr'].includes(key);
+      const show = (relevant || legacyDiagnostic) && (current.mode === 'all' || el.dataset.primary === '1' || !!search) && (!search || el.dataset.search.includes(search));
       el.hidden = !show;
+      el.classList.toggle('apf-inactive', !relevant);
       if (show) groupsFound[group]++;
       const dirty = Object.hasOwn(diff, key);
       if (dirty) groupChanged[group]++;
@@ -475,10 +553,14 @@ function settingsDialog(d, done) {
     $('#set-impact-copy', form).textContent = preview.nextCopyAmount == null ? 'После пересмотра' : usd(preview.nextCopyAmount);
     $('#set-impact-copy-note', form).textContent = preview.needsShareRecalculation ? 'Изменится распределение доли игроков' : 'При неизменной доле игрока';
     $('#set-impact-cap', form).textContent = preview.maxEventCost == null ? '—' : usd(preview.maxEventCost);
+    $('#set-impact-trial', form).textContent = preview.trialBudget == null ? '—' : usd(preview.trialBudget);
     $('#set-dirty', form).textContent = current.count ? `Изменено параметров: ${current.count}` : 'Изменений нет';
     $('#set-dirty-header', form).textContent = current.count ? `${current.count} не сохранено` : 'Все изменения сохранены';
     $('#set-dirty-header', form).classList.toggle('apf-has-changes', current.count > 0);
     form.querySelectorAll('input, select, button').forEach((control) => { control.disabled = current.saving; });
+    form.querySelectorAll('[data-set-field]').forEach((el) => {
+      option(el.dataset.fieldKey).disabled = current.saving || !settingApplies(el.dataset.fieldKey, draft, el.dataset.dependency);
+    });
     const save = $('#set-save', form);
     save.disabled = !current.count || current.saving;
     save.innerHTML = current.saving ? `${icon('clock', 15)} Сохранение…` : `${icon('check', 15)} Сохранить${current.count ? ` · ${current.count}` : ''}`;
@@ -591,42 +673,55 @@ function scoreRing(score) {
 }
 
 function activeCard(c, s) {
-  const pr = c.profile || {}, cp = c.copies || {};
+  const pr = c.profile || {}, cp = lifetimeCopies(c), episode = c.copies_episode;
+  const risk = Number.isFinite(c.risk?.multiplier) ? c.risk : null;
+  const [status, statusClass] = policyState(c);
   const used = c.share ? Math.min(100, (c.used / c.share) * 100) : 0;
   return `<article class="card pl-card ${c.warnings?.length ? "warn" : ""}" data-key="${c.wallet}">
     <div class="pl-head">${avatar(c.wallet, c.image, c.name, 40)}<div class="pl-id"><a href="/traders/${c.wallet}"><b>${esc(playerName(c))}</b></a>
       <small>${esc(c.kind_label || "")} · в составе ${days(c.active_since)} дн.</small>
-      <div class="pl-badges">${c.pinned ? `<span class="badge badge-gold">${icon("pin", 12)} Закреплён</span>` : ""}${c.early ? '<span class="badge badge-gray">Досрочно</span>' : ""}${c.manual ? '<span class="badge badge-gray">Вручную</span>' : ""}${c.recounting ? '<span class="badge badge-gray" title="Оценка пересчитывается по новым правилам отбора">Пересчёт</span>' : ""}${c.frozen ? `<span class="badge badge-red" title="${esc(c.reason || "Не проходит отбор")}: новые покупки не копируются, продажи — да. Игрок уйдёт, когда на скамейке появится замена.">Только продажи</span>` : ""}</div></div>
+      <div class="pl-badges"><span class="badge ${statusClass}">${status}</span>${risk?.trial ? '<span class="badge badge-gray">Испытание с лимитом</span>' : ""}${c.pinned ? `<span class="badge badge-gold" title="Защищён от ротации, ограничения риска продолжают действовать">${icon("pin", 12)} Закреплён</span>` : ""}${c.recounting ? '<span class="badge badge-gray" title="Оценка пересчитывается по новым правилам">Пересчёт</span>' : ""}</div></div>
       ${scoreRing(c.score)}</div>
+    <div class="pl-copy-result"><span>Ваш результат за всё время</span><strong class="${tone(knownCopyPnl(cp), 0, 0)}">${copyPnl(cp)}</strong>
+      <small>${copyValuationNote(cp)}</small></div>
+    ${risk?.reason ? `<div class="pl-policy-reason">${icon(risk.state === "paused" ? "pause" : "info", 14)}<span>${esc(risk.reason)}</span></div>` : ""}
     <dl class="pl-stats">
-      <div><dt>Выигрыши копий по истории</dt><dd>${p100(pr.wr)} <small>надёжно ≥ ${p100(pr.lb)}</small></dd></div>
-      <div><dt>Доходность на ставку</dt><dd class="${tone(pr.roi, 0.0001, 0)}">${sp100(pr.roi)}</dd></div>
-      <div><dt>Решённых ставок</dt><dd>${num(pr.n)} <small>ср. вход ${cents(pr.avg_entry)}</small></dd></div>
-      <div><dt>Копии автопилота</dt><dd>${cp.closed ? `${cp.wins}–${cp.losses} <small>${p100(cp.wr)}</small>` : '<small class="muted">ещё нет решённых</small>'}</dd></div>
-      <div><dt>Результат копий</dt><dd class="${(cp.pnl || 0) >= 0 ? "up" : "down"}">${signedUsd(cp.pnl || 0)}</dd></div>
+      <div><dt>Зафиксировано</dt><dd class="${tone(cp.realized, 0, 0)}">${cp.realized == null ? "—" : signedUsd(cp.realized)}</dd></div>
+      <div><dt>Текущее включение${episode?.history_quality === "legacy_aggregate" ? " · архив" : ""}</dt><dd class="${tone(knownCopyPnl(episode), 0, 0)}">${copyPnl(episode)}</dd></div>
+      <div><dt>Новые вложения</dt><dd>${risk ? `${num(risk.multiplier * 100)}%` : c.frozen ? "Пауза" : "100%"}<small> от базовой копии</small></dd></div>
       <div><dt>Занято доли</dt><dd><div class="share-bar"><i style="width:${used}%"></i></div><small>${usd(c.used)} из ${usd(c.share)}</small></dd></div></dl>
+    ${analysisNote(c.analysis || pr.analysis)}
+    <div class="pl-diagnostic"><span>Историческая модель: ${sp100(pr.roi)} на позицию</span><span>Ваши копии: ${num(cp.closed || 0)} закрыто · ${p100(cp.wr)} прибыльных</span>
+      ${risk?.trial ? `<span>Испытание: ${num(risk.trial_events)} / ${num(risk.trial_need_events)} событий</span>` : ""}
+      ${risk?.profit_protected ? `<span>Возврат от пика: ${num(risk.giveback_pct, 1)}% · предел ${num(s.profit_giveback_pct)}%</span>` : ""}</div>
+    ${episode?.history_quality === "legacy_aggregate" ? '<p class="pl-legacy-note">Старые копии могли объединять несколько включений. Их распределение по эпизодам неполно.</p>' : ""}
     ${c.warnings?.length ? `<div class="pl-warn">${icon("alert", 14)} ${c.warnings.map(esc).join(" · ")}</div>` : ""}
     <div class="pl-actions"><button class="btn btn-sm" data-detail="${c.wallet}">${icon("info", 14)} Почему выбран</button>
       <button class="btn btn-sm" data-act="${c.pinned ? "unpin" : "pin"}" data-w="${c.wallet}">${icon("pin", 14)} ${c.pinned ? "Открепить" : "Закрепить"}</button>
       <button class="btn btn-sm" data-act="replace" data-w="${c.wallet}">${icon("swap", 14)} Заменить</button>
+      ${risk?.pause_latched && !risk.data_paused ? `<button class="btn btn-sm" data-risk-reset="${c.wallet}">База риска</button>` : ""}
       <button class="btn btn-sm btn-danger-ghost" data-act="ban" data-w="${c.wallet}" title="Исключить навсегда">${icon("ban", 14)}</button></div></article>`;
 }
 
 function benchCard(c, s) {
   const pr = c.probation || {}, sh = pr.shadow || {}, pf = c.profile || {};
   const dayPct = Math.min(100, ((pr.days || 0) / (pr.need_days || s.probation_days)) * 100);
-  const betPct = Math.min(100, ((sh.new || 0) / (pr.need_bets || s.probation_min_bets)) * 100);
+  const profitMode = s.retention_mode !== "legacy";
+  const observed = profitMode ? sh.completed_events || 0 : sh.new || 0;
+  const need = profitMode ? pr.need_events || Math.max(s.probation_min_bets, s.history_min_events) : pr.need_bets || s.probation_min_bets;
+  const betPct = Math.min(100, (observed / need) * 100);
   const label = pr.ready ? '<span class="badge badge-green">Готов войти в состав</span>' : pr.early_ok ? '<span class="badge badge-gold">Можно досрочно</span>' : '<span class="badge badge-gray">Испытание</span>';
   return `<article class="card pl-card bench" data-key="${c.wallet}">
     <div class="pl-head">${avatar(c.wallet, c.image, c.name, 40)}<div class="pl-id"><a href="/traders/${c.wallet}"><b>${esc(playerName(c))}</b></a>
       <small>${esc(c.kind_label || "")} · на скамейке ${days(c.bench_since)} дн.</small><div class="pl-badges">${label}${c.manual ? '<span class="badge badge-gray">Вручную</span>' : ""}${c.recounting ? '<span class="badge badge-gray" title="Оценка пересчитывается по новым правилам отбора">Пересчёт</span>' : ""}</div></div>
       ${scoreRing(c.score)}</div>
     <div class="probation"><div><span>Срок</span><div class="share-bar"><i style="width:${dayPct}%"></i></div><small>${Math.floor(pr.days || 0)} из ${pr.need_days || s.probation_days} дн.</small></div>
-      <div><span>Новые ставки</span><div class="share-bar"><i style="width:${betPct}%"></i></div><small>${sh.new || 0} из ${pr.need_bets || s.probation_min_bets}</small></div></div>
+      <div><span>${profitMode ? "Завершённые события" : "Новые ставки"}</span><div class="share-bar"><i style="width:${betPct}%"></i></div><small>${observed} из ${need}</small></div></div>
     <dl class="pl-stats">
-      <div><dt>По истории</dt><dd>${p100(pf.wr)} <small>надёжно ≥ ${p100(pf.lb)}</small></dd></div>
-      <div><dt>На испытании</dt><dd>${sh.decided ? `${sh.wins} из ${sh.decided} <small>${p100(sh.wr)}</small>` : '<small class="muted">нет решённых</small>'}</dd></div>
-      <div><dt>Теневые копии</dt><dd class="${tone(sh.roi_all, 0.0001, 0)}">${sp100(sh.roi_all)} <small>${sh.open || 0} открытых</small></dd></div></dl>
+      <div><dt>Историческая модель</dt><dd class="${tone(pf.roi, 0.0001, 0)}">${sp100(pf.roi)} <small>на позицию</small></dd></div>
+      <div><dt>Завершено на испытании</dt><dd>${num(sh.decided || 0)} <small>позиций</small></dd></div>
+      <div><dt>Теневая оценка</dt><dd class="${tone(sh.roi_all, 0.0001, 0)}">${sp100(sh.roi_all)} <small>${sh.open || 0} открытых</small></dd></div></dl>
+    ${analysisNote(c.analysis || pf.analysis)}
     <div class="pl-actions"><button class="btn btn-sm" data-detail="${c.wallet}">${icon("info", 14)} Подробнее</button>
       <button class="btn btn-sm" data-act="promote" data-w="${c.wallet}">${icon("arrow", 14)} В состав сейчас</button>
       <button class="btn btn-sm" data-act="remove" data-w="${c.wallet}">${icon("x", 14)} Убрать</button>
@@ -660,7 +755,7 @@ function benchTab(host, d, main, update = false) {
 }
 
 // ------------------------------------------------------------------ candidates
-const CAND_SORTS = { score: (r) => r.score, wr: (r) => r.wr ?? -1, lb: (r) => r.lb ?? -1, roi: (r) => r.roi ?? -9, n: (r) => r.n, new: (r) => r.new_14d,
+const CAND_SORTS = { score: (r) => r.score, wr: (r) => r.wr ?? -1, lb: (r) => r.lb ?? -1, roi: (r) => r.roi ?? -9, n: (r) => r.n, events: (r) => r.analysis?.events || 0, new: (r) => r.new_14d,
   slip: (r) => -(r.slip ?? 9), excess: (r) => r.skill_excess ?? -9, skill: (r) => r.skill_edge ?? -9 };
 
 async function candidatesTab(host, d, main, update = false) {
@@ -701,13 +796,13 @@ async function candidatesTab(host, d, main, update = false) {
     const stateLabel = { active: '<span class="badge badge-green">В составе</span>', bench: '<span class="badge badge-gold">На скамейке</span>',
       retired: '<span class="badge badge-gray">Выбыл</span>', banned: '<span class="badge badge-red">Исключён</span>' };
     const skill = d.settings.selection === "skill";
-    const mid = skill ? `${th("excess", "Чаще цены")}${th("skill", "Сверх цены")}` : `${th("lb", "Надёжно")}${th("roi", "Доходность")}`;
+    const mid = skill ? `${th("events", "Событий")}${th("skill", "Модельная оценка")}` : `${th("lb", "Надёжно")}${th("roi", "Доходность")}`;
     const midCells = (r) => skill
-      ? `<td class="num ${tone(r.skill_excess, 0.0001, 0)}" title="Насколько чаще выигрывает, чем обещала цена (п. п.)">${r.skill_excess == null ? "—" : sp100(r.skill_excess)}</td>
-         <td class="num ${tone(r.skill_edge, 0.0001, 0)}" title="Доходность копии сверх цены, с поправкой на объём истории">${r.skill_edge == null ? "—" : sp100(r.skill_edge)}</td>`
+      ? `<td class="num">${r.analysis ? num(r.analysis.events) : "—"}</td>
+         <td class="num ${tone(r.skill_edge, 0.0001, 0)}" title="Историческая доходность копии с поправкой на объём истории; не прогноз">${r.skill_edge == null ? "—" : sp100(r.skill_edge)}</td>`
       : `<td class="num">${p100(r.lb)}</td><td class="num ${tone(r.roi, 0.0001, 0)}">${sp100(r.roi)}</td>`;
     patchHTML($("#c-table"), rows.length ? `<table class="table table-tight"><thead><tr><th>Игрок</th><th>Тип</th>${th("n", "Ставок")}${th("wr", "Выигрыши")}${mid}${th("new", "Новых 14 дн")}${th("slip", "Проскальз.")}${th("score", "Балл")}<th>Отбор</th><th></th></tr></thead><tbody>
-      ${rows.map((r) => `<tr data-key="${esc(r.wallet)}"><td><a class="trader-cell" href="/traders/${r.wallet}">${avatar(r.wallet, r.image, r.name, 26)}<span>${esc(playerName(r))}</span></a></td>
+      ${rows.map((r) => `<tr data-key="${esc(r.wallet)}"><td><a class="trader-cell" href="/traders/${r.wallet}">${avatar(r.wallet, r.image, r.name, 26)}<span>${esc(playerName(r))}${r.analysis ? `<small title="${esc(r.analysis.reason)}">${r.analysis.selected_days} дн. · ${r.analysis.sufficient ? "данных достаточно" : "мало данных"}</small>` : ""}</span></a></td>
         <td class="small">${esc(r.kind_label)}</td><td class="num">${num(r.n)}</td><td class="num">${p100(r.wr)}</td>
         ${midCells(r)}<td class="num">${num(r.new_14d)}</td>
         <td class="num">${r.slip == null ? "—" : cents(r.slip)}</td><td class="num"><b>${Math.round(r.score)}</b></td>
@@ -795,9 +890,9 @@ async function historyTab(host, d) {
   const block = (title, x, note) => `<div class="bt-col"><h3>${title}</h3>${x && x.bets ? `<dl>
       <div><dt>Решённых ставок</dt><dd>${num(x.bets)}</dd></div><div><dt>Выиграно</dt><dd class="${tone(x.wr, d.settings.min_wr / 100, 0.55)}">${p100(x.wr, 1)}</dd></div>
       <div><dt>Доходность на ставку</dt><dd class="${tone(x.roi, 0.0001, 0)}">${sp100(x.roi)}</dd></div><div><dt>Ещё открыто</dt><dd>${num(x.open)} <small>${sp100(x.open_roi)} по рынку</small></dd></div></dl>` : '<p class="muted">Нет данных</p>'}<small class="muted">${note}</small></div>`;
-  host.innerHTML = `<section class="card bt"><div class="list-head"><h2>Что было бы, если бы автопилот выбрал состав ${res ? res.days : 60} дней назад</h2>
+  host.innerHTML = `<section class="card bt"><div class="list-head"><h2>Приближённая проверка истории · ${res ? res.days : 60} дней</h2>
       <button class="btn btn-sm" id="bt-run">${icon("clock", 14)} Пересчитать</button></div>
-    <p class="muted">Профили считаются только по ставкам, решённым до той даты. Затем по вашим правилам выбирается ${d.settings.active_count} игроков и оценивается результат их ставок, сделанных после, — как копий с задержкой и комиссией.</p>
+    <p class="muted">Используются сохранённые сегодня позиции и кандидаты. Ограничение по дате завершения не восстанавливает всю информацию, доступную в прошлом: возможны поздние докупки и неполная история. Расчёт помогает исследовать правила, но не доказывает доходность стратегии.</p>
     ${res ? `<div class="bt-grid">${block("Состав по правилам", res.roster, `${res.players.length} игроков из ${res.eligible} прошедших отбор на ${new Date(res.as_of * 1000).toLocaleDateString("ru-RU")}`)}
       ${block("Все кандидаты без отбора", res.baseline, "Для сравнения: все проверенные игроки")}</div>
       ${res.players.length ? `<div class="tablewrap"><table class="table"><thead><tr><th>Игрок</th><th class="num">Балл тогда</th><th class="num">До: ставок</th><th class="num">До: выигрыши</th><th class="num">После: ставок</th><th class="num">После: выигрыши</th><th class="num">После: доходность</th></tr></thead><tbody>
@@ -822,14 +917,16 @@ async function historyTab(host, d) {
 
 // ------------------------------------------------------------------ player detail and actions
 const ACTIONS = {
-  pin: ["Закрепить игрока?", "Автопилот не будет заменять этого игрока, даже если он отстаёт.", "Закрепить", false],
+  pin: ["Закрепить игрока?", "Автопилот не будет автоматически менять этого игрока. Ограничения риска продолжат действовать и смогут уменьшить или остановить новые покупки.", "Закрепить", false],
   replace: ["Заменить игрока?", "Новые ставки игрока перестанут копироваться, открытые копии закроются вместе с его продажами. Место займёт лучший со скамейки.", "Заменить", true],
   ban: ["Исключить навсегда?", "Автопилот больше не будет выбирать этого игрока. Если он в составе, его новые ставки перестанут копироваться.", "Исключить", true],
-  promote: ["Перевести в состав сейчас?", "Игрок войдёт в состав без завершённого испытания.", "Перевести", false],
+  promote: ["Перевести в состав сейчас?", "Игрок войдёт в состав без завершённого испытания. Его новые покупки будут ограничены общим бюджетом испытания и правилами риска.", "Перевести", false],
   remove: ["Убрать со скамейки?", "Игрок вернётся в общий список кандидатов.", "Убрать", false],
 };
 
 async function onPlayerAction(e, main = $("#main")) {
+  const reset = e.target.closest("[data-risk-reset]");
+  if (reset) return resetRisk(reset.dataset.riskReset, main);
   const det = e.target.closest("[data-detail]");
   if (det) return playerDialog(det.dataset.detail, main);
   const b = e.target.closest("[data-act]");
@@ -869,13 +966,18 @@ function recentBet(b) {
 
 async function playerDialog(wallet, main = $("#main")) {
   const dl = modal("Оценка игрока", '<div class="sk-block tall"></div>', { wide: true });
-  let p;
+  let p, decisions;
   try {
-    p = await api("/api/autopilot/player?wallet=" + wallet);
+    [p, decisions] = await Promise.all([
+      api("/api/autopilot/player?wallet=" + wallet),
+      api("/api/autopilot/decisions?wallet=" + wallet + "&limit=10").catch(() => null),
+    ]);
   } catch (e) {
+    if (!dl.open) return;
     $(".modal-body", dl).innerHTML = errorBox(e, false);
     return;
   }
+  if (!dl.open) return;
   // a profile counted by an older version has no verdict until it is recomputed (a few minutes after an update)
   const m = p.metrics, v = p.verdict || { score: null, passed: false, failed: [], checks: [], recounting: true }, f = p.facts || {};
   const body = $(".modal-body", dl);
@@ -884,21 +986,33 @@ async function playerDialog(wallet, main = $("#main")) {
       <p class="muted">История игрока ещё проверяется в фоне. Обычно это занимает несколько минут.</p>`;
     return;
   }
-  const months = m.monthly || [];
+  const months = m.monthly || [], card = p.card, cp = card && lifetimeCopies(card);
+  const risk = Number.isFinite(card?.risk?.multiplier) ? card.risk : null;
+  const analysis = card?.analysis || p.analysis || m.analysis || v.analysis;
   body.innerHTML = `<div class="pl-head">${avatar(wallet, p.image, p.name, 44)}<div class="pl-id"><a href="/traders/${wallet}"><b>${esc(p.name || short(wallet))}</b></a>
       <small>${esc(p.kind_label)} · проверен ${ago(p.profiled)}${m.partial ? " · история прочитана частично" : ""}</small></div>${scoreRing(v.score)}</div>
+    ${cp ? `<section class="ap-player-results"><div><small>Ваши копии за всё время</small><strong class="${tone(knownCopyPnl(cp), 0, 0)}">${copyPnl(cp)}</strong><span>${copyValuationNote(cp)}</span></div>
+      <div><small>Зафиксировано</small><strong class="${tone(cp.realized, 0, 0)}">${cp.realized == null ? "—" : signedUsd(cp.realized)}</strong><span>Продажи и разрешённые позиции</span></div>
+      <div><small>Текущее включение</small><strong class="${tone(knownCopyPnl(card.copies_episode), 0, 0)}">${copyPnl(card.copies_episode)}</strong><span>С ${dateTime(card.active_since || card.since)}${card.copies_episode?.history_quality === "legacy_aggregate" ? " · старые агрегированные данные" : ""}</span></div></section>` : ""}
+    ${cp?.history_quality === "legacy_aggregate" ? '<p class="muted small">В старой истории покупки одного токена могли объединяться между включениями. Общий финансовый результат сохранён; точность распределения старых копий по эпизодам ограничена.</p>' : ""}
+    ${risk ? `<section class="ap-player-policy"><div><span class="badge ${policyState(card)[1]}">${policyState(card)[0]}</span>${risk.trial ? '<span class="badge badge-gray">Испытание с лимитом</span>' : ""}</div><p>${esc(risk.reason || "Новые покупки разрешены в пределах действующих лимитов")}</p>
+      <dl><div><dt>Новые вложения</dt><dd>${num(risk.multiplier * 100)}% базового размера</dd></div><div><dt>База риска игрока</dt><dd>${usd(risk.baseline)}</dd></div>
+      <div><dt>Наблюдаемый пик результата</dt><dd>${signedUsd(risk.profit_peak || 0)}</dd></div><div><dt>Защита прибыли</dt><dd>${risk.data_paused ? "Ждём свежую оценку" : risk.profit_protected ? `Действует · возврат ${num(risk.giveback_pct, 1)}%` : "Порог ещё не достигнут"}</dd></div></dl>
+      <small>Максимум сохраняется по наблюдаемым оценкам; прошлый пик не восстанавливается из сегодняшних цен. Пауза покупок сохраняет сопровождение открытых позиций.</small>
+      ${risk.pause_latched && !risk.data_paused ? `<button class="btn btn-sm" data-risk-reset="${wallet}">Пересмотреть базу риска игрока</button>` : ""}</section>` : ""}
     ${v.recounting ? `<div class="verdict">${icon("clock", 16)} Оценка пересчитывается по новым правилам отбора — это займёт несколько минут</div>`
       : `<div class="verdict ${v.passed ? "ok" : "no"}">${v.passed ? icon("check", 16) + " Проходит отбор по вашим правилам" : icon("x", 16) + " Не проходит: " + esc(v.failed.join(", ").toLowerCase())}</div>`}
-    <div class="checks">${v.checks.map((c) => `<div class="${c.ok ? "ok" : "no"}">${icon(c.ok ? "check" : "x", 14)}<span>${esc(c.label)}</span><b>${checkValue(c)}</b><small>${c.key === "type" ? "" : esc(c.need.replace(".", ","))}</small></div>`).join("")}</div>
+    <div class="checks ap-policy-checks">${v.checks.map((c) => `<div class="${c.ok ? "ok" : c.role && c.role !== "hard" ? "is-warning" : "no"}" title="${esc(c.reason || "")}">${icon(c.ok ? "check" : c.role && c.role !== "hard" ? "info" : "x", 14)}<span>${esc(c.label)}${c.role ? `<em>${GATE_ROLES[c.role] || esc(c.role)}</em>` : ""}</span><b>${checkValue(c)}</b><small>${c.key === "type" ? "" : esc(String(c.need || "").replace(".", ","))}</small></div>`).join("")}</div>
+    ${analysisWindows(analysis)}
     ${catTable(p.categories || [])}
-    <h3 class="sub-h">Копии его ставок за 180 дней</h3>
+    <h3 class="sub-h">Историческая модель · ${analysis?.selected_days || 180} дней открытия позиций</h3>
     <dl class="pl-stats wide">
       <div><dt>Выигрыши</dt><dd>${m.wins} из ${m.n} <small>${p100(m.wr, 1)}</small></dd></div>
       <div><dt>Надёжная граница</dt><dd>${p100(m.lb, 1)}</dd></div>
       <div><dt>Доходность на ставку</dt><dd class="${tone(m.roi, 0.0001, 0)}">${sp100(m.roi)}</dd></div>
       <div><dt>Средний вход</dt><dd>${cents(m.avg_entry)} <small>преимущество ${m.edge == null ? "—" : "$" + m.edge.toFixed(3).replace(".", ",")}</small></dd></div>
       <div><dt>Коэф. прибыли</dt><dd>${m.pf == null ? "—" : m.pf.toFixed(2).replace(".", ",")}</dd></div>
-      <div><dt>Макс. просадка</dt><dd>${m.max_dd.toFixed(1).replace(".", ",")} ставки</dd></div>
+      <div><dt>Макс. модельная просадка</dt><dd>${m.max_dd == null ? "—" : m.max_dd.toFixed(1).replace(".", ",")} ставки</dd></div>
       <div><dt>Последние ${m.recent_n}</dt><dd>${p100(m.recent_wr)}</dd></div>
       <div><dt>Серия сейчас</dt><dd class="${m.streak >= 0 ? "up" : "down"}">${m.streak > 0 ? m.streak + " выигр." : m.streak < 0 ? -m.streak + " проигр." : "—"}</dd></div>
       <div><dt>Удержание</dt><dd>${m.hold_days == null ? "—" : m.hold_days.toFixed(1).replace(".", ",") + " дн."}</dd></div>
@@ -910,9 +1024,15 @@ async function playerDialog(wallet, main = $("#main")) {
     ${p.recent_bets?.length ? `<h3 class="sub-h">Последние ставки игрока</h3>
       <p class="muted small">Цена за акцию при входе → при выходе. Выход по $1 — исход сыграл, по $0 — проиграл.</p>
       <div class="pb-list">${p.recent_bets.slice(0, 12).map(recentBet).join("")}</div>` : ""}
+    ${decisions?.length ? `<h3 class="sub-h">Почему изменилось копирование</h3><div class="ap-decision-list">${decisions.map((x) => `<article><div><time>${dateTime(x.at)}</time><span>Политика ${num(x.policy_version)}</span></div><p>${esc(x.reason)}</p></article>`).join("")}</div>` : `<p class="muted small">${decisions == null ? "Журнал подробных решений сейчас недоступен." : "Подробные решения сохраняются с момента включения новой политики."}</p>`}
     <div class="modal-actions">${p.card ? "" : `<button class="btn" data-act="bench" data-w="${wallet}">${icon("plus", 14)} На скамейку</button>`}
       <a class="btn" href="/traders/${wallet}">${icon("user", 14)} Профиль</a><button class="btn btn-primary" data-close>Закрыть</button></div>`;
   body.addEventListener("click", (e) => {
+    const reset = e.target.closest("[data-risk-reset]");
+    if (reset) {
+      void resetRisk(reset.dataset.riskReset, main, () => dl.close());
+      return;
+    }
     if (e.target.closest("[data-act]")) {
       dl.close();
       onPlayerAction(e, main);

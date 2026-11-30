@@ -42,13 +42,25 @@ async function exercise(name, browserType, viewport, mobile) {
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   const errors = [], unknown = [], requests = [], counts = new Map(), diagnostics = {};
-  let priceRevision = 0, apDelay = 0, writes = 0;
+  let priceRevision = 0, apDelay = 0, writes = 0, riskPaused = false, riskDataPaused = false;
   const mainAccount = account(1, "main", "Основной счёт"), pilotAccount = account(2, "copy", "Автопилот"), copyAccount = account(3, "copy", "Политика");
   const positions = Array.from({ length: 60 }, (_, i) => ({ token: String(i + 1), condition: String(i + 100), event_slug: `fixture-${i}`, title: `Тестовый рынок ${i + 1}: произойдёт ли событие?`, outcome: "Yes", image: "", avg: .4, price: .5, shares: 20, cost: 8, value: 10, pnl: 2, to_win: 20, updated: now - i }));
-  const player = (i) => ({ wallet: wallet(i), name: `Трейдер ${i}`, image: "", score: 80, kind_label: "Направленный", active_since: now - 864000, share: 250, used: 100, profile: { wr: .6, lb: .53, roi: .12, n: 120, avg_entry: .4 }, copies: { closed: 10, wins: 6, losses: 4, wr: .6, pnl: 25 }, probation: { days: 8, need_days: 14, shadow: { new: 8, decided: 5, wins: 3, wr: .6 }, ready: false, early_ok: false, need_bets: 5 } });
+  const analysis = { requested: "auto", selected_days: 90, reason: "За 90 дней достаточно завершённых событий", events: 32, sufficient: true, pending: false, cohort_basis: "opened_at", cohort_label: "По дате открытия позиции", partial: false, as_of: now,
+    model_costs: { approximate: true, fee_rate: .05, label: "Историческая модель: оценочные комиссии и исполнение" },
+    windows: [7, 30, 90, 180].map((days, i) => ({ days, available: true, bets: [6, 18, 120, 200][i], events: [4, 14, 32, 48][i], roi: .12, skill_edge: .06, wr: .6, sufficient: i > 1 })) };
+  const player = (i) => ({ wallet: wallet(i), name: `Трейдер ${i}`, image: "", score: 80, kind_label: "Направленный", active_since: now - 864000, share: 250, used: 100, analysis,
+    profile: { wr: .6, lb: .53, roi: .12, n: 120, wins: 72, avg_entry: .4, max_dd: 1.5, analysis },
+    copies: { closed: 10, wins: 6, losses: 4, wr: .6, pnl: 25, realized: 20, open_cost: 100, open_value: 105 },
+    copies_lifetime: { closed: 10, wins: 6, losses: 4, wr: .6, pnl: 25, realized: 20, open_cost: 100, open_value: 105,
+      unvalued_positions: i === 3 ? 1 : 0, stale_positions: i === 4 ? 1 : 0, valuation_complete: i !== 3 && i !== 4 },
+    copies_episode: { closed: 2, wins: 1, losses: 1, wr: .5, pnl: 5, realized: 3, open_cost: 40, open_value: 42 },
+    risk: { version: 2, state: [3, 4].includes(i) ? "paused" : i === 1 ? "reduced" : "normal", multiplier: [3, 4].includes(i) ? 0 : i === 1 ? .5 : 1, data_paused: [3, 4].includes(i), pause_latched: false,
+      reason: [3, 4].includes(i) ? "Покупки ждут свежие котировки" : i === 1 ? "Возврат прибыли 20%: новые вложения сокращены" : "Риск в пределах лимитов", baseline: 250, profit_peak: 31.25, profit_protected: true, giveback_pct: 20, trial: i === 2, trial_events: 2, trial_need_events: 5, updated: now },
+    probation: { days: 8, need_days: 14, shadow: { new: 8, decided: 5, wins: 3, wr: .6, completed_events: 4 }, ready: false, early_ok: false, need_bets: 5, need_events: 15 } });
   const events = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, at: now - i * 60, leader: wallet(i + 1), side: "buy", outcome: "Yes", status: "filled", amount: 10, shares: 20, price: .5, fee: .1, leader_size: 100, leader_price: .48, leader_ts: now - i * 60 - 2, detected: now - i * 60 - 1, source: "stream", event_slug: `fixture-${i}`, title: `Копия на тестовый рынок ${i + 1}`, copy_trade_id: 1, image: "" }));
   const pilot = () => ({ settings: { ...settings, active_count: 20, bench_size: 12, enabled: true }, defaults: settings, enabled: true,
     account: { ...pilotAccount, total: pilotAccount.total + priceRevision }, share: 100, selections: {}, payout_price: .65,
+    risk: { version: 2, state: riskPaused || riskDataPaused ? "paused" : "normal", buy_paused: riskPaused || riskDataPaused, drawdown_latched: riskPaused, data_paused: riskDataPaused, valuation_complete: !riskDataPaused, reason: riskPaused ? "Просадка достигла 10%" : "", drawdown_pct: riskPaused ? 10 : 0, limit_pct: 10, equity: 2000, high_water: 2000, adjusted_equity: 2000, net_flows: 0, baseline_equity: 2000, updated: now, trial: { budget: 200, used: 80, remaining: 120, pct: 10 } },
     stats: { closed: 20, wins: 12, wr: .6, open: 30, waiting: 0, expected_wr: .6, expected_roi: .12 },
     players: { active: Array.from({ length: 20 }, (_, i) => player(i + 1)), bench: Array.from({ length: 12 }, (_, i) => player(i + 31)), retired: [], banned: [] },
     scout: { profiled: 5000, total: 5000 }, swaps_today: 1, reviewed: now });
@@ -60,6 +72,14 @@ async function exercise(name, browserType, viewport, mobile) {
       case "/api/autopilot": return pilot();
       case "/api/autopilot/log": return Array.from({ length: 6 }, (_, i) => ({ kind: "review", text: `Проверка команды ${i + 1}`, at: now - i * 60 }));
       case "/api/autopilot/events": return events;
+      case "/api/autopilot/player": {
+        const card = player(parseInt(url.searchParams.get("wallet").slice(-4), 16));
+        return { ...card, card, metrics: card.profile, profiled: now, facts: {}, categories: [], recent_bets: [], verdict: { score: 80, passed: true, failed: [], analysis, checks: [
+          { key: "events", label: "Завершённые события", role: "hard", ok: true, value: 32, need: "≥ 15" },
+          { key: "wr", label: "Доля выигрышей", role: "diagnostic", ok: false, value: 50, need: "Диагностика", reason: "Не исключает прибыльного игрока" },
+        ] } };
+      }
+      case "/api/autopilot/decisions": return [{ id: 1, at: now, kind: "reduced", wallet: url.searchParams.get("wallet"), policy_version: 2, reason: "Возврат прибыли 20%: новые вложения сокращены", snapshot: {} }];
       case "/api/account": return mainAccount;
       case "/api/accounts/summary": return { accounts: [{ ...mainAccount, total: mainAccount.total + priceRevision, profit: mainAccount.profit + priceRevision }, pilotAccount, copyAccount], autopilot_account_id: 2 };
       case "/api/account/history": return [];
@@ -159,9 +179,57 @@ async function exercise(name, browserType, viewport, mobile) {
     await page.evaluate(() => window.__streams.forEach((stream) => stream.emit("autopilot")));
     await page.waitForTimeout(1500);
     assert.equal(await page.locator('dialog[open] input[name="copy_pct"]').inputValue(), "17");
+    // Window changes, evidence validation and disabled legacy exclusions are usable in the same editor.
+    await page.locator('[data-set-tab="1"]').click();
+    await page.locator('dialog[open] select[name="history_window"]').selectOption("7");
+    await page.locator('dialog[open] input[name="history_min_events"]').fill("4");
+    await page.locator("#set-save").click();
+    assert.match(await page.locator("#set-error").textContent(), /Допустимо/);
+    assert.equal(writes, 0, "invalid evidence must be rejected before an API write");
+    await page.locator('dialog[open] input[name="history_min_events"]').fill("15");
+    await refresh();
+    assert.equal(await page.locator('dialog[open] select[name="history_window"]').inputValue(), "7");
+    await page.locator('[data-set-mode="all"]').click();
+    await page.locator('[data-set-tab="5"]').click();
+    assert.equal(await page.locator('dialog[open] input[name="loss_streak"]').isDisabled(), true);
+    assert.equal(await page.locator('dialog[open] input[name="recent_min_wr"]').isDisabled(), true);
+    assert.equal(await page.locator('dialog[open] input[name="profit_giveback_pct"]').isEnabled(), true);
     await page.locator("#set-cancel").click();
     await page.locator("dialog[open] [data-ok]").last().click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+
+    // Lifetime copy profit, current episode, analysis windows and decision reasons stay distinct.
+    await navigate("/autopilot?tab=team");
+    assert.equal(await page.locator('[data-key="' + wallet(3) + '"] .pl-copy-result strong').textContent(), "—", "missing marks are not a zero return");
+    assert.match(await page.locator('[data-key="' + wallet(4) + '"] .pl-copy-result strong').textContent(), /≈/, "stale valuation must be labelled");
+    await page.locator('[data-detail="' + wallet(1) + '"]').first().click();
+    await page.locator("dialog[open] .ap-window-table").waitFor();
+    assert.equal(await page.locator("dialog[open] .ap-window-table tbody tr").count(), 4);
+    assert.match(await page.locator(".ap-player-results > div").nth(0).textContent(), /25/);
+    assert.match(await page.locator(".ap-player-results > div").nth(2).textContent(), /5/);
+    assert.match(await page.locator(".ap-player-policy").textContent(), /Вложения уменьшены/);
+    assert.match(await page.locator(".ap-policy-checks .is-warning").textContent(), /Для наблюдения/);
+    assert.match(await page.locator(".ap-decision-list").textContent(), /новые вложения сокращены/);
+    await page.locator("dialog[open] .modal-head [data-close]").click();
+    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+
+    // A risk reset requires a separate explicit decision; dismissing it never changes the baseline.
+    riskPaused = true;
+    await refresh();
+    assert.match(await page.locator("#ap-policy-status").textContent(), /их убытки могут увеличить просадку/);
+    await page.locator('[data-risk-reset="portfolio"]').click();
+    assert.match(await page.locator("dialog[open] .modal-body").textContent(), /новой базой отсчёта просадки/);
+    await page.locator("dialog[open] .modal-actions [data-close]").click();
+    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    assert.equal(counts.get("/api/autopilot/risk/reset") || 0, 0);
+    assert.equal(writes, 0);
+    riskPaused = false;
+    riskDataPaused = true;
+    await refresh();
+    assert.match(await page.locator("#ap-policy-status").textContent(), /сбрасывать базу не нужно/);
+    assert.equal(await page.locator('[data-risk-reset="portfolio"]').count(), 0, "missing quotes must not encourage a risk reset");
+    riskDataPaused = false;
+    await refresh();
 
     // Scoped late responses must never paint the destination page.
     apDelay = 600;
@@ -213,8 +281,8 @@ async function exercise(name, browserType, viewport, mobile) {
     assert.equal(writes, 0, "UI regressions must not submit mutations");
     assert.deepEqual(unknown, [], "all fixture endpoints must be declared");
     assert.deepEqual(errors, [], "browser errors");
-    results.push({ browser: name, viewport, checks: 9, status: "passed" });
-    console.log(`${name}: 9 UI regression scenarios passed`);
+    results.push({ browser: name, viewport, checks: 12, status: "passed" });
+    console.log(`${name}: 12 UI regression scenarios passed`);
   } catch (error) {
     diagnostics.failure = await scrollSnapshot().catch((snapshotError) => ({ error: snapshotError.message }));
     const report = { browser: name, error: error.stack, diagnostics, errors, unknown, requests };

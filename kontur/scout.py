@@ -27,6 +27,7 @@ GAP = float(os.environ.get("KONTUR_SCOUT_GAP", "0.06"))
 THREADS = max(1, int(os.environ.get("KONTUR_SCOUT_THREADS", "6")))
 DAY = 86400
 LOOKBACK_DAYS = 180          # profile window, by entry date
+HISTORY_WINDOWS = (7, 30, 90, 180)
 CRAWL_DAYS = LOOKBACK_DAYS + 60  # the extra 60 days feed the history check
 DELAY = 60                   # seconds between the leader's fill and the copy, for slippage
 PAGE = 500
@@ -58,12 +59,14 @@ DEFAULTS = {
     # price; "strict" — only in categories where the player's skill is proven
     "cat_mode": "off",      # history (research/categories_check.py, 25.11.2026): neither mode beat "off"
     "cat_min_events": 10,   # events of a category before it is judged on its own
+    "history_window": "auto",  # 90 days, extended to 180 when either sample minimum is not met
+    "history_min_events": 15,
+    "retention_mode": "profit",  # net results; "legacy" preserves the old win-rate rules
 }
 CAT_MODES = {"off": "Без учёта категорий", "soft": "Мягко: кроме слабых категорий", "strict": "Строго: только сильные категории"}
 K_CAT = 10                # events of a category for half weight against the player's overall edge
 SELECTIONS = {"skill": "Умение против цены", "winrate": "Доля выигрышей"}
-METRICS_VERSION = 4       # 2: fee 0.05 * p * (1 - p) and skill against the price (1.10.0); 3: entry prices (1.12.0);
-# 4: skill by category (1.16.0)
+METRICS_VERSION = 5       # 5: precomputed history windows and return-based selection
 SKILL_MIN_BETS, SKILL_MIN_EVENTS = 20, 15
 K_SHRINK = 40             # events of evidence for half weight
 BH_Q = 0.10               # false discovery rate across all candidates (Benjamini–Hochberg)
@@ -81,12 +84,12 @@ TYPES = {
 
 # ---------------------------------------------------------------- maths
 
-FEE_RATE = 0.05     # taker fee of the markets copies are made in: 0.05 * p * (1 - p) per share, as live copies pay
+FEE_RATE = 0.05     # Historical model only: market-specific fees/old order books are not stored in the position pack.
 # (until 1.10.0 the estimate used 0.02, two and a half times less than the copies actually paid)
 
 
 def fee_est(price):
-    """Per-share taker fee of a copy (the same formula real copies pay)."""
+    """Estimated per-share fee used by the historical copy model."""
     return FEE_RATE * price * (1 - price)
 
 
@@ -299,6 +302,7 @@ def _decided(bets, slip, start, end, cats=None):
             continue
         out.append({"closed": b["closed"], "opened": b["opened"], "r": r, "edge": edge, "entry": b["entry"],
                     "win": r > 0, "hold": max(0.0, b["closed"] - b["opened"]) / DAY,
+                    "resolved_outcome": x if b["state"] == "resolved" else None,
                     "ev": b.get("event_slug") or b.get("condition") or b["token"],
                     "cat": _cat_of(b, cats)})
     out.sort(key=lambda x: x["closed"])
@@ -344,9 +348,11 @@ def cat_stats(d, slip, overall=None):
 
 
 def overall_ok(m, s, cut):
-    """The player's skill as a whole is proven (the skill checks of `gates`)."""
+    """The selected window passes the model's return checks; this is not proof of future profit."""
+    m = metric_view(m, s)
     sk = m.get("skill")
-    return bool(sk) and cut is not None and cut > 0 and sk["p"] <= cut and sk["edge"] * 100 >= s["min_skill_edge"] and sk["excess"] > 0
+    return not m["analysis"]["pending"] and bool(sk) and cut is not None and cut > 0 and sk["p"] <= cut \
+        and sk["edge"] * 100 >= s["min_skill_edge"] and (_profit_mode(s) or sk["excess"] > 0)
 
 
 def cat_verdict(cs, s, cut):
@@ -354,9 +360,9 @@ def cat_verdict(cs, s, cut):
     neutral: enough events, not proven either way; unknown: too few events."""
     if not cs or cs["n_ev"] < s["cat_min_events"]:
         return "unknown"
-    if cut and cs["p"] <= cut and cs["edge"] * 100 >= s["min_skill_edge"] and cs["excess"] > 0:
+    if cut and cs["p"] <= cut and cs["edge"] * 100 >= s["min_skill_edge"] and (_profit_mode(s) or cs["excess"] > 0):
         return "strong"
-    if cs["edge"] <= 0 or cs["excess"] <= 0:
+    if cs["edge"] <= 0 or (not _profit_mode(s) and cs["excess"] <= 0):
         return "weak"
     return "neutral"
 
@@ -365,29 +371,32 @@ def cat_decision(m, cat, s, cut, cat_cut):
     """(copy?, verdict) for a buy of this category: strict copies strong categories only; soft copies strong ones,
     and neutral or unknown ones of a player whose skill is proven as a whole; off copies everything."""
     mode = s.get("cat_mode", "off")
-    if mode == "off" or not current(m):
+    if mode == "off":
         return True, None
+    m = metric_view(m, s)
+    if m["analysis"]["pending"]:
+        return False, "pending"
     v = cat_verdict((m.get("cats") or {}).get(cat), s, cat_cut)
     if v == "strong":
         return True, v
     if mode == "strict" or v == "weak":
         return False, v
     # proven as a whole: by skill against the price, or (win-rate selection) by having been selected at all
-    return (overall_ok(m, s, cut) if s.get("selection", "skill") == "skill" else True), v
+    return (overall_ok(m, s, cut) if _profit_mode(s) or s.get("selection", "skill") == "skill" else True), v
 
 
 def strong_cats(m, s, cat_cut):
     return [c for c, cs in (m.get("cats") or {}).items() if cat_verdict(cs, s, cat_cut) == "strong"]
 
 
-def skill_stats(d, slip):
+def skill_stats(d, slip, min_bets=SKILL_MIN_BETS, min_events=SKILL_MIN_EVENTS):
     """How much better a player's copies did than their price promised (research/compare_logics.py, logic L3).
 
     A copy bought at p wins with probability p if the price is fair, so its "excess" is win - p. Bets of one event
     move together, so the evidence is counted by event: the mean copy return of each event, its t statistic over
     events and a one-sided p-value. Edge and excess are shrunk towards zero by n / (n + 40) events. None when the
     history is too short to say."""
-    if len(d) < SKILL_MIN_BETS:
+    if len(d) < min_bets:
         return None
     by = {}
     for x in d:
@@ -396,7 +405,7 @@ def skill_stats(d, slip):
         e[1] += x["r"]
         e[2] += 1
     n_ev = len(by)
-    if n_ev < SKILL_MIN_EVENTS:
+    if n_ev < min_events:
         return None
     rets = [e[1] / e[2] for e in by.values()]
     mean = statistics.mean(rets)
@@ -404,7 +413,8 @@ def skill_stats(d, slip):
     t = mean / (sd / math.sqrt(n_ev))
     k = n_ev / (n_ev + K_SHRINK)
     excess = sum(e[0] for e in by.values()) / sum(e[2] for e in by.values())
-    return {"t": t, "p": 0.5 * math.erfc(t / math.sqrt(2)), "edge": mean * k, "excess": excess * k, "n_ev": n_ev}
+    return {"t": t, "p": 0.5 * math.erfc(t / math.sqrt(2)), "edge": mean * k, "excess": excess * k,
+            "n_ev": n_ev, "n": len(d), "mean": mean}
 
 
 def bh_cut(pvalues, q=BH_Q):
@@ -414,7 +424,8 @@ def bh_cut(pvalues, q=BH_Q):
     cut = 0.0
     for i, p in enumerate(ps, 1):
         if p <= q * i / m:
-            cut = p
+            # A tail probability can underflow to zero. Keep zero reserved for "no passing tests".
+            cut = max(p, math.nextafter(0.0, 1.0))
     return cut
 
 
@@ -437,10 +448,11 @@ def metrics(bets, *, slip=DEFAULT_SLIP, now=None, as_of=None, lookback=LOOKBACK_
     months = {}
     for x in d:
         key = datetime.fromtimestamp(x["closed"], timezone.utc).strftime("%Y-%m")
-        m = months.setdefault(key, [0, 0])
+        m = months.setdefault(key, [0, 0, 0.0])
         m[0] += 1
         m[1] += int(x["win"])
-    monthly = [{"month": k, "n": v[0], "wr": v[1] / v[0]} for k, v in sorted(months.items())]
+        m[2] += x["r"]
+    monthly = [{"month": k, "n": v[0], "wr": v[1] / v[0], "roi": v[2] / v[0]} for k, v in sorted(months.items())]
     counted = [m for m in monthly if m["n"] >= 5]
     good = sum(1 for m in counted if m["wr"] >= target_wr / 100 - 0.10)
     recent = d[-20:]
@@ -454,9 +466,16 @@ def metrics(bets, *, slip=DEFAULT_SLIP, now=None, as_of=None, lookback=LOOKBACK_
             break
     live = [b for b in bets if b["opened"] <= end and PRICE_MIN <= b["entry"] <= PRICE_MAX
             and b["entry"] * b["size"] >= MIN_COST and not b["short"]]
-    open_now = [b for b in bets if b["state"] == "open" and as_of is None]
+    open_now = [b for b in live if b["state"] == "open" and as_of is None and b["opened"] >= start]
     open_r = [copy_result(b["entry"], b["mark"], slip, False)[0] for b in open_now
               if b["mark"] is not None and PRICE_MIN <= b["entry"] <= PRICE_MAX and not b["short"]]
+    resolved = [x for x in d if x["resolved_outcome"] is not None]
+    event_returns = {}
+    for x in d:
+        event_returns.setdefault(x["ev"], []).append(x["r"])
+    event_means = [sum(rs) / len(rs) for rs in event_returns.values()]
+    positive_events = sum(r for r in event_means if r > 0)
+    profit_skill = skill_stats(d, slip, min_bets=1, min_events=2)
     return {
         "n": n, "wins": wins, "losses": n - wins, "wr": wins / n if n else None, "lb": wilson_lb(wins, n),
         "roi": sum(rs) / n if n else None, "edge": sum(x["edge"] for x in d) / n if n else None,
@@ -464,6 +483,9 @@ def metrics(bets, *, slip=DEFAULT_SLIP, now=None, as_of=None, lookback=LOOKBACK_
         "pf": (pos / neg) if neg > 0 else (None if pos == 0 else 99.0), "max_dd": dd,
         "top_share": (max(rs) / pos) if pos > 0 else None,
         "monthly": monthly[-8:], "stability": (good / len(counted)) if counted else None,
+        "profit_stability": sum(m["roi"] > 0 for m in counted) / len(counted) if counted else None,
+        "event_top_share": max(event_means) / positive_events if positive_events > 0 else None,
+        "n_events": len(event_returns),
         "recent_n": len(recent), "recent_wr": (sum(1 for x in recent if x["win"]) / len(recent)) if recent else None,
         "streak": streak,
         "new_14d": sum(1 for b in live if b["opened"] >= end - 14 * DAY),
@@ -473,10 +495,115 @@ def metrics(bets, *, slip=DEFAULT_SLIP, now=None, as_of=None, lookback=LOOKBACK_
         "first_seen": min((b["opened"] for b in bets), default=None),
         "slip": slip,
         "skill": (sk := skill_stats(d, slip)),
+        "profit_skill": profit_skill,
         "cats": cat_stats(d, slip, sk),
+        "profit_cats": cat_stats(d, slip, profit_skill),
+        "forecast": {"n": len(resolved), "basis": "explicit_resolved_positions_only",
+                     "excess": sum(x["resolved_outcome"] - min(0.995, x["entry"] + slip) for x in resolved) / len(resolved)
+                     if resolved else None},
         "entries": _entries(d),
-        "version": METRICS_VERSION,
+        "version": METRICS_VERSION, "lookback_days": lookback, "as_of": end,
     }
+
+
+def profile_metrics(bets, *, slip=DEFAULT_SLIP, now=None, as_of=None, target_wr=70, cats=None, partial=False):
+    """Precompute all supported windows from one already loaded position pack, in the worker only."""
+    now = now or time.time()
+    snapshots = {str(days): metrics(bets, slip=slip, now=now, as_of=as_of, lookback=days,
+                                   target_wr=target_wr, cats=cats) for days in HISTORY_WINDOWS}
+    for snapshot in snapshots.values():
+        # Most established players meet both sample rules. Store identical estimates only once;
+        # the relaxed-sample fields are needed only when profit and legacy estimates differ.
+        for relaxed, legacy in (("profit_skill", "skill"), ("profit_cats", "cats")):
+            if snapshot[relaxed] == snapshot[legacy]:
+                del snapshot[relaxed]
+    result = dict(snapshots[str(LOOKBACK_DAYS)])
+    result.update(windows=snapshots, partial=bool(partial))
+    return result
+
+
+def _profit_mode(settings):
+    return (settings or {}).get("retention_mode", DEFAULTS["retention_mode"]) == "profit"
+
+
+def metric_view(m, settings=None):
+    """Select a precomputed cohort, without loading a pack or silently substituting a manual window.
+
+    The top-level snapshot stays at 180 days for old readers. Automatic selection depends on sample size,
+    never on profit. Window entries contain no nested windows, and calling this on a view is idempotent.
+    """
+    m = m or {}
+    s = {**DEFAULTS, **(settings or {})}
+    requested = str(s["history_window"])
+    if requested not in {"auto", *(str(d) for d in HISTORY_WINDOWS)}:
+        requested = DEFAULTS["history_window"]
+    minimum = int(s["history_min_events"])
+    min_bets = int(s["min_bets"])
+    existing = m.get("analysis") or {}
+    if existing.get("requested") == requested and existing.get("min_events") == minimum \
+            and existing.get("min_bets") == min_bets and existing.get("retention_mode") == s["retention_mode"]:
+        return m
+    windows = m.get("windows") or {}
+    if not windows and m.get("lookback_days") in HISTORY_WINDOWS:
+        windows = {str(m["lookback_days"]): m}
+    elif not windows and current(m) and not m.get("lookback_days"):
+        windows = {str(LOOKBACK_DAYS): m}
+
+    def events(snapshot):
+        return int(snapshot.get("n_events", (snapshot.get("skill") or {}).get("n_ev", 0)))
+
+    selected = 90 if requested == "auto" else int(requested)
+    quarter = windows.get("90") or {}
+    shortfall = []
+    if events(quarter) < minimum:
+        shortfall.append(f"{events(quarter)} событий при минимуме {minimum}")
+    if int(quarter.get("n", 0)) < min_bets:
+        shortfall.append(f"{quarter.get('n', 0)} позиций при минимуме {min_bets}")
+    if requested == "auto" and shortfall:
+        selected = 180
+    snapshot = windows.get(str(selected)) or {}
+    pending = not current(m) or not current(snapshot) or not snapshot \
+        or (requested == "auto" and not current(windows.get("90")))
+    common = {k: m[k] for k in ("slip_measured", "slip_samples", "slip_over", "slip_live", "slip_live_n",
+                                "partial", "first_seen", "new_14d", "new_30d") if k in m}
+    view = {**{k: v for k, v in snapshot.items() if k not in ("windows", "analysis")}, **common}
+    if _profit_mode(s):
+        view["skill"] = snapshot.get("profit_skill", snapshot.get("skill"))
+        view["cats"] = snapshot.get("profit_cats", snapshot.get("cats", {}))
+    count = events(snapshot)
+    sufficient = not pending and count >= minimum and int(snapshot.get("n", 0)) >= min_bets
+    stamp = snapshot.get("as_of", m.get("as_of"))
+    partial = bool(m.get("partial"))
+    if pending:
+        reason = f"Окно {selected} дней ещё не пересчитано; автоматический допуск приостановлен"
+    elif requested != "auto":
+        reason = f"Выбрано вручную: {selected} дней; {count} событий"
+    elif selected == 90:
+        reason = f"За 90 дней есть {count} событий — достаточно для основного окна"
+    else:
+        reason = "За 90 дней " + ", ".join(shortfall) + "; основное окно расширено до 180 дней"
+    if not pending and not sufficient:
+        reason += f"; нужно от {min_bets} позиций и {minimum} событий"
+    overview = []
+    for days in HISTORY_WINDOWS:
+        w = windows.get(str(days)) or {}
+        sk = (w.get("profit_skill", w.get("skill")) if _profit_mode(s) else w.get("skill")) or {}
+        available = current(m) and current(w)
+        overview.append({"days": days, "available": available, "bets": w.get("n", 0), "events": events(w),
+                         "roi": w.get("roi"), "skill_edge": sk.get("edge"), "wr": w.get("wr"),
+                         "sufficient": available and events(w) >= minimum and w.get("n", 0) >= min_bets})
+    view["analysis"] = {"requested": requested, "selected_days": selected, "reason": reason, "events": count,
+                        "sufficient": sufficient, "pending": bool(pending), "cohort_basis": "opened_at",
+                        "cohort_label": "По дате открытия позиции", "partial": partial, "as_of": stamp,
+                        "min_events": minimum, "min_bets": min_bets, "retention_mode": s["retention_mode"],
+                        "coverage": {"status": "pending" if pending else "partial" if partial else "stored",
+                                     "observed_from": m.get("first_seen"),
+                                     "sample_start": stamp - selected * DAY if stamp is not None else None,
+                                     "sample_end": stamp},
+                        "windows": overview,
+                        "model_costs": {"approximate": True, "fee_rate": FEE_RATE,
+                                        "label": "Историческая модель: оценочные комиссии и исполнение"}}
+    return view
 
 
 def _entries(d):
@@ -523,75 +650,111 @@ def behaviour(bets, trades, m, now=None):
 
 
 def gates(m, kind, settings, cut=None, cat_cut=None):
-    """Selection checks with the user's thresholds. Each item: key, label, ok, value, need (and `group` for the
-    checks that judge.passed combines by the category mode).
-
-    `cut` is the Benjamini–Hochberg p-value threshold across all candidates (skill selection only), `cat_cut` the
-    one across all (player, category) pairs."""
+    """Explain every selection condition and its role; only hard checks can deny admission."""
     s = {**DEFAULTS, **{k: v for k, v in (settings or {}).items() if k in DEFAULTS}}
+    m = metric_view(m, s)
+    profit = _profit_mode(s)
+    analysis = m["analysis"]
     pct = lambda v: None if v is None else round(v * 100, 1)  # noqa: E731
-    if s.get("selection") == "skill":
+    out = [
+        {"key": "data", "label": "Актуальность данных", "ok": not analysis["pending"],
+         "value": f"{analysis['selected_days']} дней", "need": "Рассчитанное окно текущей версии",
+         "reason": analysis["reason"], "role": "hard"},
+        {"key": "type", "label": "Тип поведения", "ok": kind == "directional", "value": TYPES.get(kind, kind),
+         "need": TYPES["directional"], "role": "hard", "reason": "Проверка пригодности стратегии для копирования"},
+    ]
+    if profit:
+        out.append({"key": "sample", "label": "Достаточность наблюдений", "ok": analysis["sufficient"],
+                    "value": f"{m.get('n', 0)} позиций, {analysis['events']} событий",
+                    "need": f"от {s['min_bets']} позиций и {s['history_min_events']} событий", "role": "hard",
+                    "reason": "События одного окна; пересекающиеся периоды не суммируются"})
+    if profit or s.get("selection") == "skill":
         sk = m.get("skill")
         cut = 0.0 if cut is None else cut
-        return [
-            {"key": "type", "label": "Тип поведения", "ok": kind == "directional", "value": TYPES.get(kind, kind),
-             "need": TYPES["directional"]},
+        out += [
             {"key": "history", "label": "История для оценки умения", "ok": sk is not None, "group": "skill",
-             "value": f"{m['n']} ставок, {sk['n_ev']} событий" if sk else f"{m['n']} ставок",
-             "need": f"от {SKILL_MIN_BETS} ставок и {SKILL_MIN_EVENTS} событий"},
-            {"key": "skill", "label": "Умение доказано (не удача)", "ok": bool(sk) and sk["p"] <= cut and cut > 0, "group": "skill",
+             "value": f"{m.get('n', 0)} позиций, {sk['n_ev']} событий" if sk else f"{m.get('n', 0)} позиций",
+             "need": "Доходность по разным событиям" if profit else f"от {SKILL_MIN_BETS} ставок и {SKILL_MIN_EVENTS} событий"},
+            {"key": "skill", "label": "Статистическая проверка модели", "ok": bool(sk) and sk["p"] <= cut and cut > 0, "group": "skill",
              "value": None if not sk else f"p = {sk['p']:.4f}", "need": f"p ≤ {cut:.4f} (поправка на {int(BH_Q * 100)}% ложных)"},
-            {"key": "edge", "label": "Доходность сверх цены", "ok": bool(sk) and sk["edge"] * 100 >= s["min_skill_edge"],
+            {"key": "edge", "label": "Доходность после модельных затрат", "ok": bool(sk) and sk["edge"] * 100 >= s["min_skill_edge"],
              "group": "skill", "value": None if not sk else pct(sk["edge"]), "need": f"от {s['min_skill_edge']}%"},
-            {"key": "excess", "label": "Выигрывает чаще, чем обещала цена", "ok": bool(sk) and sk["excess"] > 0, "group": "skill",
-             "value": None if not sk else pct(sk["excess"]), "need": "больше 0 п. п."},
             *([{"key": "cats", "label": "Сильные категории", "group": "cats", "ok": bool(strong),
                 "value": ", ".join(categories.CATS[c] for c in strong) or "нет",
-                "need": f"от 1 (умение доказано на {s['cat_min_events']}+ событиях категории)"}]
+                "need": f"от 1 (модель прошла проверку на {s['cat_min_events']}+ событиях категории)"}]
               if (strong := strong_cats(m, s, cat_cut)) is not None and s["cat_mode"] != "off" else []),
-            {"key": "top", "label": "Доля лучшей ставки", "ok": m["top_share"] is not None and m["top_share"] * 100 <= s["max_top_share"],
-             "value": pct(m["top_share"]), "need": f"до {s['max_top_share']}%"},
-            {"key": "recent", "label": "Новых ставок за 14 дней", "ok": m["new_14d"] >= s["min_recent"], "value": m["new_14d"],
-             "need": f"от {s['min_recent']}"},
-            {"key": "slip", "label": "Проскальзывание", "ok": m.get("slip_measured") is not None and m["slip"] <= s["max_slip"],
-             "value": None if m.get("slip_measured") is None else round(m["slip"], 3), "need": f"до ${s['max_slip']}"},
         ]
-    out = [
-        {"key": "type", "label": "Тип поведения", "ok": kind == "directional", "value": TYPES.get(kind, kind),
-         "need": TYPES["directional"]},
-        {"key": "bets", "label": "Решённых ставок", "ok": m["n"] >= s["min_bets"], "value": m["n"], "need": f"от {s['min_bets']}"},
-        {"key": "wr", "label": "Доля выигрышей копий", "ok": (m["wr"] or 0) * 100 >= s["min_wr"], "value": pct(m["wr"]),
+        excess = {"key": "excess", "label": "Частота прибыльных копий относительно цены", "ok": bool(sk) and sk["excess"] > 0,
+                  "value": None if not sk else pct(sk["excess"]), "need": "Диагностика" if profit else "больше 0 п. п.",
+                  "role": "diagnostic" if profit else "hard",
+                  "reason": "Прибыльная продажа до исхода не равна угаданному событию"}
+        if not profit:
+            excess["group"] = "skill"
+        out.append(excess)
+    else:
+        out += [
+        {"key": "bets", "label": "Решённых ставок", "ok": m.get("n", 0) >= s["min_bets"], "value": m.get("n", 0), "need": f"от {s['min_bets']}"},
+        {"key": "wr", "label": "Доля выигрышей копий", "ok": (m.get("wr") or 0) * 100 >= s["min_wr"], "value": pct(m.get("wr")),
          "need": f"от {s['min_wr']}%"},
-        {"key": "lb", "label": "Надёжная граница", "ok": m["lb"] * 100 >= s["min_lb"], "value": pct(m["lb"]),
+        {"key": "lb", "label": "Надёжная граница", "ok": m.get("lb", 0) * 100 >= s["min_lb"], "value": pct(m.get("lb")),
          "need": f"от {s['min_lb']}%"},
-        {"key": "roi", "label": "Доходность на ставку", "ok": (m["roi"] or -1) * 100 >= s["min_roi"], "value": pct(m["roi"]),
+        {"key": "roi", "label": "Доходность на ставку", "ok": m.get("roi") is not None and m["roi"] * 100 >= s["min_roi"], "value": pct(m.get("roi")),
          "need": f"от {s['min_roi']}%"},
-        {"key": "edge", "label": "Преимущество над ценой", "ok": (m["edge"] or -1) >= s["min_edge"],
-         "value": None if m["edge"] is None else round(m["edge"], 3), "need": f"от ${s['min_edge']}"},
-        {"key": "top", "label": "Доля лучшей ставки", "ok": m["top_share"] is not None and m["top_share"] * 100 <= s["max_top_share"],
-         "value": pct(m["top_share"]), "need": f"до {s['max_top_share']}%"},
-        {"key": "recent", "label": "Новых ставок за 14 дней", "ok": m["new_14d"] >= s["min_recent"], "value": m["new_14d"],
+        {"key": "edge", "label": "Преимущество над ценой", "ok": m.get("edge") is not None and m["edge"] >= s["min_edge"],
+         "value": None if m.get("edge") is None else round(m["edge"], 3), "need": f"от ${s['min_edge']}"},
+        ]
+    if profit:
+        out.append({"key": "wr", "label": "Доля выигрышей копий", "ok": True, "value": pct(m.get("wr")),
+                    "need": "Без минимального процента", "role": "diagnostic",
+                    "reason": "Учитывается денежный результат, а не число выигрышей"})
+    top = m.get("event_top_share", m.get("top_share")) if profit else m.get("top_share")
+    slip = m.get("slip")
+    finite = lambda x: isinstance(x, (int, float)) and math.isfinite(x)  # noqa: E731
+    sk = m.get("skill") or {}
+    integrity = all(finite(m.get(k)) for k in ("n", "slip")) and all(finite(v) for v in sk.values())
+    out += [
+        {"key": "integrity", "label": "Корректность расчёта", "ok": integrity, "value": "Проверено" if integrity else "Нет данных",
+         "need": "Конечные числовые значения", "role": "hard"},
+        {"key": "top", "label": "Доля лучшего события" if profit else "Доля лучшей ставки",
+         "ok": top is not None and top * 100 <= s["max_top_share"], "value": pct(top), "need": f"до {s['max_top_share']}%",
+         "role": "warning" if profit else "hard", "reason": "Снижает рейтинг до 10 баллов; не запрещает отбор" if profit else "Условие допуска"},
+        {"key": "recent", "label": "Новых ставок за 14 дней", "ok": m.get("new_14d", 0) >= s["min_recent"], "value": m.get("new_14d", 0),
          "need": f"от {s['min_recent']}"},
-        {"key": "slip", "label": "Проскальзывание", "ok": m.get("slip_measured") is not None and m["slip"] <= s["max_slip"],
-         "value": None if m.get("slip_measured") is None else round(m["slip"], 3), "need": f"до ${s['max_slip']}"},
+        {"key": "slip", "label": "Проскальзывание", "ok": finite(m.get("slip_measured")) and finite(slip) and slip <= s["max_slip"],
+         "value": None if not finite(slip) or m.get("slip_measured") is None else round(slip, 3), "need": f"до ${s['max_slip']}"},
+        {"key": "coverage", "label": "Полнота загруженной истории", "ok": not analysis["partial"],
+         "value": "Частичная" if analysis["partial"] else "По сохранённым позициям", "need": "Учитывать ограничения источника",
+         "role": "warning", "reason": "При частичной истории оценка может быть смещена"},
+        {"key": "cost_model", "label": "Точность исторического исполнения", "ok": True,
+         "value": "Приближённая модель", "need": "Проверять результат собственных копий", "role": "diagnostic",
+         "reason": analysis["model_costs"]["label"]},
     ]
+    for check in out:
+        check.setdefault("role", "hard")
+        check.setdefault("reason", "Обязательное условие допуска" if check["role"] == "hard" else "Информация для оценки")
     return out
 
 
-def score(m, selection="winrate"):
+def score(m, selection="winrate", settings=None):
     """0–100. Skill: return over the price 50, evidence 20, stability 15, copyability 15.
     Win rate: reliability 40, return 25, stability 15, copyability 10, recent form 10."""
-    if not m["n"]:
+    profit = settings is not None and _profit_mode(settings)
+    if settings is not None:
+        m = metric_view(m, settings)
+    if not m.get("n") or (m.get("analysis") or {}).get("pending"):
         return 0.0
-    if selection == "skill":
+    if profit or selection == "skill":
         sk = m.get("skill")
         if not sk:
             return 0.0
         part = 50 * _clamp(sk["edge"] / 0.12)
         part += 20 * _clamp((sk["t"] - 2) / 4)
-        part += 15 * (m["stability"] if m["stability"] is not None else 0.5)
+        stability = m.get("profit_stability" if profit else "stability")
+        part += 15 * (stability if stability is not None else 0.5)
         part += 15 * _clamp(1 - (m["slip"] or 0) / 0.04)
-        return round(part, 1)
+        if profit:
+            part -= concentration_penalty(m, settings)
+        return round(max(0, part), 1)
     part = 40 * _clamp((m["lb"] - 0.55) / 0.30)
     part += 25 * _clamp((m["roi"] or 0) / 0.25)
     part += 15 * (m["stability"] if m["stability"] is not None else 0.5)
@@ -600,52 +763,88 @@ def score(m, selection="winrate"):
     return round(part, 1)
 
 
+def concentration_penalty(m, settings):
+    top = m.get("event_top_share", m.get("top_share"))
+    threshold = (settings or {}).get("max_top_share", DEFAULTS["max_top_share"]) / 100
+    if top is None or threshold >= 1:
+        return 0.0
+    return 10 * _clamp((top - threshold) / (1 - threshold))
+
+
 def judge(m, kind, settings, cut=None, cat_cut=None):
     """Verdict on a player. With skill selection the overall skill checks and the strong-categories check combine
     by the category mode: off — the overall skill; soft — either; strict — strong categories (1.16.0)."""
-    checks = gates(m, kind, settings, cut, cat_cut)
-    mode = (settings or {}).get("selection", DEFAULTS["selection"])
-    cat_mode = (settings or {}).get("cat_mode", DEFAULTS["cat_mode"])
-    base = [c for c in checks if not c.get("group")]
-    by_skill = [c for c in checks if c.get("group") == "skill"]
-    by_cats = [c for c in checks if c.get("group") == "cats"]
+    s = {**DEFAULTS, **(settings or {})}
+    m = metric_view(m, s)
+    checks = gates(m, kind, s, cut, cat_cut)
+    mode = s["selection"]
+    cat_mode = s["cat_mode"]
+    hard = [c for c in checks if c["role"] == "hard"]
+    base = [c for c in hard if not c.get("group")]
+    by_skill = [c for c in hard if c.get("group") == "skill"]
+    by_cats = [c for c in hard if c.get("group") == "cats"]
     skill_ok, cats_ok = all(c["ok"] for c in by_skill), any(c["ok"] for c in by_cats)
     route = {"off": skill_ok, "soft": skill_ok or cats_ok, "strict": cats_ok}.get(cat_mode, skill_ok) if by_cats else skill_ok
     failed = [c["label"] for c in base if not c["ok"]]
     if not route:
         failed += [c["label"] for c in (by_cats if cat_mode == "strict" else by_skill + by_cats) if not c["ok"]]
-    pts = score(m, mode)
+    pts = score(m, mode, s)
     if by_cats and cats_ok:     # a specialist is scored by the best of their strong categories
-        best = max((m["cats"][c] for c in strong_cats(m, {**DEFAULTS, **(settings or {})}, cat_cut)), key=lambda x: x["edge"])
-        pts = max(pts, score({**m, "skill": best}, mode))
-    return {"passed": all(c["ok"] for c in base) and route, "checks": checks, "score": pts, "failed": failed, "selection": mode}
+        best = max((m["cats"][c] for c in strong_cats(m, s, cat_cut)), key=lambda x: x["edge"])
+        pts = max(pts, score({**m, "skill": best}, mode, s))
+    checks.append({"key": "score", "label": "Рейтинг для сравнения", "ok": True, "value": pts,
+                   "need": "Выше — раньше в очереди", "role": "ranking", "reason": "Не является вероятностью выигрыша"})
+    return {"passed": all(c["ok"] for c in base) and route, "checks": checks, "score": pts, "failed": failed,
+            "warnings": [c["label"] for c in checks if c["role"] == "warning" and not c["ok"]],
+            "selection": mode, "evaluation_mode": "profit" if _profit_mode(s) else mode,
+            "analysis": m["analysis"], "pending": m["analysis"]["pending"],
+            "score_penalty": round(concentration_penalty(m, s), 2) if _profit_mode(s) else 0}
 
 
-_cut_cache = {"at": 0.0, "cut": 0.0, "cat": 0.0}
+_cut_cache = {"at": 0.0, "cut": 0.0, "cat": 0.0, "variants": {}}
 
 
-def skill_cut(db, ttl=300):
-    """The Benjamini–Hochberg threshold over every profiled directional candidate (cached for a few minutes)."""
-    if time.time() - _cut_cache["at"] < ttl:
-        return _cut_cache["cut"]
+def _cuts(db, ttl=300, settings=None):
+    """BH over matching precomputed windows; no position packs are read by this query."""
+    s = {**DEFAULTS, **(settings or {})}
+    database = db.execute("PRAGMA database_list").fetchone()[2]
+    key = (database or id(db), *(s[k] for k in
+                               ("history_window", "history_min_events", "min_bets", "retention_mode", "cat_min_events")))
+    variants = _cut_cache.setdefault("variants", {})
+    if not _cut_cache["at"]:
+        variants.clear()
+    cached = variants.get(key)
+    now = time.time()
+    if cached and now - cached["at"] < ttl:
+        _cut_cache.update(at=cached["at"], cut=cached["cut"], cat=cached["cat"])
+        return cached
     ps, cps = [], []
     for kind, raw in db.execute("SELECT kind, metrics FROM scout_wallets WHERE metrics IS NOT NULL"):
         if kind != "directional":
             continue
-        m = json.loads(raw)
+        m = metric_view(json.loads(raw), s)
+        if m["analysis"]["pending"]:
+            continue
         sk = m.get("skill")
         if sk:
             ps.append(sk["p"])
         # every (player, category) pair with enough events is one more test: the threshold accounts for all of them
-        cps += [cs["p"] for cs in (m.get("cats") or {}).values() if cs["n_ev"] >= DEFAULTS["cat_min_events"]]
-    _cut_cache.update(at=time.time(), cut=bh_cut(ps), cat=bh_cut(cps))
-    return _cut_cache["cut"]
+        cps += [cs["p"] for cs in (m.get("cats") or {}).values() if cs["n_ev"] >= s["cat_min_events"]]
+    result = {"at": now, "cut": bh_cut(ps), "cat": bh_cut(cps)}
+    if len(variants) >= 32:
+        variants.clear()
+    variants[key] = result
+    _cut_cache.update(result)
+    return result
 
 
-def cat_cut(db, ttl=300):
+def skill_cut(db, ttl=300, settings=None):
+    return _cuts(db, ttl, settings)["cut"]
+
+
+def cat_cut(db, ttl=300, settings=None):
     """The Benjamini–Hochberg threshold over every (player, category) pair (1.16.0)."""
-    skill_cut(db, ttl)
-    return _cut_cache["cat"]
+    return _cuts(db, ttl, settings)["cat"]
 
 
 # ---------------------------------------------------------------- storage and crawl jobs
@@ -725,13 +924,13 @@ def profile_wallet(db, wallet, now=None):
         bets, partial = crawl(wallet, since, now)
     trades = pm.trades_page(user=wallet, limit=100, taker_only=False, gap=GAP)["rows"]
     cats = categories.of_events(db, event_titles(bets, now))       # tags already known; the rest by slug and title
-    m = metrics(bets, now=now, cats=cats)
+    m = profile_metrics(bets, now=now, cats=cats, partial=partial)
     kind, facts = behaviour(bets, trades, m, now)
     in_roster = db.execute("SELECT 1 FROM ap_players WHERE wallet=? AND state IN ('active','bench')", (wallet,)).fetchone()
     # worth a closer look: wins often, or wins more often than its prices promised (a buyer of cheap outcomes
     # with 40% wins can be the better player; until 1.10.0 only wr >= 55% was kept)
-    sk = m.get("skill")
-    promising = kind == "directional" and m["n"] >= 15 and ((m["wr"] or 0) >= 0.55 or bool(sk and sk["edge"] > 0))
+    promising = kind == "directional" and any(w["n"] >= 15 and ((w["wr"] or 0) >= 0.55 or
+                (w.get("profit_skill", w.get("skill")) or {}).get("edge", 0) > 0) for w in m["windows"].values())
     slip = None
     if promising or in_roster:
         slip = measure_slip(trades, now)
@@ -740,7 +939,7 @@ def profile_wallet(db, wallet, now=None):
     live = live_slip(db, wallet)
     used = copy_slip(slip["median"] if slip else None, live)
     if used is not None or promising or in_roster:
-        m = metrics(bets, slip=used if used is not None else DEFAULT_SLIP, now=now, cats=cats)
+        m = profile_metrics(bets, slip=used if used is not None else DEFAULT_SLIP, now=now, cats=cats, partial=partial)
     m["slip_measured"] = slip["median"] if slip else (live["mean"] if live else None)
     m["slip_samples"] = slip["samples"] if slip else 0
     m["slip_over"] = slip["over"] if slip else None
@@ -796,15 +995,17 @@ def refresh_metrics(db, limit=200):
                                     ORDER BY wallet IN (SELECT wallet FROM ap_players) DESC"""))
     for row in rows:
         old = json.loads(row["metrics"])
-        if old.get("version") == METRICS_VERSION:
+        if current(old) and all(current((old.get("windows") or {}).get(str(d))) for d in HISTORY_WINDOWS):
             continue
         bets = packs.load(db, row["wallet"])
         if not bets:
+            db.execute("UPDATE scout_wallets SET priority=MAX(priority,1) WHERE wallet=?", (row["wallet"],))
             continue
         stamp = row["profiled"] or time.time()
         cats = categories.of_events(db, event_titles(bets, stamp))
         # as of the stored profile: the bets kept end there, so "new bets in 14 days" stays what it was
-        m = metrics(bets, slip=old.get("slip") or DEFAULT_SLIP, now=stamp, cats=cats)
+        m = profile_metrics(bets, slip=old.get("slip") or DEFAULT_SLIP, now=stamp, cats=cats,
+                            partial=old.get("partial", False))
         for k in ("slip_measured", "slip_samples", "slip_over", "slip_live", "slip_live_n", "partial"):
             if k in old:
                 m[k] = old[k]
@@ -834,18 +1035,22 @@ def candidate(db, wallet):
 def candidates(db, settings):
     """All profiled wallets with the user's verdict, best first."""
     out = []
-    cut, ccut = skill_cut(db), cat_cut(db)
+    cut, ccut = skill_cut(db, settings=settings), cat_cut(db, settings=settings)
     for row in store.rows(db.execute("SELECT * FROM scout_wallets WHERE metrics IS NOT NULL")):
-        m = json.loads(row["metrics"])
+        raw = json.loads(row["metrics"])
+        m = metric_view(raw, settings)
         verdict = judge(m, row["kind"], settings, cut, ccut)
         sk = m.get("skill") or {}
         out.append({"wallet": row["wallet"], "name": row["name"], "image": row["image"], "kind": row["kind"],
                     "kind_label": TYPES.get(row["kind"], row["kind"]), "sources": json.loads(row["sources"] or "[]"),
-                    "profiled": row["profiled"], "n": m["n"], "wr": m["wr"], "lb": m["lb"], "roi": m["roi"], "edge": m["edge"],
-                    "avg_entry": m["avg_entry"], "new_14d": m["new_14d"], "slip": m.get("slip_measured"),
-                    "recent_wr": m["recent_wr"], "skill_edge": sk.get("edge"), "skill_excess": sk.get("excess"),
+                    "profiled": row["profiled"], "n": m.get("n", 0), "wr": m.get("wr"), "lb": m.get("lb"), "roi": m.get("roi"), "edge": m.get("edge"),
+                    "avg_entry": m.get("avg_entry"), "new_14d": m.get("new_14d", 0), "slip": m.get("slip"),
+                    "recent_wr": m.get("recent_wr"), "skill_edge": sk.get("edge"), "skill_excess": sk.get("excess"),
                     "skill_p": sk.get("p"), "score": verdict["score"], "passed": verdict["passed"],
-                    "failed": verdict["failed"]})
+                    "failed": verdict["failed"], "warnings": verdict["warnings"],
+                    "analysis": {k: verdict["analysis"][k] for k in
+                                 ("requested", "selected_days", "reason", "events", "sufficient", "pending", "partial", "as_of")},
+                    "pending": verdict["pending"], "score_penalty": verdict["score_penalty"]})
     out.sort(key=lambda r: (not r["passed"], -r["score"]))
     return out
 
@@ -859,7 +1064,11 @@ def status(db):
 # ---------------------------------------------------------------- history check (walk-forward)
 
 def backtest(db, settings, count, days_back=60, now=None):
-    """Pick a roster with data known `days_back` days ago, then score what its bets did afterwards."""
+    """Approximate retrospective check, not a fully point-in-time execution replay.
+
+    Outcomes are filtered as of selection, but the available wallet universe, behaviour classification and
+    slippage were collected later. Those limitations are returned with every result rather than hidden.
+    """
     now = now or time.time()
     as_of = now - days_back * DAY
     picks, pool_after, known = [], [], []
@@ -869,17 +1078,21 @@ def backtest(db, settings, count, days_back=60, now=None):
             continue
         cur = json.loads(row["metrics"])
         slip = cur.get("slip") or DEFAULT_SLIP
-        past = metrics(bets, slip=slip, now=now, as_of=as_of, target_wr=settings.get("min_wr", 70))
+        past = profile_metrics(bets, slip=slip, now=now, as_of=as_of, target_wr=settings.get("min_wr", 70),
+                               partial=cur.get("partial", False))
         past["slip_measured"] = cur.get("slip_measured")
+        past = metric_view(past, settings)
         after = _after(bets, slip, as_of, now)
         pool_after.extend(after)
         known.append((row, past, after))
     # skill is judged against every candidate known then, as it is today
     cut = bh_cut([p["skill"]["p"] for r, p, _ in known if r["kind"] == "directional" and p.get("skill")])
+    ccut = bh_cut([c["p"] for r, p, _ in known if r["kind"] == "directional"
+                  for c in (p.get("cats") or {}).values() if c["n_ev"] >= settings.get("cat_min_events", DEFAULTS["cat_min_events"])])
     for row, past, after in known:
         if row["kind"] != "directional":
             continue
-        verdict = judge(past, row["kind"], settings, cut)
+        verdict = judge(past, row["kind"], settings, cut, ccut)
         if verdict["passed"]:
             picks.append({"wallet": row["wallet"], "name": row["name"], "image": row["image"], "score": verdict["score"],
                           "before": {"n": past["n"], "wr": past["wr"], "roi": past["roi"]}, "after_bets": after})
@@ -892,7 +1105,10 @@ def backtest(db, settings, count, days_back=60, now=None):
             p["after"] = _summary(items)
     return {"as_of": as_of, "days": days_back, "now": now, "count": count, "eligible": len(picks),
             "roster": _summary(picked_bets) if chosen else None, "baseline": _summary(pool_after),
-            "players": chosen}
+            "players": chosen, "approximate": True,
+            "limitations": ["Пул игроков и тип поведения взяты из текущих профилей",
+                            "Историческое исполнение и комиссии оценочные; старого стакана нет",
+                            "Проскальзывание измерено позже даты исторического отбора"]}
 
 
 def _after(bets, slip, as_of, now):

@@ -64,8 +64,8 @@ def player(groups, now=NOW):
 class SkillByCategory(unittest.TestCase):
     def setUp(self):
         # strong in politics (buys at 40¢, wins 75%), loses in weather (buys at 60¢, wins 35%), little sports
-        self.m = scout.metrics(player([("pol", 40, 0.40, 30), ("wx", 30, 0.60, 10), ("spo", 4, 0.5, 2)]), slip=0.005, now=NOW)
-        self.s = {**scout.DEFAULTS}
+        self.m = scout.profile_metrics(player([("pol", 40, 0.40, 30), ("wx", 30, 0.60, 10), ("spo", 4, 0.5, 2)]), slip=0.005, now=NOW)
+        self.s = {**scout.DEFAULTS, "history_window": "180"}
 
     def test_stats_by_category(self):
         cats = self.m["cats"]
@@ -91,12 +91,12 @@ class SkillByCategory(unittest.TestCase):
         self.assertEqual(scout.cat_decision(self.m, "weather", {**self.s, "cat_mode": "off"}, cut, ccut), (True, None))
 
     def test_specialist_passes_selection_by_category(self):
-        spec = scout.metrics(player([("pol", 30, 0.40, 24), ("wx", 40, 0.50, 17)]), slip=0.005, now=NOW)
+        spec = scout.profile_metrics(player([("pol", 30, 0.40, 24), ("wx", 40, 0.50, 17)]), slip=0.005, now=NOW)
         spec.update(slip_measured=0.005, top_share=0.1, new_14d=5)
         cut, ccut = 0.0001, 0.01           # nothing proven as a whole across all players, politics proven
-        off = scout.judge(spec, "directional", {"cat_mode": "off"}, cut, ccut)
-        strict = scout.judge(spec, "directional", {"cat_mode": "strict"}, cut, ccut)
-        soft = scout.judge(spec, "directional", {"cat_mode": "soft"}, cut, ccut)
+        off = scout.judge(spec, "directional", {**self.s, "cat_mode": "off"}, cut, ccut)
+        strict = scout.judge(spec, "directional", {**self.s, "cat_mode": "strict"}, cut, ccut)
+        soft = scout.judge(spec, "directional", {**self.s, "cat_mode": "soft"}, cut, ccut)
         self.assertFalse(off["passed"])
         self.assertTrue(strict["passed"], strict["failed"])
         self.assertTrue(soft["passed"], soft["failed"])

@@ -335,6 +335,19 @@ CREATE TABLE IF NOT EXISTS ap_log(
   wallet TEXT NOT NULL DEFAULT '',
   text TEXT NOT NULL
 );
+-- Versioned decisions preserve the data and limits known when an action was taken.
+-- Existing copy history stays intact; policy v2 starts its risk baselines prospectively.
+CREATE TABLE IF NOT EXISTS ap_decisions(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  wallet TEXT NOT NULL DEFAULT '',
+  copy_trade_id INTEGER,
+  at REAL NOT NULL,
+  kind TEXT NOT NULL,
+  policy_version INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  snapshot TEXT NOT NULL DEFAULT '{}'
+);
 
 -- Smart search (1.2): index, saved searches, recent queries and opened items.
 CREATE TABLE IF NOT EXISTS search_items(
@@ -413,6 +426,9 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS ledger_account ON ledger(account_id, id)",
     "CREATE INDEX IF NOT EXISTS copy_trades_leader ON copy_trades(leader)",
     "CREATE INDEX IF NOT EXISTS ap_bets_wallet ON ap_bets(user_id, wallet, status)",
+    "CREATE INDEX IF NOT EXISTS ap_bets_episode ON ap_bets(user_id, copy_trade_id, status)",
+    "CREATE INDEX IF NOT EXISTS ap_decisions_user ON ap_decisions(user_id, at)",
+    "CREATE INDEX IF NOT EXISTS ap_decisions_wallet ON ap_decisions(user_id, wallet, id)",
     "CREATE INDEX IF NOT EXISTS cache_stamp ON cache(stamp)",
     "CREATE INDEX IF NOT EXISTS scout_wallets_profiled ON scout_wallets(profiled)",
 ]

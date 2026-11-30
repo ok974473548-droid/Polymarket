@@ -108,13 +108,13 @@ class MetricsTests(unittest.TestCase):
         bets = bets_for(45, 12, step=2.5 * DAY) + bets_for(3, 0, start=NOW - 10 * DAY)
         m = scout.metrics(bets, slip=0.01, now=NOW)
         m["slip_measured"] = 0.01
-        verdict = scout.judge(m, "directional", {"selection": "winrate"})
+        verdict = scout.judge(m, "directional", {"selection": "winrate", "retention_mode": "legacy", "history_window": "180"})
         self.assertTrue(verdict["passed"], verdict["failed"])
         self.assertGreater(verdict["score"], 50)
-        strict = scout.judge(m, "directional", {"selection": "winrate", "min_wr": 90})
+        strict = scout.judge(m, "directional", {"selection": "winrate", "min_wr": 90, "retention_mode": "legacy", "history_window": "180"})
         self.assertFalse(strict["passed"])
         self.assertIn("Доля выигрышей копий", strict["failed"])
-        self.assertFalse(scout.judge(m, "market_maker", {"selection": "winrate"})["passed"])
+        self.assertFalse(scout.judge(m, "market_maker", {"selection": "winrate", "retention_mode": "legacy", "history_window": "180"})["passed"])
 
 
 def store_candidate(db, wallet, wins=45, losses=12, kind="directional", recent=3, name=""):
@@ -148,7 +148,7 @@ class AutopilotTests(Base):
         store_candidate(self.db, wallet(99), kind="market_maker")
         # roster mechanics are checked with the win-rate selection and market copies (skill and limit copies: below)
         autopilot.update_settings(self.db, self.uid, {"active_count": 5, "bench_size": 3, "selection": "winrate",
-                                                      "copy_mode": "market"})
+                                                      "copy_mode": "market", "retention_mode": "legacy", "history_window": "180"})
         autopilot.enable(self.db, self.uid, True, budget=500)
         self.aid = autopilot.account_id(self.db, self.uid)
 
@@ -196,7 +196,7 @@ class AutopilotTests(Base):
         leader = self.players("active")[0]
         (status, reason, extra), _, _ = self.copy_buy(leader)
         self.assertEqual(status, "filled", reason)
-        self.assertAlmostEqual(extra["amount"], 500 / 5 * 0.10, places=1)  # 10% of the player's share
+        self.assertAlmostEqual(extra["amount"], 500 / 5 * 0.10 * 0.5, places=1)  # trial allocation is halved in either selection mode
         bet = store.one(self.db.execute("SELECT * FROM ap_bets WHERE wallet=?", (leader,)))
         self.assertEqual(bet["status"], "open")
 
@@ -403,10 +403,10 @@ class SkillTests(unittest.TestCase):
         self.assertLess(fav["skill"]["excess"], dog["skill"]["excess"])
         self.assertLess(dog["skill"]["p"], 0.001)
         self.assertGreater(fav["skill"]["p"], 0.001)
-        winrate = {"selection": "winrate"}
+        winrate = {"selection": "winrate", "retention_mode": "legacy", "history_window": "180"}
         self.assertTrue(scout.judge(fav, "directional", winrate)["passed"])      # until 1.10.0 the favourite was chosen
         self.assertFalse(scout.judge(dog, "directional", winrate)["passed"])     # and the skilled player was not
-        skill = {"selection": "skill"}
+        skill = {"selection": "skill", "retention_mode": "legacy", "history_window": "180"}
         self.assertFalse(scout.judge(fav, "directional", skill, cut=0.001)["passed"])
         verdict = scout.judge(dog, "directional", skill, cut=0.001)
         self.assertTrue(verdict["passed"], verdict["failed"])
@@ -550,18 +550,18 @@ class NewAutopilotTests(AutopilotTests):
         self.assertEqual(ev["status"], "waiting", ev["reason"])                 # best ask 40¢ > the player's 38¢
         order = store.one(self.db.execute("SELECT * FROM orders WHERE id=?", (ev["order_id"],)))
         self.assertEqual((order["type"], order["status"], order["limit_price"]), ("limit", "open", 0.38))
-        self.assertAlmostEqual(order["shares"], 26.31)                          # $10 copy / 38¢
-        self.assertAlmostEqual(autopilot._open_cost(self.db, self.uid, wallet=leader), 26.31 * 0.38, places=4)
+        self.assertAlmostEqual(order["shares"], 12.76)                          # $5 trial copy, with room reserved for a possible taker fee
+        self.assertAlmostEqual(autopilot._open_cost(self.db, self.uid, wallet=leader), 12.76 * 0.38, places=4)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM ap_bets").fetchone()[0], 0)
         trading.match_resting(self.db, {YES: book(asks=((0.37, 100),))})        # the price came back
         bet = store.one(self.db.execute("SELECT * FROM ap_bets WHERE wallet=?", (leader,)))
-        self.assertAlmostEqual(bet["shares"], 26.31)
-        self.assertAlmostEqual(bet["cost"], 26.31 * 0.38, places=4)            # the player's price, no taker fee
+        self.assertAlmostEqual(bet["shares"], 12.76)
+        self.assertAlmostEqual(bet["cost"], 12.76 * 0.38, places=4)            # the player's price, no taker fee
         ev = self.event_of(ct)
         self.assertEqual(ev["status"], "filled")
         self.assertAlmostEqual(ev["price"], 0.38)
         after = self.db.execute("SELECT balance FROM accounts WHERE id=?", (self.aid,)).fetchone()[0]
-        self.assertAlmostEqual(cash - after, 26.31 * 0.38, places=4)
+        self.assertAlmostEqual(cash - after, 12.76 * 0.38, places=4)
 
     def test_limit_copy_expires_or_is_withdrawn_on_sale(self):
         autopilot.update_settings(self.db, self.uid, {"copy_mode": "limit", "limit_wait_min": 2})
@@ -697,7 +697,7 @@ class NewAutopilotTests(AutopilotTests):
         self.assertAlmostEqual(autopilot.player_share(self.db, self.uid, s, 500), 200)          # at most twice the share
         (status, reason, extra), _, _ = self.copy_buy(active[4])
         self.assertEqual(status, "filled", reason)
-        self.assertAlmostEqual(extra["amount"], 20, places=1)          # 10% of a $200 share (was $10)
+        self.assertAlmostEqual(extra["amount"], 10, places=1)          # 10% of a $200 share, halved while on trial
 
     def test_copies_only_bets_that_pay_enough(self):
         autopilot.review(self.db, self.uid)
