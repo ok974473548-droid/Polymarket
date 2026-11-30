@@ -19,32 +19,41 @@ export async function portfolioPage(main) {
   const q = route().q;
   const tab = TABS.some((t) => t[0] === q.get("tab")) ? q.get("tab") : "positions";
   const win = WINDOWS.some((w) => w[0] === q.get("w")) ? q.get("w") : "1w";
-  let a, accountSnapshot;
+  let a, accountSnapshot, mainAcc, pilotId;
   try {
     accountSnapshot = await api("/api/accounts/summary");
-    a = accountSnapshot.accounts.find((account) => account.kind === "main");
-    if (!a) throw new Error("Основной счёт не найден");
+    mainAcc = accountSnapshot.accounts.find((account) => account.kind === "main");
+    if (!mainAcc) throw new Error("Основной счёт не найден");
+    pilotId = accountSnapshot.autopilot_account_id;
+    const wantId = q.get("acc");
+    a = accountSnapshot.accounts.find((account) => String(account.id) === String(wantId)) || mainAcc;
   } catch (e) {
     if (!scope.active()) return;
     main.innerHTML = errorBox(e);
     return;
   }
   if (!scope.active()) return;
-  state.account = a;
-  const drawSummary = () => patchHTML(main, `<header class="nb-page-head"><div><div class="nb-kicker">NEBULA / ВИРТУАЛЬНЫЕ СРЕДСТВА</div><h1>Портфель</h1><p>Общий капитал всех счетов и подробности основного виртуального счёта.</p></div><div class="nb-head-links"><a href="/copy-trading">Профили копирования</a><a href="/autopilot">Автопилот</a></div></header>
+  state.account = mainAcc;
+  // Собственные ставки — основной счёт; Автопилот и профили копирования — отдельные счета того же пользователя.
+  const accLabel = (acc) => acc.kind === "main" ? "Собственные ставки" : acc.id === pilotId ? "Автопилот" : (acc.name || "Счёт копирования");
+  const manageLink = (acc) => acc.id === pilotId ? "/autopilot" : `/copy-trading?profile=${encodeURIComponent(acc.id)}`;
+  const drawSummary = () => patchHTML(main, `<header class="nb-page-head"><div><div class="nb-kicker">NEBULA / ВИРТУАЛЬНЫЕ СРЕДСТВА</div><h1>Портфель</h1><p>Общий капитал всех счетов и подробности выбранного счёта.</p></div><div class="nb-head-links"><a href="/copy-trading">Профили копирования</a><a href="/autopilot">Автопилот</a></div></header>
     <div id="nb-all-accounts" class="nb-all-accounts" aria-live="polite"><div class="nb-panel-loading">Собираем данные по виртуальным счетам…</div></div>
-    <div class="nb-account-scope"><div><div class="nb-kicker">ТЕКУЩАЯ ОБЛАСТЬ</div><h2>Основной счёт</h2><p>График, позиции, заявки и история ниже относятся только к основному счёту.</p></div></div>
+    <div class="nb-account-scope"><div><div class="nb-kicker">ВЫБРАННЫЙ СЧЁТ</div><h2>${esc(accLabel(a))}</h2><p>График, позиции, заявки и история ниже — по выбранному счёту.</p></div>
+      ${accountSnapshot.accounts.length > 1 ? `<div class="nb-acc-switch" role="tablist" aria-label="Виртуальные счета">${accountSnapshot.accounts.map((acc) => `<a href="${withQuery({ acc: acc.kind === "main" ? null : acc.id, tab: null })}" class="nb-acc-pill ${acc.id === a.id ? "cur" : ""}" role="tab" aria-selected="${acc.id === a.id}" data-keep-scroll><span>${esc(accLabel(acc))}</span><b>${usd(acc.total)}</b></a>`).join("")}</div>` : ""}</div>
     <div class="pf-grid nb-pf-grid">
-      <section class="card pf-value"><div class="pf-top"><div><small>Капитал основного счёта</small><div class="pf-big">${usd(a.total)}</div>
+      <section class="card pf-value"><div class="pf-top"><div><small>Капитал · ${esc(accLabel(a))}</small><div class="pf-big">${usd(a.total)}</div>
         <div class="${a.day_change >= 0 ? "up" : "down"} small">${signedUsd(a.day_change)} ${delta(a.day_change_pct, 2)} <span class="muted">за сутки</span></div></div>
         <div class="pf-cash"><small>Доступно для торговли</small><b>${usd(a.cash)}</b>${a.reserved ? `<small class="muted">${usd(a.reserved)} в заявках</small>` : ""}</div></div>
-        <div class="pf-actions"><button class="btn btn-primary" data-deposit>${icon("plus", 15)} Пополнить</button><button class="btn" data-withdraw>${icon("bank", 15)} Вывести</button></div>
-        <p class="muted small">Виртуальный счёт в долларах. Цены и комиссии — с живых рынков Polymarket.</p></section>
-      <section class="card pf-chart"><div class="pf-top"><div><small>Финансовый результат основного счёта</small><div class="pf-big ${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)}</div>
+        ${a.kind === "main"
+          ? `<div class="pf-actions"><button class="btn btn-primary" data-deposit>${icon("plus", 15)} Пополнить</button><button class="btn" data-withdraw>${icon("bank", 15)} Вывести</button></div>`
+          : `<div class="pf-actions"><a class="btn btn-primary" href="${manageLink(a)}">${icon(a.id === pilotId ? "pilot" : "copy", 15)} ${a.id === pilotId ? "Управление автопилотом" : "Профиль копирования"}</a></div>`}
+        <p class="muted small">Виртуальный счёт в долларах. Цены и комиссии — с живых рынков Polymarket.${a.kind === "main" ? "" : " Переводы — на странице управления."}</p></section>
+      <section class="card pf-chart"><div class="pf-top"><div><small>Финансовый результат · ${esc(accLabel(a))}</small><div class="pf-big ${a.profit >= 0 ? "up" : "down"}">${signedUsd(a.profit)}</div>
         <small class="muted">В позициях ${usd(a.positions)} · нереализовано <span class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</span></small></div>
         <div class="seg">${WINDOWS.map(([k, l]) => `<a href="${withQuery({ w: k === "1w" ? null : k })}" class="${win === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div></div>
         <div class="nb-chart-disclaimer">График показывает стоимость счёта, включая денежные переводы. Не является графиком торговой доходности.</div><div id="eq-plot"></div></section></div>
-    <section class="nb-money-breakdown" aria-label="Состав основного счёта"><div><span>Вложено</span><strong>${usd(a.invested)}</strong><small>Себестоимость открытых позиций</small></div><div><span>Стоимость сейчас</span><strong>${usd(a.positions)}</strong><small>Оценка открытых позиций</small></div><div><span>Открытый результат</span><strong class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</strong><small>Пока не зафиксирован</small></div><div><span>Результат без переоценки</span><strong class="${a.profit - a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.profit - a.unrealized)}</strong><small>Общий результат − открытый</small></div><div><span>Резерв заявок</span><strong>${usd(a.reserved || 0)}</strong><small>Не доступен для новых входов</small></div></section>
+    <section class="nb-money-breakdown" aria-label="Состав счёта"><div><span>Вложено</span><strong>${usd(a.invested)}</strong><small>Себестоимость открытых позиций</small></div><div><span>Стоимость сейчас</span><strong>${usd(a.positions)}</strong><small>Оценка открытых позиций</small></div><div><span>Открытый результат</span><strong class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</strong><small>Пока не зафиксирован</small></div><div><span>Результат без переоценки</span><strong class="${a.profit - a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.profit - a.unrealized)}</strong><small>Общий результат − открытый</small></div><div><span>Резерв заявок</span><strong>${usd(a.reserved || 0)}</strong><small>Не доступен для новых входов</small></div></section>
     <nav class="tabs">${TABS.map(([k, l]) => `<a href="${withQuery({ tab: k === "positions" ? null : k })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
     <div id="pf-tab"></div>`, { preserve: ["#eq-plot", "#nb-all-accounts", "#pf-tab"] });
   drawSummary();
@@ -52,7 +61,7 @@ export async function portfolioPage(main) {
     if (!force && Date.now() - chartAt < 60000) return;
     chartAt = Date.now();
     try {
-      const pts = await api(`/api/account/history?window=${win}`, undefined, { signal: scope.signal });
+      const pts = await api(`/api/account/history?id=${a.id}&window=${win}`, undefined, { signal: scope.signal });
       if (!scope.active()) return;
       const signature = JSON.stringify(pts);
       if (signature === chartSignature) return;
@@ -61,7 +70,7 @@ export async function portfolioPage(main) {
       chart = lineChart($("#eq-plot"), [{ name: "Стоимость", color: "#1b60d6", area: true, points: pts }], { unit: "$", height: 200, intraday: win === "1d" || win === "1w", empty: "История появится после первых сделок" });
     } catch { /* retain the last chart during temporary network failures */ }
   };
-  const secondary = [refreshChart(true), allAccountSummary(a, main, accountSnapshot)];
+  const secondary = [refreshChart(true), allAccountSummary(mainAcc, main, accountSnapshot)];
   const host = $("#pf-tab");
   let refreshTab;
   if (tab === "positions") refreshTab = await positionsTab(host, a.id);
@@ -76,11 +85,12 @@ export async function portfolioPage(main) {
     const [next] = await Promise.all([api("/api/accounts/summary", undefined, { signal: scope.signal }), refreshTab?.()]);
     if (!scope.active()) return;
     const current = next.accounts.find((account) => account.id === a.id);
+    const freshMain = next.accounts.find((account) => account.kind === "main");
     if (!current) return;
     a = current;
-    state.account = a;
+    state.account = freshMain || mainAcc;
     drawSummary();
-    await Promise.all([allAccountSummary(a, main, next), refreshChart()]);
+    await Promise.all([allAccountSummary(freshMain || mainAcc, main, next), refreshChart()]);
   });
   await Promise.all(secondary);
 }
@@ -112,7 +122,7 @@ async function allAccountSummary(mainAccount, main, data) {
       <div><span>Свободные средства</span><strong>${usd(cash)}</strong><small>На всех доступных счетах</small></div>
       <div><span>Результат</span><strong class="${profit >= 0 ? "up" : "down"}">${signedUsd(profit)}</strong><small>Из них открытый: ${signedUsd(unrealized)}</small></div>
     </div>
-    <div class="nb-account-links"><a href="/portfolio">Основной счёт · ${usd(mainAccount.total)}</a>${pilot ? `<a href="/autopilot">Автопилот · ${usd(pilot.total)}</a>` : ""}${profiles.map((p) => `<a href="/copy-trading?profile=${encodeURIComponent(p.id)}">${esc(p.name)} · ${usd(p.total)}</a>`).join("")}</div>`);
+`);
 }
 
 export function positionsTable(rows, accountId) {
