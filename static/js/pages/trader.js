@@ -7,6 +7,7 @@
 //   Стоит сейчас — what they are worth at the current price
 //   При выигрыше — what they pay if the outcome wins ($1 a share) and how many times the stake that is
 //   Получено / Итог — for a closed bet: what came back, and the difference to the stake
+import { modal } from "../core.js";
 import { $, ago, api, avatar, CATEGORY_NAMES, cents, compact, dateTime, errorBox, esc, go, icon, num, route, short, signedUsd, starBtn,
   state, tagChips, thumb, toast, unwrap, usd, withQuery, shares as fmtShares, pageScope, minibar } from "../core.js";
 import { lineChart } from "../chart.js";
@@ -27,7 +28,7 @@ export async function traderPage(main, wallet) {
   wallet = wallet.toLowerCase();
   const q = route().q;
   const tab = TABS.some((t) => t[0] === q.get("tab")) ? q.get("tab") : "chart";
-  main.innerHTML = `<nav class="nb-breadcrumb" aria-label="Навигация по игрокам"><a href="/traders">Трейдеры</a><span>/</span><span>Профиль</span></nav>
+  main.innerHTML = `<nav class="nb-breadcrumb" aria-label="Навигация по игрокам"><a href="/traders">Трейдеры</a><details class="crumb-sib"><summary aria-label="Соседние разделы">▾</summary><div>${[["", "Рейтинг"], ["pnl_15d", "В форме"], ["score", "Для копирования"], ["networth", "Киты"]].map(([k, l]) => `<a href="/traders${k ? "?sort=" + k : ""}">${l}</a>`).join("")}</div></details><span>/</span><span>Профиль</span></nav>
     <div class="tp"><section class="tp-hero" id="pside"><div class="sk-block tall"></div></section>
     <nav class="tabs p-tabs" aria-label="Разделы профиля">${TABS.map(([k, l, ic]) =>
       `<a href="${withQuery({ tab: k === "chart" ? null : k, cursor: null, status: null, sort: null, title: null })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${icon(ic, 15)} ${l}</a>`).join("")}</nav>
@@ -78,10 +79,11 @@ function hero(main, d) {
   const html = `
     <div class="tp-id">${avatar(d.wallet, s.image, name, 64)}<div class="tp-who">
       <h1>${esc(name)}${d.overall?.rank && d.overall.rank <= 100 ? ` <span class="rank-chip">#${num(d.overall.rank)}</span>` : ""}</h1>
-      <div class="tp-sub"><button class="p-address" data-copyaddr="${d.wallet}" title="Скопировать адрес">${name === short(d.wallet) ? "Скопировать адрес" : short(d.wallet)} ${icon("copy", 12)}</button>
+      <div class="tp-sub"><button class="p-address" data-copy="${d.wallet}" title="Скопировать адрес">${name === short(d.wallet) ? "Скопировать адрес" : short(d.wallet)} ${icon("copy", 12)}</button>
         ${sinceTxt ? `<span>на Polymarket с ${esc(sinceTxt)}</span>` : ""}${d.scout?.kind_label ? `<span class="tp-kind">${esc(d.scout.kind_label)}</span>` : ""}${tags.length ? tagChips(tags) : ""}</div></div>
       <div class="tp-actions"><a class="btn btn-primary" href="/copy-trading/new?leader=${d.wallet}">${icon("copy", 15)} Копировать</a>
         ${starBtn("trader", d.wallet, name, s.image, true).replace("star-btn", "star-btn btn")}
+        <button type="button" class="btn" data-compare>${icon("swap", 15)} Сравнить</button>
         <a class="btn icon-only" href="https://polymarket.com/profile/${d.wallet}" target="_blank" rel="noopener noreferrer" title="Открыть на Polymarket" aria-label="Открыть на Polymarket">${icon("ext", 15)}</a></div></div>
     <div class="tp-figs">
       <article class="tp-fig tp-main"><span>${pnl >= 0 ? "Заработал" : "Потерял"} за всё время</span>
@@ -97,14 +99,7 @@ function hero(main, d) {
     ${facts.length ? `<dl class="tp-facts">${facts.map(([k, v, t]) => `<div title="${esc(t)}"><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}`;
   const keep = $(".tp-verdict")?.outerHTML || "";
   patchHTML($("#pside"), html + keep, { preserve: [".tp-verdict"] });
-  $("[data-copyaddr]").onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(d.wallet);
-      toast("Адрес скопирован");
-    } catch {
-      toast(d.wallet);
-    }
-  };
+  $("[data-compare]").onclick = () => compareDialog(d);
 }
 
 // ------------------------------------------------------------------ Nebula's verdict on copying
@@ -133,10 +128,22 @@ async function verdict(main, wallet, d) {
     <div class="tpv-body"><div class="tpv-head"><b>Оценка Nebula</b>${st ? `<span class="badge ${st[1]}">${st[0]}</span>` : ""}${v ? `<span class="badge ${v.passed ? "badge-green" : "badge-gray"}">${v.passed ? "проходит отбор" : "не проходит"}</span>` : ""}</div>
       <p>${line}</p>
       ${n ? `<p class="tpv-facts"><span>Копии его ставок за 180 дней: <b>${num(wins)} из ${num(n)}</b> в плюс${wr != null ? ` (${Math.round(wr * 100)}%)` : ""}</span>${roi != null ? `<span>отдача на ставку <b class="${roi >= 0 ? "up" : "down"}">${roi >= 0 ? "+" : ""}${(roi * 100).toFixed(1).replace(".", ",")}%</b></span>` : ""}</p>` : ""}
+      ${n && roi != null ? `<div class="tpv-whatif"><label>Если бы копировали по <b id="wif-a">$20</b> на ставку<input type="range" id="wif" min="5" max="100" step="5" value="20" aria-label="Сумма копии"></label>
+        <span>за 180 дней ≈ <b id="wif-r" class="${roi >= 0 ? "up" : "down"}"></b> <small class="muted">${num(n)} копий, комиссия учтена</small></span></div>` : ""}
       ${!state.user ? '<p class="muted small">Войдите, чтобы автопилот проверил игрока под ваши настройки.</p>' : ""}</div>
     <div class="tpv-actions">${m ? '<button class="btn btn-sm" id="ap-why">Почему так</button>' : ""}${state.user ? (!p?.card ? '<button class="btn btn-sm" id="ap-bench">На скамейку</button>' : '<a class="btn btn-sm" href="/autopilot">Автопилот</a>') : ""}</div></aside>`;
   side.querySelector(".tp-verdict")?.remove();
   side.insertAdjacentHTML("beforeend", html);
+  const wif = side.querySelector("#wif");
+  if (wif) {
+    const upd = () => {
+      const a = Number(wif.value), v = a * n * roi;
+      side.querySelector("#wif-a").textContent = "$" + a;
+      side.querySelector("#wif-r").textContent = (v >= 0 ? "+" : "−") + "$" + Math.abs(Math.round(v)).toLocaleString("ru-RU");
+    };
+    wif.oninput = upd;
+    upd();
+  }
   side.querySelector("#ap-why")?.addEventListener("click", async () => {
     try {
       const { playerDialog } = await import("./autopilot.js");
@@ -181,6 +188,8 @@ async function chartTab(host, wallet) {
     chart?.destroy();
     chart = lineChart($("#pplot"), [{ name: series === "realized" ? "Закрытые ставки" : "Результат", color: up ? "#5ee7a0" : "#ff7186", area: true,
       points: line.map((p) => [p.t, p[key]]) }], { unit: "$", height: 300, intraday: win === "7d", empty: "Истории результата нет" });
+    $("#returns").insertAdjacentHTML("beforebegin", '<div id="dd-host"></div>');
+    $("#dd-host").innerHTML = drawdownSvg(line.map((p) => p[key]));
     const all = (await monthly).filter((p) => p.pnl != null);
     if (!scope.active()) return;
     const last = all[all.length - 1];
@@ -284,7 +293,8 @@ async function positionsTab(host, wallet, refreshers) {
       : `<article><span>Поставлено</span><b>${money(sum.stake)}</b><small>${lead}</small></article>
         <article><span>Получено</span><b>${money(sum.back)}</b><small>${num(sum.won)} из ${num(rows.length)} сыграли</small></article>
         <article class="${sum.result >= 0 ? "win" : "loss"}"><span>Итог</span><b class="${sum.result >= 0 ? "up" : "down"}">${signed(sum.result)}</b><small>${sum.stake > 0 ? `${sum.result >= 0 ? "+" : "−"}${Math.abs((sum.result / sum.stake) * 100).toFixed(1).replace(".", ",")}% к поставленному` : ""}</small></article>`);
-    patchHTML($("#pos-table"), `<div class="tp-bets" role="list">${figs.map(([r, f]) => {
+    const hist = entryHist(rows);
+    patchHTML($("#pos-table"), `${hist}<div class="tp-bets" role="list">${figs.map(([r, f]) => {
       const key = r.token_id || r.condition_id + ":" + r.outcome_index;
       const head = `<a class="tpb-market" href="/event/${esc(r.event_slug)}">${thumb(r.icon, 40)}<span><b>${esc(r.title)}</b>
         <small>${outcomePill(r.outcome)} ${fmtShares(f.shares)} акций · вход ${cents(r.avg_price)}${open ? ` · сейчас ${cents(r.current_price)}` : r.last_event_at ? ` · закрыта ${ago(r.last_event_at)}` : ""}</small>${open ? priceTrack(r.avg_price, r.current_price) : ""}</span></a>`;
@@ -333,7 +343,8 @@ async function categoriesTab(host, wallet, refreshers) {
       }
       const best = d.rows.reduce((a, r) => ((r.pnl || 0) > (a?.pnl || 0) ? r : a), null);
       patchHTML($("#cat-grid"), `${d.detail_ready ? "" : `<p class="calc-note">${icon("clock", 14)} Ставки по категориям считаются в фоне; результат и место уже есть.</p>`}
-        <div class="tp-cats">${d.rows.map((r) => `<article class="tp-cat ${r === best ? "best" : ""}" data-key="${esc(r.category)}">
+        ${radar(d.rows)}
+        <div class="tp-cats">${d.rows.map((r) => `<article class="tp-cat ${r === best ? "best" : ""}" data-key="${esc(r.category)}" style="--heat:${(Math.min(1, Math.abs(r.pnl || 0) / Math.max(1, ...d.rows.map((x) => Math.abs(x.pnl || 0)))) * 0.22).toFixed(3)};--heat-c:${(r.pnl || 0) >= 0 ? "94,231,160" : "255,113,134"}">
           <header><b>${esc(CATEGORY_NAMES[r.category] || r.category)}</b>${r === best ? '<span class="badge badge-green">сильнейшая</span>' : r.rank && r.rank <= 1000 ? `<span class="muted small" title="Место в рейтинге категории">#${num(r.rank)}</span>` : ""}</header>
           <div class="tp-cat-res ${(r.pnl || 0) >= 0 ? "up" : "down"}">${(r.pnl || 0) >= 0 ? "+" : "−"}${compact(Math.abs(r.pnl || 0)).slice(1)}</div>
           ${r.gains != null ? wonLost(r.gains, r.losses) : ""}
@@ -463,4 +474,71 @@ async function tradesTab(host, wallet, refreshers) {
   });
   $("#tr-more").onclick = load;
   load();
+}
+
+
+// ------------------------------------------------------------------ 1.30: drawdown, entry prices, radar, compare
+// How far the result fell from its own peak, as an "underwater" line.
+function drawdownSvg(vals) {
+  if (vals.length < 3) return "";
+  // the result can go below zero, so the fall is measured in dollars from the best point so far
+  let peak = -Infinity, worst = 0, worstAt = 0;
+  const dd = vals.map((v, i) => { peak = Math.max(peak, v); const d = Math.min(0, v - peak); if (d < worst) { worst = d; worstAt = i; } return d; });
+  const span = Math.max(...vals) - Math.min(...vals) || 1;
+  if (worst > -span * 0.01) return '<p class="muted small tp-dd-note">Результат почти не падал от своего лучшего значения.</p>';
+  const W = 600, H = 70, m = worst;
+  const X = (i) => (i / (dd.length - 1)) * W, Y = (d) => 4 + (d / m) * (H - 8);
+  const line = dd.map((d, i) => `${X(i).toFixed(1)},${Y(d).toFixed(1)}`).join(" ");
+  return `<div class="tp-dd"><span class="muted small">Падение от лучшего значения: худшее <b class="down">−${compact(-worst).slice(1)}</b></span>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="4" y2="4" stroke="rgba(255,255,255,.15)"/><polygon points="0,4 ${line} ${W},4" fill="rgba(255,113,134,.22)"/><polyline points="${line}" fill="none" stroke="#ff7186" stroke-width="1.6" vector-effect="non-scaling-stroke"/><circle cx="${X(worstAt).toFixed(1)}" cy="${Y(worst).toFixed(1)}" r="3" fill="#ff7186"/></svg></div>`;
+}
+// What prices the player usually buys at: favourites (70–99¢) or long shots.
+function entryHist(rows) {
+  const bins = Array(10).fill(0);
+  for (const r of rows) if (r.avg_price != null) bins[Math.min(9, Math.floor(r.avg_price * 10))]++;
+  const total = bins.reduce((a, b) => a + b, 0);
+  if (total < 5) return "";
+  const m = Math.max(...bins), fav = bins.slice(7).reduce((a, b) => a + b, 0) / total, long = bins.slice(0, 3).reduce((a, b) => a + b, 0) / total;
+  const verdict = fav > 0.55 ? "чаще берёт фаворитов 70–99¢" : long > 0.45 ? "часто ставит на аутсайдеров до 30¢" : "входит по разным ценам";
+  return `<div class="tp-entry"><span class="muted small">Цена входа · ${verdict}</span><div class="tp-entry-bars">${bins.map((b, i) => `<i style="height:${((b / m) * 100).toFixed(0)}%" class="${i >= 7 ? "fav" : ""}" data-tip="${i * 10}–${i * 10 + 10}¢: ${b}"></i>`).join("")}</div><div class="row-between small muted"><span>0¢</span><span>50¢</span><span>$1</span></div></div>`;
+}
+// Where the player earns: each category's result against the best one, as one shape.
+function radar(rows) {
+  const r = rows.filter((x) => x.pnl != null).slice(0, 8);
+  if (r.length < 3) return "";
+  const m = Math.max(...r.map((x) => Math.abs(x.pnl))) || 1;
+  const W = 300, H = 220, cx = 150, cy = 110, R = 78, N = r.length;
+  const P = (i, k) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / N; return [cx + Math.cos(a) * R * k, cy + Math.sin(a) * R * k]; };
+  const ring = (k) => `<polygon points="${r.map((_, i) => P(i, k).map((v) => v.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="rgba(255,255,255,.08)"/>`;
+  const shape = r.map((x, i) => P(i, Math.max(0.04, Math.max(0, x.pnl) / m)).map((v) => v.toFixed(1)).join(",")).join(" ");
+  const labels = r.map((x, i) => { const [lx, ly] = P(i, 1.24); return `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" font-size="11" fill="${x.pnl >= 0 ? "#d6cfe1" : "#ff7186"}" text-anchor="middle">${esc(CATEGORY_NAMES[x.category] || x.category)}</text>`; }).join("");
+  return `<section class="tp-radar"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Где игрок зарабатывает">${ring(0.33)}${ring(0.66)}${ring(1)}<polygon points="${shape}" fill="rgba(159,122,234,.32)" stroke="#b69af4" stroke-width="2"/>${labels}</svg>
+    <p class="muted small">Чем дальше от центра, тем больше заработал в категории (красным — где в минусе).</p></section>`;
+}
+// Two players side by side: mirrored bars on the same scale.
+function compareDialog(me) {
+  const d = modal("Сравнить игроков", `<div class="cmp-pick"><input type="search" id="cmp-q" placeholder="Имя или адрес второго игрока" aria-label="Второй игрок"><div id="cmp-list" class="cmp-list"></div></div><div id="cmp-out"></div>`, { wide: true });
+  const q = d.querySelector("#cmp-q"), list = d.querySelector("#cmp-list"), out = d.querySelector("#cmp-out");
+  let t = 0;
+  const search = async () => {
+    const v = q.value.trim();
+    const res = await api(`/api/traders?size=10${v ? "&search=" + encodeURIComponent(v) : "&sort=score"}`).catch(() => ({ rows: [] }));
+    list.innerHTML = res.rows.filter((r) => r.wallet !== me.wallet).slice(0, 8).map((r) => `<button type="button" data-w="${r.wallet}">${avatar(r.wallet, r.image, r.name, 22)}<span>${esc(r.name && !/^0x[0-9a-f]{16,}/i.test(r.name) ? r.name : short(r.wallet))}</span></button>`).join("") || '<p class="muted small">Никого не нашли</p>';
+  };
+  q.oninput = () => { clearTimeout(t); t = setTimeout(search, 300); };
+  search();
+  list.onclick = async (e) => {
+    const b = e.target.closest("[data-w]");
+    if (!b) return;
+    out.innerHTML = '<div class="sk-rows"></div>';
+    const other = await api("/api/trader?wallet=" + b.dataset.w).catch(() => null);
+    if (!other) { out.innerHTML = '<p class="muted">Не удалось загрузить игрока.</p>'; return; }
+    const pick = (x) => { const s = x.stats || {}; return { name: s.name && !/^0x[0-9a-f]{16,}/i.test(s.name) ? s.name : short(x.wallet), pnl: x.profile?.pnl ?? x.overall?.pnl ?? s.pnl, d15: s.pnl_15d, win: s.win_rate, n: s.positions, play: x.networth ?? s.networth, score: x.scout?.score }; };
+    const A = pick(me), B = pick(other);
+    const rowsC = [["Результат", "pnl", (v) => compact(v ?? 0, true)], ["15 дней", "d15", (v) => compact(v ?? 0, true)], ["Выигрыши", "win", (v) => v == null ? "—" : Math.round(v) + "%"], ["Ставок", "n", (v) => num(v ?? 0)], ["Сейчас в игре", "play", (v) => compact(v ?? 0)], ["Оценка Nebula", "score", (v) => v == null ? "—" : Math.round(v)]];
+    out.innerHTML = `<div class="cmp"><b class="cmp-a">${esc(A.name)}</b><span></span><b class="cmp-b">${esc(B.name)}</b>${rowsC.map(([l, k, f]) => {
+      const a = Math.max(0, A[k] ?? 0), bb = Math.max(0, B[k] ?? 0), m = Math.max(a, bb) || 1;
+      return `<div class="cmp-l"><small>${f(A[k])}</small><i style="width:${((a / m) * 100).toFixed(0)}%"></i></div><span class="cmp-k">${l}</span><div class="cmp-r"><i style="width:${((bb / m) * 100).toFixed(0)}%"></i><small>${f(B[k])}</small></div>`;
+    }).join("")}</div><p class="muted small">Полосы — на одной шкале для каждой строки; минус показан нулевой полосой.</p>`;
+  };
 }

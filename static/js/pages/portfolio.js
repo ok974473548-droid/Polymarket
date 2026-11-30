@@ -4,6 +4,7 @@ import { $, api, cents, confirmBox, spark, dateTime, delta, emptyBox, errorBox, 
   state, thumb, toast, usd, withQuery, yesNo, shares as fmtShares, pageScope, replaceQuery } from "../core.js";
 import { lineChart } from "../chart.js";
 import { aggregateVirtualAccounts } from "../finance.js";
+import { shareCard } from "../ui-lab.js";
 import { header, needLogin } from "../layout.js";
 import { patchHTML } from "../dom-update.js";
 
@@ -49,14 +50,17 @@ export async function portfolioPage(main) {
           ? `<div class="pf-actions"><button class="btn btn-primary" data-deposit>${icon("plus", 15)} Пополнить</button><button class="btn" data-withdraw>${icon("bank", 15)} Вывести</button></div>`
           : `<div class="pf-actions"><a class="btn btn-primary" href="${manageLink(a)}">${icon(a.id === pilotId ? "pilot" : "copy", 15)} ${a.id === pilotId ? "Управление автопилотом" : "Профиль копирования"}</a></div>`}
         <p class="muted small">Виртуальный счёт в долларах. Цены и комиссии — с живых рынков Polymarket.${a.kind === "main" ? "" : " Переводы — на странице управления."}</p></section>
-      <section class="card pf-chart"><div class="pf-top"><div><small>Финансовый результат · ${esc(accLabel(a))}</small><div class="pf-big ${a.profit >= 0 ? "up" : "down"}" data-roll="${esc(signedUsd(a.profit))}" data-roll-in>${signedUsd(a.profit)}</div>
+      <section class="card pf-chart"><div class="pf-top"><div><small>Финансовый результат · ${esc(accLabel(a))}</small><div class="pf-big ${a.profit >= 0 ? "up" : "down"}" data-roll="${esc(signedUsd(a.profit))}" data-roll-in data-how="Результат = капитал сейчас − всё, что внесли, + всё, что вывели. Капитал — деньги, резерв заявок и стоимость позиций по рынку.">${signedUsd(a.profit)}</div><button type="button" class="link-btn pf-share" data-share>${icon("ext", 13)} Поделиться</button>
         <small class="muted">В позициях ${usd(a.positions)} · нереализовано <span class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</span></small></div>
         <div class="seg">${WINDOWS.map(([k, l]) => `<a href="${withQuery({ w: k === "1w" ? null : k })}" class="${win === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div></div>
         <div class="nb-chart-disclaimer">График показывает стоимость счёта, включая денежные переводы. Не является графиком торговой доходности.</div><div id="eq-plot"></div></section></div>
     <section class="nb-money-breakdown" aria-label="Состав счёта"><div><span>Вложено</span><strong>${usd(a.invested)}</strong><small>Себестоимость открытых позиций</small></div><div><span>Стоимость сейчас</span><strong>${usd(a.positions)}</strong><small>Оценка открытых позиций</small></div><div><span>Открытый результат</span><strong class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</strong><small>Пока не зафиксирован</small></div><div><span>Результат без переоценки</span><strong class="${a.profit - a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.profit - a.unrealized)}</strong><small>Общий результат − открытый</small></div><div><span>Резерв заявок</span><strong>${usd(a.reserved || 0)}</strong><small>Не доступен для новых входов</small></div></section>
+    <section class="pf-where"><div class="card pf-map"><div class="ap2-head"><h3>Где деньги</h3><span class="muted small">по стоимости сейчас</span></div><div id="pf-tree"></div></div>
+      <div class="card pf-goal" id="pf-goal"></div></section>
     <nav class="tabs">${TABS.map(([k, l]) => `<a href="${withQuery({ tab: k === "positions" ? null : k })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
-    <div id="pf-tab"></div>`, { preserve: ["#eq-plot", "#nb-all-accounts", "#pf-tab", "#pf-spark"] });
+    <div id="pf-tab"></div>`, { preserve: ["#eq-plot", "#nb-all-accounts", "#pf-tab", "#pf-spark", "#pf-tree", "#pf-goal"] });
   drawSummary();
+  goal(main.querySelector("#pf-goal"), a);
   const refreshChart = async (force = false) => {
     if (!force && Date.now() - chartAt < 60000) return;
     chartAt = Date.now();
@@ -72,10 +76,16 @@ export async function portfolioPage(main) {
       chart = lineChart($("#eq-plot"), [{ name: "Стоимость", color: "#1b60d6", area: true, points: pts }], { unit: "$", height: 200, intraday: win === "1d" || win === "1w", empty: "История появится после первых сделок" });
     } catch { /* retain the last chart during temporary network failures */ }
   };
-  const secondary = [refreshChart(true), allAccountSummary(mainAcc, main, accountSnapshot)];
+  main.addEventListener("click", (e) => {
+    if (e.target.closest("[data-share]")) shareCard({ title: accLabel(a), value: signedUsd(a.profit), sub: `капитал ${usd(a.total)} · виртуальный счёт`, positive: a.profit >= 0 });
+  }, { signal: scope.signal });
+  const tree = () => api(`/api/account/positions?id=${a.id}&status=open`, undefined, { signal: scope.signal }).then((rows) => {
+    if (scope.active()) patchHTML($("#pf-tree"), treemap(rows, a));
+  }).catch(() => {});
+  const secondary = [refreshChart(true), allAccountSummary(mainAcc, main, accountSnapshot), tree()];
   const host = $("#pf-tab");
   let refreshTab;
-  if (tab === "positions") refreshTab = await positionsTab(host, a.id);
+  if (tab === "positions") refreshTab = await positionsTab(host, a.id, a.total);
   else if (tab === "orders") {
     await ordersTab(host, a.id);
     refreshTab = () => ordersTab(host, a.id, true);
@@ -118,7 +128,7 @@ async function allAccountSummary(mainAccount, main, data) {
   const profiles = accounts.filter((account) => account.kind === "copy" && account.id !== pilot?.id);
   patchHTML(host, `<div class="nb-aggregate-label"><span class="nb-kicker">ВСЕ ВИРТУАЛЬНЫЕ СЧЕТА</span><small>${accounts.length} счет(а) · внутренние переводы не прибавляются повторно</small></div>
     <div class="nb-aggregate-grid">
-      <div class="nb-aggregate-primary"><span>Капитал сейчас</span><strong data-roll="${esc(usd(total))}" data-roll-in>${usd(total)}</strong><small>Деньги, резервы и оценка позиций</small></div>
+      <div class="nb-aggregate-primary"><span>Капитал сейчас</span><strong data-roll="${esc(usd(total))}" data-roll-in data-how="Капитал = свободные деньги + резерв заявок + стоимость открытых позиций по рынку, по всем счетам. Переводы между своими счетами не считаются дважды.">${usd(total)}</strong><small>Деньги, резервы и оценка позиций</small></div>
       <div><span>Вложено</span><strong>${usd(invested)}</strong><small>Себестоимость открытых позиций</small></div>
       <div><span>Стоимость позиций</span><strong>${usd(positions)}</strong><small>По рыночной оценке</small></div>
       <div><span>Свободные средства</span><strong>${usd(cash)}</strong><small>На всех доступных счетах</small></div>
@@ -127,11 +137,21 @@ async function allAccountSummary(mainAccount, main, data) {
 `);
 }
 
-export function positionsTable(rows, accountId) {
+// 1.30: a small light per position — share of the account and time left to the end
+function riskLight(p, total) {
+  const share = total > 0 ? (p.value || 0) / total : 0;
+  const end = p.end ? Date.parse(p.end) / 1000 : null;
+  const days = end ? (end - Date.now() / 1000) / 86400 : null;
+  const lvl = share > 0.2 || (p.price != null && p.price < 0.15) ? 2 : share > 0.08 || (days != null && days > 60) ? 1 : 0;
+  const why = `${Math.round(share * 100)}% счёта${days != null ? `, до конца ${Math.max(0, Math.round(days))} дн.` : ""}${p.price != null && p.price < 0.15 ? ", исход маловероятен" : ""}`;
+  return `<span class="risk-light l${lvl}" data-tip="${["Низкий", "Средний", "Высокий"][lvl]} риск: ${why}"><i></i><i></i><i></i></span>`;
+}
+const track = (avg, now) => avg == null || now == null ? "" : `<span class="tp-track ${now >= avg ? "up" : "down"}" data-tip="Вход ${cents(avg)} → сейчас ${cents(now)}"><i style="width:${(Math.min(1, now) * 100).toFixed(1)}%"></i><em style="left:${(Math.min(1, avg) * 100).toFixed(1)}%"></em></span>`;
+export function positionsTable(rows, accountId, total = 0) {
   return `<table class="table position-table account-table"><thead><tr><th>Рынок</th><th class="num">Ср. → текущая</th><th class="num">Вложено</th><th class="num">Стоимость</th><th class="num">Выплата при выигрыше</th><th></th></tr></thead><tbody>
     ${rows.map((p) => {
       const ret = p.pnl != null && p.cost ? (p.pnl / p.cost) * 100 : null;
-      return `<tr data-key="${esc(p.token)}"><td class="account-market"><a class="ev-cell" href="/event/${esc(p.event_slug)}?contract=${p.condition}">${thumb(p.image, 32)}<span>${esc(p.title)}<small class="block"><span class="pill ${/^no$/i.test(p.outcome) ? "pill-red" : "pill-green"}">${esc(yesNo(p.outcome))}</span> ${fmtShares(p.shares)} акц.</small></span></a></td>
+      return `<tr data-key="${esc(p.token)}"><td class="account-market"><a class="ev-cell" href="/event/${esc(p.event_slug)}?contract=${p.condition}">${thumb(p.image, 32)}<span>${esc(p.title)}<small class="block"><span class="pill ${/^no$/i.test(p.outcome) ? "pill-red" : "pill-green"}">${esc(yesNo(p.outcome))}</span> ${fmtShares(p.shares)} акц. ${total ? riskLight(p, total) : ""}</small>${track(p.avg, p.price)}</span></a></td>
       <td class="num" data-label="Ср. → текущая"><span class="cell-value">${cents(p.avg)} → ${cents(p.price)}</span></td><td class="num" data-label="Вложено"><span class="cell-value">${usd(p.cost)}</span></td>
       <td class="num" data-label="Стоимость"><span class="cell-value">${usd(p.value)}<small class="block ${(p.pnl || 0) >= 0 ? "up" : "down"}">${p.pnl != null ? signedUsd(p.pnl) : ""} ${ret != null ? "(" + ret.toFixed(1) + "%)" : ""}</small></span></td>
       <td class="num" data-label="Выплата при выигрыше"><span class="cell-value">${p.to_win != null ? usd(p.to_win) : "—"}${p.to_win != null && p.cost != null ? `<small class="block ${(p.to_win - p.cost) >= 0 ? "up" : "down"}">Прибыль: ${signedUsd(p.to_win - p.cost)}</small>` : ""}</span></td>
@@ -190,7 +210,7 @@ function sellDialog(d0) {
   });
 }
 
-async function positionsTab(host, aid) {
+async function positionsTab(host, aid, total = 0) {
   const $ = (selector, root = host) => root.querySelector(selector);
   const q = route().q;
   const status = q.get("status") === "closed" ? "closed" : "open";
@@ -229,7 +249,7 @@ async function positionsTab(host, aid) {
       patchHTML($("#p-table"), emptyBox(status === "open" ? "Нет открытых позиций" : "Нет закрытых позиций", status === "open" ? "Откройте любой рынок и купите исход в тикете." : "", status === "open" ? '<a class="btn btn-primary" href="/markets">Открыть рынки</a>' : ""));
       return;
     }
-    patchHTML($("#p-table"), status === "open" ? positionsTable(list, aid)
+    patchHTML($("#p-table"), status === "open" ? positionsTable(list, aid, total)
       : `<table class="table account-table"><thead><tr><th>Рынок</th><th>Итог</th><th class="num">Реализовано</th><th class="num">Закрыта</th></tr></thead><tbody>
         ${list.map((p) => `<tr data-key="${esc(p.token)}"><td class="account-market"><a class="ev-cell" href="/event/${esc(p.event_slug)}">${thumb(p.image, 28)}<span>${esc(p.title)} <small class="muted">${esc(yesNo(p.outcome))}</small></span></a></td>
           <td data-label="Итог"><span class="cell-value">${p.status === "redeemed" ? `<span class="badge ${p.payout > 0 ? "badge-green" : "badge-red"}">${p.payout > 0 ? "Выигрыш" : "Проигрыш"}</span>` : '<span class="badge badge-gray">Продана</span>'}</span></td>
@@ -306,4 +326,42 @@ async function historyTab(host, aid, update = false) {
     if (update || !pageScope(host).active()) throw e;
     patchHTML($("#h-table"), errorBox(e, false));
   }
+}
+
+
+// ------------------------------------------------------------------ 1.30: where the money is, a goal
+function treemap(rows, a) {
+  const parts = rows.filter((r) => (r.value || 0) > 0.005).sort((x, y) => y.value - x.value);
+  const top = parts.slice(0, 5).map((r) => [r.title, r.value, `/event/${r.event_slug}`]);
+  const other = parts.slice(5).reduce((s2, r) => s2 + r.value, 0);
+  if (other > 0.005) top.push([`Ещё ${parts.length - 5}`, other, ""]);
+  if ((a.cash || 0) > 0.005) top.push(["Свободно", a.cash, ""]);
+  const sum = top.reduce((s2, x) => s2 + x[1], 0);
+  if (!top.length || !sum) return '<div class="ap-empty-inline">Денег на счёте нет.</div>';
+  const COL = ["rgba(159,122,234,.5)", "rgba(236,72,153,.42)", "rgba(103,232,249,.32)", "rgba(245,201,106,.34)", "rgba(94,231,160,.3)", "rgba(155,145,170,.25)", "rgba(255,255,255,.08)"];
+  return `<div class="pf-tm">${top.map(([n, v, href], i) => {
+    const w = (v / sum) * 100;
+    const tag = href ? "a" : "div";
+    return `<${tag} ${href ? `href="${esc(href)}"` : ""} style="flex:${w.toFixed(2)};background:${n === "Свободно" ? COL[6] : COL[i]}" data-tip="${esc(n)} · ${usd(v)} · ${Math.round(w)}%"><b>${esc(n.length > 34 ? n.slice(0, 33) + "…" : n)}</b><small>${usd(v)} · ${Math.round(w)}%</small></${tag}>`;
+  }).join("")}</div>`;
+}
+function goal(box, a) {
+  if (!box) return;
+  const key = "nb:goal:" + a.id;
+  let g = 0;
+  try { g = Number(localStorage.getItem(key)) || 0; } catch { /* private mode */ }
+  const draw = () => {
+    if (!g) {
+      box.innerHTML = `<div class="ap2-head"><h3>Цель капитала</h3></div><p class="muted small">Поставьте цель — покажем, сколько осталось.</p><form class="pf-goal-f"><input type="number" min="1" step="1" name="g" placeholder="$ ${Math.round((a.total || 100) * 2)}" aria-label="Цель в долларах"><button class="btn btn-sm">Поставить</button></form>`;
+    } else {
+      const k = Math.max(0, Math.min(1, (a.total || 0) / g));
+      box.innerHTML = `<div class="ap2-head"><h3>Цель капитала</h3><button type="button" class="link-btn" data-goal-reset>Изменить</button></div>
+        <div class="row-between"><b>${usd(a.total)} из ${usd(g)}</b><span class="muted small">${Math.round(k * 100)}%</span></div>
+        <div class="pf-goal-bar"><i style="width:${(k * 100).toFixed(1)}%"></i>${[25, 50, 75].map((m) => `<em style="left:${m}%"></em>`).join("")}</div>
+        <p class="muted small">${k >= 1 ? "Цель достигнута 🎯" : `Осталось ${usd(g - (a.total || 0))}`}</p>`;
+    }
+  };
+  box.onsubmit = (e) => { e.preventDefault(); g = Number(e.target.g.value) || 0; try { localStorage.setItem(key, String(g)); } catch { /* private */ } draw(); };
+  box.onclick = (e) => { if (e.target.closest("[data-goal-reset]")) { g = 0; try { localStorage.removeItem(key); } catch { /* private */ } draw(); } };
+  draw();
 }

@@ -3,6 +3,7 @@ import { $, errorBox, loadSession, onRoute, pageScope, render, route, state, toa
 import { footer, header, hotStrip, mobileBar, setupPage } from "./layout.js";
 import { startMotion } from "./ui-motion.js";
 import { startShell } from "./ui-shell.js";
+import { progressEnd, progressStart, startLab, tour } from "./ui-lab.js";
 import { captureHorizontalScroll, restoreHorizontalScroll, captureActiveLinks, revealActiveLinks, markCurrentLinks } from "./page-lifecycle.js";
 
 const TITLES = { "": "Аналитика Polymarket", traders: "Трейдеры", markets: "Рынки", "copy-trading": "Копирование", portfolio: "Портфель",
@@ -64,6 +65,7 @@ async function draw(options = {}) {
   main.style.minHeight = preserve ? Math.ceil(Math.max(oldHeight, point.y + innerHeight - oldTop)) + "px" : "";
   main.setAttribute("aria-busy", "true");
   main.classList.remove("page-enter");
+  progressStart();
   main.innerHTML = '<div class="sk-block tall" aria-label="Загрузка страницы"></div>';
   old.replaceWith(main);
   const scope = mounted = pageScope(main);
@@ -108,6 +110,10 @@ async function draw(options = {}) {
           scrollTo({ left: point.x, top: point.y, behavior: "instant" });
         }
         main.removeAttribute("aria-busy");
+        progressEnd();
+        // 1.30: a short tour on the first visit to the sections people use to decide
+        if (parts[0] === "autopilot") tour("autopilot", [[".ap-bridge", "Это мостик: капитал автопилота, результат сегодня и просадка. Он виден на всех вкладках."], [".ap-tabs", "Команда — кто копируется, Сделки — что скопировано и почему пропущено, Решения — что и почему сделал автопилот."], ["#ap-on", "Здесь автопилот включается и выключается."]]);
+        if (parts[0] === "traders" && !parts[1]) tour("traders", [[".tr-pulse", "Три подборки: кто в форме, кого лучше копировать и у кого больше всего в игре."], [".tr-views", "Виды рейтинга. «Для копирования» — по оценке Nebula."]]);
         // a new page eases in once; a quiet refresh later must not animate it again
         if (!preserve) {
           main.classList.add("page-enter");
@@ -165,6 +171,7 @@ state.onAuthLost = async () => {
 onRoute(draw);
 startMotion();
 startShell();
+startLab();
 footer();
 loadSession({ watch: location.pathname === "/watchlist" })
   .catch(() => toast("Сервер недоступен", "bad"))

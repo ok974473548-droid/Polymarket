@@ -1,7 +1,7 @@
 // Traders (1.28.0): who is worth copying. A pulse of three short lists (in form, best Nebula score, biggest in play),
 // one row of views (rating, in form, for copying, whales) and one row of categories, then the rating as rows:
 // result with a won/lost bar, the last 15 days, a win ring, money in play and the Nebula score.
-import { $, api, avatar, CATEGORY_NAMES, compact, errorBox, esc, go, icon, num, pager, route,
+import { $, api, avatar, CATEGORY_NAMES, compact, compactFull, errorBox, esc, go, icon, num, pager, route,
   short, starBtn, TAG_NAMES, withQuery, pageScope, replaceQuery } from "../core.js";
 import { patchHTML } from "../dom-update.js";
 
@@ -32,11 +32,16 @@ export function ring(share, label, { size = 34, tone } = {}) {
     ${ok ? `<circle class="arc" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${color}" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - s)).toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : ""}</svg><b>${ok ? label : "—"}</b></span>`;
 }
 // Won against lost as one thin bar.
+// 1.30: zero in the middle — lost to the left, won to the right, each against the larger of the two
 export function wonLost(gains, losses) {
   if (gains == null || losses == null) return "";
-  const g = Math.max(0, gains), l = Math.abs(losses), t = g + l || 1;
-  return `<span class="tr-wl" title="Выиграно +${compact(g).slice(1)} · проиграно −${compact(l).slice(1)}"><i style="width:${((g / t) * 100).toFixed(1)}%"></i></span>`;
+  const g = Math.max(0, gains), l = Math.abs(losses), m = Math.max(g, l) || 1;
+  return `<span class="tr-wl dv" data-tip="Выиграно +${compact(g).slice(1)} · проиграно −${compact(l).slice(1)}"><i class="l" style="width:${((l / m) * 50).toFixed(1)}%"></i><i class="g" style="width:${((g / m) * 50).toFixed(1)}%"></i></span>`;
 }
+const mark = (text, q) => {
+  const t = String(text), k = q ? t.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  return k < 0 ? esc(t) : esc(t.slice(0, k)) + "<mark>" + esc(t.slice(k, k + q.length)) + "</mark>" + esc(t.slice(k + q.length));
+};
 const scoreRing = (score) => score == null ? '<span class="muted small">не оценён</span>' : !(score > 0) ? '<span class="muted small" title="Слишком мало ставок для оценки">мало данных</span>'
   : ring(score / 100, Math.round(score), { size: 34, tone: score >= 60 ? "var(--green)" : score >= 40 ? "var(--gold)" : "#8b84a0" });
 
@@ -60,9 +65,9 @@ export function traderRows(data, sortable = true) {
       const winShare = r.win_rate != null ? r.win_rate / 100 : null;
       return `<tr data-key="${esc(r.wallet)}">
       <td class="tr-rank-c"><span class="lb-rank ${r.rank <= 3 ? "r" + r.rank : ""}">${r.rank}</span></td>
-      <td class="tr-who"><a class="trader-cell" href="/traders/${r.wallet}">${avatar(r.wallet, r.image, r.name, 34)}<span><b title="${esc(r.name || r.wallet)}">${esc(traderName(r))}</b>
+      <td class="tr-who"><a class="trader-cell" href="/traders/${r.wallet}">${avatar(r.wallet, r.image, r.name, 34)}<span><b title="${esc(r.name || r.wallet)}">${mark(traderName(r), route().q.get("search") || "")}</b>
         <small>${r.kind_label ? esc(r.kind_label) : ready ? `${num(r.positions)}${r.partial ? "+" : ""} ставок` : "&nbsp;"}${tags.map((t) => ` <span class="ttag ttag-${t}">${esc(TAG_NAMES[t] || t)}</span>`).join("")}</small></span></a></td>
-      <td class="num tr-res" data-label="Результат"><b class="${(r.pnl || 0) >= 0 ? "up" : "down"}">${(r.pnl || 0) >= 0 ? "+" : "−"}${compact(Math.abs(r.pnl || 0)).slice(1)}</b>
+      <td class="num tr-res" data-label="Результат"><b class="${(r.pnl || 0) >= 0 ? "up" : "down"}">${compactFull(r.pnl || 0, true)}</b>
         <span class="lb-bar ${r.pnl < 0 ? "neg" : ""}"><i style="width:${Math.max(2, (Math.abs(r.pnl || 0) / top) * 100).toFixed(1)}%"></i></span></td>
       <td class="num" data-label="15 дней">${!ready ? wait : r.pnl_15d ? `<span class="${r.pnl_15d >= 0 ? "up" : "down"}">${r.pnl_15d >= 0 ? "+" : "−"}${compact(Math.abs(r.pnl_15d)).slice(1)}</span>` : '<span class="muted">0</span>'}</td>
       <td class="num" data-label="Выигрыши">${!ready ? wait : `<span class="tr-win">${ring(winShare, Math.round(r.win_rate ?? 0) + "%", { size: 34 })}<small>${num(r.wins)} из ${num(r.positions)}${r.partial ? "+" : ""}</small></span>`}</td>
@@ -99,6 +104,8 @@ export async function tradersPage(main) {
       <div class="tr-tools"><label class="search-mini">${icon("search", 14)}<input id="tr-search" type="search" placeholder="Имя или адрес" value="${esc(q.get("search") || "")}" aria-label="Поиск трейдера"></label>
         <div class="dropdown filters-dd"><button class="btn btn-sm">${icon("sliders", 14)} Фильтры${filtersOn ? ` <span class="count">${filtersOn}</span>` : ""}</button><div class="menu filters-panel" id="fpanel"></div></div></div></div>
     <nav class="cat-tabs tr-cats" aria-label="Категория">${CATS.map((k) => `<a href="${withQuery({ category: k === "overall" ? null : k, page: null, tab: null })}" class="${cat === k ? "cur" : ""}" data-keep-scroll>${k === "overall" ? "Все рынки" : CATEGORY_NAMES[k]}</a>`).join("")}</nav>
+    ${filterChips(q)}
+    <nav class="tr-sortchips" aria-label="Сортировка">${[["pnl", "Результат"], ["pnl_15d", "15 дней"], ["win", "Выигрыши"], ["networth", "В игре"], ["score", "Оценка"]].map(([k, l]) => `<a href="${withQuery({ sort: k === "pnl" ? null : k, dir: sort === k && q.get("dir") !== "asc" ? "asc" : null, page: null })}" class="chip ${sort === k ? "on" : ""}" data-keep-scroll>${l}${sort === k ? (q.get("dir") === "asc" ? " ↑" : " ↓") : ""}</a>`).join("")}</nav>
     ${view ? `<p class="tr-view-note">${icon("info", 14)} ${esc(view[3])}${cat !== "overall" ? ` · ${esc(CATEGORY_NAMES[cat])}` : ""}.</p>` : ""}
     <div id="board" class="tablewrap"><div class="sk-block tall"></div></div>`;
   pulse($("#tr-pulse"), cat);
@@ -157,6 +164,21 @@ export async function tradersPage(main) {
   });
 }
 
+// 1.30: every active filter is a chip with ×; one tap removes it
+function filterChips(q) {
+  const items = [];
+  if (q.get("tag")) items.push([{ tag: null }, "Метка: " + (TAG_NAMES[q.get("tag")] || q.get("tag"))]);
+  if (q.get("active") === "1") items.push([{ active: null }, "Есть открытые ставки"]);
+  for (const [k, label] of RANGES) {
+    const lo = q.get(k + "_min"), hi = q.get(k + "_max");
+    if (lo || hi) items.push([{ [k + "_min"]: null, [k + "_max"]: null }, `${label.replace(/, .*$/, "")}: ${lo ? "от " + lo : ""}${lo && hi ? " " : ""}${hi ? "до " + hi : ""}`]);
+  }
+  if (q.get("search")) items.push([{ search: null }, "Поиск: " + q.get("search")]);
+  if (!items.length) return "";
+  const all = Object.assign({}, ...items.map(([c]) => c));
+  return `<div class="tr-fchips">${items.map(([c, l]) => `<a class="chip on" href="${withQuery({ ...c, page: null })}" data-keep-scroll>${esc(l)} ✕</a>`).join("")}<a class="small muted" href="${withQuery({ ...all, page: null })}" data-keep-scroll>Сбросить всё</a></div>`;
+}
+
 // Three short lists over the same rating: who is in form, who Nebula rates best, who has most in play.
 async function pulse(host, cat) {
   const scope = pageScope(host);
@@ -182,7 +204,9 @@ function filtersPanel(box, data) {
     <label class="field-sm">Метка<select name="tag"><option value="">Любая</option>${Object.entries(data.tags).map(([k, l]) =>
       `<option value="${k}" ${q.get("tag") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
     <label class="toggle field-sm"><input type="checkbox" name="active" ${q.get("active") === "1" ? "checked" : ""}><span></span> Только с открытыми ставками</label>
-    ${RANGES.map(([k, label]) => {
+    <div class="range dual-win"><span>Доля выигрышей, %</span><div class="dual"><div class="tr"><i id="dw-fill"></i></div>
+      <input type="range" id="dw-lo" min="0" max="100" step="1" value="${esc(q.get("win_min") || 0)}" aria-label="Выигрыши от"><input type="range" id="dw-hi" min="0" max="100" step="1" value="${esc(q.get("win_max") || 100)}" aria-label="Выигрыши до"></div><small id="dw-v"></small></div>
+    ${RANGES.filter(([k]) => k !== "win").map(([k, label]) => {
       const [lo, hi] = data.ranges[k] || [];
       return `<div class="range"><span>${label}</span><div class="range-in">
         <input name="${k}_min" type="number" step="any" placeholder="${lo != null ? "от " + Math.floor(lo).toLocaleString("ru-RU") : "от"}" value="${esc(q.get(k + "_min") || "")}" aria-label="${esc(label)} от">
@@ -194,13 +218,24 @@ function filtersPanel(box, data) {
   f.onsubmit = (ev) => {
     ev.preventDefault();
     const ch = { page: null, tag: f.tag.value || null, active: f.active.checked ? "1" : null };
-    for (const [k] of RANGES) {
+    for (const [k] of RANGES.filter(([k]) => k !== "win")) {
       ch[k + "_min"] = f[k + "_min"].value || null;
       ch[k + "_max"] = f[k + "_max"].value || null;
     }
+    const lo = Math.min(+$("#dw-lo").value, +$("#dw-hi").value), hi = Math.max(+$("#dw-lo").value, +$("#dw-hi").value);
+    ch.win_min = lo > 0 ? lo : null;
+    ch.win_max = hi < 100 ? hi : null;
     box.parentElement.classList.remove("open");
     go(withQuery(ch));
   };
+  const dw = () => {
+    const lo = Math.min(+$("#dw-lo").value, +$("#dw-hi").value), hi = Math.max(+$("#dw-lo").value, +$("#dw-hi").value);
+    $("#dw-fill").style.left = lo + "%";
+    $("#dw-fill").style.width = hi - lo + "%";
+    $("#dw-v").textContent = `${lo}% – ${hi}%`;
+  };
+  $("#dw-lo").oninput = $("#dw-hi").oninput = dw;
+  dw();
   $("#fclear").onclick = () => {
     const ch = { page: null, tag: null, active: null };
     for (const [k] of RANGES) ch[k + "_min"] = ch[k + "_max"] = null;

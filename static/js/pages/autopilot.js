@@ -218,6 +218,29 @@ function teamTab(host, d, main, update = false) {
     toast("Пересмотр запущен. Решения появятся во вкладке «Решения»");
   };
   if (view === "candidates" && !update) nearMiss($("#ap-near"), pageScope(host).signal);
+  if (!update) {
+    host.addEventListener("dragstart", (e) => {
+      const card = e.target.closest?.(".pl-card.bench, .ap-near-row");
+      if (card) e.dataTransfer.setData("text/wallet", card.dataset.key);
+    });
+    host.querySelectorAll(".ap-path a").forEach((a) => {
+      a.addEventListener("dragover", (e) => { e.preventDefault(); a.classList.add("drop"); });
+      a.addEventListener("dragleave", () => a.classList.remove("drop"));
+      a.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        a.classList.remove("drop");
+        const w = e.dataTransfer.getData("text/wallet");
+        const to = new URL(a.href).searchParams.get("view") || "roster";
+        const action = to === "roster" ? "promote" : to === "candidates" ? "remove" : to === "bench" ? "bench" : null;
+        if (!w || !action) return;
+        try {
+          await api("/api/autopilot/action", { wallet: w, action });
+          toast(action === "promote" ? "Игрок переведён в состав" : action === "remove" ? "Игрок убран со скамейки" : "Игрок на скамейке", "good");
+          refreshPage(main);
+        } catch (err) { toast(err.message, "bad"); }
+      });
+    });
+  }
   if (!update) api("/api/autopilot/candidates?passed=1", undefined, { signal: pageScope(host).signal })
     .then((r) => { const el = $("#ap-path-cand"); if (el) el.textContent = num(r.total); }).catch(() => {});
   return (view === "bench" ? benchTab : view === "candidates" ? candidatesTab : rosterTab)($("#ap-team-view"), d, main, update);
@@ -243,11 +266,23 @@ function analyticsTab(host, d, main, update = false) {
       <article class="card"><span>Открыто сейчас</span><b>${num(st.open)}</b><small>${usd(a.positions)} по рынку${st.waiting ? ` · ${num(st.waiting)} ждут цену` : ""}</small></article></div>
     <section class="card"><div class="ap2-head"><h2>Результат по дням</h2><span class="muted small">последние 30 дней</span></div><div id="ap-days"><div class="sk-rows"></div></div></section>
     <section class="card"><div class="ap2-head"><h2>Вклад игроков</h2><span class="muted small">результат копий за всё время</span></div>${contributions([...d.players.active, ...(d.players.retired || [])], lifetimeCopies)}</section>
+    <section class="card"><div class="ap2-head"><h2>Сравнение</h2><span class="muted small">доходность на ставку</span></div><div id="ap-bench-cmp"><div class="sk-line"></div></div></section>
     <details class="card ap-bt-wrap"><summary><b>Проверка правил на истории</b> <span class="muted small">приближённая, не прогноз</span></summary><div id="ap-analytics-body"></div></details>`, { preserve: update ? ["#ap-days", "#ap-analytics-body"] : [] });
   if (update) return;
   api(`/api/account/history?id=${a.id}&window=1m`, undefined, { signal: pageScope(host).signal }).then((pts) => {
     if (pageScope(host).active()) patchHTML($("#ap-days"), dayBars(pts));
   }).catch(() => patchHTML($("#ap-days"), '<div class="ap-empty-inline">История счёта недоступна.</div>'));
+  api("/api/autopilot/backtest", undefined, { signal: pageScope(host).signal }).then(({ result: r }) => {
+    if (!pageScope(host).active()) return;
+    const mine = st.closed ? (st.roi ?? null) : null;
+    const items = [["Ваши копии", mine, st.closed ? `${num(st.closed)} решённых` : "ждём первые результаты"],
+      ["Состав по правилам", r?.roster?.bets ? r.roster.roi : null, r?.roster?.bets ? `${num(r.roster.bets)} ставок на истории` : "нет данных"],
+      ["Копировать всех кандидатов", r?.baseline?.bets ? r.baseline.roi : null, r?.baseline?.bets ? `${num(r.baseline.bets)} ставок на истории` : "нет данных"],
+      ["Ничего не делать", 0, "деньги лежат"]];
+    const m = Math.max(0.01, ...items.map(([, v]) => Math.abs(v || 0)));
+    patchHTML($("#ap-bench-cmp"), `<div class="ap-cmp">${items.map(([l, v, n]) => `<div><span>${l}<small>${n}</small></span><span class="neg">${v != null && v < 0 ? `<i style="width:${((-v / m) * 100).toFixed(0)}%"></i>` : ""}</span><span class="pos">${v != null && v > 0 ? `<i style="width:${((v / m) * 100).toFixed(0)}%"></i>` : ""}</span><b class="${tone(v, 0.0001, 0)}">${v == null ? "—" : sp100(v)}</b></div>`).join("")}</div>
+      <p class="muted small">История — приближённая проверка правил и завышена (кандидаты взяты из сегодняшних рейтингов). Решает работа на виртуальных деньгах.</p>`);
+  }).catch(() => patchHTML($("#ap-bench-cmp"), '<div class="ap-empty-inline">Проверка на истории ещё не считалась.</div>'));
   $(".ap-bt-wrap").addEventListener("toggle", (e) => { if (e.target.open && !$("#ap-analytics-body").childElementCount) historyTab($("#ap-analytics-body"), d); });
 }
 
@@ -481,6 +516,10 @@ function settingsDialog(d, done) {
     let input;
     if (unit === 'bool') {
       input = `<span class="apf-switch"><input type="checkbox" name="${key}" ${saved[key] ? 'checked' : ''}><span class="apf-switch-track" aria-hidden="true"></span><span class="apf-switch-state" data-switch-label="${key}">${saved[key] ? 'Включено' : 'Выключено'}</span></span>`;
+    } else if (unit === 'select' && CHOICES[key].length <= 3) {
+      // 1.30: two or three options are cards side by side, not a list
+      // the hidden select stays the saved field; the cards only switch it
+      input = `<select name="${key}" class="apf-select apf-cards-src" hidden>${CHOICES[key].map(([value, name]) => `<option value="${esc(value)}" ${saved[key] === value ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select><div class="apf-cards" role="radiogroup" aria-label="${esc(label)}">${CHOICES[key].map(([value, name]) => `<label class="apf-card"><input type="radio" name="apf-card-${key}" data-card-for="${key}" value="${esc(value)}" ${saved[key] === value ? 'checked' : ''}><span>${esc(name)}</span></label>`).join('')}</div>`;
     } else if (unit === 'select') {
       input = `<select name="${key}" class="apf-select">${CHOICES[key].map(([value, name]) => `<option value="${esc(value)}" ${saved[key] === value ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`;
     } else {
@@ -527,6 +566,7 @@ function settingsDialog(d, done) {
     <footer class="modal-actions set-actions apf-actions">
       <button type="button" class="btn apf-defaults" id="set-defaults">${icon('back', 14)} По умолчанию</button>
       <span class="apf-changes" id="set-dirty">Изменений нет</span>
+      <div class="apf-diff" id="set-diff" hidden></div>
       <button type="button" class="btn apf-cancel" id="set-cancel">Отмена</button>
       <button type="submit" class="btn btn-primary apf-save" id="set-save" disabled>${icon('check', 15)} Сохранить</button>
     </footer>
@@ -548,6 +588,13 @@ function settingsDialog(d, done) {
     if (!box) return;
     box.value = String(Number(Number(slider.value).toFixed(sliderDigits(slider))));
     box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  form.addEventListener('change', (event) => {
+    const card = event.target.closest?.('[data-card-for]');
+    if (!card) return;
+    const src = option(card.dataset.cardFor);
+    src.value = card.value;
+    src.dispatchEvent(new Event('change', { bubbles: true }));
   });
   $('#set-defaults', dl)?.addEventListener('click', () => setTimeout(syncSliders, 0));
   syncSliders();
@@ -632,11 +679,25 @@ function settingsDialog(d, done) {
       save.innerHTML = saveMarkup;
       current.saveMarkup = saveMarkup;
     }
+    form.querySelectorAll('[data-card-for]').forEach((r) => {
+      const src = option(r.dataset.cardFor);
+      r.checked = src.value === r.value;
+      r.disabled = src.disabled;
+    });
     form.querySelectorAll('[data-set-mode]').forEach((button) => {
       const selected = button.dataset.setMode === current.mode;
       button.classList.toggle('cur', selected);
       button.setAttribute('aria-pressed', String(selected));
     });
+    // 1.30: what will change, before «Сохранить»: old → new for every edited field
+    const box = $('#set-diff', form);
+    if (box) {
+      const keys = Object.keys(diff);
+      const label = (k) => form.querySelector(`[data-field-key="${k}"] .apf-title > span`)?.textContent || k;
+      const show = (k, v) => typeof v === 'boolean' ? (v ? 'вкл' : 'выкл') : CHOICES[k] ? (CHOICES[k].find(([x]) => x === v)?.[1] || v) : String(v).replace('.', ',');
+      box.hidden = !keys.length;
+      box.innerHTML = keys.slice(0, 6).map((k) => `<div><span>${esc(label(k))}</span><span><s>${esc(show(k, saved[k]))}</s> → <ins>${esc(show(k, diff[k]))}</ins></span></div>`).join('') + (keys.length > 6 ? `<div class="muted">и ещё ${keys.length - 6}</div>` : '');
+    }
     return { draft, diff, errors };
   };
   const setValues = (source) => {
@@ -782,7 +843,7 @@ function benchCard(c, s) {
   const need = profitMode ? pr.need_events || Math.max(s.probation_min_bets, s.history_min_events) : pr.need_bets || s.probation_min_bets;
   const betPct = Math.min(100, (observed / need) * 100);
   const label = pr.ready ? '<span class="badge badge-green">Готов войти в состав</span>' : pr.early_ok ? '<span class="badge badge-gold">Можно досрочно</span>' : '<span class="badge badge-gray">Испытание</span>';
-  return `<article class="card pl-card bench" data-key="${c.wallet}">
+  return `<article class="card pl-card bench" data-key="${c.wallet}" draggable="true" title="Перетащите на «Состав», чтобы перевести">
     <div class="pl-head">${avatar(c.wallet, c.image, c.name, 40)}<div class="pl-id"><a href="/traders/${c.wallet}"><b>${esc(playerName(c))}</b></a>
       <small>${esc(c.kind_label || "")} · на скамейке ${days(c.bench_since)} дн.</small><div class="pl-badges">${label}${c.manual ? '<span class="badge badge-gray">Вручную</span>' : ""}${c.recounting ? '<span class="badge badge-gray" title="Оценка пересчитывается по новым правилам отбора">Пересчёт</span>' : ""}</div></div>
       ${scoreRing(c.score)}</div>
@@ -1033,7 +1094,7 @@ async function onPlayerAction(e, main = $("#main")) {
   if (!b) return;
   const what = b.dataset.act;
   const ask = ACTIONS[what];
-  if (ask && !(await confirmBox(ask[0], ask[1], ask[2], ask[3]))) return;
+  if (ask && !(await confirmBox(ask[0], ask[1], ask[2], ask[3], { hold: what === "ban" || what === "replace" }))) return;
   try {
     await api("/api/autopilot/action", { wallet: b.dataset.w, action: what });
     toast({ pin: "Игрок закреплён", unpin: "Игрок откреплён", replace: "Игрок выведен из состава, замена — в течение минуты", ban: "Игрок исключён",

@@ -33,6 +33,12 @@ export function compact(v, sign = false) {
   const body = suf ? N1.format(a / d) + suf : N0.format(a);
   return (v < 0 ? "-" : sign ? "+" : "") + "$" + body;
 }
+// 1.30: a short sum that shows the full one in its tip: +$22,1M ↔ +$22 053 933,75
+export function compactFull(v, sign = false) {
+  if (v == null || !isFinite(v)) return "—";
+  const full = (v < 0 ? "−$" : sign ? "+$" : "$") + nf(2, 2).format(Math.abs(v));
+  return Math.abs(v) < 1e4 ? `<span class="num">${full}</span>` : `<span class="cmp" data-tip="${full}">${compact(v, sign)}</span>`;
+}
 export function signedUsd(v, digits = 2) {
   if (v == null || !isFinite(v)) return "—";
   return (v < 0 ? "-$" : "+$") + nf(digits, digits).format(Math.abs(v));
@@ -76,6 +82,8 @@ export function ago(ts) {
   if (s < 86400) return Math.floor(s / 3600) + " ч назад";
   return Math.floor(s / 86400) + " дн назад";
 }
+// 1.30: «12 с назад» that keeps itself fresh (ui-lab.js updates [data-ago] every 15 s); the exact time is in the tip
+export const agoHtml = (ts) => (ts ? `<time data-ago="${ts}" data-tip="${dateTime(ts)}">${ago(ts)}</time>` : "");
 export const short = (w) => (w ? w.slice(0, 6) + "…" + w.slice(-4) : "");
 export const yesNo = (s) => ({ yes: "Да", no: "Нет" })[String(s || "").toLowerCase()] || s;
 
@@ -325,19 +333,29 @@ addEventListener("popstate", (event) => {
 });
 
 // ------------------------------------------------------------ UI bits
-export function toast(text, kind = "") {
+export function toast(text, kind = "", { action, onAction, ms = 4200 } = {}) {
   const box = $("#toasts");
   const el = document.createElement("div");
   el.className = "toast " + kind;
   el.setAttribute("role", "status");
   el.innerHTML = '<i class="t-dot" aria-hidden="true"></i><span></span><i class="t-time" aria-hidden="true"></i>';
   el.querySelector("span").textContent = text;
+  if (action) {
+    // 1.30: «Отменить» while the strip runs — recovery instead of «Вы уверены?»
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "t-act";
+    b.textContent = action;
+    b.onclick = () => { el.classList.add("out"); onAction?.(); };
+    el.querySelector("span").after(b);
+    el.querySelector(".t-time").style.animationDuration = ms + "ms";
+  }
   box.append(el);
   // keep the stack short: the oldest card leaves when a fourth arrives
   const all = box.querySelectorAll(".toast:not(.out)");
   if (all.length > 3) all[0].classList.add("out");
-  setTimeout(() => el.classList.add("out"), 4200);
-  setTimeout(() => el.remove(), 4700);
+  setTimeout(() => el.classList.add("out"), ms);
+  setTimeout(() => el.remove(), ms + 500);
 }
 
 export function guardSubmit(form, handle) {
@@ -436,16 +454,23 @@ export function modal(title, html, { wide = false, onClose } = {}) {
   return d;
 }
 
-export function confirmBox(title, text, okText = "Подтвердить", danger = false) {
+export function confirmBox(title, text, okText = "Подтвердить", danger = false, { hold = false } = {}) {
   return new Promise((resolve) => {
     let ok = false;
-    const d = modal(title, `<p class="muted">${esc(text)}</p><div class="modal-actions"><button class="btn" data-close>Отмена</button><button class="btn ${danger ? "btn-danger" : "btn-primary"}" data-ok>${esc(okText)}</button></div>`, {
+    const d = modal(title, `<p class="muted">${esc(text)}</p><div class="modal-actions"><button class="btn" data-close>Отмена</button><button class="btn ${danger ? "btn-danger" : "btn-primary"} ${hold ? "hold-btn" : ""}" data-ok>${hold ? '<i class="hold-fill" aria-hidden="true"></i>' : ""}<span>${esc(hold ? "Удерживайте: " + okText.toLowerCase() : okText)}</span></button></div>`, {
       onClose: () => resolve(ok),
     });
-    $("[data-ok]", d).onclick = () => {
-      ok = true;
-      d.close();
-    };
+    const btn = $("[data-ok]", d);
+    const done = () => { ok = true; d.close(); };
+    if (!hold) { btn.onclick = done; return; }
+    // 1.30: a lasting action is confirmed by holding the button for 0,8 s; Enter on the keyboard still works
+    let t0 = 0, raf = 0;
+    const fill = $(".hold-fill", btn);
+    const tick = () => { const k = Math.min(1, (performance.now() - t0) / 800); fill.style.width = k * 100 + "%"; if (k < 1) raf = requestAnimationFrame(tick); else done(); };
+    const stop = () => { cancelAnimationFrame(raf); fill.style.width = "0"; };
+    btn.onpointerdown = (e) => { e.preventDefault(); t0 = performance.now(); raf = requestAnimationFrame(tick); };
+    btn.onpointerup = btn.onpointerleave = btn.onpointercancel = stop;
+    btn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); done(); } };
   });
 }
 
@@ -483,7 +508,10 @@ document.addEventListener("click", async (ev) => {
       el.setAttribute("aria-pressed", r.on);
       const t = el.querySelector("span");
       if (t) t.textContent = r.on ? "В избранном" : "Избранное";
+      if (r.on) { el.classList.remove("burst"); void el.offsetWidth; el.classList.add("burst"); }
     }
+    // 1.30: removing is undone from the toast instead of being asked about first
+    if (!r.on) toast("Убрано из избранного", "", { action: "Вернуть", ms: 5000, onAction: () => b.click() });
   } catch (e) {
     toast(e.message, "bad");
   }
@@ -507,7 +535,7 @@ export function spark(points, { tone } = {}) {
   const line = xy.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(2) + " " + y.toFixed(2)).join("");
   const up = (tone ?? (vs[vs.length - 1] >= vs[0] ? "up" : "down")) === "up";
   const id = "spk" + ++sparkSerial, col = up ? "#5ee7a0" : "#ff7186";
-  return `<svg class="kspark ${up ? "up" : "down"}" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".32"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs><path class="a" d="${line}L100 30L0 30Z" fill="url(#${id})"/><path class="l" d="${line}"/></svg>`;
+  return `<svg class="kspark ${up ? "up" : "down"}" data-vals="${pick.map((v) => v.toFixed(2)).join(",")}" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".32"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs><path class="a" d="${line}L100 30L0 30Z" fill="url(#${id})"/><path class="l" d="${line}"/></svg>`;
 }
 export function minibar(value, max, tone = "green") {
   const w = max > 0 ? Math.max(2, Math.min(100, (value / max) * 100)) : 0;
@@ -524,7 +552,7 @@ export function pnlBadge(v, digits = 0) {
 export function delta(v, digits = 1, suffix = "%") {
   if (v == null || !isFinite(v)) return "";
   const cls = v > 0 ? "up" : v < 0 ? "down" : "flat";
-  return `<span class="delta ${cls}">${v > 0 ? "▲" : v < 0 ? "▼" : ""}${nf(digits).format(Math.abs(v))}${suffix}</span>`;
+  return `<span class="delta dpill ${cls}"><svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1 9 8H1z" fill="currentColor"/></svg>${nf(digits).format(Math.abs(v))}${suffix}</span>`;
 }
 export function pager(page, size, total, onUrl) {
   const pages = Math.max(1, Math.ceil(total / size));
@@ -537,7 +565,7 @@ export function pager(page, size, total, onUrl) {
     html += `<a class="pg ${i === page ? "cur" : ""}" href="${onUrl(i)}" data-keep-scroll>${i}</a>`;
     prev = i;
   }
-  return `<div class="pager"><span class="muted">Показано ${num((page - 1) * size + 1)}–${num(Math.min(total, page * size))} из ${num(total)}</span><div class="pg-list">${page > 1 ? `<a class="pg" href="${onUrl(page - 1)}" data-keep-scroll aria-label="Назад">${icon("left", 14)}</a>` : ""}${html}${page < pages ? `<a class="pg" href="${onUrl(page + 1)}" data-keep-scroll aria-label="Вперёд">${icon("right", 14)}</a>` : ""}</div></div>`;
+  return `<div class="pager"><span class="muted pg-prog">Показано ${num((page - 1) * size + 1)}–${num(Math.min(total, page * size))} из ${num(total)}<i><b style="width:${Math.min(100, ((page * size) / total) * 100).toFixed(1)}%"></b></i></span><div class="pg-list">${page > 1 ? `<a class="pg" href="${onUrl(page - 1)}" data-keep-scroll aria-label="Назад">${icon("left", 14)}</a>` : ""}${html}${page < pages ? `<a class="pg" href="${onUrl(page + 1)}" data-keep-scroll aria-label="Вперёд">${icon("right", 14)}</a>` : ""}</div></div>`;
 }
 
 export const TAG_NAMES = {

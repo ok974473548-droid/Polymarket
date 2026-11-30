@@ -70,7 +70,15 @@ export function visit(it) {
 }
 
 // ------------------------------------------------------------ palette
-let dlg = null, items = [], cur = 0, timer = 0, ctl = null, homeData = null, lookupRevision = 0;
+let dlg = null, items = [], cur = 0, timer = 0, ctl = null, homeData = null, lookupRevision = 0, lastQ = "";
+// 1.30: ready phrases under the field when it is empty; matches of the typed words are marked in titles
+const QUICK = ["киты купили за сутки", "крипто 30–70¢ до конца недели", "выборы", "@ трейдеры в форме", "рынки дороже 90¢", "bitcoin"];
+const markQ = (t) => {
+  const q = lastQ.replace(/^[@#$>]\s*/, "").trim().toLowerCase().split(/\s+/).find((w) => w.length > 2 && String(t).toLowerCase().includes(w));
+  if (!q) return esc(t);
+  const k = String(t).toLowerCase().indexOf(q);
+  return esc(t.slice(0, k)) + "<mark>" + esc(t.slice(k, k + q.length)) + "</mark>" + esc(t.slice(k + q.length));
+};
 
 function cancelLookup() {
   clearTimeout(timer);
@@ -92,6 +100,7 @@ export function openPalette(initial = "") {
   dlg.innerHTML = `<div class="pal-box">
     <div class="pal-in">${icon("search", 18)}<input type="text" placeholder="Рынок, трейдер, адрес, ссылка или «киты купили да трамп за сутки»" autocomplete="off" spellcheck="false" aria-label="Поиск" role="combobox" aria-expanded="true" aria-controls="pal-list"><button class="pal-close" data-pal-close aria-label="Закрыть"><kbd>Esc</kbd></button></div>
     <div class="pal-chips" hidden></div>
+    <div class="pal-quick">${QUICK.map((t) => `<button type="button" class="chip" data-quick="${esc(t)}">${esc(t)}</button>`).join("")}</div>
     <div class="pal-body"><div class="pal-list" id="pal-list" role="listbox"></div><aside class="pal-prev" aria-live="polite"></aside></div>
     <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> выбор</span><span><kbd>Enter</kbd> открыть</span><span><kbd>Ctrl</kbd><kbd>Enter</kbd> все результаты</span>
       <span class="pal-pref"><b>@</b> трейдеры <b>#</b> теги <b>$</b> рынки <b>&gt;</b> команды</span></div>
@@ -108,6 +117,8 @@ export function openPalette(initial = "") {
     dialog.remove();
   });
   dlg.addEventListener("click", (e) => {
+    const qb = e.target.closest("[data-quick]");
+    if (qb) { input.value = qb.dataset.quick; input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); return; }
     if (e.target === dlg || e.target.closest("[data-pal-close]")) return dlg.close();
     const row = e.target.closest("[data-i]");
     if (row && !e.target.closest("button, .star-btn")) {
@@ -199,7 +210,7 @@ async function action(what, it) {
 
 function rowHtml(it, i) {
   return `<a href="${esc(it.url || "#")}" class="pal-row ${i === cur ? "cur" : ""}" data-i="${i}" role="option" aria-selected="${i === cur}" id="pal-o${i}">
-    ${itemIcon(it, 28)}<span class="pal-t"><b>${esc(it.title)}</b><small>${itemMeta(it)}</small></span>${badges(it)}
+    ${itemIcon(it, 28)}<span class="pal-t"><b>${markQ(it.title)}</b><small>${itemMeta(it)}</small></span>${badges(it)}
     ${it.kind === "query" ? `<kbd class="pal-tab">Tab</kbd>` : ""}</a>`;
 }
 
@@ -289,6 +300,9 @@ async function lookup(raw) {
   const controller = ctl = new AbortController();
   const current = () => dlg === dialog && dialog.open && revision === lookupRevision && !controller.signal.aborted;
   const q = raw.trim();
+  lastQ = q;
+  const quick = $(".pal-quick", dialog);
+  if (quick) quick.hidden = !!q;
   const chips = $(".pal-chips", dialog);
   if (q.startsWith(">")) {
     chips.hidden = true;

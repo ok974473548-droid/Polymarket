@@ -20,10 +20,23 @@ export function marketsPage(main) {
       <a href="${withQuery({ sort: null, category: null })}" class="${!tag && order !== "new" ? "cur" : ""}">${icon("trend", 14)} Обзор</a>
       <a href="${withQuery({ sort: "new", category: null })}" class="${!tag && order === "new" ? "cur" : ""}">${icon("plus", 14)} Новые</a>
       ${MARKET_TABS.map((t) => `<a href="${withQuery({ category: t })}" class="${tag === t ? "cur" : ""}">${esc(CATEGORY_NAMES[t] || t)}</a>`).join("")}</nav>
+    <details class="card screener"><summary>${icon("sliders", 15)} Подобрать рынки фразой</summary>
+      <form class="scr-f" id="scr"><p class="scr-sentence">Рынки
+        <select name="cat" aria-label="Категория"><option value="">любой темы</option>${MARKET_TABS.map((t) => `<option value="${esc((CATEGORY_NAMES[t] || t).toLowerCase())}">${esc(CATEGORY_NAMES[t] || t)}</option>`).join("")}</select>,
+        где цена <select name="price" aria-label="Цена"><option value="">любая</option><option value="цена до 30¢">до 30¢</option><option value="цена 30-70¢">30–70¢</option><option value="цена от 70¢">от 70¢</option><option value="цена от 90¢">от 90¢</option></select>,
+        объём <select name="vol" aria-label="Объём"><option value="">любой</option><option value="объём от $10k">от $10 тыс.</option><option value="объём от $100k">от $100 тыс.</option><option value="объём от $1m">от $1 млн</option></select>,
+        закончатся <select name="end" aria-label="Срок"><option value="">когда угодно</option><option value="до завтра">до завтра</option><option value="до конца недели">до конца недели</option><option value="до конца месяца">до конца месяца</option></select></p>
+        <div class="row-between"><code id="scr-q" class="scr-q"></code><button class="btn btn-primary btn-sm">${icon("search", 14)} Найти</button></div></form></details>
     <div class="list-head"><h2>${tag ? esc(CATEGORY_NAMES[tag] || tag) + " · " : ""}${titles[order]}</h2>
       <select id="m-sort" class="input-sm" aria-label="Сортировка"><option value="oi">По открытому интересу</option><option value="volume">По объёму 24 ч</option><option value="liquidity">По ликвидности</option><option value="new">Сначала новые</option></select></div>
     <div id="m-list"></div>`;
   $("#m-sort").value = order;
+  // 1.30: the screener writes a smart-search phrase and opens the search with it
+  const scr = $("#scr"), phrase = () => [scr.cat.value, scr.price.value, scr.vol.value, scr.end.value].filter(Boolean).join(" ") || "рынки";
+  const show = () => { $("#scr-q").textContent = "«" + phrase() + "»"; };
+  scr.onchange = show;
+  scr.onsubmit = (ev) => { ev.preventDefault(); go("/search?q=" + encodeURIComponent(phrase())); };
+  show();
   $("#m-sort").onchange = (e) => go(withQuery({ sort: e.target.value === "oi" ? null : e.target.value }));
   marketsList($("#m-list"), order, tag);
 }

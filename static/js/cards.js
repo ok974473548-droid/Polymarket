@@ -32,6 +32,16 @@ function changeBadge(ch) {
   return `<span class="delta ${pts > 0 ? "up" : "down"}">${pts > 0 ? "+" : "−"}${Math.abs(pts)} п.</span>`;
 }
 
+// 1.30: a ring that empties towards the end date, for markets that end within a week
+export function countdown(end) {
+  const t = end ? Date.parse(end) / 1000 : NaN;
+  const left = t - Date.now() / 1000;
+  if (!(left > 0 && left < 7 * 86400)) return "";
+  const share = left / (7 * 86400), L = 2 * Math.PI * 7;
+  const txt = left < 3600 ? Math.max(1, Math.round(left / 60)) + " мин" : left < 86400 ? Math.round(left / 3600) + " ч" : Math.round(left / 86400) + " дн";
+  return `<span class="mc-cd" data-tip="До окончания: ${txt}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="2.5"/><circle cx="9" cy="9" r="7" fill="none" stroke="${left < 86400 ? "#f5c96a" : "#9f7aea"}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${L.toFixed(1)}" stroke-dashoffset="${(L * (1 - share)).toFixed(1)}" transform="rotate(-90 9 9)"/></svg>${txt}</span>`;
+}
+
 export function marketCard(e) {
   const open = (e.contracts || []).filter((c) => !c.closed && c.outcomes?.length === 2);
   const single = (e.count || open.length) <= 1 || open.length < 2;
@@ -45,13 +55,19 @@ export function marketCard(e) {
         <div>${changeBadge(first.change24h)}<small>шанс «${esc(names[0])}»${first.change24h != null && Math.abs(first.change24h) >= 0.005 ? " · за сутки" : ""}</small></div></div>
       <div class="mc-split" aria-hidden="true"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : ""}
       <div class="mc-big">${first.outcomes.slice(0, 2).map((o, i) =>
-        `<a class="mc-btn ${i ? "no" : "yes"}" href="${link(first, i)}" data-pay="${o.price ?? ""}" data-side="${esc(names[i])}"><small>${esc(names[i])}</small><b>${centsLabel(o.price)}</b></a>`).join("")}</div>
+        `<a class="mc-btn ${i ? "no" : "yes"}" style="flex:${Math.max(18, Math.round((o.price ?? 0.5) * 100))}" href="${link(first, i)}" data-pay="${o.price ?? ""}" data-side="${esc(names[i])}"><small>${esc(names[i])}</small><b>${centsLabel(o.price)}</b></a>`).join("")}</div>
       <div class="mc-pay" aria-live="polite"></div>`;
   } else if (first) {
-    body = `<div class="mc-rows">${open.slice(0, 2).map((c) =>
+    // 1.30: all outcomes as one bar (top four and the rest)
+    const top = open.slice().sort((a, b) => (b.outcomes[0].price || 0) - (a.outcomes[0].price || 0));
+    const COLORS = ["#9f7aea", "#ec4899", "#67e8f9", "#f5c96a"];
+    const shares = top.slice(0, 4).map((c, i) => [contractName(e, c), c.outcomes[0].price || 0, COLORS[i]]);
+    const rest = Math.max(0, 1 - shares.reduce((a, x) => a + x[1], 0));
+    const stack = e.neg_risk && shares.length > 1 ? `<div class="mc-stack" aria-hidden="true">${shares.map(([n, p, c]) => `<i style="flex:${(p * 100).toFixed(1)};background:${c}" data-tip="${esc(n)} · ${pct(p)}"></i>`).join("")}${rest > 0.01 ? `<i style="flex:${(rest * 100).toFixed(1)};background:#3a3448" data-tip="Остальные · ${pct(rest)}"></i>` : ""}</div>` : "";
+    body = stack + `<div class="mc-rows">${open.slice(0, 2).map((c) =>
       `<div class="mc-row"><span title="${esc(c.question)}">${esc(contractName(e, c))}</span><b data-roll="${esc(pct(c.outcomes[0].price))}">${esc(pct(c.outcomes[0].price))}</b><a class="yes" href="${link(c, 0)}" title="Да · ${centsLabel(c.outcomes[0].price)}">Да</a><a class="no" href="${link(c, 1)}" title="Нет · ${centsLabel(c.outcomes[1]?.price)}">Нет</a></div>`).join("")}</div>`;
   }
-  const live = e.live ? '<span class="mc-live"><i aria-hidden="true"></i>Идёт</span>' : "";
+  const live = e.live ? '<span class="mc-live"><i aria-hidden="true"></i>Идёт</span>' : countdown(e.end);
   return `<article class="mcard">
     <div class="mc-head">${thumb(e.image, 36)}<h3><a href="/event/${encodeURIComponent(e.slug)}">${esc(e.title)}</a></h3>${live}</div>
     ${body}

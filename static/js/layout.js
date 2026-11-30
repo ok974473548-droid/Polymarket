@@ -38,7 +38,7 @@ export function header() {
       ${NAV.map(([href, label, extra]) => `<a href="${href}" class="${cur === href ? "cur" : ""}" ${cur === href ? 'aria-current="page"' : ""}>${label}${extra || ""}</a>`).join("")}
       <div class="dropdown more-menu">
         <button class="nav-btn" aria-expanded="false" aria-controls="top-more-links">Ещё ${icon("down", 13)}</button>
-        <div class="menu" id="top-more-links"><a href="/tags">${icon("tag", 15)} Теги</a><a href="/api">${icon("code", 15)} API</a></div>
+        <div class="menu mega" id="top-more-links"><a href="/tags">${icon("tag", 15)}<span><b>Теги</b><small>Темы Polymarket и сколько в них событий</small></span></a><a href="/search">${icon("search", 15)}<span><b>Умный поиск</b><small>Фразой: «крипто 30–70¢ до конца недели»</small></span></a><a href="/api">${icon("code", 15)}<span><b>API</b><small>JSON: рейтинг, рынки, сделки</small></span></a></div>
       </div>
     </nav>
     <div class="top-actions">
@@ -55,7 +55,9 @@ export function header() {
         <div class="dropdown acct">
           <button class="acct-btn" aria-expanded="false" aria-controls="top-account-links" aria-label="Меню аккаунта">${liveDot()}${avatar("0x" + (u.username || "").padEnd(4, "0").slice(0, 4).split("").map((c) => c.charCodeAt(0).toString(16)).join("").slice(0, 4), "", u.username, 26)}${icon("down", 13)}</button>
           <div class="menu" id="top-account-links">
-            <div class="menu-head"><b>${esc(u.username)}</b><small>Виртуальный счёт · ${usd(a?.cash ?? 0)} свободно</small></div>
+            <div class="menu-head"><b>${esc(u.username)}</b><small>Виртуальные счета</small></div>
+            <div class="acc-card" id="acc-card"><div class="sk-line"></div></div>
+            <button data-density>${icon("menu", 15)} <span>Плотные списки</span><em class="acc-on">${document.documentElement.dataset.density === "dense" ? "вкл" : "выкл"}</em></button>
             <a href="/portfolio">${icon("wallet", 15)} Портфель</a>
             <a href="/copy-trading">${icon("copy", 15)} Копирование</a>
             <a href="/autopilot">${icon("pilot", 15)} Автопилот</a>
@@ -91,6 +93,34 @@ export function mobileBar() {
 // ------------------------------------------------------------ hot traders strip
 const HOT_PAGES = new Set(["", "traders", "watchlist", "portfolio"]);
 let hotCache = null, hotAt = 0;
+// 1.30: markets pinned to the watchlist with their live price, at the start of the strip
+const pinCache = new Map();
+async function pins() {
+  if (!state.user) return "";
+  const evs = [...state.watch.values()].filter((w) => w.kind === "event").slice(0, 3);
+  if (!evs.length) return "";
+  const out = await Promise.all(evs.map(async (w) => {
+    let c = pinCache.get(w.key);
+    if (!c || Date.now() - c.at > 60000) {
+      try {
+        const ev = unwrap(await api("/api/event?slug=" + encodeURIComponent(w.key), undefined, { background: true }));
+        const k = (ev.contracts || []).find((x) => !x.closed);
+        c = { at: Date.now(), p: k?.outcomes?.[0]?.price, was: c?.p };
+        pinCache.set(w.key, c);
+      } catch { return ""; }
+    }
+    const fl = c.was != null && c.p != null && c.p !== c.was ? (c.p > c.was ? "hs-up" : "hs-down") : "";
+    return `<a class="hs-pin ${fl}" href="/event/${encodeURIComponent(w.key)}" data-tip="${esc(w.label || w.key)}">${icon("star", 12)}<span>${esc((w.label || w.key).slice(0, 22))}</span><b>${c.p == null ? "—" : Math.round(c.p * 100) + "¢"}</b></a>`;
+  }));
+  return `<div class="hs-pins">${out.join("")}</div>`;
+}
+// 1.30: a trader whose 15-day figure moved since the last look flashes green or red once
+const hotSeen = new Map();
+function hotFlash(t) {
+  const was = hotSeen.get(t.wallet), now = t.pct_15d ?? t.pnl;
+  hotSeen.set(t.wallet, now);
+  return was == null || now == null || was === now ? "" : now > was ? "hs-up" : "hs-down";
+}
 export async function hotStrip() {
   const host = $("#hotstrip");
   const page = route().parts[0] || "";
@@ -108,10 +138,10 @@ export async function hotStrip() {
     }
   }
   if (!hotCache.length) {
-    host.innerHTML = `<div class="wrap hs-row"><a class="hs-label" href="/traders">${icon("fire", 14)} Популярные трейдеры ${icon("right", 12)}</a><span class="muted small">Рейтинг загружается…</span></div>`;
+    host.innerHTML = `<div class="wrap hs-row">${await pins()}<a class="hs-label" href="/traders">${icon("fire", 14)} Популярные трейдеры ${icon("right", 12)}</a><span class="muted small">Рейтинг загружается…</span></div>`;
     return;
   }
-  const item = (t) => `<a class="hs-item" href="/traders/${t.wallet}"><small>#${t.hot_rank}</small>${avatar(t.wallet, t.image, t.name, 18)}<b>${esc(t.name || t.wallet.slice(0, 6) + "…")}</b>${t.pct_15d != null ? `<span class="${t.pct_15d >= 0 ? "up" : "down"}">${t.pct_15d >= 0 ? "▲" : "▼"} ${Math.abs(t.pct_15d).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%</span>` : `<span class="up">${compact(t.pnl)}</span>`}</a>`;
+  const item = (t) => `<a class="hs-item ${hotFlash(t)}" href="/traders/${t.wallet}"><small>#${t.hot_rank}</small>${avatar(t.wallet, t.image, t.name, 18)}<b>${esc(t.name || t.wallet.slice(0, 6) + "…")}</b>${t.pct_15d != null ? `<span class="${t.pct_15d >= 0 ? "up" : "down"}">${t.pct_15d >= 0 ? "▲" : "▼"} ${Math.abs(t.pct_15d).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%</span>` : `<span class="up">${compact(t.pnl)}</span>`}</a>`;
   const run = hotCache.map(item).join("");
   const sig = hotCache.map((t) => t.wallet + t.pct_15d).join();
   if (host.dataset.sig === sig) return;
@@ -139,6 +169,7 @@ document.addEventListener("click", async (e) => {
     const on = d.classList.toggle("open");
     btn.setAttribute("aria-expanded", on);
     if (on && d.classList.contains("bell")) loadBell(d.querySelector(".bell-menu"));
+    if (on && d.classList.contains("acct")) loadAccCard(d.querySelector("#acc-card"));
   } else if (e.target.closest(".menu a, .menu button")) {
     for (const d of $$(".dropdown.open")) closeDropdown(d);
   }
@@ -177,13 +208,35 @@ document.addEventListener("focusin", (event) => {
   for (const dropdown of $$(".dropdown.open")) if (!dropdown.contains(event.target)) closeDropdown(dropdown);
 });
 
+// 1.30: the account menu shows every virtual account with its capital; a tap opens it in the portfolio
+async function loadAccCard(box) {
+  if (!box) return;
+  try {
+    const d = await api("/api/accounts/summary", undefined, { background: true });
+    const total = d.accounts.reduce((a, x) => a + (x.total || 0), 0);
+    const label = (x) => x.kind === "main" ? "Собственные ставки" : x.id === d.autopilot_account_id ? "Автопилот" : (x.name || "Копирование");
+    box.innerHTML = `<div class="acc-total"><span>Капитал всех счетов</span><b>${usd(total)}</b></div>${d.accounts.map((x) => `<a href="/portfolio${x.kind === "main" ? "" : "?acc=" + x.id}"><span>${esc(label(x))}</span><b class="num">${usd(x.total)}</b></a>`).join("")}`;
+  } catch { box.innerHTML = ""; }
+}
+
 async function loadBell(box) {
   box.innerHTML = '<div class="sp-note">Загрузка…</div>';
   try {
     const n = await api("/api/notifications", undefined, { background: true });
-    box.innerHTML = `<div class="menu-head"><b>Уведомления</b></div>` + (n.rows.length
-      ? n.rows.slice(0, 20).map((r) => `<a href="${esc(r.link || "/copy-trading")}" class="note ${r.read ? "" : "unread"}"><b>${esc(r.title)}</b><span>${esc(r.body)}</span><small>${ago(r.at)}</small></a>`).join("")
+    // 1.30: groups — copies, autopilot, searches; a tab shows only its kind
+    const group = (r) => /автопилот|состав|скамейк/i.test(r.title + r.body) ? "ap" : /поиск|нов(ые|ое) (рынк|совпад)/i.test(r.title + r.body) ? "search" : "copy";
+    const tabs = [["", "Все"], ["copy", "Копии"], ["ap", "Автопилот"], ["search", "Поиски"]].filter(([k]) => !k || n.rows.some((r) => group(r) === k));
+    box.innerHTML = `<div class="menu-head"><b>Уведомления</b></div>${n.rows.length && tabs.length > 2 ? `<div class="bell-tabs">${tabs.map(([k, l]) => `<button type="button" data-bell="${k}" class="chip ${k ? "" : "on"}">${l}</button>`).join("")}</div>` : ""}` + (n.rows.length
+      ? n.rows.slice(0, 30).map((r) => `<a href="${esc(r.link || "/copy-trading")}" class="note ${r.read ? "" : "unread"}" data-group="${group(r)}"><b>${esc(r.title)}</b><span>${esc(r.body)}</span><small>${ago(r.at)}</small></a>`).join("")
       : '<div class="sp-note">Пока нет уведомлений. Здесь появятся сработавшие копии сделок.</div>');
+    box.onclick = (e) => {
+      const t = e.target.closest("[data-bell]");
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      box.querySelectorAll("[data-bell]").forEach((x) => x.classList.toggle("on", x === t));
+      box.querySelectorAll(".note").forEach((x) => { x.hidden = !!t.dataset.bell && x.dataset.group !== t.dataset.bell; });
+    };
     if (n.unread) {
       await api("/api/notifications/read", {});
       state.unread = 0;
@@ -332,6 +385,13 @@ document.addEventListener("click", async (e) => {
     go("/");
   }
   if (e.target.closest("[data-password]")) return passwordDialog();
+  const dens = e.target.closest("button[data-density]");
+  if (dens) {
+    const next = document.documentElement.dataset.density === "dense" ? "comfy" : "dense";
+    import("./ui-lab.js").then((m) => m.setDensity(next));
+    dens.querySelector(".acc-on").textContent = next === "dense" ? "вкл" : "выкл";
+    return;
+  }
   const dep = e.target.closest("[data-deposit]");
   if (dep) return moneyDialog("deposit", dep.dataset.account);
   const wd = e.target.closest("[data-withdraw]");

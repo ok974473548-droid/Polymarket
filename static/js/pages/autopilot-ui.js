@@ -159,7 +159,7 @@ export async function nearMiss(host, signal) {
     const res = await api("/api/autopilot/candidates?passed=0", undefined, { signal });
     const rows = res.rows.filter((r) => !r.passed && !r.state && (r.failed || []).length).sort((a, b) => (a.failed.length - b.failed.length) || (b.score - a.score)).slice(0, 6);
     host.innerHTML = rows.length ? `<section class="card ap-near"><h3>Почти прошли</h3><p class="muted small">Ближе всех к отбору; чего не хватило — справа.</p>
-      ${rows.map((r) => `<div class="ap-near-row" data-key="${r.wallet}">${avatar(r.wallet, r.image, r.name, 28)}<span><b>${esc(playerName(r))}</b><small>оценка ${Math.round(r.score)} · ${esc(r.kind_label || "")}</small></span>
+      ${rows.map((r) => `<div class="ap-near-row" data-key="${r.wallet}" draggable="true">${avatar(r.wallet, r.image, r.name, 28)}<span><b>${esc(playerName(r))}</b><small>оценка ${Math.round(r.score)} · ${esc(r.kind_label || "")}</small></span>
         <em title="${esc(r.failed.join(", "))}">${esc(r.failed[0])}${r.failed.length > 1 ? ` +${r.failed.length - 1}` : ""}</em>
         <button class="btn btn-sm" data-act="bench" data-w="${r.wallet}">${icon("plus", 13)} На скамейку</button></div>`).join("")}</section>` : "";
   } catch { /* the main list already says what it can */ }

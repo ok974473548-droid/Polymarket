@@ -1,7 +1,7 @@
 // Event card, modelled on polymarketanalytics.com/event/<slug>: header with tags and watchlist, Chart / Largest
 // holders / Trades tabs, period selector with a custom range, outcome rows with buy buttons, short rules,
 // Live News sidebar and the order ticket (Buy/Sell, Market/Limit, Yes/No, $ amount, To win).
-import { $, $$, ago, api, sheetDrag, avatar, cents, compact, date, delta, errorBox, esc, go, icon, loadSession, pct, route, short,
+import { $, $$, ago, api, modal, sheetDrag, avatar, cents, compact, date, delta, errorBox, esc, go, icon, loadSession, pct, route, short,
   signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
 import { PALETTE } from "../chart.js";
 import { cryptoRound, liveFeed, stopLive } from "../livechart.js";
@@ -100,9 +100,15 @@ function goLive(main, e, cands, tab) {
 }
 
 // ------------------------------------------------------------------ chart + outcomes
+// 1.30: how the market resolves in three lines — source, date, condition; the full text on demand
 function rulesHtml(e) {
-  return e.rules ? `<section class="card rules"><h2>${icon("info", 16)} Правила разрешения</h2><p>${esc(shortRules(e.rules))}</p>
-      ${e.resolution ? `<p class="muted small">Источник: ${/^https?:\/\//.test(e.resolution) ? `<a href="${esc(e.resolution)}" target="_blank" rel="noopener noreferrer">${esc(e.resolution)}</a>` : esc(e.resolution)}</p>` : ""}</section>` : "";
+  if (!e.rules) return "";
+  const src = e.resolution ? (/^https?:\/\//.test(e.resolution) ? `<a href="${esc(e.resolution)}" target="_blank" rel="noopener noreferrer">${esc(e.resolution.replace(/^https?:\/\/(www\.)?/, "").split("/")[0])}</a>` : esc(e.resolution)) : "";
+  const end = e.end ? new Date(e.end).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
+  return `<section class="card rules rules-card"><h2>${icon("info", 16)} Как решится</h2>
+    <div class="rc-lines">${src ? `<div>${icon("ext", 14)}<span>Источник: <b>${src}</b></span></div>` : ""}${end ? `<div>${icon("calendar", 14)}<span>Срок: <b>${esc(end)}</b></span></div>` : ""}
+      <div>${icon("check", 14)}<span>${esc(shortRules(e.rules))}</span></div></div>
+    <details class="rc-full"><summary>Полные правила</summary><p>${esc(e.rules)}</p></details></section>`;
 }
 
 function chartTab(host, e, cands) {
@@ -360,12 +366,15 @@ async function tradesTab(host, e) {
       <label class="check"><input type="checkbox" id="f-buy" ${buy ? "checked" : ""}> Покупки</label>
       <label class="check"><input type="checkbox" id="f-sell" ${sell ? "checked" : ""}> Продажи</label>
       <label class="toggle"><input type="checkbox" id="f-tags" ${tagsOn ? "checked" : ""}><span></span> Показать метки</label>
+      <label class="toggle"><input type="checkbox" id="f-whale" ${q.get("big") === "1" ? "checked" : ""}><span></span> Только от $1 000</label>
       <span class="muted small">Сделки тейкеров по всем рынкам события, новые сверху. Метка «Крупная сделка» — от $10 000.</span></div>
     <div class="tablewrap" id="t-table"><div class="sk-block tall"></div></div>
     <div class="center"><button class="btn" id="t-more" hidden>Загрузить ещё</button></div></section>`;
   $("#f-buy").onchange = (ev) => go(withQuery({ buy: ev.target.checked ? null : "0", sell: !ev.target.checked && !sell ? null : q.get("sell") }));
   $("#f-sell").onchange = (ev) => go(withQuery({ sell: ev.target.checked ? null : "0", buy: !ev.target.checked && !buy ? null : q.get("buy") }));
   $("#f-tags").onchange = (ev) => go(withQuery({ tags: ev.target.checked ? null : "0" }));
+  $("#f-whale").onchange = (ev) => go(withQuery({ big: ev.target.checked ? "1" : null }));
+  const big = q.get("big") === "1";
   if (!buy && !sell) {
     $("#t-table").innerHTML = '<p class="muted pad">Выберите хотя бы одну сторону сделки.</p>';
     return;
@@ -382,7 +391,8 @@ async function tradesTab(host, e) {
       rows = rows.concat(res.rows);
       cursor = res.next || "";
       $("#t-more").hidden = !cursor;
-      $("#t-table").innerHTML = rows.length ? tradesTable(rows, { withTrader: true, showTags: tagsOn }) : '<p class="muted pad">Сделок нет.</p>';
+      const shown = big ? rows.filter((r) => (r.size || 0) * (r.price || 0) >= 1000) : rows;
+      $("#t-table").innerHTML = shown.length ? tradesTable(shown, { withTrader: true, showTags: tagsOn }) : `<p class="muted pad">${big ? "Крупных сделок среди загруженных нет — нажмите «Загрузить ещё»." : "Сделок нет."}</p>`;
     } catch (err) {
       if (scope.active()) $("#t-table").innerHTML = errorBox(err, false);
     } finally {
@@ -402,8 +412,12 @@ async function newsBox(box, e) {
     const d = unwrap(await api("/api/news?title=" + encodeURIComponent(e.title), undefined, { signal: scope.signal }));
     if (!scope.active()) return;
     const items = d.items || [];
-    $(".news-list", box).innerHTML = items.length ? items.slice(0, 12).map((n) => `<a class="news-item" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">
-      <b>${esc(n.title)}</b><small>${esc(n.source)}${n.at ? " · " + ago(n.at) : ""} · ${n.provider === "bing" ? "Bing" : "Google"}</small></a>`).join("")
+    // 1.30: a week of news as dots on one line (hover a dot), then the list as a timeline
+    const now = Date.now() / 1000, week = items.filter((n) => n.at && now - n.at < 7 * 86400);
+    const strip = week.length > 1 ? `<div class="news-strip" aria-label="Новости за неделю">${week.map((n) => `<a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer" style="left:${(100 - ((now - n.at) / (7 * 86400)) * 100).toFixed(1)}%" data-tip="${esc(n.title)} · ${ago(n.at)}"></a>`).join("")}<span>7 дней назад</span><span>сейчас</span></div>` : "";
+    $(".news-list", box).classList.add("news-tl");
+    $(".news-list", box).innerHTML = items.length ? strip + items.slice(0, 12).map((n) => `<a class="news-item" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">
+      <small class="nt-when">${n.at ? ago(n.at) : ""}</small><b>${esc(n.title)}</b><small>${esc(n.source)} · ${n.provider === "bing" ? "Bing" : "Google"}</small></a>`).join("")
       : '<p class="muted small">Свежих новостей по событию не найдено.</p>';
   } catch (err) {
     if (!scope.active()) return;
@@ -437,14 +451,15 @@ function ticket(main, e, cands) {
     const out = c.outcomes;
     const label = multi ? c.label || c.question : e.title;
     box.innerHTML = `<div class="tk-head">${thumb(multi ? c.image || e.image : e.image, 36)}<div class="tk-title">
-        ${multi ? `<select id="tk-contract" class="tk-select" aria-label="Исход">${contracts.filter((x) => !x.closed).map((x) => `<option value="${x.condition}" ${x === c ? "selected" : ""}>${esc(x.label || x.question)}</option>`).join("")}</select>` : `<b>${esc(label)}</b>`}</div></div>
+        ${multi ? `<select id="tk-contract" class="tk-select" aria-label="Исход" data-combo>${contracts.filter((x) => !x.closed).map((x) => `<option value="${x.condition}" ${x === c ? "selected" : ""}>${esc(x.label || x.question)}</option>`).join("")}</select>` : `<b>${esc(label)}</b>`}</div></div>
       <div class="tk-row"><div class="tk-sides" role="tablist">${["buy", "sell"].map((s) => `<button role="tab" aria-selected="${st.side === s}" class="${st.side === s ? "cur" : ""}" data-side="${s}">${s === "buy" ? "Купить" : "Продать"}</button>`).join("")}</div>
-        <select id="tk-type" class="tk-type" aria-label="Тип заявки"><option value="market">Рыночная</option><option value="limit" ${st.type === "limit" ? "selected" : ""}>Лимитная</option></select></div>
+        <div class="seg tk-typeseg" role="group" aria-label="Тип заявки">${[["market", "Рыночная", "Сразу, по лучшей цене"], ["limit", "Лимитная", "Ждёт вашей цены"]].map(([k, l, t]) => `<button type="button" data-type="${k}" class="${st.type === k ? "cur" : ""}" title="${t}">${l}</button>`).join("")}</div></div>
       <div class="tk-outs">${out.slice(0, 2).map((o, i) => `<button class="tk-out ${i ? "no" : "yes"} ${st.o === i ? "cur" : ""}" data-o="${i}">${esc(yesNo(o.name))} <b data-c="${o.token}">${rollHtml(cents(o.price))}</b></button>`).join("")}</div>
       ${!live ? '<p class="tk-closed">Рынок закрыт для торговли.</p>' : st.type === "limit" ? limitFields() : st.side === "buy" ? buyFields() : sellFields()}
       <div class="tk-summary" id="tk-sum"></div>
       ${state.user ? `<button class="btn btn-primary btn-block tk-go" id="tk-go" ${live ? "" : "disabled"}>${st.side === "buy" ? "Купить" : "Продать"} ${esc(yesNo(out[st.o]?.name || ""))}</button>`
         : `<button class="btn btn-primary btn-block" data-login>Войдите, чтобы торговать</button>`}
+      ${state.user ? `<button type="button" class="link-btn tk-alert" id="tk-alert">${icon("bell", 13)} Оповестить о цене</button>` : ""}
       <p class="tk-note">${icon("info", 13)} Виртуальная торговля по живому стакану Polymarket. ${c.fee_rate ? `Комиссия тейкера по формуле Polymarket (ставка ${(c.fee_rate * 100).toFixed(2)}%).` : "На этом рынке нет комиссии."}</p>`;
     bind();
     if (submitting && $("#tk-go", box)) $("#tk-go", box).disabled = true;
@@ -453,12 +468,14 @@ function ticket(main, e, cands) {
 
   const buyFields = () => `<label class="tk-label">Сумма</label>
     <div class="tk-amount"><span>$</span><input id="tk-amount" type="number" inputmode="decimal" min="1" step="0.01" placeholder="0" value="${esc(st.amount)}"></div>
-    <div class="chips tk-quick">${[1, 5, 10, 100].map((v) => `<button class="chip" data-add="${v}">+$${v}</button>`).join("")}<button class="chip" data-max>Макс.</button></div>`;
+    <div class="chips tk-quick">${[1, 5, 10, 100].map((v) => `<button class="chip" data-add="${v}">+$${v}</button>`).join("")}<button class="chip" data-max>Макс.</button></div>
+    ${state.account?.cash > 1 ? `<div class="tk-share"><input type="range" id="tk-share" min="0" max="100" step="1" value="${Math.min(100, Math.round(((Number(st.amount) || 0) / state.account.cash) * 100))}" aria-label="Доля свободных денег"><small id="tk-share-v">${Math.min(100, Math.round(((Number(st.amount) || 0) / state.account.cash) * 100))}% свободных денег</small></div>` : ""}`;
   const sellFields = () => `<label class="tk-label">Акции</label>
     <div class="tk-amount"><input id="tk-shares" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="${esc(st.shares)}"></div>
     <div class="chips tk-quick">${[25, 50, 75].map((v) => `<button class="chip" data-part="${v}">${v}%</button>`).join("")}<button class="chip" data-part="100">Макс.</button></div>`;
   const limitFields = () => `<label class="tk-label">Лимитная цена</label>
-    <div class="tk-step"><button data-step="-1" aria-label="Уменьшить цену">−</button><span>$</span><input id="tk-price" type="number" min="0.001" max="0.999" step="0.01" value="${esc(st.price)}" aria-label="Цена в долларах"><button data-step="1" aria-label="Увеличить цену">+</button></div>
+    <div class="tk-step"><button data-step="-1" data-repeat aria-label="Уменьшить цену">−</button><span>$</span><input id="tk-price" type="number" min="0.001" max="0.999" step="0.01" value="${esc(st.price)}" aria-label="Цена в долларах"><button data-step="1" data-repeat aria-label="Увеличить цену">+</button></div>
+    <input type="range" id="tk-pslide" min="1" max="99" step="1" value="${Math.round((Number(st.price) || 0.5) * 100)}" aria-label="Лимитная цена"><small class="tk-fill" id="tk-fill"></small>
     <label class="tk-label">Акции</label>
     <div class="tk-amount"><input id="tk-shares" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="${esc(st.shares)}"></div>
     ${st.side === "sell" ? `<div class="chips tk-quick">${[25, 50, 75].map((v) => `<button class="chip" data-part="${v}">${v}%</button>`).join("")}<button class="chip" data-part="100">Макс.</button></div>` : ""}
@@ -471,10 +488,30 @@ function ticket(main, e, cands) {
       st.shares = "";
       draw();
     }));
-    $("#tk-type", box).onchange = (ev) => {
-      st.type = ev.target.value;
-      draw();
+    $$("[data-type]", box).forEach((b) => (b.onclick = () => { st.type = b.dataset.type; draw(); }));
+    const shareR = $("#tk-share", box), pslide = $("#tk-pslide", box);
+    if (shareR) shareR.oninput = () => {
+      st.amount = String(Math.floor(((state.account?.cash || 0) * Number(shareR.value)) / 100 * 100) / 100);
+      $("#tk-amount", box).value = st.amount;
+      $("#tk-share-v", box).textContent = shareR.value + "% свободных денег";
+      requestQuote();
     };
+    // 1.30: where a limit price stands against the book: at or above the ask it fills at once
+    const fillHint = () => {
+      const f = $("#tk-fill", box);
+      if (!f) return;
+      const ask = st.o === 0 ? st.c.best_ask : st.c.best_bid != null ? 1 - st.c.best_bid : null;
+      const p = Number(st.price) || 0;
+      f.textContent = ask == null || st.side !== "buy" ? "" : p >= ask - 1e-9 ? `исполнится сразу: лучшая цена продажи ${cents(ask)}` : `встанет в стакан и подождёт: сейчас продают по ${cents(ask)}`;
+      f.className = "tk-fill " + (st.side === "buy" && ask != null && p >= ask - 1e-9 ? "up" : "muted");
+    };
+    if (pslide) pslide.oninput = () => {
+      st.price = (Number(pslide.value) / 100).toFixed(2);
+      $("#tk-price", box).value = st.price;
+      fillHint();
+      requestQuote();
+    };
+    fillHint();
     $$(".tk-out", box).forEach((b) => (b.onclick = () => {
       st.o = Number(b.dataset.o);
       st.price = (st.c.outcomes[st.o]?.price ?? 0.5).toFixed(2);
@@ -483,7 +520,7 @@ function ticket(main, e, cands) {
     const amount = $("#tk-amount", box), sh = $("#tk-shares", box), price = $("#tk-price", box), exp = $("#tk-exp", box);
     if (amount) amount.oninput = () => { st.amount = amount.value; requestQuote(); };
     if (sh) sh.oninput = () => { st.shares = sh.value; requestQuote(); };
-    if (price) price.oninput = () => { st.price = price.value; requestQuote(); };
+    if (price) price.oninput = () => { st.price = price.value; if ($("#tk-pslide", box)) $("#tk-pslide", box).value = Math.round(Number(price.value) * 100); fillHint(); requestQuote(); };
     if (exp) exp.onchange = () => { st.expiry = exp.value; };
     $$("[data-add]", box).forEach((b) => (b.onclick = () => {
       st.amount = String(Math.round(((Number(st.amount) || 0) + Number(b.dataset.add)) * 100) / 100);
@@ -506,9 +543,12 @@ function ticket(main, e, cands) {
       const v = Math.min(1 - tick, Math.max(tick, (Number(st.price) || 0) + Number(b.dataset.step) * tick));
       st.price = v.toFixed(tick < 0.01 ? 3 : 2);
       price.value = st.price;
+      if ($("#tk-pslide", box)) $("#tk-pslide", box).value = Math.round(v * 100);
+      fillHint();
       requestQuote();
     }));
     $("#tk-go", box)?.addEventListener("click", submit);
+    $("#tk-alert", box)?.addEventListener("click", () => alertDialog());
   }
 
   function body() {
@@ -581,10 +621,19 @@ function ticket(main, e, cands) {
     }
     if (res && !empty && st.type === "market" && st.side === "buy" && res.cost != null && b.amount - res.cost > 0.01)
       rows.push(["", `<small class="muted">Ликвидности хватает на ${usd(res.cost)}</small>`]);
-    return payStrip(res, b, fallback, empty) + rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("");
+    return payStrip(res, b, fallback, empty) + liqLine() + rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("");
   }
 
   // 1.26: what the bet returns when it wins, at a glance: the amount entered (or $10 before one is) → payout, ×multiple
+  // 1.30: liquidity said plainly: the spread and how much is waiting in the market
+  function liqLine() {
+    const c = st.c;
+    const spread = c.best_bid != null && c.best_ask != null ? c.best_ask - c.best_bid : null;
+    if (spread == null && !e.liquidity) return "";
+    const ok = spread != null && spread <= 0.02;
+    return `<p class="tk-liq"><span class="dot ${ok ? "live" : "wait"}"></span>${spread != null ? (spread < 0.01 ? "Спред меньше 1¢" : `Спред ${Math.round(spread * 100)}¢`) : ""}${spread != null && e.liquidity ? " · " : ""}${e.liquidity ? `в стакане ~${compact(e.liquidity)}` : ""}${ok ? " — войти можно без заметного сдвига цены" : spread != null ? " — крупная сумма сдвинет цену" : ""}</p>`;
+  }
+
   function payStrip(res, b, fallback, empty) {
     if (st.side !== "buy") return "";
     const stake = !empty ? (res?.cost > 0 ? res.cost : b.amount) : 10;
@@ -594,27 +643,53 @@ function ticket(main, e, cands) {
     return `<p class="tk-payout">${empty ? "Например, " : ""}<span>${usd(stake)} → <b>${usd(win)}</b> при выигрыше</span><span class="x ${x >= 1.5 ? "" : "low"}" title="${x >= 1.5 ? "Выигрыш от ×1,5 — такие ставки копирует автопилот" : "Меньше ×1,5: автопилот такие ставки не копирует"}">×${x.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}</span></p>`;
   }
 
+  // 1.30: a price alert as one sentence; it is kept as a saved search with notifications on
+  function alertDialog() {
+    const out = st.c.outcomes[st.o] || {};
+    const now = Math.round((out.price ?? 0.5) * 100);
+    const d = modal("Оповестить о цене", `<form class="alert-b" id="al-form"><p class="alert-sentence">Сообщи, когда <b>«${esc(yesNo(out.name || ""))}»</b> в «${esc(st.c.label || e.title)}» станет
+        <select name="dir" aria-label="Выше или ниже"><option value="up">дороже</option><option value="down">дешевле</option></select>
+        <input name="cents" type="number" min="1" max="99" value="${Math.min(99, now + 10)}" aria-label="Цена в центах">¢</p>
+      <p class="muted small">Сейчас ${now}¢. Уведомление придёт в колокольчик, когда рынок подойдёт под условие.</p>
+      <div class="modal-actions"><button type="button" class="btn" data-close>Отмена</button><button class="btn btn-primary">${icon("bell", 14)} Создать</button></div></form>`);
+    $("#al-form", d).onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = ev.target, c = Math.max(1, Math.min(99, Number(f.cents.value) || now));
+      const q = `${e.title} цена ${f.dir.value === "up" ? "от" : "до"} ${c}¢`;
+      try {
+        await api("/api/search/saved", { name: `${f.dir.value === "up" ? "Дороже" : "Дешевле"} ${c}¢ · ${e.title}`.slice(0, 80), query: q, kind: "events", notify: true });
+        d.close();
+        toast("Оповещение создано", "good");
+      } catch (err) { toast(err.message, "bad"); }
+    };
+  }
+
   async function submit() {
     if (submitting || !scope.active()) return;
     submitting = true;
     const b = body();
     const btn = $("#tk-go", box);
     btn.disabled = true;
-    btn.textContent = "Отправка…";
+    btn.classList.add("is-loading");
     try {
       const o = await api("/api/order", b);
       const filled = o.filled ? `${fmtShares(o.filled)} акц. по ${cents(o.avg)}` : "";
       toast(o.status === "filled" ? `Исполнено: ${filled}` : o.status === "open" ? `Заявка размещена${o.filled ? ", частично исполнена: " + filled : ""}` : "Заявка: " + o.status, "good");
       st.amount = "";
       st.shares = "";
+      btn.classList.remove("is-loading");
+      btn.classList.add("is-done");
+      btn.innerHTML = `${icon("check", 16)} Готово`;
       await loadSession();
       header();
+      await new Promise((r) => setTimeout(r, 900));
       submitting = false;
       if (scope.active()) draw();
     } catch (err) {
       submitting = false;
       toast(err.message, "bad");
       btn.disabled = false;
+      btn.classList.remove("is-loading");
       btn.textContent = st.side === "buy" ? "Купить" : "Продать";
     }
   }

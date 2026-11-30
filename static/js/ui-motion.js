@@ -10,7 +10,7 @@
 
 import { roll, rollHtml } from "./roll.js";
 
-const SEL = ".tabs, .seg, .cat-tabs, .big-switch, .tk-sides, .nb-acc-switch";
+const SEL = ".tabs, .seg, .cat-tabs, .big-switch, .tk-sides, .nb-acc-switch, .main-nav, .mobilebar";
 const CUR = ":scope > .cur, :scope > [aria-pressed=\"true\"]";
 const reduce = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const last = new Map();                     // control key -> {x, y, w, h}
