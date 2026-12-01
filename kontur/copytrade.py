@@ -12,7 +12,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from . import bus, metrics
+from . import bus, journal, metrics
 from . import db as store
 from . import notify
 from . import polymarket as pm
@@ -86,6 +86,9 @@ def delete_profile(db, uid, aid):
         bal = db.execute("SELECT balance FROM accounts WHERE id=?", (aid,)).fetchone()[0]
         if bal > 0:
             trading._move(db, main["id"], bal, "transfer_in", f"Остаток удалённого профиля «{acc['name']}»")
+            journal.post(db, "transfer_out", [(journal.cash(aid), -journal.m(bal))], balance_to="world:transfers")
+            db.execute("UPDATE accounts SET balance=0 WHERE id=?", (aid,))
+        journal.close_account(db, aid)
         db.execute("DELETE FROM accounts WHERE id=?", (aid,))
     return {"deleted": aid}
 

@@ -11,6 +11,7 @@ import time
 from . import auth
 from . import autopilot
 from . import db as store
+from . import journal
 from . import trading
 
 INVITE_DAYS = 7
@@ -138,5 +139,7 @@ def delete_user(db, uid, target):
     row = _target(db, uid, target)
     with store.tx(db):
         db.execute("DELETE FROM kv WHERE key LIKE ?", (f"ap:{row['id']}:%",))   # the pre-1.38 copy of the state
+        for (aid,) in db.execute("SELECT id FROM accounts WHERE user_id=?", (row["id"],)).fetchall():
+            journal.close_account(db, aid)
         db.execute("DELETE FROM users WHERE id=?", (row["id"],))  # the rest goes with it (ON DELETE CASCADE)
     return {"ok": True}

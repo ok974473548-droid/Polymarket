@@ -11,6 +11,7 @@ import secrets
 import time
 
 from . import db as store
+from . import journal
 
 ITERATIONS = 600_000       # 1.38: OWASP 2023+ for PBKDF2-HMAC-SHA256; older hashes are redone at sign-in
 LEGACY_ITERATIONS = 240_000
@@ -55,6 +56,7 @@ def create_user(db, username, password, *, admin=False):
         acc = db.execute("SELECT id FROM accounts WHERE user_id=? AND kind='main'", (uid,)).fetchone()[0]
         db.execute("INSERT INTO ledger(account_id, kind, amount, balance_after, note, at) VALUES(?,?,?,?,?,?)",
                    (acc, "deposit", START_BALANCE, START_BALANCE, "Стартовый виртуальный баланс", time.time()))
+        journal.post(db, "deposit", [(journal.cash(acc), journal.m(START_BALANCE))], balance_to="world:deposits")
     return uid
 
 

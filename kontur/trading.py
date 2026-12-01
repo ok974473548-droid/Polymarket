@@ -15,6 +15,8 @@ import time
 
 from . import books
 from . import bus
+from . import journal
+from .journal import m
 from . import db as store
 from . import polymarket as pm
 
@@ -80,13 +82,27 @@ def owned_account(db, uid, aid):
     return acc
 
 
+CONTRA = {"deposit": "world:deposits", "withdraw": "world:deposits", "transfer_in": "world:transfers",
+          "transfer_out": "world:transfers"}
+
+
 def _move(db, aid, amount, kind, note="", ref=None):
-    """Change a balance and append to the ledger (inside an open transaction)."""
+    """Change a balance and append to the ledger (inside an open transaction).
+
+    1.38: also the journal (journal.py). Deposits, withdrawals, transfers, reserves and releases are posted here;
+    trades and redemptions have more sides and are posted by their callers (_apply_fills, settle)."""
     bal = db.execute("SELECT balance FROM accounts WHERE id=?", (aid,)).fetchone()[0]
     new = r6(bal + amount)
     if new < -EPS:
         raise ValueError("Недостаточно средств на счёте")
     new = max(new, 0.0)
+    moved = m(new) - m(bal)
+    if kind in CONTRA:
+        journal.post(db, kind, [(journal.cash(aid), moved)], balance_to=CONTRA[kind], ref=ref)
+    elif kind in ("reserve", "release"):
+        journal.post(db, kind, [(journal.cash(aid), moved), (journal.reserve(aid), m(-amount))], ref=ref,
+                     balance_to="world:rounding")
+
     db.execute("UPDATE accounts SET balance=? WHERE id=?", (new, aid))
     db.execute("INSERT INTO ledger(account_id, kind, amount, balance_after, note, ref, at) VALUES(?,?,?,?,?,?,?)",
                (aid, kind, r6(amount), new, note, ref, time.time()))
@@ -319,6 +335,9 @@ def _apply_fills(db, order, legs, liquidity):
     if total_q <= 0:
         return 0.0
     pos = store.one(db.execute("SELECT * FROM positions WHERE account_id=? AND token_id=?", (aid, tok)))
+    if pos and pos["status"] != "open" and pos["cost"]:
+        # a closed position kept a crumb of cost from rounding; it starts again from zero
+        journal.post(db, "rounding", [(journal.position(aid, tok), -m(pos["cost"]))], balance_to="world:rounding")
     if not pos or pos["status"] != "open":
         db.execute("""INSERT INTO positions(account_id, token_id, condition_id, event_slug, title, outcome, outcome_index, image,
                       shares, cost, bought, realized, status, updated) VALUES(?,?,?,?,?,?,?,?,0,0,0,COALESCE(?,0),'open',?)
@@ -326,27 +345,43 @@ def _apply_fills(db, order, legs, liquidity):
                    (aid, tok, order["condition_id"], order["event_slug"], order["title"], order["outcome"],
                     order.get("outcome_index"), order["image"], pos["realized"] if pos else 0, now))
         pos = store.one(db.execute("SELECT * FROM positions WHERE account_id=? AND token_id=?", (aid, tok)))
+    bal0 = db.execute("SELECT balance FROM accounts WHERE id=?", (aid,)).fetchone()[0]
+    res_legs = []
     if order["side"] == "buy":
         cash = -(total_gross + total_fee)
         if order["type"] == "limit" and liquidity == "maker":
             # A resting buy already reserved shares x limit price; release the reserve into the fill.
-            db.execute("UPDATE orders SET reserved=MAX(0, reserved - ?) WHERE id=?", (r6(total_q * order["limit_price"]), order["id"]))
+            res0 = db.execute("SELECT reserved FROM orders WHERE id=?", (order["id"],)).fetchone()[0]
+            res1 = max(0.0, res0 - r6(total_q * order["limit_price"]))
+            db.execute("UPDATE orders SET reserved=? WHERE id=?", (res1, order["id"]))
+            res_legs = [(journal.reserve(aid), m(res1) - m(res0))]
             _move(db, aid, r6(total_q * order["limit_price"] + cash), "trade", order["title"], order["id"])
         else:
             _move(db, aid, r6(cash), "trade", order["title"], order["id"])
+        new_cost = r6(pos["cost"] + total_gross + total_fee)
         db.execute("UPDATE positions SET shares=?, cost=?, bought=?, last_price=?, price_at=?, updated=? WHERE account_id=? AND token_id=?",
-                   (r6(pos["shares"] + total_q), r6(pos["cost"] + total_gross + total_fee), r6(pos["bought"] + total_q),
+                   (r6(pos["shares"] + total_q), new_cost, r6(pos["bought"] + total_q),
                     legs[-1][0], now, now, aid, tok))
+        bal1 = db.execute("SELECT balance FROM accounts WHERE id=?", (aid,)).fetchone()[0]
+        # cash and reserve become the position's cost; what does not match exactly (fee rounding) is rounding
+        journal.post(db, "buy", [(journal.cash(aid), m(bal1) - m(bal0)), *res_legs,
+                                 (journal.position(aid, tok), m(new_cost) - m(pos["cost"]))],
+                     balance_to="world:rounding", ref=order["id"], note=order["title"])
     else:
         proceeds = total_gross - total_fee
         avg_cost = pos["cost"] / pos["shares"] if pos["shares"] > EPS else 0.0
         removed = avg_cost * total_q
         left = r6(pos["shares"] - total_q)
         _move(db, aid, r6(proceeds), "trade", order["title"], order["id"])
+        new_cost = r6(max(pos["cost"] - removed, 0.0))
         db.execute("""UPDATE positions SET shares=?, cost=?, realized=?, last_price=?, price_at=?, status=?, updated=?
                       WHERE account_id=? AND token_id=?""",
-                   (max(left, 0.0), r6(max(pos["cost"] - removed, 0.0)), r6(pos["realized"] + proceeds - removed),
+                   (max(left, 0.0), new_cost, r6(pos["realized"] + proceeds - removed),
                     legs[-1][0], now, "open" if left > 1e-6 else "closed", now, aid, tok))
+        bal1 = db.execute("SELECT balance FROM accounts WHERE id=?", (aid,)).fetchone()[0]
+        # the sale's money in, the cost basis out; the difference is the profit or loss against the market
+        journal.post(db, "sell", [(journal.cash(aid), m(bal1) - m(bal0)), (journal.position(aid, tok), m(new_cost) - m(pos["cost"]))],
+                     balance_to="world:market", ref=order["id"], note=order["title"])
     db.execute("""UPDATE orders SET filled_shares=filled_shares+?, filled_cost=filled_cost+?, fees=fees+?, updated=? WHERE id=?""",
                (r6(total_q), r6(total_gross), r6(total_fee), now, order["id"]))
     return total_q
@@ -520,6 +555,10 @@ def _match_resting_order(db, oid, bk, now):
         _apply_fills(db, fresh, [(fresh["limit_price"], q, fee)], "maker")
         left = r6(fresh["shares"] - fresh["filled_shares"] - q)
         if left <= 1e-6:
+            # 1.38: a crumb of reserve left by rounding goes back to free money (before, it was set to 0 and lost)
+            crumb = db.execute("SELECT reserved FROM orders WHERE id=?", (oid,)).fetchone()[0]
+            if crumb > 0:
+                _move(db, fresh["account_id"], crumb, "release", "Остаток резерва исполненной заявки", oid)
             db.execute("UPDATE orders SET status='filled', reserved=0, updated=? WHERE id=?", (time.time(), oid))
         net = q * fresh["limit_price"] + (fee if fresh["side"] == "buy" else -fee)
         _hook(db, store.one(db.execute("SELECT * FROM orders WHERE id=?", (oid,))), "fill", q, r6(net))
@@ -561,6 +600,9 @@ def settle(db, cond, raw):
             amount = r6(pos["shares"] * payout)
             if amount:
                 _move(db, pos["account_id"], amount, "redeem", "Погашение: " + pos["title"])
+            journal.post(db, "redeem", [(journal.cash(pos["account_id"]), m(amount)),
+                                        (journal.position(pos["account_id"], pos["token_id"]), -m(pos["cost"]))],
+                         balance_to="world:market", note=pos["title"])
             db.execute("""UPDATE positions SET status='redeemed', payout=?, realized=?, last_price=?, cost=0, shares=0, updated=?
                           WHERE account_id=? AND token_id=?""",
                        (amount, r6(pos["realized"] + amount - pos["cost"]), payout, time.time(), pos["account_id"], pos["token_id"]))

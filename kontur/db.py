@@ -467,6 +467,21 @@ CREATE TABLE IF NOT EXISTS wallet_categories(
   detail TEXT NOT NULL,
   at REAL NOT NULL
 );
+-- 1.38: double-entry journal in whole micro-dollars (kontur/journal.py), written next to the tables (shadow mode)
+CREATE TABLE IF NOT EXISTS journal_tx(
+  id INTEGER PRIMARY KEY,
+  at REAL NOT NULL,
+  kind TEXT NOT NULL,
+  ref INTEGER,
+  note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS journal(
+  tx INTEGER NOT NULL REFERENCES journal_tx(id),
+  account TEXT NOT NULL,
+  amount INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS journal_account ON journal(account);
+CREATE INDEX IF NOT EXISTS journal_tx_of ON journal(tx);
 -- 1.38: background jobs (kontur/jobs.py): the state of each job and its last failures
 CREATE TABLE IF NOT EXISTS job_state(
   job TEXT PRIMARY KEY,
@@ -587,12 +602,20 @@ def _step_kv(db):
     return f"перенесено {res['moved']}, оставлено в kv {len(res['skipped'])}"
 
 
+def _step_journal(db):
+    from . import journal
+    if db.execute("SELECT 1 FROM journal LIMIT 1").fetchone():
+        return "журнал уже ведётся"
+    return f"открыто счетов: {journal.open_balances(db)}"
+
+
 # (version, what it does, function(db) -> short note or None). A step runs once, in one transaction, and is recorded
 # in schema_version. Tables and columns are still created by SCHEMA and MIGRATIONS above (idempotent, so any older
 # database reaches the same shape); steps move or change data. Never edit a released step: add the next one.
 STEPS = [
     (1, "1.37: исходная схема (таблицы, столбцы и индексы до 1.38)", None),
     (2, "1.38: состояние автопилота и служб из kv в свои таблицы", _step_kv),
+    (3, "1.38: журнал проводок — остатки до журнала", _step_journal),
 ]
 
 

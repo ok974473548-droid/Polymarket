@@ -12,7 +12,7 @@ from pathlib import Path
 
 from test_trading import COND, NO, YES, Base, book, gamma_market
 
-from kontur import audit, copytrade, trading
+from kontur import audit, copytrade, journal, trading
 from kontur import db as store
 
 GOLDEN = Path(__file__).parent / "data" / "money_golden.json"
@@ -121,8 +121,8 @@ class GoldenMoneyTest(Base):
         self.db.execute("UPDATE accounts SET balance=balance+0.37 WHERE id=?", (accounts[0],))
         res = audit.money_check(self.db)
         self.assertFalse(res["ok"])
-        self.assertEqual({i["check"] for i in res["issues"]}, {"balance"})
-        self.assertAlmostEqual(res["issues"][0]["diff"], 0.37, places=6)
+        self.assertEqual({i["check"] for i in res["issues"]}, {"balance", "journal"})   # two independent checks
+        self.assertTrue(all(abs(abs(i["diff"]) - 0.37) < 1e-6 for i in res["issues"]))
         self.db.execute("UPDATE accounts SET balance=balance-0.37 WHERE id=?", (accounts[0],))
         # a fill whose cash never reached the ledger
         self.db.execute("""INSERT INTO fills(order_id, account_id, token_id, side, price, shares, fee, liquidity, at)
@@ -132,6 +132,37 @@ class GoldenMoneyTest(Base):
         self.assertEqual([(i["account_id"], i["check"]) for i in res["issues"]], [(accounts[1], "trades")])
         self.assertAlmostEqual(res["issues"][0]["diff"], 5.0, places=6)
 
+    def test_journal_agrees_with_the_tables_to_the_micro_dollar(self):
+        """1.38 (П11): every movement of the scenario is a balanced transaction in whole micro-dollars, and the
+        journal's balances are exactly the tables' balances, reserves and position costs."""
+        accounts, _, _ = self.scenario()
+        self.assertEqual(journal.check(self.db), [])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM (SELECT tx FROM journal GROUP BY tx HAVING SUM(amount)!=0)").fetchone()[0], 0)
+        world = journal.totals(self.db)
+        # the person put in 1000 + 250 − 50.5; transfers between own accounts net to zero
+        self.assertAlmostEqual(-world["deposits"], 1199.5, places=6)
+        self.assertNotIn("transfers", {k for k, v in world.items() if v})
+        # money now = money put in + market result (+ rounding); nothing appears or disappears
+        held = sum(journal.balance(self.db, journal.cash(a)) for a in accounts)
+        self.assertEqual(held, -sum(journal.m(v) for v in world.values()))
+        # every account type is used by the scenario
+        kinds = {r[0] for r in self.db.execute("SELECT DISTINCT kind FROM journal_tx")}
+        self.assertTrue({"deposit", "withdraw", "buy", "sell", "reserve", "release", "transfer_in", "transfer_out", "redeem"} <= kinds)
+
+    def test_deleted_profile_and_journal(self):
+        accounts, _, _ = self.scenario()
+        prof = copytrade.create_profile(self.db, self.uid, "Пустой")
+        trading.transfer_from_main(self.db, self.uid, prof["id"], 10)
+        copytrade.delete_profile(self.db, self.uid, prof["id"])
+        self.assertEqual(journal.check(self.db), [])
+        self.assertEqual(journal.balance(self.db, journal.cash(prof["id"])), 0)
+
+    def test_planted_journal_error_is_found(self):
+        self.scenario()
+        self.db.execute("UPDATE positions SET cost=cost+0.25 WHERE rowid=(SELECT MIN(rowid) FROM positions)")
+        res = audit.money_check(self.db)
+        self.assertIn("journal", {i["check"] for i in res["issues"]})
+
     def test_record_tells_only_about_new_errors(self):
         self.scenario()
         ok = audit.money_check(self.db)
@@ -140,7 +171,7 @@ class GoldenMoneyTest(Base):
         bad = audit.money_check(self.db)
         self.assertTrue(audit.record(self.db, {**bad, "at": bad["at"] + 1}))
         self.assertFalse(audit.record(self.db, {**bad, "at": bad["at"] + 2}))       # the same errors: no repeat
-        self.assertEqual(audit.latest(self.db)["errors"], 1)
+        self.assertEqual(audit.latest(self.db)["errors"], 2)                       # the balance and the journal
 
 
 if __name__ == "__main__":

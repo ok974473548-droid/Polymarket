@@ -9,7 +9,8 @@ Balances change only through trading._move, which also appends to the ledger. So
                minus buys (price × shares + fee) minus the reserve still held by open orders;
 4. `orders`  — no negative reserve, no reserve left on finished orders, an open limit buy holds exactly
                (shares − filled) × limit price;
-5. `positions` — no negative shares or cost.
+5. `positions` — no negative shares or cost;
+6. `journal`   — the double-entry journal in micro-dollars (journal.py) gives the same balances, reserves and costs.
 
 Each rounding in the ledger is to 1e-6 $, so sums are compared with a tolerance of 1e-6 $ per row; anything over
 $0.01 is an error, anything between is a «drift». The check only reads.
@@ -77,6 +78,10 @@ def money_check(db, limit=50):
     # 5. positions
     for aid, tok, shares, cost in db.execute("SELECT account_id, token_id, shares, cost FROM positions WHERE shares < -1e-9 OR cost < -1e-9"):
         add(aid, "positions", min(shares, cost), f"отрицательные акции или стоимость, токен …{str(tok)[-6:]}")
+    # 6. the double-entry journal (1.38, shadow mode) agrees with the tables to the micro-dollar
+    from . import journal
+    for aid, what, diff in journal.check(db):
+        add(aid, "journal", diff, f"журнал проводок: {what}")
     issues.sort(key=lambda i: (i["level"] != "error", -abs(i["diff"])))
     return {"ok": not any(i["level"] == "error" for i in issues), "at": time.time(), "accounts": len(accounts),
             "ledger": sum(n for n, _ in ledger.values()), "fills": sum(n for _, n in fills.values()),
