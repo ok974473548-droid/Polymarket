@@ -1,6 +1,6 @@
 // Virtual account: value, day change, available cash, profit, Deposit/Withdraw, equity chart,
 // Positions (search, sort, sell) / Open orders (cancel) / History.
-import { toolbar } from "../ui-nav.js";
+import { swipeRows, toolbar } from "../ui-nav.js";
 import { $, api, cents, confirmBox, spark, dateTime, delta, emptyBox, errorBox, esc, go, guardSubmit, icon, loadSession, modal, route, signedUsd,
   state, thumb, toast, usd, withQuery, yesNo, shares as fmtShares, pageScope, replaceQuery } from "../core.js";
 import { lineChart } from "../chart.js";
@@ -255,6 +255,8 @@ async function positionsTab(host, aid, total = 0) {
       patchHTML($("#p-table"), emptyBox(status === "open" ? "Нет открытых позиций" : "Нет закрытых позиций", status === "open" ? "Откройте любой рынок и купите исход в тикете." : "", status === "open" ? '<a class="btn btn-primary" href="/markets">Открыть рынки</a>' : ""));
       return;
     }
+    // 1.36 (UI Lab 6, M2): on a phone an open position is sold by swiping its row to the left
+    if (status === "open") swipeRows($("#p-table"), "tr[data-key]", (row) => row.querySelector("[data-sell]")?.click(), { part: "td", label: "Продать" });
     patchHTML($("#p-table"), status === "open" ? positionsTable(list, aid, total)
       : `<table class="table account-table"><thead><tr><th>Рынок</th><th>Итог</th><th class="num">Реализовано</th><th class="num">Закрыта</th></tr></thead><tbody>
         ${list.map((p) => `<tr data-key="${esc(p.token)}"><td class="account-market"><a class="ev-cell" href="/event/${esc(p.event_slug)}">${thumb(p.image, 28)}<span>${esc(p.title)} <small class="muted">${esc(yesNo(p.outcome))}</small></span></a></td>

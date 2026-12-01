@@ -6,6 +6,7 @@
 //  - a living background: the nebula drifts slowly and leans green or red by the day's result of the account.
 // Nothing moves when the system asks for reduced motion.
 import { state } from "./core.js";
+import { haptic } from "./ui-nav.js";
 
 const reduce = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -148,11 +149,13 @@ export function capPulse(text) {
   const edge = document.querySelector("#top")?.getBoundingClientRect().bottom || 0;
   if (!barShown) b.style.top = Math.max(0, Math.round(edge)) + "px";
   b.classList.add("on", "pulse");
+  document.documentElement.classList.add("cap-on");
+  haptic([12, 50, 12]);        // 1.36 (M3): a copy happened — felt, not only seen
   clearTimeout(pulseTimer);
   pulseTimer = setTimeout(() => {
     b.classList.remove("pulse");
     msg.hidden = true;
-    if (!barShown) b.classList.remove("on");
+    if (!barShown) { b.classList.remove("on"); document.documentElement.classList.remove("cap-on"); }
   }, 3200);
 }
 function figureText(el) {
@@ -178,7 +181,10 @@ function checkHead() {
   if (show !== barShown && (bar || show)) {
     barShown = show;
     if (!show) closeCap();
-    if (!headBar().classList.contains("pulse")) headBar().classList.toggle("on", show);
+    if (!headBar().classList.contains("pulse")) {
+      headBar().classList.toggle("on", show);
+      document.documentElement.classList.toggle("cap-on", show);
+    }
     headBar().querySelector(".cap-main").tabIndex = show ? 0 : -1;
   }
 }

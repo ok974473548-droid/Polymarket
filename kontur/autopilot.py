@@ -487,35 +487,55 @@ def reset_risk(db, uid, wallet=None):
 
 
 def copy_buy(db, uid, ct, trade, info):
-    """Size and place an autopilot copy of a leader's buy. Returns (status, reason, extra) like copytrade."""
+    """Size and place an autopilot copy of a leader's buy. Returns (status, reason, extra) like copytrade.
+
+    1.36: extra["checks"] lists the rules the copy went through as [label, value, passed] — «почему скопировано»; a
+    skipped copy ends with the rule that stopped it."""
+    checks = []
+
+    def ok(label, value):
+        checks.append([label, value, True])
+
+    def skip(reason, label=None, value=""):
+        if label:
+            checks.append([label, value, False])
+        return "skipped", reason, {"checks": checks}
+
     if ct.get("mode") != "normal":
-        return "skipped", "Игрок выведен из состава: повторяются только его продажи", {}
+        return skip("Игрок выведен из состава: повторяются только его продажи", "Игрок в составе", "выведен")
+    ok("Игрок в составе", "копируются покупки")
     check_risk(db, uid)
     blocked = buy_guard(db, uid, ct["id"])
     if blocked:
-        return "skipped", blocked, {}
+        return skip(blocked, "Покупки разрешены", "пауза")
     s = settings(db, uid)
     price, size = trade.get("price"), trade.get("size")
     if price is None or size is None:
-        return "skipped", "Сделка игрока без цены", {}
+        return skip("Сделка игрока без цены")
     if price * size < s["min_leader_trade"]:
-        return "skipped", f"Сделка игрока меньше ${s['min_leader_trade']:g}", {}
+        return skip(f"Сделка игрока меньше ${s['min_leader_trade']:g}", f"Сделка игрока от ${s['min_leader_trade']:g}", f"${price * size:,.0f}".replace(",", " "))
+    ok(f"Сделка игрока от ${s['min_leader_trade']:g}", f"${price * size:,.0f}".replace(",", " "))
     if price < s["price_min"] - EPS:
-        return "skipped", f"Цена ${price:.2f} ниже ${s['price_min']:.2f}", {}
+        return skip(f"Цена ${price:.2f} ниже ${s['price_min']:.2f}", f"Цена от {s['price_min'] * 100:.0f}¢", f"{price * 100:.0f}¢")
     # a win must pay back at least min_payout times the copy (1.12.0: until then any price up to $0.97 was bought,
     # and a $6 copy at $0.92 won $6.50)
     top = scout.payout_price(s["min_payout"])
+    want = f"Выигрыш от ×{s['min_payout']:g}".replace(".", ",")
     if price > top + EPS:
-        return "skipped", (f"Малый выигрыш: по цене ${price:.2f} ставка вернёт ×{scout.payout(price):.2f}, "
-                           f"нужно от ×{s['min_payout']:g}").replace(".", ","), {}
-    skip = _category_skip(db, ct, trade, info, s)
-    if skip:
-        return "skipped", skip, {}
+        return skip((f"Малый выигрыш: по цене ${price:.2f} ставка вернёт ×{scout.payout(price):.2f}, "
+                     f"нужно от ×{s['min_payout']:g}").replace(".", ","), want, f"×{scout.payout(price):.2f}".replace(".", ","))
+    ok(want, f"×{scout.payout(price):.2f}".replace(".", ","))
+    skip_cat = _category_skip(db, ct, trade, info, s)
+    if skip_cat:
+        return skip(skip_cat, "Категория рынка", "не подходит")
     if scout.SHORT_TERM.search(str(trade.get("title") or "")):
-        return "skipped", "Краткосрочный крипторынок: задержка копии слишком велика", {}
+        return skip("Краткосрочный крипторынок: задержка копии слишком велика", "Не краткосрочный крипторынок", "краткосрочный")
     end = scout._date_ts(info.get("end"))
     if s["max_days_to_end"] and end and end - time.time() > s["max_days_to_end"] * DAY:
-        return "skipped", f"До разрешения {int((end - time.time()) / DAY)} дн., лимит {s['max_days_to_end']}", {}
+        return skip(f"До разрешения {int((end - time.time()) / DAY)} дн., лимит {s['max_days_to_end']}",
+                    f"Итог не дальше {s['max_days_to_end']} дн.", f"{int((end - time.time()) / DAY)} дн.")
+    if s["max_days_to_end"] and end:
+        ok(f"Итог не дальше {s['max_days_to_end']} дн.", f"{max(0, int((end - time.time()) / DAY))} дн.")
     aid = ct["account_id"]
     eq = _equity(db, aid)
     share = player_share(db, uid, s, eq["total"])
@@ -527,25 +547,35 @@ def copy_buy(db, uid, ct, trade, info):
     if pr.get("trial"):
         trial = _trial_budget(db, uid, aid, eq["total"], s)
         if trial["remaining"] < copytrade.MIN_COPY:
-            return "skipped", "Общий бюджет испытания занят", {}
+            return skip("Общий бюджет испытания занят", "Бюджет испытания", "занят")
+        ok("Бюджет испытания", f"свободно ${trial['remaining']:,.0f}".replace(",", " "))
         # New fees/spread reduce equity immediately. Reserve room even for the conservative
         # case in which the new position initially has no market value, so the order itself
         # cannot overshoot the shared percentage cap after it executes.
         amount = min(amount, trial["remaining"] / (1 + trial["pct"] / 100))
-    room = share - _open_cost(db, uid, wallet=ct["leader"])
+    used = _open_cost(db, uid, wallet=ct["leader"])
+    room = share - used
     if room < copytrade.MIN_COPY:
-        return "skipped", "Доля игрока занята открытыми ставками", {}
+        return skip("Доля игрока занята открытыми ставками", "Доля игрока", f"занято ${used:,.0f} из ${share:,.0f}".replace(",", " "))
+    ok("Доля игрока", f"занято ${used:,.0f} из ${share:,.0f}".replace(",", " "))
     amount = min(amount, room)
-    event_room = eq["total"] * s["event_cap_pct"] / 100 - _open_cost(db, uid, event_slug=info.get("event_slug") or "")
+    cap_total = eq["total"] * s["event_cap_pct"] / 100
+    used_event = _open_cost(db, uid, event_slug=info.get("event_slug") or "")
+    event_room = cap_total - used_event
     if event_room < copytrade.MIN_COPY:
-        return "skipped", "Достигнут лимит автопилота на одно событие", {}
+        return skip("Достигнут лимит автопилота на одно событие", "Лимит на событие", f"${used_event:,.0f} из ${cap_total:,.0f}".replace(",", " "))
+    ok("Лимит на событие", f"${used_event:,.0f} из ${cap_total:,.0f}".replace(",", " "))
     amount = min(amount, event_room)
     cash = db.execute("SELECT balance FROM accounts WHERE id=?", (aid,)).fetchone()[0]
     amount = math.floor(max(0.0, min(amount, cash)) * 100 + 1e-7) / 100
     if amount < copytrade.MIN_COPY:
-        return "skipped", "Недостаточно свободных денег в автопилоте" if cash < copytrade.MIN_COPY else "Размер копии меньше $1", {}
+        return skip("Недостаточно свободных денег в автопилоте" if cash < copytrade.MIN_COPY else "Размер копии меньше $1",
+                    "Свободные деньги", f"${cash:,.2f}".replace(",", " "))
     if s["copy_mode"] == "limit":
-        return _limit_buy(db, uid, ct, trade, info, s, amount, cash)
+        ok("Вход", f"по цене игрока {price * 100:.0f}¢, ждём {s['limit_wait_min']} мин")
+        status, reason, extra = _limit_buy(db, uid, ct, trade, info, s, amount, cash)
+        extra["checks"] = checks
+        return status, reason, extra
     allow = price_allowance(price, s)
     cap = min(0.999, price + allow, top)        # not above the price that still pays min_payout
     try:
@@ -554,10 +584,13 @@ def copy_buy(db, uid, ct, trade, info):
                               account_id=aid, source="copy", copy_trade_id=ct["id"], info=info)
     except ValueError as exc:
         reason = f"Цена ушла больше чем на ${allow:.3f}".rstrip("0").rstrip(".") if "ликвидности" in str(exc) else str(exc)
-        return "skipped", reason, {"amount": amount}
+        checks.append(["Цена в пределах допуска", f"до {cap * 100:.0f}¢", False])
+        return "skipped", reason, {"amount": amount, "checks": checks}
+    ok("Цена в пределах допуска", f"{(order['avg'] or 0) * 100:.0f}¢ при допуске до {cap * 100:.0f}¢")
     spent = order["filled"] * (order["avg"] or 0) + order["fees"]
     _record_buy(db, uid, aid, ct, info, trade, order["filled"], spent)
-    return "filled", "", {"amount": round(spent, 6), "shares": order["filled"], "price": order["avg"], "order_id": order["id"]}
+    return "filled", "", {"amount": round(spent, 6), "shares": order["filled"], "price": order["avg"], "order_id": order["id"],
+                          "checks": checks}
 
 
 def _category_skip(db, ct, trade, info, s):
@@ -1441,6 +1474,15 @@ def result_series(db, aid, now=None):
     return out
 
 
+def result_since(db, uid, since, now=None):
+    """Change of the autopilot's result (transfers excluded) from `since` to now, or None without an autopilot (1.36)."""
+    aid = account_id(db, uid)
+    if not aid or not since:
+        return None
+    series = result_series(db, aid, now or time.time())
+    return round(series[-1][1] - _value_at(series, since)[1], 2)
+
+
 def _value_at(series, t):
     """Result and equity at time t: the last point not after t (the first point when t is before the history)."""
     best = series[0]
@@ -1529,7 +1571,33 @@ def summary(db, uid, now=None):
             attention.append({"kind": "soon", "title": r["title"], "event_slug": r["event_slug"], "payout": r["shares"], "end": r["end"]})
     bets_open.sort(key=lambda r: (r["end"] is None, r["end"] or 0, -(r["value"] or 0)))
     return {"profit": profit, "equity": equity_now, "periods": periods, "curve": curve, "daily": daily,
-            "open": bets_open, "attention": attention[:4], "at": now}
+            "open": bets_open, "attention": attention[:4], "at": now, "marks": curve_marks(db, uid, aid, series[0][0], now)}
+
+
+def curve_marks(db, uid, aid, since, now, limit=24):
+    """1.36: what happened on the result curve — flags for the overview: replacements and on/off of the autopilot, risk
+    pauses, money moved in or out, and the biggest settled copies. Each mark is {t, kind, text}; the newest `limit`."""
+    marks = []
+    for at, kind, wallet, text in db.execute("""SELECT at, kind, wallet, text FROM ap_log WHERE user_id=? AND at>=?
+                                                AND kind IN ('replace','rotate','retire','ban','enable','disable') ORDER BY at""", (uid, since)):
+        k = {"replace": "swap", "rotate": "swap", "retire": "out", "ban": "out", "enable": "on", "disable": "off"}[kind]
+        marks.append({"t": at, "kind": k, "text": text})
+    for at, reason, data in db.execute("""SELECT at, reason, snapshot FROM ap_decisions WHERE user_id=? AND at>=? AND kind='portfolio_risk'
+                                          ORDER BY at""", (uid, since)):
+        paused = '"buy_paused": true' in (data or "") or '"buy_paused":true' in (data or "")
+        if paused:
+            marks.append({"t": at, "kind": "pause", "text": reason or "Покупки на паузе"})
+    for at, kind, amount in db.execute(f"""SELECT at, kind, amount FROM ledger WHERE account_id=? AND at>=?
+                                           AND kind IN ({",".join("?" * len(TRANSFER_KINDS))}) ORDER BY at""", (aid, since, *TRANSFER_KINDS)):
+        marks.append({"t": at, "kind": "money", "text": ("Пополнение" if amount > 0 else "Вывод") + f" ${abs(amount):,.2f}".replace(",", " ")
+                      + " — в итог не входит"})
+    big = db.execute("""SELECT closed, pnl, title FROM ap_bets WHERE user_id=? AND status='closed' AND closed>=? AND pnl IS NOT NULL
+                        ORDER BY ABS(pnl) DESC LIMIT 4""", (uid, since)).fetchall()
+    for at, pnl, title in big:
+        if abs(pnl or 0) >= 1:
+            marks.append({"t": at, "kind": "win" if pnl > 0 else "loss", "text": f"«{title}» решилась: {'+' if pnl > 0 else '−'}${abs(pnl):,.2f}".replace(",", " ")})
+    marks.sort(key=lambda m: m["t"])
+    return [{**m, "t": round(m["t"])} for m in marks if m["t"] <= now][-limit:]
 
 
 def bet_result(r):

@@ -117,6 +117,24 @@ class MetricsTests(unittest.TestCase):
         self.assertFalse(scout.judge(m, "market_maker", {"selection": "winrate", "retention_mode": "legacy", "history_window": "180"})["passed"])
 
 
+class CalibrationTests(Base):
+    def test_price_accuracy_by_band(self):
+        """1.36 «точность цены»: only bets decided by the market count; a band with few bets is left out."""
+        a = bets_for(40, 10, entry=0.65)                         # 65¢ buys won 80%
+        b = bets_for(10, 30, entry=0.25)                         # 25¢ buys won 25%
+        sold = [{**x, "token": x["token"] + "s", "state": "closed", "exit": 0.7} for x in bets_for(50, 0, entry=0.65)]
+        few = [{**x, "token": x["token"] + "f"} for x in bets_for(5, 5, entry=0.95)]
+        for i, x in enumerate(b + few):
+            x["token"] += f"-b{i}"
+        packs.save(self.db, "0xa", a + sold)
+        packs.save(self.db, "0xb", b + few)
+        rows = scout.refresh_calibration(self.db, now=NOW)
+        self.assertEqual([(r["lo"], r["n"], r["won"]) for r in rows], [(0.2, 40, 0.25), (0.6, 50, 0.8)])
+        stored = scout.calibration_of(self.db)
+        self.assertEqual(stored["n"], 90)
+        self.assertEqual(stored["at"], NOW)
+
+
 def store_candidate(db, wallet, wins=45, losses=12, kind="directional", recent=3, name=""):
     bets = bets_for(wins, losses, step=2.5 * DAY) + bets_for(recent, 0, start=NOW - 10 * DAY)
     for i, b in enumerate(bets):
@@ -199,6 +217,28 @@ class AutopilotTests(Base):
         self.assertAlmostEqual(extra["amount"], 500 / 5 * 0.10 * 0.5, places=1)  # trial allocation is halved in either selection mode
         bet = store.one(self.db.execute("SELECT * FROM ap_bets WHERE wallet=?", (leader,)))
         self.assertEqual(bet["status"], "open")
+
+    def test_copy_checks_say_why(self):
+        # 1.36: a copy carries the rules it went through with their numbers; a skipped one ends with the failed rule
+        autopilot.review(self.db, self.uid)
+        leader = self.players("active")[0]
+        (status, reason, extra), ct, _ = self.copy_buy(leader)
+        self.assertEqual(status, "filled", reason)
+        labels = [c[0] for c in extra["checks"]]
+        self.assertTrue(all(c[2] for c in extra["checks"]))
+        self.assertIn("Доля игрока", labels)
+        self.assertIn("Лимит на событие", labels)
+        self.assertTrue(any(lbl.startswith("Выигрыш от ×") for lbl in labels))
+        (status, reason, extra), _, _ = self.copy_buy(leader, price=0.985)
+        self.assertEqual(status, "skipped")
+        self.assertFalse(extra["checks"][-1][2])
+        self.assertTrue(extra["checks"][-1][0].startswith("Выигрыш от ×"))
+        # the events of the account keep the list
+        trade = {"side": "BUY", "price": 0.985, "size": 1000, "title": "Will it rain?", "outcome": "Yes", "event_slug": "rain",
+                 "token_id": YES, "condition_id": COND, "transaction_hash": "0xchecks", "timestamp": self.now}
+        copytrade._record(self.db, ct, status, reason, trade, **extra)
+        row = copytrade.events(self.db, self.uid, self.aid)[0]
+        self.assertFalse(json.loads(row["checks"])[-1][2])
 
     def test_event_cap_and_price_range(self):
         autopilot.review(self.db, self.uid)
@@ -400,6 +440,12 @@ class AutopilotTests(Base):
         with patch.object(pm, "markets_by_condition", return_value={}):
             after = autopilot.summary(self.db, self.uid)
         self.assertAlmostEqual(after["profit"], trading.summary(self.db, self.uid, self.aid)["profit"], places=6)
+        # 1.36: the curve carries flags: the settled copy of two days ago and the money that came in
+        self.assertIn("money", [m["kind"] for m in after["marks"]])
+        early = [m["kind"] for m in autopilot.curve_marks(self.db, self.uid, self.aid, 0, self.now + 10)]
+        self.assertIn("win", early)
+        self.assertIn("loss", early)
+        self.assertEqual([m["t"] for m in after["marks"]], sorted(m["t"] for m in after["marks"]))
 
     def test_disable_pauses_account(self):
         autopilot.enable(self.db, self.uid, False)

@@ -271,3 +271,63 @@ class TraderStatsTest(unittest.TestCase):
         closed = {"avg_price": 0.6862, "total_size": 154812.1275, "total_cost_usdc": 0.0, "total_pnl": -106246.4794}
         self.assertAlmostEqual(traders.position_cost(closed), 106232.08, places=1)
         self.assertEqual(traders.position_cost({"total_cost_usdc": 12.0}), 12.0)
+
+
+class PushTest(unittest.TestCase):
+    """1.36: web push — a VAPID token signed in plain Python, only real push services, dead phones dropped."""
+
+    def setUp(self):
+        from kontur import auth, push
+        self.push = push
+        push._keys.clear()
+        push._tokens.clear()
+        self.dir = tempfile.TemporaryDirectory()
+        path = str(Path(self.dir.name) / "t.sqlite3")
+        store.init(path)
+        self.db = store.connect(path)
+        self.uid = auth.create_user(self.db, "owner", "password123", admin=True)
+
+    def tearDown(self):
+        self.db.close()
+        self.push._keys.clear()
+        self.dir.cleanup()
+
+    def test_vapid_token_verifies(self):
+        import base64
+        push = self.push
+        d, pub = push.keys(self.db)
+        self.assertTrue(push.on_curve(pub))
+        self.assertEqual(push.keys(self.db)[0], d, "one key pair for the site")
+        head = push.vapid_header(self.db, "https://fcm.googleapis.com/fcm/send/abc", "https://site.example", now=1000)
+        token, key = head.removeprefix("vapid t=").split(", k=")
+        self.assertEqual(key, push.public_key(self.db))
+        h, c, s = token.split(".")
+        pad = lambda x: base64.urlsafe_b64decode(x + "=" * (-len(x) % 4))
+        self.assertEqual(json.loads(pad(c)), {"aud": "https://fcm.googleapis.com", "exp": 1000 + 12 * 3600, "sub": "https://site.example"})
+        self.assertTrue(push.verify(pub, f"{h}.{c}".encode(), pad(s)))
+        self.assertFalse(push.verify(pub, f"{h}.{c}x".encode(), pad(s)))
+
+    def test_only_push_services_and_dead_ones_dropped(self):
+        push = self.push
+        with self.assertRaises(ValueError):
+            push.subscribe(self.db, self.uid, "https://127.0.0.1/steal")
+        with self.assertRaises(ValueError):
+            push.subscribe(self.db, self.uid, "http://fcm.googleapis.com/x")
+        push.subscribe(self.db, self.uid, "https://fcm.googleapis.com/fcm/send/a", "https://site.example")
+        push.subscribe(self.db, self.uid, "https://updates.push.services.mozilla.com/wpush/v2/b", "")
+        calls = []
+
+        def send(method, url, body=None, headers=None, timeout=None):
+            calls.append((method, url, body, headers))
+            return (201, {}, b"") if "fcm" in url else (410, {}, b"")
+        self.assertEqual(push.deliver(self.db, self.uid, send=send), 1)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0][2], b"", "the push carries no data")
+        self.assertTrue(calls[0][3]["Authorization"].startswith("vapid t="))
+        left = [r[0] for r in self.db.execute("SELECT endpoint FROM push_subs")]
+        self.assertEqual(left, ["https://fcm.googleapis.com/fcm/send/a"])
+        from kontur import notify
+        notify.add(self.db, self.uid, "copy", "Копия", "Купили Да по 40¢", "/copy-trading")
+        notify.add(self.db, self.uid, "copy", "Копия 2", "Купили Нет по 55¢", "/copy-trading")
+        got = push.latest(self.db, self.uid)
+        self.assertEqual((got["note"]["title"], got["unread"]), ("Копия 2", 2))

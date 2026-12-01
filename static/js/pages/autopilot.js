@@ -1,12 +1,12 @@
 // Autopilot: auto-selected roster copied from one budget, bench with probation, automatic replacement.
-import { toolbar } from "../ui-nav.js";
+import { holdConfirm, toolbar } from "../ui-nav.js";
 import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, nameOf, num, route,
   short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
 import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
 import { header, needLogin } from "../layout.js";
 import { patchHTML, setText } from "../dom-update.js";
 import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
-import { attentionRows, betSheet, bridge, delayHistogram, drawdownScale, drawResultCurve, journal, LOG_FILTERS, nearMiss,
+import { attentionRows, betSheet, bridge, showCurveFlag, delayHistogram, drawdownScale, drawResultCurve, journal, LOG_FILTERS, nearMiss,
   openBets, overviewTop, pathStrip, PERIODS, reasonGroup, reasonsBar, resultDays, riskNeedsBanner, rulesSentence, signalStats, whoBrought } from "./autopilot-ui.js";
 import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
 
@@ -134,12 +134,14 @@ export async function autopilotPage(main) {
     } finally { control.disabled = false; }
   };
   $("#ap-settings").onclick = () => settingsDialog(d, () => refreshPage(main));
+  // 1.36: money in and out right from the autopilot head
+  $("#ap-money").onclick = () => moneySheet(main, () => autopilotSnapshots.get(main) || d);
   // 1.35: the main actions float above the dock on a phone (UI Lab 5, N5)
   const actions = () => toolbar(scope, [
     { cls: d.enabled ? "" : "primary", html: d.enabled ? `${icon("pause", 16)} Пауза` : `${icon("play", 16)} Включить`,
       onClick: () => { const c = $("#ap-on"); if (!c || c.disabled) return; c.checked = !c.checked; c.dispatchEvent(new Event("change")); } },
     { cls: "round", aria: "Настроить", html: icon("sliders", 18), onClick: () => $("#ap-settings")?.click() },
-    { cls: "primary", html: `${icon("plus", 16)} Пополнить`, attrs: `data-deposit data-account="${a.id}"` },
+    { cls: "primary", html: `${icon("wallet", 16)} Деньги`, onClick: () => moneySheet(main, () => autopilotSnapshots.get(main) || d) },
   ]);
   actions();
   $("#ap-policy-status").onclick = (event) => {
@@ -202,11 +204,15 @@ async function overviewTab(host, d, main, update = false) {
           <a class="small" href="${withQuery({ tab: "team", p: null })}">Команда ${icon("right", 12)}</a></div>${whoBrought([...d.players.active, ...(d.players.retired || [])], lifetimeCopies)}</section>
         <section class="card"><div class="apo-row"><h2>По дням</h2><span class="muted small">${sum.daily.length} дн. · ${num(sum.daily.filter((x) => x[1] > 0).length)} в плюс</span></div>${resultDays(sum.daily)}</section></div></div>`);
     const since = PERIODS.find(([k]) => k === p)?.[2];
-    drawResultCurve($("#apo-curve"), sum.curve, since ? sum.at - since * 86400 : null);
+    drawResultCurve($("#apo-curve"), sum.curve, since ? sum.at - since * 86400 : null, sum.marks);
   };
   draw(per);
   if (update) return;
   host.addEventListener("click", (e) => {
+    // 1.36: a flag on the result curve tells what happened there; a tap elsewhere on the curve hides it
+    const flag = e.target.closest(".apo-flag");
+    if (flag) { showCurveFlag($("#apo-curve"), Number(flag.dataset.flag)); return; }
+    if (e.target.closest("#apo-curve")) $("#apo-curve .apo-pop")?.remove();
     // 1.35: on a phone the open bets are a stack: a tap fans it out, a tap on a ticket opens it (UI Lab 5, K3, K7)
     const fold = e.target.closest(".apo-fold");
     if (fold) { fan = false; fold.closest(".apo-bets")?.classList.remove("fan"); return; }
@@ -229,7 +235,7 @@ async function overviewTab(host, d, main, update = false) {
   const ro = new ResizeObserver(() => {
     const p = PERIODS.some(([k]) => k === route().q.get("p")) ? route().q.get("p") : "all";
     const since = PERIODS.find(([k]) => k === p)?.[2], latest = summaries.get(host);
-    if (latest) drawResultCurve($("#apo-curve"), latest.curve, since ? latest.at - since * 86400 : null);
+    if (latest) drawResultCurve($("#apo-curve"), latest.curve, since ? latest.at - since * 86400 : null, latest.marks);
   });
   ro.observe(host);
   scope.onDispose(() => ro.disconnect());
@@ -327,7 +333,7 @@ function settingsTab(host, d, main, update = false) {
       ${item("swap", "Удержание", s.retention_mode === "legacy" ? "Прежние правила" : "Результат собственных копий", s.retention_mode === "legacy" ? `Серия ${s.loss_streak} проигрышей и доля побед могут вызвать замену` : `До порога — наблюдение и снижение доли; возврат ${num(s.profit_giveback_pct)}% значимой прибыли → пауза покупок`)}
       ${item("shield", "Общая просадка", `До ${num(s.max_portfolio_drawdown_pct)}%`, "От пика капитала без учёта пополнений и выводов; превышение останавливает покупки")}</div>`, { preserve: update ? [] : [] });
   $("#ap-settings-page").onclick = () => settingsDialog(d, () => refreshPage(main));
-  $("#ap-transfer").onclick = () => transferDialog(a, () => refreshPage(main));
+  $("#ap-transfer").onclick = () => moneySheet(main, () => autopilotSnapshots.get(main) || d, "in");
   if (!update) rulesCheck(host.appendChild(document.createElement("div")), d);
   host.querySelectorAll("[data-set-open]").forEach((b) => b.onclick = () => {
     settingsDialog(d, () => refreshPage(main));
@@ -394,34 +400,6 @@ function enableDialog(d, done) {
       await loadSession();
       header();
       toast("Автопилот включён. Идёт поиск игроков", "good");
-      done();
-    } catch (err) {
-      const el = $(".form-error", f);
-      el.textContent = err.message;
-      el.hidden = false;
-    }
-  };
-}
-
-function transferDialog(a, done) {
-  const cash = state.account?.cash || 0;
-  const dl = modal("Перевод в автопилот", `<form class="form" id="tr-form"><p class="muted">Свободно на основном счёте: <b>${usd(cash)}</b></p>
-    <label>Сумма, $<input name="amount" type="number" min="0.01" step="0.01" required></label>
-    <div class="chips">${[25, 50, 100].map((v) => `<button type="button" class="chip" data-p="${v}">${v === 100 ? "Всё" : v + "%"}</button>`).join("")}</div>
-    <p class="form-error" hidden></p><button class="btn btn-primary btn-block">Перевести</button></form>`);
-  const f = $("#tr-form", dl);
-  f.addEventListener("click", (e) => {
-    const c = e.target.closest("[data-p]");
-    if (c) f.amount.value = Math.floor(cash * Number(c.dataset.p)) / 100;
-  });
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await api("/api/account/transfer", { id: a.id, amount: Number(f.amount.value) });
-      dl.close();
-      await loadSession();
-      header();
-      toast("Бюджет автопилота пополнен");
       done();
     } catch (err) {
       const el = $(".form-error", f);
@@ -1253,4 +1231,73 @@ function undoNote(main, on) {
     k -= 1;
     if (k <= 0) { clearInterval(box._t); b.remove(); } else b.textContent = `Вернуть · ${k}`;
   }, 1000);
+}
+
+// 1.36: money of the autopilot in one sheet. «Пополнить» takes it from the main account (or adds new virtual dollars),
+// «Вывести» returns free cash to the main account; the capital before → after is visible while typing. On a touch
+// screen the withdrawal is confirmed by holding the button (Enter in the amount still submits).
+function moneySheet(main, snapshot, start = "in") {
+  const d = snapshot(), a = d.account || {};
+  const mainFree = state.account?.cash || 0, apFree = a.cash ?? 0;
+  let mode = start, src = "main";
+  const dl = modal("Деньги автопилота", `<form class="form ap-moneysheet" id="am-form">
+    <div class="seg am-tabs" role="tablist" aria-label="Что сделать"><button type="button" role="tab" data-k="in">${icon("plus", 14)} Пополнить</button><button type="button" role="tab" data-k="out">${icon("bank", 14)} Вывести</button></div>
+    <div class="am-src" role="radiogroup" aria-label="Откуда"><button type="button" role="radio" data-src="main"><b>С основного счёта</b><small>свободно ${usd(mainFree)}</small></button>
+      <button type="button" role="radio" data-src="new"><b>Новые виртуальные</b><small>добавить на счёт автопилота</small></button></div>
+    <p class="am-out muted">Свободные деньги автопилота вернутся на основной счёт. Свободно ${usd(apFree)}; деньги в открытых ставках остаются в ставках.</p>
+    <label>Сумма, $<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+    <div class="chips am-chips"></div>
+    <p class="am-preview" aria-live="polite"></p>
+    <p class="form-error" hidden></p>
+    <button class="btn btn-primary btn-block am-go"></button></form>`);
+  const f = dl.querySelector("#am-form");
+  const free = () => (mode === "out" ? apFree : src === "main" ? mainFree : null);
+  const draw = () => {
+    f.querySelectorAll(".am-tabs button").forEach((b) => { const on = b.dataset.k === mode; b.classList.toggle("cur", on); b.setAttribute("aria-selected", on); });
+    f.querySelectorAll(".am-src button").forEach((b) => { const on = b.dataset.src === src; b.classList.toggle("cur", on); b.setAttribute("aria-checked", on); });
+    f.querySelector(".am-src").hidden = mode !== "in";
+    f.querySelector(".am-out").hidden = mode !== "out";
+    const fr = free();
+    f.querySelector(".am-chips").innerHTML = fr == null
+      ? [100, 500, 1000, 5000].map((v) => `<button type="button" class="chip" data-v="${v}">$${v.toLocaleString("ru-RU")}</button>`).join("")
+      : [25, 50, 100].map((p) => `<button type="button" class="chip" data-v="${Math.floor(fr * p) / 100}">${p === 100 ? "Всё" : p + "%"}</button>`).join("");
+    const go = f.querySelector(".am-go");
+    go.textContent = mode === "out" ? "Вывести на основной счёт" : src === "main" ? "Перевести в автопилот" : "Пополнить автопилот";
+    delete go.dataset.hold;
+    go.classList.remove("hold-btn", "nb-hold");
+    if (mode === "out") holdConfirm(go);
+    preview();
+  };
+  const preview = () => {
+    const v = Number(f.amount.value) || 0, total = a.total || 0;
+    const next = mode === "out" ? total - v : total + v;
+    f.querySelector(".am-preview").innerHTML = v > 0 ? `Капитал автопилота: <b>${usd(total)}</b> → <b class="${mode === "out" ? "" : "up"}">${usd(Math.max(0, next))}</b>` : "";
+  };
+  f.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-k]"), s = e.target.closest("[data-src]"), c = e.target.closest("[data-v]");
+    if (t) { mode = t.dataset.k; draw(); }
+    if (s) { src = s.dataset.src; draw(); }
+    if (c) { f.amount.value = c.dataset.v; preview(); }
+  });
+  f.amount.addEventListener("input", preview);
+  f.onsubmit = guardSubmit(f, async (e) => {
+    e.preventDefault();
+    const amount = Number(f.amount.value), err = f.querySelector(".form-error");
+    err.hidden = true;
+    try {
+      if (mode === "out") await api("/api/account/withdraw", { id: a.id, amount });
+      else if (src === "main") await api("/api/account/transfer", { id: a.id, amount });
+      else await api("/api/account/deposit", { id: a.id, amount });
+      dl.close();
+      await loadSession();
+      header();
+      toast(mode === "out" ? `Выведено на основной счёт: ${usd(amount)}` : `Автопилот пополнен на ${usd(amount)}`, "good");
+      refreshPage(main);
+    } catch (x) {
+      err.textContent = x.message;
+      err.hidden = false;
+    }
+  });
+  draw();
+  f.amount.focus({ preventScroll: true });
 }

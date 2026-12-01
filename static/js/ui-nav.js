@@ -11,7 +11,7 @@
 //  - slideConfirm / holdConfirm: buying with a deliberate gesture on touch screens; Enter still works (C2);
 //  - [data-until] counts down to a market's end every second; a market card's price flashes when it really changes (K6).
 // Every gesture has a plain tap or key alternative; with «reduce motion» nothing slides.
-import { icon } from "./core.js";
+import { icon, pageScope, render, toast } from "./core.js";
 import { glide } from "./ui-motion.js";
 
 const phone = () => window.matchMedia?.("(max-width: 760px)").matches;
@@ -19,13 +19,48 @@ const coarse = () => window.matchMedia?.("(pointer: coarse)").matches;
 const reduce = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 // ------------------------------------------------------------------ N1 dock
+// 1.36: the dock changes its width smoothly. «Stretched to the edge» and «as wide as its content» cannot be animated
+// one into the other, so both widths are measured and the width itself slides between them; when it has arrived the
+// stylesheet takes over again (and follows a turn of the phone).
+let measure = null;
+function textWidth(text, font) {
+  measure ||= document.createElement("canvas").getContext("2d");
+  measure.font = font;
+  return measure.measureText(text).width;
+}
+function miniWidth(bar) {
+  const cur = bar.querySelector(":scope > .cur");
+  if (!cur) return 0;
+  const label = cur.querySelector("span")?.textContent || "";
+  const ff = getComputedStyle(cur).fontFamily;
+  return Math.ceil(20 + 8 + textWidth(label, `650 13px ${ff}`) + 36 + 14);
+}
 function setMini(bar, on) {
   if (on === bar.classList.contains("mini")) return;
+  clearTimeout(bar._resize);
+  clearTimeout(bar._settle);
+  const from = bar.getBoundingClientRect().width;
+  const search = document.querySelector(".dock-search");
+  const fullW = innerWidth - bar.getBoundingClientRect().left - (search ? search.offsetWidth + 18 : 10);
+  const to = on ? miniWidth(bar) : fullW;
+  if (reduce() || !to || !phone()) {
+    bar.classList.toggle("mini", on);
+    document.documentElement.classList.toggle("dock-mini", on);
+    bar.style.removeProperty("width");
+    bar.style.removeProperty("right");
+    bar._resize = setTimeout(() => dispatchEvent(new Event("resize")), 40);
+    return;
+  }
+  bar.style.setProperty("right", "auto", "important");
+  bar.style.setProperty("width", from + "px", "important");
+  bar.getBoundingClientRect();
   bar.classList.toggle("mini", on);
   document.documentElement.classList.toggle("dock-mini", on);
-  clearTimeout(bar._resize);
-  // the highlight is placed again once the items have their new size
-  bar._resize = setTimeout(() => dispatchEvent(new Event("resize")), on ? 60 : 430);
+  bar.style.setProperty("width", to + "px", "important");
+  bar._settle = setTimeout(() => {
+    if (!on) { bar.style.removeProperty("width"); bar.style.removeProperty("right"); }
+    dispatchEvent(new Event("resize"));
+  }, 520);
 }
 function dock() {
   if (!document.querySelector(".dock-search")) {
@@ -88,7 +123,9 @@ export function toolbar(scope, items = []) {
     el.innerHTML = `<div class="tb-in">${items.map((it, i) => it.href
       ? `<a class="tb-b ${it.cls || ""}" href="${tbEsc(it.href)}" data-i="${i}"${it.aria ? ` aria-label="${tbEsc(it.aria)}"` : ""} ${it.attrs || ""}>${it.html}</a>`
       : `<button type="button" class="tb-b ${it.cls || ""}" data-i="${i}"${it.aria ? ` aria-label="${tbEsc(it.aria)}"` : ""} ${it.attrs || ""}>${it.html}</button>`).join("")}</div>`;
+    const appearing = el.hidden && items.length;
     el.hidden = !items.length;
+    if (appearing && !reduce()) { el.classList.remove("tb-in-anim"); void el.offsetWidth; el.classList.add("tb-in-anim"); }
     if (was && !reduce() && items.length) {
       el.style.width = "auto";
       const w = el.offsetWidth;
@@ -183,6 +220,86 @@ function swipeTabs() {
   };
   document.addEventListener("touchend", end, { passive: true });
   document.addEventListener("touchcancel", end, { passive: true });
+}
+
+// ------------------------------------------------------------------ M2 swipe on a row (1.36, UI Lab 6)
+/**
+ * A left swipe on a row of `host` matching `sel` slides its content (`part`, or the first child) and, past a third of
+ * the row, calls onCommit(row). The row says what the swipe does in data-swipe-label; the same action always has a
+ * visible button too, the swipe is only a shortcut. A swipe never opens the row's link.
+ */
+export function swipeRows(host, sel, onCommit, { part = null, label = "" } = {}) {
+  if (!host) return;
+  host._swipeRows ||= new Set();
+  if (host._swipeRows.has(sel)) return;
+  host._swipeRows.add(sel);
+  let t = null, lab = null;
+  const parts = (row) => (part ? [...row.querySelectorAll(part)] : [row.firstElementChild].filter(Boolean));
+  // the action word fills the gap that opens on the right while the row slides left (works for table rows too)
+  const gap = (row, x, armed) => {
+    if (!label || !x) { lab?.remove(); lab = null; return; }
+    if (!lab) { lab = document.createElement("div"); lab.className = "swipe-lab"; lab.setAttribute("aria-hidden", "true"); lab.textContent = label; document.body.append(lab); }
+    const r = row.getBoundingClientRect();
+    Object.assign(lab.style, { top: r.top + "px", height: r.height + "px", left: r.right + x + "px", width: -x + "px" });
+    lab.classList.toggle("armed", !!armed);
+  };
+  const put = (row, x, anim) => parts(row).forEach((el) => { el.style.transition = anim ? "transform .32s cubic-bezier(.3, 1.2, .5, 1)" : "none"; el.style.transform = x ? `translateX(${x}px)` : ""; });
+  host.addEventListener("touchstart", (e) => {
+    t = null;
+    if (e.touches.length !== 1) return;
+    const row = e.target.closest?.(sel);
+    if (!row || !host.contains(row)) return;
+    if (label && !row.dataset.swipeLabel) row.dataset.swipeLabel = label;
+    t = { row, x0: e.touches[0].clientX, y0: e.touches[0].clientY, dx: 0, lock: null };
+  }, { passive: true });
+  host.addEventListener("touchmove", (e) => {
+    if (!t) return;
+    const dx = e.touches[0].clientX - t.x0, dy = e.touches[0].clientY - t.y0;
+    if (t.lock == null) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      t.lock = dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.3 ? "x" : "y";
+      if (t.lock === "x") t.row.classList.add("swiping");
+    }
+    if (t.lock !== "x") return;
+    e.preventDefault();
+    t.dx = Math.min(0, dx);
+    put(t.row, t.dx);
+    const armed = -t.dx > t.row.offsetWidth * 0.35;
+    if (armed !== t.row.classList.contains("swipe-armed") && armed) haptic([8]);
+    t.row.classList.toggle("swipe-armed", armed);
+    gap(t.row, t.dx, armed);
+  }, { passive: false });
+  const end = () => {
+    if (!t || t.lock !== "x") { t = null; return; }
+    const { row, dx } = t;
+    t = null;
+    const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+    row.addEventListener("click", stop, { capture: true, once: true });
+    setTimeout(() => row.removeEventListener("click", stop, { capture: true }), 400);
+    const armed = -dx > row.offsetWidth * 0.35;
+    if (armed) {
+      put(row, -row.offsetWidth, true);
+      gap(row, -row.offsetWidth, true);
+      haptic([12]);
+      setTimeout(() => { put(row, 0, false); gap(row, 0); row.classList.remove("swiping", "swipe-armed"); onCommit(row); }, 260);
+    } else {
+      put(row, 0, true);
+      gap(row, 0);
+      setTimeout(() => row.classList.remove("swiping", "swipe-armed"), 320);
+    }
+  };
+  host.addEventListener("touchend", end, { passive: true });
+  host.addEventListener("touchcancel", end, { passive: true });
+}
+
+// ------------------------------------------------------------------ M3 haptics (1.36): short, only at key moments
+const HAPTIC_KEY = "nb:haptics";
+export function hapticsOn() { try { return localStorage.getItem(HAPTIC_KEY) !== "off"; } catch { return true; } }
+export function setHaptics(on) { try { localStorage.setItem(HAPTIC_KEY, on ? "on" : "off"); } catch { /* private mode */ } }
+/** Vibrates with `pattern` (ms) on phones that can, when the person has not switched it off. */
+export function haptic(pattern = [15]) {
+  if (!hapticsOn() || !coarse() || typeof navigator === "undefined" || !navigator.vibrate) return false;
+  try { return navigator.vibrate(pattern); } catch { return false; }
 }
 
 // ------------------------------------------------------------------ N6 sheet with three heights
@@ -298,6 +415,7 @@ export function slideConfirm(btn, label) {
   const first = lbl.textContent;
   const go = () => {
     pos(max(), true);
+    haptic([18]);
     wrap.classList.add("done");
     lbl.textContent = "Отправляем…";
     btn.click();
@@ -336,7 +454,7 @@ export function holdConfirm(btn) {
   const start = (e) => {
     if (btn.disabled || e.button > 0) return;
     btn.classList.add("holding");
-    t = setTimeout(() => { btn.classList.remove("holding"); ok = true; btn.form ? btn.form.requestSubmit(btn) : btn.click(); }, 1200);
+    t = setTimeout(() => { btn.classList.remove("holding"); ok = true; haptic([18]); btn.form ? btn.form.requestSubmit(btn) : btn.click(); }, 1200);
   };
   const stop = () => { clearTimeout(t); btn.classList.remove("holding"); };
   btn.addEventListener("pointerdown", start);
@@ -372,9 +490,182 @@ function ticker() {
 }
 
 export function startNav() {
+  document.addEventListener("nebula:haptic", (e) => haptic(e.detail || [15]));
+  longPress();
+  pullToRefresh();
   dock();
   swipeTabs();
   scrubber();
   ticker();
 }
 export { glide };
+
+// ------------------------------------------------------------------ M4 long press (1.36): a preview with actions
+// Holding a market card or a trader row for half a second opens a small card: what it is, and what can be done
+// with it right there (open, favourite, copy, share). A tap still opens the thing as before; the browser's own
+// link menu is replaced only on these elements and only on a touch screen.
+const LP_TARGETS = ".mcard, tr[data-key]:has(.trader-cell), .pass[data-key]";
+function lpModel(el) {
+  const link = el.querySelector("h3 a, a.trader-cell, .pass-links a, a[href]");
+  const href = link?.getAttribute("href") || "";
+  const trader = /^\/traders\/0x/i.test(href);
+  const title = (el.querySelector("h3, .trader-cell b, .pass-name, b")?.textContent || "").trim();
+  const img = el.querySelector("img")?.getAttribute("src") || "";
+  const star = el.querySelector("[data-star]");
+  const wallet = trader ? href.split("/").pop() : "";
+  const sub = trader ? (el.querySelector(".tr-res b")?.textContent || "").trim() : (el.querySelector(".mc-foot span")?.textContent || "").trim();
+  return { href, trader, title, img, star, wallet, sub };
+}
+function lpMenu(el) {
+  const m = lpModel(el);
+  if (!m.href) return;
+  document.querySelector(".lp-menu")?.remove();
+  const box = document.createElement("div");
+  box.className = "lp-menu";
+  box.setAttribute("role", "menu");
+  box.setAttribute("aria-label", m.title);
+  const pop = "popover" in HTMLElement.prototype;
+  if (pop) box.setAttribute("popover", "auto");
+  const starOn = m.star?.classList.contains("on");
+  const items = [
+    ["open", icon("right", 16), m.trader ? "Открыть профиль" : "Открыть рынок"],
+    m.star ? ["star", icon("star", 16), starOn ? "Убрать из избранного" : "В избранное"] : null,
+    m.trader ? ["copy", icon("copy", 16), "Копировать сделки"] : null,
+    ["share", icon("ext", 16), navigator.share ? "Поделиться" : "Копировать ссылку"],
+  ].filter(Boolean);
+  box.innerHTML = `<div class="lp-head">${m.img ? `<img src="${m.img}" alt="" width="40" height="40">` : ""}<span><b></b><small></small></span></div>
+    ${items.map(([k, ic, t]) => `<button type="button" role="menuitem" data-lp="${k}">${ic}<span>${t}</span></button>`).join("")}`;
+  box.querySelector(".lp-head b").textContent = m.title;
+  box.querySelector(".lp-head small").textContent = m.sub;
+  document.body.append(box);
+  const close = () => { if (pop && box.matches(":popover-open")) box.hidePopover(); box.remove(); el.classList.remove("lp-lift"); };
+  box.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-lp]");
+    if (!b) { if (!pop && e.target === box) close(); return; }
+    const k = b.dataset.lp, url = new URL(m.href, location.origin).href;
+    close();
+    if (k === "open") link(m.href);
+    if (k === "star") m.star.click();
+    if (k === "copy") link(`/copy-trading/new?leader=${m.wallet}`);
+    if (k === "share") {
+      if (navigator.share) navigator.share({ title: m.title, url }).catch(() => {});
+      else navigator.clipboard?.writeText(url).then(() => toast("Ссылка скопирована", "good"), () => {});
+    }
+  });
+  if (pop) {
+    box.addEventListener("toggle", (e) => { if (e.newState === "closed") { box.remove(); el.classList.remove("lp-lift"); } });
+    box.showPopover();
+  } else {
+    box.classList.add("lp-open");
+    setTimeout(() => document.addEventListener("pointerdown", (e) => { if (!box.contains(e.target)) close(); }, { once: true }), 0);
+  }
+  el.classList.add("lp-lift");
+  box.querySelector("[data-lp]")?.focus({ preventScroll: true });
+}
+function link(href) {
+  // through the router: a click on a temporary link inside the page
+  const a = document.createElement("a");
+  a.href = href;
+  a.hidden = true;
+  document.querySelector("#main")?.append(a);
+  a.click();
+  a.remove();
+}
+function longPress() {
+  if (!coarse()) return;
+  let t = null;
+  const cancel = () => { if (t) { clearTimeout(t.timer); t.el.classList.remove("lp-press"); t = null; } };
+  document.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch") return;
+    const el = e.target.closest?.(LP_TARGETS);
+    if (!el || e.target.closest("[data-star], .mc-btn, .mc-row a, input, button.pass-in")) return;
+    cancel();
+    t = { el, x: e.clientX, y: e.clientY, fired: false };
+    el.classList.add("lp-press");
+    t.timer = setTimeout(() => {
+      if (!t) return;
+      t.fired = true;
+      el.classList.remove("lp-press");
+      haptic([18]);
+      lpMenu(el);
+      const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+      el.addEventListener("click", stop, { capture: true, once: true });
+      setTimeout(() => el.removeEventListener("click", stop, { capture: true }), 700);
+    }, 480);
+  }, { passive: true });
+  document.addEventListener("pointermove", (e) => { if (t && !t.fired && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 9) cancel(); }, { passive: true });
+  document.addEventListener("pointerup", () => { if (t && !t.fired) cancel(); else t = null; }, { passive: true });
+  document.addEventListener("pointercancel", cancel, { passive: true });
+  // the browser's own link menu would open at the same moment
+  document.addEventListener("contextmenu", (e) => { if (e.target.closest?.(LP_TARGETS) && matchMedia("(pointer: coarse)").matches) e.preventDefault(); });
+}
+
+// ------------------------------------------------------------------ M5 pull to refresh (1.36)
+// The page's own refresh (scope.update) instead of the browser reloading everything: the scroll, open details and
+// the live stream stay; a page without one is drawn again in place. The browser's own pull is switched off on touch
+// screens (overscroll-behavior), and an installed app has none at all.
+function pullToRefresh() {
+  if (!coarse()) return;
+  const el = document.createElement("div");
+  el.className = "ptr";
+  el.setAttribute("aria-hidden", "true");
+  el.setAttribute("data-ui-own", "");
+  el.innerHTML = `<svg viewBox="0 0 40 40" width="40" height="40"><circle class="ptr-track" cx="20" cy="20" r="14"/><circle class="ptr-arc" cx="20" cy="20" r="14" pathLength="100"/><path class="ptr-arrow" d="M20 13v12m-5-5 5 5 5-5"/></svg>`;
+  document.body.append(el);
+  const live = document.querySelector("#a11y-live");
+  let t = null, busy = false;
+  const TRIGGER = 72;
+  const set = (pull, anim) => {
+    el.style.transition = anim ? "transform .35s cubic-bezier(.2, 1.1, .3, 1), opacity .25s ease" : "none";
+    el.style.transform = `translate(-50%, ${pull - 56}px) rotate(${pull * 2.2}deg)`;
+    el.style.opacity = pull > 6 ? "1" : "0";
+    el.style.setProperty("--p", Math.min(100, (pull / TRIGGER) * 100).toFixed(0));
+    el.classList.toggle("ready", pull >= TRIGGER);
+  };
+  const blocked = (target) => {
+    if (document.querySelector("dialog[open], .modal-back, .lp-menu, .dropdown.open, .sheet.open")) return true;
+    for (let n = target; n && n !== document.body; n = n.parentElement) {
+      if (n.scrollTop > 0 || n.matches?.("input, textarea, select, [data-scrub], .apo-curve, canvas, .rc-wrap")) return true;
+    }
+    return false;
+  };
+  document.addEventListener("touchstart", (e) => {
+    t = null;
+    if (busy || e.touches.length !== 1 || (document.scrollingElement?.scrollTop || 0) > 0 || blocked(e.target)) return;
+    t = { y0: e.touches[0].clientY, x0: e.touches[0].clientX, pull: 0, lock: null };
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!t) return;
+    const dy = e.touches[0].clientY - t.y0, dx = e.touches[0].clientX - t.x0;
+    if (t.lock == null && (Math.abs(dy) > 8 || Math.abs(dx) > 8)) t.lock = dy > 0 && Math.abs(dy) > Math.abs(dx) * 1.2 ? "y" : "no";
+    if (t.lock !== "y") return;
+    const before = t.pull;
+    t.pull = Math.max(0, Math.min(120, dy * 0.5));
+    if (before < TRIGGER && t.pull >= TRIGGER) haptic([8]);
+    set(t.pull, false);
+  }, { passive: true });
+  const end = async () => {
+    if (!t) return;
+    const { pull } = t;
+    t = null;
+    if (pull < TRIGGER) { set(0, true); return; }
+    busy = true;
+    el.classList.add("spin");
+    set(TRIGGER - 6, true);
+    if (live) live.textContent = "Обновляем страницу…";
+    const started = performance.now();
+    try {
+      const main = document.querySelector("#main");
+      const scope = main ? pageScope(main) : null;
+      if (scope?.refreshable) await scope.update();
+      else render({ keepScroll: true });
+    } catch { /* the page shows its own error */ }
+    await new Promise((r) => setTimeout(r, Math.max(0, 450 - (performance.now() - started))));
+    el.classList.remove("spin", "ready");
+    set(0, true);
+    if (live) live.textContent = "Страница обновлена";
+    busy = false;
+  };
+  document.addEventListener("touchend", end, { passive: true });
+  document.addEventListener("touchcancel", () => { if (t) { t = null; set(0, true); } }, { passive: true });
+}

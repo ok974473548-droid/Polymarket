@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from kontur import VERSION, accounts, auth, autopilot, books, bus, copytrade, crypto, net, news, notify, scout, search, stream, traders, trading, watchlist
+from kontur import VERSION, accounts, auth, autopilot, books, bus, copytrade, crypto, net, news, notify, push, scout, search, stream, traders, trading, watchlist
 from kontur import db as store
 from kontur import polymarket as pm
 from kontur.worker import FAST, SLOW, ScoutPool, WalletPool, Worker
@@ -239,7 +239,10 @@ def get_routes(db, path, query, user):
             search.note_events(db, res["data"])
         return res
     if path == "/api/event":
-        return pm.event_by_slug(db, q1(query, "slug"))
+        ev = pm.event_by_slug(db, q1(query, "slug"))
+        if isinstance(ev, dict):
+            ev = {**ev, "calibration": scout.calibration_of(db)}   # 1.36: «точность цены» next to the price
+        return ev
     if path == "/api/prices":
         start, end = pm.num(q1(query, "start")), pm.num(q1(query, "end"))
         return pm.prices(db, q1(query, "token"), q1(query, "window", "max"), start, end, since=pm.num(q1(query, "since")))
@@ -328,8 +331,15 @@ def get_routes(db, path, query, user):
         return autopilot_get(db, path, query, need(user)["id"])
     if path == "/api/watchlist":
         return watchlist.listing(db, need(user)["id"])
+    if path == "/api/push/key":
+        return {"key": push.public_key(db)}
+    if path == "/api/push/latest":
+        return push.latest(db, need(user)["id"])
     if path == "/api/notifications":
-        return notify.listing(db, need(user)["id"])
+        res = notify.listing(db, need(user)["id"])
+        if res.get("digest"):
+            res["digest"]["result"] = autopilot.result_since(db, user["id"], res["digest"]["since"])
+        return res
     raise HttpError(404, "Нет такого запроса")
 
 
@@ -471,6 +481,13 @@ def post_routes(db, path, body, user, handler):
         return search.clear_history(db, uid)
     if path == "/api/notifications/read":
         return notify.mark_read(db, uid)
+    if path == "/api/notifications/hide":
+        return notify.hide(db, uid, body.get("id"))
+    if path == "/api/push/subscribe":
+        host = handler.headers.get("Host") or ""
+        return push.subscribe(db, uid, body.get("endpoint"), handler.headers.get("Origin") or (f"https://{host}" if host else ""))
+    if path == "/api/push/unsubscribe":
+        return push.unsubscribe(db, uid, body.get("endpoint"))
     raise HttpError(404, "Нет такого действия")
 
 
@@ -600,6 +617,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.static(file, cache)
         if path in {"/favicon.ico"}:
             return self.static(STATIC / "favicon.svg", "max-age=86400")
+        # 1.36: install to the home screen; the service worker must live at the root to control every page
+        if path == "/manifest.webmanifest":
+            return self.static(STATIC / "manifest.webmanifest", "max-age=3600")
+        if path == "/sw.js":
+            return self.static(STATIC / "sw.js", "no-cache", lambda b: b.replace(b"{{VERSION}}", VERSION.encode()))
         return self.static(STATIC / "index.html", "no-cache", lambda b: b.replace(b"{{VERSION}}", VERSION.encode()))
 
     def static(self, file, cache, transform=None):
@@ -907,6 +929,7 @@ def main():
             WORKERS.append(pool)
         books.start()
         stream.start(args.db)
+        push.start(args.db)
     print(f"Nebula {VERSION} · http://{args.host}:{args.port}", flush=True)
     try:
         server.serve_forever()

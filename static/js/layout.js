@@ -1,7 +1,8 @@
 // Header, hot-traders strip, footer, mobile bar, search box, notifications, account menu, sign-in.
 import "./palette.js";
 import { patchHTML } from "./dom-update.js";
-import { holdConfirm } from "./ui-nav.js";
+import { haptic, hapticsOn, holdConfirm, setHaptics, swipeRows } from "./ui-nav.js";
+import { installApp, menuRows, paintPushState, togglePush } from "./pwa.js";
 import { $, $$, ago, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
 
 export function brand() {
@@ -61,6 +62,7 @@ export function header() {
             <div class="menu-head"><b>${esc(u.username)}</b><small>Виртуальные счета</small></div>
             <div class="acc-card" id="acc-card"><div class="sk-line"></div></div>
             <button data-density>${icon("menu", 15)} <span>Плотные списки</span><em class="acc-on">${document.documentElement.dataset.density === "dense" ? "вкл" : "выкл"}</em></button>
+            ${menuRows()}
             <a href="/portfolio">${icon("wallet", 15)} Портфель</a>
             <a href="/copy-trading">${icon("copy", 15)} Копирование</a>
             <a href="/autopilot">${icon("pilot", 15)} Автопилот</a>
@@ -174,7 +176,12 @@ document.addEventListener("click", async (e) => {
     const on = d.classList.toggle("open");
     btn.setAttribute("aria-expanded", on);
     if (on && d.classList.contains("bell")) loadBell(d.querySelector(".bell-menu"));
-    if (on && d.classList.contains("acct")) loadAccCard(d.querySelector("#acc-card"));
+    if (on && d.classList.contains("acct")) {
+      loadAccCard(d.querySelector("#acc-card"));
+      paintPushState(d);
+      const hs = d.querySelector("[data-haptics-state]");
+      if (hs) hs.textContent = hapticsOn() ? "вкл" : "выкл";
+    }
   } else if (e.target.closest(".menu a, .menu button")) {
     for (const d of $$(".dropdown.open")) closeDropdown(d);
   }
@@ -231,8 +238,23 @@ async function loadBell(box) {
     // 1.30: groups — copies, autopilot, searches; a tab shows only its kind
     const group = (r) => /автопилот|состав|скамейк/i.test(r.title + r.body) ? "ap" : /поиск|нов(ые|ое) (рынк|совпад)/i.test(r.title + r.body) ? "search" : "copy";
     const tabs = [["", "Все"], ["copy", "Копии"], ["ap", "Автопилот"], ["search", "Поиски"]].filter(([k]) => !k || n.rows.some((r) => group(r) === k));
-    box.innerHTML = `<div class="menu-head"><b>Уведомления</b></div>${n.rows.length && tabs.length > 2 ? `<div class="bell-tabs">${tabs.map(([k, l]) => `<button type="button" data-bell="${k}" class="chip ${k ? "" : "on"}">${l}</button>`).join("")}</div>` : ""}` + (n.rows.length
-      ? n.rows.slice(0, 30).map((r) => `<a href="${esc(r.link || "/copy-trading")}" class="note ${r.read ? "" : "unread"}" data-group="${group(r)}"><b>${esc(r.title)}</b><span>${esc(r.body)}</span><small>${ago(r.at)}</small></a>`).join("")
+    // 1.36 (UI Lab 6): «пока вас не было» on top, then the notifications in groups with counts; a swipe hides one
+    const dg = n.digest;
+    const plural = (k, one, few, many) => (k % 10 === 1 && k % 100 !== 11 ? one : k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 10 || k % 100 >= 20) ? few : many);
+    const sinceTxt = (t) => { const d = new Date(t * 1000), today = new Date(); return d.toDateString() === today.toDateString() ? "с " + d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "с " + d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }); };
+    const digestHtml = dg ? `<div class="bell-digest"><small>Пока вас не было · ${sinceTxt(dg.since)}</small>${dg.result != null && Math.abs(dg.result) >= 0.01 ? `<b class="${dg.result >= 0 ? "up" : "down"}">${dg.result >= 0 ? "+" : "−"}${usd(Math.abs(dg.result))}</b><em>итог автопилота</em>` : ""}
+      <span>${[dg.copy ? `${dg.copy} ${plural(dg.copy, "копия", "копии", "копий")}` : "", dg.autopilot ? `${dg.autopilot} ${plural(dg.autopilot, "решение", "решения", "решений")} автопилота` : "", dg.search ? `${dg.search} по поискам` : ""].filter(Boolean).join(" · ")}</span></div>` : "";
+    const GROUPS = [["copy", "К", "Копии"], ["ap", "А", "Автопилот"], ["search", "П", "Поиски"]];
+    const item = (r) => `<div class="note-sw" data-nid="${r.id}"><a href="${esc(r.link || "/copy-trading")}" class="note ${r.read ? "" : "unread"}" data-group="${group(r)}"><b>${esc(r.title)}</b><span>${esc(r.body)}</span><small>${ago(r.at)}</small></a></div>`;
+    const groupsHtml = GROUPS.map(([k, ic, title]) => {
+      const rows = n.rows.slice(0, 40).filter((r) => group(r) === k);
+      if (!rows.length) return "";
+      const fresh = rows.filter((r) => !r.read).length;
+      return `<section class="bell-group" data-group="${k}"><header><span class="bg-ic bg-${k}">${ic}</span><b>${title} · ${rows.length}</b>${fresh ? `<small>${fresh} ${plural(fresh, "новое", "новых", "новых")}</small>` : ""}</header>
+        ${rows.slice(0, 4).map(item).join("")}${rows.length > 4 ? `<details class="bg-more"><summary>Ещё ${rows.length - 4}</summary>${rows.slice(4).map(item).join("")}</details>` : ""}</section>`;
+    }).join("");
+    box.innerHTML = `<div class="menu-head"><b>Уведомления</b></div>${digestHtml}${n.rows.length && tabs.length > 2 ? `<div class="bell-tabs">${tabs.map(([k, l]) => `<button type="button" data-bell="${k}" class="chip ${k ? "" : "on"}">${l}</button>`).join("")}</div>` : ""}` + (n.rows.length
+      ? groupsHtml
       : '<div class="sp-note">Пока нет уведомлений. Здесь появятся сработавшие копии сделок.</div>');
     box.onclick = (e) => {
       const t = e.target.closest("[data-bell]");
@@ -240,8 +262,14 @@ async function loadBell(box) {
       e.preventDefault();
       e.stopPropagation();
       box.querySelectorAll("[data-bell]").forEach((x) => x.classList.toggle("on", x === t));
-      box.querySelectorAll(".note").forEach((x) => { x.hidden = !!t.dataset.bell && x.dataset.group !== t.dataset.bell; });
+      box.querySelectorAll(".bell-group").forEach((x) => { x.hidden = !!t.dataset.bell && x.dataset.group !== t.dataset.bell; });
     };
+    swipeRows(box, ".note-sw", (row) => {
+      api("/api/notifications/hide", { id: Number(row.dataset.nid) }).catch(() => {});
+      const g = row.closest(".bell-group");
+      row.remove();
+      if (g && !g.querySelector(".note-sw")) g.remove();
+    }, { part: ".note", label: "Скрыть" });
     if (n.unread) {
       await api("/api/notifications/read", {});
       state.unread = 0;
@@ -401,6 +429,17 @@ document.addEventListener("click", async (e) => {
     const next = document.documentElement.dataset.density === "dense" ? "comfy" : "dense";
     import("./ui-lab.js").then((m) => m.setDensity(next));
     dens.querySelector(".acc-on").textContent = next === "dense" ? "вкл" : "выкл";
+    return;
+  }
+  // 1.36 (UI Lab 6): install to the home screen, pushes and vibration from the account menu
+  if (e.target.closest("button[data-install]")) return installApp();
+  const pb = e.target.closest("button[data-push]");
+  if (pb) return togglePush(pb);
+  const hb = e.target.closest("button[data-haptics]");
+  if (hb) {
+    setHaptics(!hapticsOn());
+    hb.querySelector("[data-haptics-state]").textContent = hapticsOn() ? "вкл" : "выкл";
+    haptic([20]);
     return;
   }
   const dep = e.target.closest("[data-deposit]");

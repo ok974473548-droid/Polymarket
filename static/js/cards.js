@@ -71,11 +71,21 @@ export function marketCard(e) {
       `<div class="mc-row"><span title="${esc(c.question)}">${esc(contractName(e, c))}</span><b data-roll="${esc(pct(c.outcomes[0].price))}">${esc(pct(c.outcomes[0].price))}</b><a class="yes" href="${link(c, 0)}" title="Да · ${centsLabel(c.outcomes[0].price)}">Да</a><a class="no" href="${link(c, 1)}" title="Нет · ${centsLabel(c.outcomes[1]?.price)}">Нет</a></div>`).join("")}</div>`;
   }
   const live = e.live ? '<span class="mc-live"><i aria-hidden="true"></i>Идёт</span>' : countdown(e.end);
+  const thin = thinMarket(e);
   return `<article class="mcard">
     <div class="mc-head">${thumb(e.image, 36)}<h3><a href="/event/${encodeURIComponent(e.slug)}">${esc(e.title)}</a></h3>${live}</div>
     ${body}
-    <div class="mc-foot"><span>${compact(e.volume)} объём</span>${starBtn("event", e.slug, e.title, e.image, true)}</div>
+    <div class="mc-foot"><span>${compact(e.volume)} объём</span>${thin ? `<span class="thin-badge" data-tip="${esc(thin)}">мало сделок</span>` : ""}${starBtn("event", e.slug, e.title, e.image, true)}</div>
   </article>`;
+}
+
+/** 1.36 (UI Lab 6, T4): a market where few people trade — its price can be far from the real chance. The reason, or "". */
+export function thinMarket(e) {
+  if (!e || e.closed) return "";
+  const v = e.volume24h, l = e.liquidity;
+  if (v != null && v < 500) return `За сутки сделок на ${compact(v)}: цена могла давно не обновляться и бывает далека от настоящих шансов`;
+  if (l != null && l < 1000) return `В стакане всего ~${compact(l)}: даже небольшая ставка сдвинет цену`;
+  return "";
 }
 
 // One set of listeners for every card on every page.

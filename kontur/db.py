@@ -390,6 +390,16 @@ CREATE TABLE IF NOT EXISTS search_history(
   at REAL NOT NULL,
   PRIMARY KEY(user_id, kind, key)
 );
+-- 1.36: web push subscriptions (one per browser/phone); the push carries no data, see kontur/push.py
+CREATE TABLE IF NOT EXISTS push_subs(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  origin TEXT NOT NULL DEFAULT '',
+  created REAL NOT NULL,
+  fails INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
 """
 
 # Columns added after 1.0.0: (table, column, definition).
@@ -411,6 +421,8 @@ MIGRATIONS = [
     ("ap_players", "frozen", "INTEGER NOT NULL DEFAULT 0"),
     # 1.34.0: the trader's own statistics by period (settled positions, ROI, average bet, holding time, last trade)
     ("wallets", "pstats", "TEXT"),
+    # 1.36: the rules an autopilot copy went through — «почему скопировано»
+    ("copy_events", "checks", "TEXT"),
 ]
 
 # Indexes for the hot queries (created after the column migrations above).

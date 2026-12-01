@@ -98,6 +98,53 @@ def payout(price):
     return 1.0 / (price + fee_est(price)) if price > 0 else float("inf")
 
 
+CALIB_KEY = "calibration"
+CALIB_EVERY = 6 * 3600
+CALIB_MIN = 30          # a price band with fewer decided bets says nothing
+
+
+def calibration(bets_iter):
+    """How often an outcome bought at a price came true, by 10¢ bands (1.36, «точность цены»).
+
+    Counts only bets decided by the market (resolved, or closed at a payout of 0 or 1); a bet sold before the
+    result says nothing about the price. One bet per outcome token. Returns [{lo, hi, n, won}] for every band
+    with at least CALIB_MIN bets — what share of 60–70¢ buys won, and so on."""
+    bins = [[0, 0] for _ in range(10)]
+    for b in bets_iter:
+        if b.get("entry") is None:
+            continue
+        x, paid = decided_exit(b)
+        if x not in (0.0, 1.0) or not paid:
+            continue
+        i = min(9, max(0, int(b["entry"] * 10)))
+        bins[i][0] += 1
+        bins[i][1] += x == 1.0
+    return [{"lo": i / 10, "hi": (i + 1) / 10, "n": n, "won": round(w / n, 4)} for i, (n, w) in enumerate(bins) if n >= CALIB_MIN]
+
+
+def refresh_calibration(db, now=None):
+    """Recounts the price accuracy over all stored bets of the scouted players and keeps it in kv."""
+    def every_bet():
+        for (blob,) in db.execute("SELECT data FROM scout_packs"):
+            try:
+                yield from packs.unpack(blob)
+            except (ValueError, OSError):
+                continue
+    rows = calibration(every_bet())
+    store.kv_set(db, CALIB_KEY, json.dumps({"at": now or time.time(), "bins": rows,
+                                            "n": sum(r["n"] for r in rows)}, separators=(",", ":")))
+    return rows
+
+
+def calibration_of(db):
+    """The stored price accuracy, or None before the first count."""
+    raw = store.kv_get(db, CALIB_KEY)
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None
+
+
 def payout_price(times):
     """The highest price at which a winning copy still pays back `times` its cost (×1.5: $0.655, ×2: $0.488)."""
     lo, hi = 0.0, 1.0

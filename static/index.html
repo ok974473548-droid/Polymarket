@@ -7,6 +7,11 @@
   <meta name="theme-color" content="#0b0712">
   <title>Nebula</title>
   <link rel="icon" href="/favicon.ico" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/apple-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Nebula">
   <link rel="preload" href="/static/fonts/onest-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/css/app.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/nebula-workspace.css?v={{VERSION}}">
@@ -25,6 +30,7 @@
   <footer id="foot" class="footer"></footer>
   <nav id="mobile" class="mobilebar" aria-label="Мобильная навигация"></nav>
   <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="a11y-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <script type="module" src="/static/js/app.js?v={{VERSION}}"></script>
 </body>
 </html>

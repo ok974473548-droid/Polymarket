@@ -168,10 +168,15 @@ function activityDetail(r, o) {
     return `<section class="tx-why"><h4>${r.status === "failed" ? "Что пошло не так" : "Почему пропущено"}</h4><p>${esc(reasonFull(r.reason))}</p>
       ${s.setting && o.settings ? o.settings(r) : ""}</section>`;
   })();
+  // 1.36: the rules the autopilot went through, with their numbers — «почему скопировано» (UI Lab 6)
+  let checks = [];
+  try { checks = typeof r.checks === "string" ? JSON.parse(r.checks) : r.checks || []; } catch { checks = []; }
+  const why = checks.length ? `<section class="tx-checks"><h4>${r.status === "filled" || r.status === "waiting" ? "Почему скопировано" : "Какие правила проверены"}</h4><ul>${checks.map(([label, value, okk]) =>
+    `<li class="${okk ? "ok" : "no"}"><span aria-hidden="true">${okk ? "✓" : "!"}</span><span>${esc(label)}</span><em>${esc(value || "")}</em></li>`).join("")}</ul></section>` : "";
   const links = `<nav class="tx-links">${r.event_slug ? `<a href="/event/${esc(r.event_slug)}">${icon("chart", 14)} Рынок</a>` : ""}
     <a href="/traders/${esc(r.leader)}">${icon("user", 14)} Профиль ${o.whoLow === "игрок" ? "игрока" : "трейдера"}</a>
     ${r.leader_tx ? `<a href="https://polygonscan.com/tx/${esc(r.leader_tx)}" target="_blank" rel="noopener">${icon("ext", 14)} Сделка в блокчейне</a>` : ""}</nav>`;
-  return `<div class="tx-more"><div class="tx-cols">${leader}${ours}${speed}${reason}</div>${links}</div>`;
+  return `<div class="tx-more"><div class="tx-cols">${leader}${ours}${why}${speed}${reason}</div>${links}</div>`;
 }
 
 // ------------------------------------------------------------------ autopilot bets: our money in each copy

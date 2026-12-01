@@ -352,6 +352,14 @@ def WalletPool(path, threads=None):
     return JobPool(path, "wallet", traders.next_wallet, _wallet_stats, threads or traders.THREADS)
 
 
+def job_calibration(db):
+    """Price accuracy (how often a 70¢ outcome comes true) from the stored bets: every 6 hours (1.36)."""
+    cur = scout.calibration_of(db)
+    if cur and time.time() - cur.get("at", 0) < scout.CALIB_EVERY:
+        return
+    scout.refresh_calibration(db)
+
+
 def job_backtest(db):
     """History check for each autopilot user: on request, otherwise twice a day once enough players are profiled."""
     for uid in autopilot.users(db):
@@ -391,6 +399,7 @@ SLOW = [
     ("discover", job_discover, 300),
     ("backtest", job_backtest, 120),
     ("rescore", job_rescore, 60),
+    ("calibration", job_calibration, 600),
     ("index_events", job_index_events, 20),
     ("index_people", job_index_people, 600),
     ("search_alerts", job_search_alerts, 60),

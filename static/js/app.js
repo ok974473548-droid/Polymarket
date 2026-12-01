@@ -4,6 +4,7 @@ import { footer, header, hotStrip, mobileBar, setupPage } from "./layout.js";
 import { startMotion } from "./ui-motion.js";
 import { startShell } from "./ui-shell.js";
 import { startNav } from "./ui-nav.js";
+import { startPwa } from "./pwa.js";
 import { progressEnd, progressStart, startLab, tour } from "./ui-lab.js";
 import { captureHorizontalScroll, restoreHorizontalScroll, captureActiveLinks, revealActiveLinks, markCurrentLinks } from "./page-lifecycle.js";
 
@@ -222,6 +223,7 @@ startMotion();
 startShell();
 startLab();
 startNav();
+startPwa();
 footer();
 loadSession({ watch: location.pathname === "/watchlist" })
   .catch(() => toast("Сервер недоступен", "bad"))

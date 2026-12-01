@@ -1,7 +1,7 @@
 // Event card, modelled on polymarketanalytics.com/event/<slug>: header with tags and watchlist, Chart / Largest
 // holders / Trades tabs, period selector with a custom range, outcome rows with buy buttons, short rules,
 // Live News sidebar and the order ticket (Buy/Sell, Market/Limit, Yes/No, $ amount, To win).
-import { $, $$, ago, api, modal, avatar, cents, compact, date, delta, errorBox, esc, go, icon, loadSession, pct, route, short,
+import { $, $$, ago, api, modal, avatar, cents, compact, date, delta, errorBox, esc, go, hint, icon, loadSession, pct, route, short,
   signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
 import { PALETTE } from "../chart.js";
 import { cryptoRound, liveFeed, stopLive } from "../livechart.js";
@@ -10,6 +10,7 @@ import { probChart } from "../probchart.js";
 import { bindStream, streamCard } from "../stream.js";
 import { roll, rollHtml } from "../roll.js";
 import { eventCandidates } from "./home.js";
+import { thinMarket } from "../cards.js";
 import { tradesTable } from "./trader.js";
 import { header } from "../layout.js";
 
@@ -64,7 +65,7 @@ export async function eventPage(main, slug) {
         ${e.tags.length > 4 ? `<a class="tchip more" href="${withQuery({ alltags: showAllTags ? null : "1" })}" data-keep-scroll>${showAllTags ? "− Меньше" : "+" + (e.tags.length - 4) + " ещё"}</a>` : ""}</div>
       <h1>${esc(e.title)}</h1>
       <div class="ev-meta"><span>${icon("vol", 14)} ${usd(e.volume, 0)} объём</span>${e.end ? `<span>${icon("calendar", 14)} ${date(e.end)}</span>` : ""}
-        ${e.oi != null ? `<span>${icon("bank", 14)} ${compact(e.oi)} открытый интерес</span>` : ""}${e.closed ? '<span class="badge badge-red">Закрыто</span>' : ""}</div></div>
+        ${e.oi != null ? `<span>${icon("bank", 14)} ${compact(e.oi)} открытый интерес</span>` : ""}${e.closed ? '<span class="badge badge-red">Закрыто</span>' : ""}${thinMarket(e) ? `<span class="thin-badge" data-tip="${esc(thinMarket(e))}">мало сделок</span>` : ""}</div></div>
       <div class="ev-actions">${starBtn("event", e.slug, e.title, e.image, true).replace('class="star-btn', 'class="btn btn-sm star-btn')}
         <a class="btn btn-sm" href="https://polymarket.com/event/${esc(e.slug)}" target="_blank" rel="noopener noreferrer">${icon("ext", 14)} Polymarket</a></div></header>
     <nav class="tabs" aria-label="Разделы события" data-swipe-tabs>${TABS.map(([k, l]) =>
@@ -634,7 +635,7 @@ function ticket(main, e, cands) {
     }
     if (res && !empty && st.type === "market" && st.side === "buy" && res.cost != null && b.amount - res.cost > 0.01)
       rows.push(["", `<small class="muted">Ликвидности хватает на ${usd(res.cost)}</small>`]);
-    return payStrip(res, b, fallback, empty) + liqLine() + rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("");
+    return payStrip(res, b, fallback, empty) + liqLine() + calibLine() + rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("");
   }
 
   // 1.26: what the bet returns when it wins, at a glance: the amount entered (or $10 before one is) → payout, ×multiple
@@ -645,6 +646,19 @@ function ticket(main, e, cands) {
     if (spread == null && !e.liquidity) return "";
     const ok = spread != null && spread <= 0.02;
     return `<p class="tk-liq"><span class="dot ${ok ? "live" : "wait"}"></span>${spread != null ? (spread < 0.01 ? "Спред меньше 1¢" : `Спред ${Math.round(spread * 100)}¢`) : ""}${spread != null && e.liquidity ? " · " : ""}${e.liquidity ? `в стакане ~${compact(e.liquidity)}` : ""}${ok ? " — войти можно без заметного сдвига цены" : spread != null ? " — крупная сумма сдвинет цену" : ""}</p>`;
+  }
+
+  // 1.36 (UI Lab 6, T4): how often outcomes at this price came true among the stored bets of the players
+  function calibLine() {
+    const p = st.c.outcomes[st.o]?.price, bins = e.calibration?.bins;
+    if (p == null || !bins?.length || st.side !== "buy") return "";
+    const bin = bins.find((x) => p >= x.lo - 1e-9 && p < x.hi + (x.hi >= 1 ? 1e-9 : 0));
+    if (!bin) return "";
+    const diff = Math.round((bin.won - (bin.lo + bin.hi) / 2) * 100);
+    const say = Math.abs(diff) < 4 ? "цена честная" : diff > 0 ? `сбываются чаще цены на ~${diff} п. п.` : `сбываются реже цены на ~${-diff} п. п.`;
+    return `<p class="tk-cal"><span class="tk-cal-bar" aria-hidden="true"><i style="left:${(bin.lo + bin.hi) * 50}%"></i><b style="left:${bin.won * 100}%"></b></span>
+      Исходы по ${Math.round(bin.lo * 100)}–${Math.round(bin.hi * 100)}¢ сбывались в <b>${Math.round(bin.won * 100)}%</b> случаев — ${say}
+      ${hint(`По ${bin.n.toLocaleString("ru-RU")} решённым ставкам игроков, которых изучает автопилот: доля выигравших среди купленных по такой цене. Ставки, проданные до итога, не учитываются. Это история, а не обещание.`)}</p>`;
   }
 
   function payStrip(res, b, fallback, empty) {

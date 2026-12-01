@@ -117,6 +117,8 @@ export function thumb(url, size = 40, cls = "") {
 
 // ------------------------------------------------------------ icons (lucide-style strokes)
 const P = {
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  wave: '<path d="M2 12h3l2.5-6 3.5 12 3.5-12 3.5 12 2.5-6h1.5"/>',
   logo: '<circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/><ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-24 12 12)"/><path d="M17.8 5.3 18.4 7l1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z" fill="currentColor" stroke="none"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
@@ -345,6 +347,8 @@ export function toast(text, kind = "", { action, onAction, ms = 4200 } = {}) {
   const el = document.createElement("div");
   el.className = "toast " + kind;
   el.setAttribute("role", "status");
+  // 1.36 (M3): a short double buzz for an error on a phone (ui-nav.js decides whether to vibrate)
+  if (kind === "bad") document.dispatchEvent(new CustomEvent("nebula:haptic", { detail: [30, 60, 30] }));
   el.innerHTML = '<i class="t-dot" aria-hidden="true"></i><span></span><i class="t-time" aria-hidden="true"></i>';
   el.querySelector("span").textContent = text;
   if (action) {

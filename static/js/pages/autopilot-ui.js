@@ -20,6 +20,7 @@ export function bridge(d) {
     <div class="apb-main"><h1>Автопилот</h1><span class="apb-state"><span class="dot ${state[0]}"></span><span class="ap-eyebrow">${state[1]}</span></span></div>
     <div class="apb-cap"><span>Капитал</span><b data-roll="${esc(usd(a.total))}">${usd(a.total)}</b></div>
     <div class="ap-controls"><label class="toggle ap-switch"><input type="checkbox" id="ap-on" ${d.enabled ? "checked" : ""}><span></span><b>${d.enabled ? "Работает" : "Выключен"}</b></label>
+      <button class="btn btn-sm" id="ap-money" aria-label="Деньги автопилота: пополнить или вывести">${icon("wallet", 15)}<span class="apb-lbl"> Деньги</span></button>
       <button class="btn btn-sm" id="ap-settings" aria-label="Настроить">${icon("sliders", 15)}<span class="apb-lbl"> Настроить</span></button></div></section>`;
 }
 
@@ -289,7 +290,9 @@ export function resultDays(daily) {
 }
 
 /** Draws the result curve of a period into the svg of #apo-curve at its real size. */
-export function drawResultCurve(host, curve, since) {
+const MARK = { swap: ["⇄", "#a78bfa"], on: ["▶", "#5ee7a0"], off: ["II", "#ff7186"], pause: ["II", "#ff7186"], money: ["$", "#f5c96a"],
+  win: ["+", "#5ee7a0"], loss: ["−", "#ff7186"], out: ["×", "#ff7186"] };
+export function drawResultCurve(host, curve, since, marks = []) {
   const svg = host?.querySelector("svg");
   if (!svg) return;
   let pts = since ? curve.filter((p) => p[0] >= since) : curve.slice();
@@ -297,8 +300,10 @@ export function drawResultCurve(host, curve, since) {
     const before = curve.filter((p) => p[0] < since).pop();
     if (before) pts = [[since, before[1]], ...pts];
   }
-  const W = host.clientWidth || 600, H = host.clientHeight || 150;
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const W = host.clientWidth || 600, H0 = host.clientHeight || 150;
+  const shown = (marks || []).filter((m) => pts.length > 1 && m.t >= pts[0][0] && m.t <= pts[pts.length - 1][0]);
+  const H = shown.length ? H0 - 22 : H0;   // 1.36: a row of flags under the curve
+  svg.setAttribute("viewBox", `0 0 ${W} ${H0}`);
   if (pts.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#9b91aa" font-size="13">Кривая появится после первых часов работы</text>`; return; }
   const base = since ? pts[0][1] : 0, vals = pts.map((p) => p[1] - base);
   const t0 = pts[0][0], t1 = pts[pts.length - 1][0] || t0 + 1;
@@ -310,7 +315,38 @@ export function drawResultCurve(host, curve, since) {
     <line x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="rgba(235,224,255,.16)" stroke-dasharray="3 4"/>
     <path d="${path} L${x(t1).toFixed(1)} ${y(0).toFixed(1)} L${x(t0).toFixed(1)} ${y(0).toFixed(1)}Z" fill="url(#apo-cg)"/>
     <path d="${path}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>
-    <circle cx="${x(t1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="4.5" fill="${col}" stroke="#0b0712" stroke-width="2"/>`;
+    <circle cx="${x(t1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="4.5" fill="${col}" stroke="#0b0712" stroke-width="2"/>` + flagsSvg();
+  // flags of what happened: close ones join into one with a number; a tap tells what it was (UI Lab 6, 1.36)
+  function flagsSvg() {
+    if (!shown.length) { host._marks = []; return ""; }
+    const groups = [];
+    for (const m of shown) {
+      const px = x(m.t), g = groups[groups.length - 1];
+      if (g && px - g.x < 20) g.items.push(m); else groups.push({ x: px, items: [m] });
+    }
+    host._marks = groups;
+    const fy = H0 - 11;
+    return groups.map((g, i) => {
+      const [glyph, c] = MARK[g.items[g.items.length - 1].kind] || ["•", "#a78bfa"];
+      return `<g class="apo-flag" data-flag="${i}" tabindex="0" role="button" aria-label="${g.items.length} ${g.items.length === 1 ? "событие" : "события"}: ${esc(g.items.map((m) => m.text).join("; ").slice(0, 160))}">
+        <line x1="${g.x.toFixed(1)}" x2="${g.x.toFixed(1)}" y1="${(fy - 10).toFixed(1)}" y2="8" stroke="${c}" stroke-opacity=".28" stroke-dasharray="2 4"/>
+        <circle cx="${g.x.toFixed(1)}" cy="${fy}" r="10" fill="#1b1429" stroke="${c}" stroke-width="2"/>
+        <text x="${g.x.toFixed(1)}" y="${fy + 3.5}" text-anchor="middle" font-size="${g.items.length > 1 ? 10 : 10.5}" font-weight="800" fill="${c}">${g.items.length > 1 ? g.items.length : glyph}</text></g>`;
+    }).join("");
+  }
+}
+/** The texts of one flag of the curve as a small card next to it. */
+export function showCurveFlag(host, i) {
+  const g = host._marks?.[i];
+  host.querySelector(".apo-pop")?.remove();
+  if (!g) return;
+  const DF = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const pop = document.createElement("div");
+  pop.className = "apo-pop";
+  pop.setAttribute("role", "status");
+  pop.innerHTML = g.items.slice(-5).reverse().map((m) => `<p><small>${DF.format(m.t * 1000)}</small>${esc(m.text)}</p>`).join("") + (g.items.length > 5 ? `<p class="muted">и ещё ${g.items.length - 5}</p>` : "");
+  host.append(pop);
+  pop.style.left = Math.max(0, Math.min(host.clientWidth - pop.offsetWidth, g.x - pop.offsetWidth / 2)) + "px";
 }
 
 // ------------------------------------------------------------------ K7: a bet opens into the whole screen (1.35)
