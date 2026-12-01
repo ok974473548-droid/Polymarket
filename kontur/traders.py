@@ -122,16 +122,22 @@ def _token_hash(tok):
 
 
 def _closed_load(db, wallet):
+    """Stored closed positions: token hash -> (pnl, last event, cost, first purchase, average price).
+
+    Records saved before 1.34.0 have no cost: they are read again in full once (None)."""
     row = db.execute("SELECT synced, capped, data FROM wallet_closed WHERE wallet=?", (wallet,)).fetchone()
     if not row:
         return None
     d = json.loads(zlib.decompress(row[2]))
-    return row[0], bool(row[1]), {h: (p, e) for h, p, e in zip(d["h"], d["p"], d["e"])}
+    if "c" not in d:
+        return None
+    return row[0], bool(row[1]), {h: (p, e, c, f, a) for h, p, e, c, f, a in zip(d["h"], d["p"], d["e"], d["c"], d["f"], d["a"])}
 
 
 def _closed_save(db, wallet, synced, capped, closed):
     items = sorted(closed.items(), key=lambda kv: -(kv[1][1] or 0))
-    blob = zlib.compress(json.dumps({"h": [k for k, _ in items], "p": [v[0] for _, v in items], "e": [v[1] for _, v in items]},
+    blob = zlib.compress(json.dumps({"h": [k for k, _ in items], "p": [v[0] for _, v in items], "e": [v[1] for _, v in items],
+                                     "c": [v[2] for _, v in items], "f": [v[3] for _, v in items], "a": [v[4] for _, v in items]},
                                     separators=(",", ":")).encode(), 9)
     db.execute("""INSERT INTO wallet_closed(wallet, synced, capped, n, data) VALUES(?,?,?,?,?) ON CONFLICT(wallet) DO UPDATE
                   SET synced=excluded.synced, capped=excluded.capped, n=excluded.n, data=excluded.data""",
@@ -156,7 +162,8 @@ def closed_positions(db, wallet, open_rows, now=None):
         rows, capped = _all_positions(wallet, "CLOSED")
         closed = {}
     for r in rows:
-        closed[_token_hash(r.get("token_id"))] = (r["total_pnl"], pm.num(r.get("last_event_at")))
+        closed[_token_hash(r.get("token_id"))] = (r["total_pnl"], pm.num(r.get("last_event_at")), position_cost(r),
+                                                  pm.num(r.get("first_entry_at")), r.get("avg_price"))
     for r in open_rows:
         closed.pop(_token_hash(r.get("token_id")), None)
     cap = CLOSED_CAP
@@ -167,6 +174,76 @@ def closed_positions(db, wallet, open_rows, now=None):
     return closed, capped
 
 
+PERIOD_DAYS = {"day": 1, "week": 7, "month": 30, "all": None}
+
+
+def position_cost(r):
+    """Money put into a position: average price × shares bought. The Data API's total_cost_usdc of a closed position
+    is the cost of what is left (usually 0), not of what was bought (checked on live positions, 01.12.2026)."""
+    if r.get("avg_price") is not None and r.get("total_size") is not None:
+        return round(r["avg_price"] * r["total_size"], 4)
+    return r.get("total_cost_usdc")
+
+
+def position_stats(open_rows, closed, now=None):
+    """The trader's own statistics from their positions (1.34.0).
+
+    For each period: positions settled in it (last event inside the period), how many were won, their P&L and cost,
+    so ROI = P&L ÷ cost of what was settled. For all time ROI also counts the open positions at their current value.
+    Wins count settled positions only: an open position in profit is not a win yet (until 1.34.0 it counted)."""
+    now = now or time.time()
+    out = {}
+    rows = list(closed.values())
+    for key, days in PERIOD_DAYS.items():
+        since = now - days * 86400 if days else 0
+        c = [x for x in rows if (x[1] or 0) >= since]
+        out[key] = {"n": len(c), "wins": sum(1 for x in c if (x[0] or 0) > 0),
+                    "pnl": round(sum(x[0] or 0 for x in c), 2), "cost": round(sum(x[2] or 0 for x in c), 2)}
+    open_cost = sum(position_cost(r) or 0 for r in open_rows)
+    open_pnl = sum(r.get("total_pnl") or 0 for r in open_rows)
+    all_cost = out["all"]["cost"] + open_cost
+    out["roi_all"] = (out["all"]["pnl"] + open_pnl) / all_cost if all_cost > 0 else None
+    n = len(rows) + len(open_rows)
+    out["avg_bet"] = all_cost / n if n else None
+    priced = [(x[4], x[2]) for x in rows if x[4] is not None and x[2]] + [(r.get("avg_price"), position_cost(r)) for r in open_rows
+                                                                          if r.get("avg_price") is not None and position_cost(r)]
+    weight = sum(c for _, c in priced)
+    out["avg_entry"] = sum(p * c for p, c in priced) / weight if weight else None
+    holds = sorted((x[1] - x[3]) / 86400 for x in rows if x[1] and x[3] and x[1] >= x[3])
+    out["hold_days"] = holds[len(holds) // 2] if holds else None
+    firsts = [x[3] for x in rows if x[3]] + [pm.num(r.get("first_entry_at")) for r in open_rows if r.get("first_entry_at")]
+    out["per_week"] = sum(1 for f in firsts if f >= now - 30 * 86400) * 7 / 30
+    lasts = [x[1] for x in rows if x[1]] + [pm.num(r.get("last_event_at")) for r in open_rows if r.get("last_event_at")]
+    out["last"] = max(lasts) if lasts else None
+    pnls = [x[0] for x in rows if x[0] is not None]
+    out["best"] = max(pnls) if pnls else None
+    out["worst"] = min(pnls) if pnls else None
+    return out
+
+
+def drawdown_months(points):
+    """Largest fall of the result from its best value so far (in $ and as a share of the best capital proxy) and
+    how many of the last 8 months the result grew, from the daily P&L series of the Data API."""
+    pts = [p for p in points if p.get("pnl") is not None]
+    if len(pts) < 2:
+        return {"max_dd": None, "months_up": None, "months": 0}
+    peak, worst = pts[0]["pnl"], 0.0
+    for p in pts:
+        peak = max(peak, p["pnl"])
+        worst = min(worst, p["pnl"] - peak)
+    by_month = {}
+    for p in pts:
+        m = time.strftime("%Y-%m", time.gmtime(p["t"]))
+        by_month.setdefault(m, [p["pnl"], p["pnl"]])[1] = p["pnl"]
+    changes, prev_end = [], None
+    for m in sorted(by_month):
+        start, end = by_month[m]
+        changes.append(end - (prev_end if prev_end is not None else start))
+        prev_end = end
+    changes = changes[-8:]
+    return {"max_dd": worst, "months_up": sum(1 for c in changes if c > 0), "months": len(changes)}
+
+
 def compute_wallet(db, wallet):
     """Full statistics of one wallet. Large wallets are capped and marked partial."""
     wallet = pm.address(wallet)
@@ -174,11 +251,13 @@ def compute_wallet(db, wallet):
     stats = pm.user_stats(db, wallet, gap=GAP)["data"] or {}
     open_rows, open_capped = _all_positions(wallet, "OPEN")
     closed, closed_capped = closed_positions(db, wallet, open_rows)
-    pnls = [r["total_pnl"] for r in open_rows] + [p for p, _ in closed.values()]
+    pnls = [r["total_pnl"] for r in open_rows] + [x[0] for x in closed.values()]
     gains = sum(p for p in pnls if (p or 0) > 0)
     losses = sum(p for p in pnls if (p or 0) < 0)
-    wins = sum(1 for p in pnls if (p or 0) > 0)
     total = len(pnls)
+    ps = position_stats(open_rows, closed)
+    # 1.34.0: wins are settled positions in profit out of settled positions (open ones in profit used to count)
+    wins, settled = ps["all"]["wins"], ps["all"]["n"]
     points = pm.user_pnl(db, wallet, interval="1m", fidelity="1d", gap=GAP)["data"] or []
     pnl15, eff, streak = _series_stats(points)
     base = networth if networth and networth > 1000 else None
@@ -187,10 +266,10 @@ def compute_wallet(db, wallet):
         db.execute("INSERT OR IGNORE INTO wallets(wallet) VALUES(?)", (wallet,))
         db.execute("""UPDATE wallets SET positions=?, active=?, gains=?, losses=?, wins=?, win_rate=?, networth=?,
                       pnl=COALESCE(pnl, ?), volume=COALESCE(volume, ?), pnl_15d=?, pct_15d=?, cap_eff_30d=?, streak=?,
-                      join_date=?, partial=?, stats_at=?, hot_at=?, error='', priority=0 WHERE wallet=?""",
-                   (total, len(open_rows), gains, losses, wins, (wins / total * 100) if total else None, networth,
+                      join_date=?, partial=?, stats_at=?, hot_at=?, error='', priority=0, pstats=? WHERE wallet=?""",
+                   (total, len(open_rows), gains, losses, wins, (wins / settled * 100) if settled else None, networth,
                     stats.get("pnl"), stats.get("volume"), pnl15, pct15, eff, streak, stats.get("join_date"),
-                    int(open_capped or closed_capped), time.time(), time.time(), wallet))
+                    int(open_capped or closed_capped), time.time(), time.time(), json.dumps(ps, separators=(",", ":")), wallet))
     return wallet_row(db, wallet)
 
 
@@ -241,6 +320,18 @@ def wallet_row(db, wallet):
 SORTS = {"rank": "b.rank", "positions": "w.positions", "active": "w.active", "gains": "w.gains", "losses": "w.losses",
          "win": "w.win_rate", "networth": "w.networth", "pnl": "b.pnl", "volume": "b.volume", "name": "b.name",
          "pnl_15d": "w.pnl_15d", "score": "s.score"}
+# 1.34.0: sorts by the trader's own statistics of the chosen period, computed from `pstats` after the query
+PERIOD_SORTS = {"roi", "pwin", "bets", "last"}
+PERIODS = ("day", "week", "month", "all")
+
+
+def period_figures(pstats, period):
+    """The figures of one period for the list: ROI, wins, settled bets; for all time ROI also counts open positions."""
+    ps = json.loads(pstats) if isinstance(pstats, str) and pstats else (pstats or {})
+    p = ps.get(period) or {}
+    roi = ps.get("roi_all") if period == "all" else (p["pnl"] / p["cost"] if p.get("cost") else None)
+    return {"roi": roi, "settled": p.get("n"), "pwins": p.get("wins"), "pwin": (p["wins"] / p["n"] * 100) if p.get("n") else None,
+            "last": ps.get("last"), "per_week": ps.get("per_week")}
 RANGES = {"pnl": "b.pnl", "networth": "w.networth", "active": "w.active", "gains": "w.gains",
           "losses": "w.losses", "positions": "w.positions", "win": "w.win_rate"}
 
@@ -251,12 +342,13 @@ def listing(db, q):
     category = q.get("category") or ("overall" if tab in {"leaderboard", "whales"} else tab)
     if category not in pm.LEADER_CATEGORIES:
         category = "overall"
-    name = ensure_board(db, category)
-    if category not in BOARDS:
+    period = q.get("period") if q.get("period") in PERIODS else "all"
+    name = ensure_board(db, category, period)
+    if category not in BOARDS or period != "all":
         db.execute("""UPDATE wallets SET priority=MAX(priority, 1) WHERE stats_at IS NULL AND wallet IN
                       (SELECT wallet FROM board WHERE board=?)""", (name,))
     default = "networth" if tab == "whales" else "pnl"
-    sort = q.get("sort") if q.get("sort") in SORTS else default
+    sort = q.get("sort") if q.get("sort") in SORTS or q.get("sort") in PERIOD_SORTS else default
     direction = "ASC" if q.get("dir") == "asc" else "DESC"
     where, params = ["b.board=?"], [name]
     if q.get("search"):
@@ -276,14 +368,19 @@ def listing(db, q):
     size = size if size in {10, 25, 50, 100} else 25
     page = max(1, int(q.get("page") or 1)) if str(q.get("page") or "1").isdigit() else 1
     sql = f"""SELECT b.rank, b.wallet, b.name, b.image, b.pnl, b.volume, w.positions, w.active, w.gains, w.losses, w.wins,
-              w.win_rate, w.networth, w.pnl_15d, w.pct_15d, w.streak, w.join_date, w.partial, w.stats_at,
+              w.win_rate, w.networth, w.pnl_15d, w.pct_15d, w.streak, w.join_date, w.partial, w.stats_at, w.pstats,
               s.kind, CASE WHEN s.profiled IS NULL THEN NULL ELSE s.score END AS score
               FROM board b LEFT JOIN wallets w ON w.wallet=b.wallet LEFT JOIN scout_wallets s ON s.wallet=b.wallet WHERE {' AND '.join(where)}"""
-    rows = store.rows(db.execute(sql + f" ORDER BY {SORTS[sort]} IS NULL, {SORTS[sort]} {direction}, b.rank", params))
+    order = SORTS.get(sort, "b.rank")
+    rows = store.rows(db.execute(sql + f" ORDER BY {order} IS NULL, {order} {direction}, b.rank", params))
     tag = q.get("tag")
     for r in rows:
         r["tags"] = tags_for(r, r["rank"] if category == "overall" else None)
         r["kind_label"] = scout.TYPES.get(r["kind"], r["kind"]) if r.get("kind") else None
+        r.update(period_figures(r.pop("pstats"), period))
+    if sort in PERIOD_SORTS:
+        key = {"roi": "roi", "pwin": "pwin", "bets": "settled", "last": "last"}[sort]
+        rows.sort(key=lambda r: (r[key] is None, -(r[key] or 0) if direction == "DESC" else (r[key] or 0)))
     if tag in TAGS:
         rows = [r for r in rows if tag in r["tags"]]
     total = len(rows)
@@ -292,7 +389,7 @@ def listing(db, q):
                             ("losses", "losses"), ("positions", "positions"), ("win", "win_rate"))}
     ready = sum(1 for r in rows if r["stats_at"])
     return {"rows": rows[(page - 1) * size: page * size], "total": total, "page": page, "size": size, "sort": sort,
-            "dir": direction.lower(), "category": category, "tab": tab, "ranges": ranges, "ready": ready,
+            "dir": direction.lower(), "category": category, "tab": tab, "ranges": ranges, "ready": ready, "period": period,
             "tags": TAGS}
 
 

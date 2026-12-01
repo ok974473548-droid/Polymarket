@@ -1,17 +1,27 @@
 // Traders (1.28.0): who is worth copying. A pulse of three short lists (in form, best Nebula score, biggest in play),
 // one row of views (rating, in form, for copying, whales) and one row of categories, then the rating as rows:
 // result with a won/lost bar, the last 15 days, a win ring, money in play and the Nebula score.
-import { $, api, avatar, CATEGORY_NAMES, compact, compactFull, errorBox, esc, go, icon, num, pager, route,
+import { $, agoHtml, api, avatar, CATEGORY_NAMES, compact, compactFull, errorBox, esc, go, hint, icon, num, pager, route,
   short, starBtn, TAG_NAMES, withQuery, pageScope, replaceQuery } from "../core.js";
 import { patchHTML } from "../dom-update.js";
 
 // A view is a ready ordering of the same rating.
 export const VIEWS = [
-  ["pnl", "Рейтинг", "trophy", "Самый большой результат за всё время"],
-  ["pnl_15d", "В форме", "fire", "Больше всех заработали за 15 дней"],
+  ["pnl", "Рейтинг", "trophy", "Больше всех заработали за выбранный период"],
+  ["roi", "Доходность", "trend", "Больше всего прибыли на каждый вложенный доллар"],
   ["score", "Для копирования", "pilot", "Лучшая оценка Nebula: умение, стабильность, копируемость"],
   ["networth", "Киты", "whale", "Больше всех денег в открытых ставках"],
 ];
+// 1.34.0: the period of the rating, as on Polymarket: profit and volume for the day, week, month or all time
+export const PERIODS = [["day", "День"], ["week", "Неделя"], ["month", "Месяц"], ["all", "Всё время"]];
+const PERIOD_IN = { day: "за день", week: "за неделю", month: "за месяц", all: "за всё время" };
+export const TRADER_HINTS = {
+  pnl: "Прибыль — сколько трейдер заработал или потерял за период, по данным рейтинга Polymarket.",
+  roi: "ROI — прибыль ставок, решённых за период, к деньгам, вложенным в эти ставки. За всё время учитываются и открытые ставки по цене рынка.",
+  win: "Победы — доля решённых ставок, закрытых в плюс. Открытые не считаются.",
+  vol: "Объём — сумма покупок и продаж за период.",
+  last: "Последняя — когда трейдер в последний раз покупал или продавал.",
+};
 const CATS = ["overall", "politics", "sports", "crypto", "esports", "finance", "economy", "tech", "culture", "weather", "mentions"];
 const RANGES = [["pnl", "Результат, $"], ["networth", "Сейчас в игре, $"], ["win", "Доля выигрышей, %"], ["positions", "Всего ставок"],
   ["active", "Открытых ставок"], ["gains", "Выиграно, $"], ["losses", "Проиграно, $"]];
@@ -51,30 +61,34 @@ export function traderRows(data, sortable = true) {
     if (!sortable) return `<th class="num">${label}</th>`;
     const cur = data.sort === key;
     const next = cur && data.dir === "desc" ? "asc" : "desc";
-    return `<th class="num"><a class="sort ${cur ? "cur" : ""}" href="${withQuery({ sort: key, dir: next, page: null })}" data-keep-scroll ${tip ? `title="${esc(tip)}"` : ""}>${label}<span class="sort-ic">${cur ? (data.dir === "desc" ? "▼" : "▲") : ""}</span></a></th>`;
+    return `<th class="num"><span class="th-in"><a class="sort ${cur ? "cur" : ""}" href="${withQuery({ sort: key, dir: next, page: null })}" data-keep-scroll>${label}<span class="sort-ic">${cur ? (data.dir === "desc" ? "▼" : "▲") : ""}</span></a>${tip ? hint(tip) : ""}</span></th>`;
   };
   if (!data.rows.length) return `<p class="muted pad">По этим условиям трейдеров нет.</p>`;
   const top = Math.max(1, ...data.rows.map((r) => Math.abs(r.pnl || 0)));
-  return `<table class="table tr-table"><thead><tr><th class="tr-rank-h">#</th><th>Трейдер</th>${head("pnl", "Результат", "Сколько заработал или потерял за всё время")}
-    ${head("pnl_15d", "15 дней", "Результат за последние 15 дней")}${head("win", "Выигрыши", "Доля ставок, закрытых в плюс")}
-    ${head("networth", "В игре", "Сколько стоят открытые ставки сейчас")}${head("score", "Оценка", "Оценка Nebula для копирования, 0–100")}<th class="w-star"></th></tr></thead><tbody>
+  const per = data.period || "all";
+  const pct = (v) => (v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v * 100).toLocaleString("ru-RU", { maximumFractionDigits: Math.abs(v) < 0.1 ? 1 : 0 }) + "%");
+  return `<table class="table tr-table"><thead><tr><th class="tr-rank-h">#</th><th>Трейдер</th>${head("pnl", "Прибыль", TRADER_HINTS.pnl)}
+    ${head("roi", "ROI", TRADER_HINTS.roi)}${head("pwin", "Победы", TRADER_HINTS.win)}${head("volume", "Объём", TRADER_HINTS.vol)}${head("last", "Последняя", TRADER_HINTS.last)}<th class="w-star"></th></tr></thead><tbody>
     ${data.rows.map((r) => {
       const ready = r.stats_at != null;
       const wait = '<span class="calc">считается</span>';
       const tags = (r.tags || []).filter((t) => t !== "top10").slice(0, 2);
-      const winShare = r.win_rate != null ? r.win_rate / 100 : null;
+      const sub = data.sort === "networth" && r.networth > 0.5 ? `в игре ${compact(r.networth)}`
+        : data.sort === "score" && r.score > 0 ? `оценка Nebula ${Math.round(r.score)}`
+        : r.kind_label ? esc(r.kind_label) : r.per_week != null && ready ? (r.per_week >= 0.1 ? `≈ ${num(r.per_week, r.per_week < 10 ? 1 : 0)} ставок в неделю` : "нет ставок за 30 дн.") : "";
+      const subline = sub + tags.map((t) => ` <span class="ttag ttag-${t}">${esc(TAG_NAMES[t] || t)}</span>`).join("");
       return `<tr data-key="${esc(r.wallet)}">
       <td class="tr-rank-c"><span class="lb-rank ${r.rank <= 3 ? "r" + r.rank : ""}">${r.rank}</span></td>
       <td class="tr-who"><a class="trader-cell" href="/traders/${r.wallet}">${avatar(r.wallet, r.image, r.name, 34)}<span><b title="${esc(r.name || r.wallet)}">${mark(traderName(r), route().q.get("search") || "")}</b>
-        ${(() => { const sub = (r.kind_label ? esc(r.kind_label) : ready ? `${num(r.positions)}${r.partial ? "+" : ""} ставок` : "") + tags.map((t) => ` <span class="ttag ttag-${t}">${esc(TAG_NAMES[t] || t)}</span>`).join(""); return sub ? `<small>${sub}</small>` : ""; })()}</span></a></td>
-      <td class="num tr-res" data-label="Результат"><b class="${(r.pnl || 0) >= 0 ? "up" : "down"}">${compactFull(r.pnl || 0, true)}</b>
+        ${subline ? `<small>${subline}</small>` : ""}</span></a></td>
+      <td class="num tr-res" data-label="Прибыль"><b class="${(r.pnl || 0) >= 0 ? "up" : "down"}">${compactFull(r.pnl || 0, true)}</b>
         <span class="lb-bar ${r.pnl < 0 ? "neg" : ""}"><i style="width:${Math.max(2, (Math.abs(r.pnl || 0) / top) * 100).toFixed(1)}%"></i></span></td>
-      <td class="num" data-label="15 дней">${!ready ? wait : r.pnl_15d ? `<span class="${r.pnl_15d >= 0 ? "up" : "down"}">${r.pnl_15d >= 0 ? "+" : "−"}${compact(Math.abs(r.pnl_15d)).slice(1)}</span>` : '<span class="muted">0</span>'}</td>
-      <td class="num" data-label="Выигрыши">${!ready ? wait : `<span class="tr-win">${ring(winShare, Math.round(r.win_rate ?? 0) + "%", { size: 34 })}<small>${num(r.wins)} из ${num(r.positions)}${r.partial ? "+" : ""}</small></span>`}</td>
-      <td class="num" data-label="В игре">${!ready ? wait : r.networth > 0.5 ? `<b>${compact(r.networth)}</b><small class="block muted">${num(r.active)} ставок</small>` : '<span class="muted">нет ставок</span>'}</td>
-      <td class="num" data-label="Оценка">${scoreRing(r.score)}</td>
+      <td class="num" data-label="ROI">${!ready ? wait : `<b class="${r.roi > 0 ? "up" : r.roi < 0 ? "down" : ""}">${pct(r.roi)}</b>`}</td>
+      <td class="num" data-label="Победы">${!ready ? wait : r.settled ? `<b>${Math.round(r.pwin)}%</b><small class="block muted">${num(r.pwins)} из ${num(r.settled)}</small>` : '<span class="muted">нет решённых</span>'}</td>
+      <td class="num" data-label="Объём">${r.volume ? compact(r.volume) : "—"}</td>
+      <td class="num" data-label="Последняя">${!ready ? wait : r.last ? agoHtml(r.last) : "—"}</td>
       <td class="w-star">${starBtn("trader", r.wallet, r.name, r.image)}</td></tr>`;
-    }).join("")}</tbody></table>`;
+    }).join("")}</tbody></table><p class="tr-foot muted small">Прибыль и объём — ${PERIOD_IN[per]}, по рейтингу Polymarket; ROI и победы — по ставкам, решённым ${PERIOD_IN[per]}.</p>`;
 }
 
 // ---- the page ---------------------------------------------------------------------------------------------------
@@ -89,23 +103,26 @@ export async function tradersPage(main) {
     else if (CATS.includes(legacy)) q.set("category", legacy);
     q.delete("tab");
   }
-  const sort = VIEWS.some((v) => v[0] === q.get("sort")) || ["win", "positions", "active", "gains", "losses"].includes(q.get("sort")) ? q.get("sort") : "pnl";
+  const sort = VIEWS.some((v) => v[0] === q.get("sort")) || ["pwin", "volume", "last", "win", "positions", "active", "gains", "losses"].includes(q.get("sort")) ? q.get("sort") : "pnl";
+  const period = PERIODS.some(([k]) => k === q.get("period")) ? q.get("period") : "all";
   const cat = CATS.includes(q.get("category")) ? q.get("category") : "overall";
   const params = new URLSearchParams(q);
   params.set("sort", sort);
   params.set("category", cat);
+  params.set("period", period);
   const view = VIEWS.find((v) => v[0] === sort);
   const filtersOn = ["tag", "active", ...RANGES.flatMap(([k]) => [k + "_min", k + "_max"])].filter((k) => q.get(k)).length;
   main.innerHTML = `<header class="nb-page-head tr-head"><div><div class="nb-kicker">NEBULA / ТРЕЙДЕРЫ</div><h1>Трейдеры Polymarket</h1>
-      <p>Кого стоит копировать: результат, форма сейчас и оценка Nebula.</p></div></header>
+      <p>Прибыль, доходность и победы трейдеров Polymarket за выбранный период.</p></div></header>
     <section class="tr-pulse" id="tr-pulse" aria-label="Подборки">${[0, 1, 2].map(() => '<div class="tr-pulse-card"><div class="sk-line"></div><div class="sk-line"></div><div class="sk-line"></div></div>').join("")}</section>
     <div class="tr-controls">
+      <nav class="seg tr-period" aria-label="Период">${PERIODS.map(([k, l]) => `<a href="${withQuery({ period: k === "all" ? null : k, page: null })}" class="${period === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
       <nav class="seg tr-views" aria-label="Вид рейтинга">${VIEWS.map(([k, l, ic, tip]) => `<a href="${withQuery({ sort: k === "pnl" ? null : k, dir: null, page: null, tab: null })}" class="${sort === k ? "cur" : ""}" title="${esc(tip)}" data-keep-scroll>${icon(ic, 14)} ${l}</a>`).join("")}</nav>
       <div class="tr-tools"><label class="search-mini">${icon("search", 14)}<input id="tr-search" type="search" placeholder="Имя или адрес" value="${esc(q.get("search") || "")}" aria-label="Поиск трейдера"></label>
         <div class="dropdown filters-dd"><button class="btn btn-sm">${icon("sliders", 14)} Фильтры${filtersOn ? ` <span class="count">${filtersOn}</span>` : ""}</button><div class="menu filters-panel" id="fpanel"></div></div></div></div>
     <nav class="cat-tabs tr-cats" aria-label="Категория">${CATS.map((k) => `<a href="${withQuery({ category: k === "overall" ? null : k, page: null, tab: null })}" class="${cat === k ? "cur" : ""}" data-keep-scroll>${k === "overall" ? "Все рынки" : CATEGORY_NAMES[k]}</a>`).join("")}</nav>
     ${filterChips(q)}
-    <nav class="tr-sortchips" aria-label="Сортировка">${[["pnl", "Результат"], ["pnl_15d", "15 дней"], ["win", "Выигрыши"], ["networth", "В игре"], ["score", "Оценка"]].map(([k, l]) => `<a href="${withQuery({ sort: k === "pnl" ? null : k, dir: sort === k && q.get("dir") !== "asc" ? "asc" : null, page: null })}" class="chip ${sort === k ? "on" : ""}" data-keep-scroll>${l}${sort === k ? (q.get("dir") === "asc" ? " ↑" : " ↓") : ""}</a>`).join("")}</nav>
+    <nav class="tr-sortchips" aria-label="Сортировка">${[["pnl", "Прибыль"], ["roi", "ROI"], ["pwin", "Победы"], ["volume", "Объём"], ["last", "Последняя"]].map(([k, l]) => `<a href="${withQuery({ sort: k === "pnl" ? null : k, dir: sort === k && q.get("dir") !== "asc" ? "asc" : null, page: null })}" class="chip ${sort === k ? "on" : ""}" data-keep-scroll>${l}${sort === k ? (q.get("dir") === "asc" ? " ↑" : " ↓") : ""}</a>`).join("")}</nav>
     ${view ? `<p class="tr-view-note">${icon("info", 14)} ${esc(view[3])}${cat !== "overall" ? ` · ${esc(CATEGORY_NAMES[cat])}` : ""}.</p>` : ""}
     <div id="board" class="tablewrap"><div class="sk-block tall"></div></div>`;
   pulse($("#tr-pulse"), cat);
@@ -182,15 +199,15 @@ function filterChips(q) {
 // Three short lists over the same rating: who is in form, who Nebula rates best, who has most in play.
 async function pulse(host, cat) {
   const scope = pageScope(host);
-  const pick = (sort) => api(`/api/traders?sort=${sort}&size=10&category=${cat}`, undefined, { signal: scope.signal }).then((d) => d.rows).catch(() => []);
-  const [form, best, whales] = await Promise.all([pick("pnl_15d"), pick("score"), pick("networth")]);
+  const pick = (sort, period = "all") => api(`/api/traders?sort=${sort}&size=10&category=${cat}&period=${period}`, undefined, { signal: scope.signal }).then((d) => d.rows).catch(() => []);
+  const [form, best, whales] = await Promise.all([pick("pnl", "week"), pick("score"), pick("networth")]);
   if (!scope.active()) return;
   const card = (ic, title, sort, rows, value) => `<article class="tr-pulse-card"><header><span>${icon(ic, 15)} ${title}</span>
-      <a href="${withQuery({ sort, dir: null, page: null })}" data-keep-scroll>Все ${icon("right", 12)}</a></header>
+      <a href="${withQuery(sort === "week" ? { sort: null, period: "week", dir: null, page: null } : { sort, dir: null, page: null })}" data-keep-scroll>Все ${icon("right", 12)}</a></header>
     ${rows.length ? rows.map((r, i) => `<a class="tr-pulse-row" href="/traders/${r.wallet}"><em>${i + 1}</em>${avatar(r.wallet, r.image, r.name, 26)}<span>${esc(traderName(r))}</span>${value(r)}</a>`).join("")
       : '<p class="muted small">Пока нет данных</p>'}</article>`;
-  patchHTML(host, card("fire", "В форме · 15 дней", "pnl_15d", form.filter((r) => r.pnl_15d > 0).slice(0, 3),
-    (r) => `<b class="up">+${compact(r.pnl_15d).slice(1)}</b>`)
+  patchHTML(host, card("fire", "Лучшие за неделю", "week", form.filter((r) => r.pnl > 0).slice(0, 3),
+    (r) => `<b class="up">+${compact(r.pnl).slice(1)}</b>`)
     + card("pilot", "Для копирования", "score", best.filter((r) => r.score > 0).slice(0, 3),
       (r) => `<b class="tr-score">${Math.round(r.score)}<small>/100</small></b>`)
     + card("whale", "Больше всех в игре", "networth", whales.filter((r) => r.networth > 0).slice(0, 3),

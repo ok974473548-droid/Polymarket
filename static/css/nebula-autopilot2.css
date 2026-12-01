@@ -158,3 +158,93 @@
 /* 1.31: actions of an excluded player */
 .row-card-acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 560px) { .list-cards .row-card { flex-wrap: wrap; } .row-card-acts { width: 100%; justify-content: stretch; } .row-card-acts .btn { flex: 1; } }
+
+/* ===== 1.34: autopilot overview, variant A ===================================================== */
+/* the bridge is a compact bar on every tab: name and state, capital, the switch and the settings */
+.ap-bridge { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 14px; padding: 12px 16px; }
+.apb-main h1 { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: nowrap; margin: 0; font-size: 20px; letter-spacing: -.02em; }
+.apb-main { gap: 3px; }
+.apb-cap { display: grid; gap: 1px; text-align: right; }
+.apb-cap span { font-size: 11.5px; color: var(--muted); }
+.apb-cap b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apo { container-type: inline-size; display: grid; gap: 12px; }
+.apo .card { padding: 16px; border-radius: 20px; display: grid; gap: 10px; align-content: start; }
+.apo-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.apo-row h2 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.apo-row a.small { color: var(--link); white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+.apo-hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; }
+.apo-lbl { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+.apo-per { display: flex; gap: 3px; flex-wrap: wrap; }
+.apo-per button { border: 1px solid var(--border); background: var(--well); border-radius: 99px; padding: 4px 11px; font-size: 12px; cursor: pointer; color: var(--text2); min-height: 28px; }
+.apo-per button.on { background: var(--brand-soft); border-color: var(--brand-line); color: var(--text); }
+.apo-big { font-size: clamp(34px, 6cqi, 52px); font-weight: 800; letter-spacing: -.035em; line-height: 1; font-variant-numeric: tabular-nums; }
+.apo-sub { font-size: 13px; color: var(--text2); }
+.apo-sub b { font-variant-numeric: tabular-nums; }
+.apo-curve { position: relative; height: 150px; }
+.apo-curve svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.apo-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.apo-tile { gap: 4px !important; }
+.apo-v { display: block; font-size: 24px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.15; }
+.apo-tile small { font-size: 12px; color: var(--muted); }
+.apo-ring { display: flex; align-items: center; gap: 10px; }
+.apo-ring small { display: block; }
+.apo-meter { height: 6px; border-radius: 9px; background: var(--well); overflow: hidden; margin-top: 4px; }
+.apo-meter i { display: block; height: 100%; border-radius: 9px; }
+.apo-attn { display: flex; gap: 8px; flex-wrap: wrap; }
+.apo-attn a { flex: 1 1 280px; display: flex; gap: 9px; align-items: center; padding: 9px 12px; border-radius: 13px; font-size: 13px; color: var(--text); background: var(--gold-bg); border: 1px solid rgba(245, 201, 106, .3); }
+.apo-attn a.r { background: var(--red-bg); border-color: rgba(255, 113, 134, .3); }
+.apo-attn a > span { flex: 1; min-width: 0; }
+.apo-bets { display: grid; }
+.apo-bet { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) repeat(3, minmax(0, .85fr)) minmax(0, .7fr); gap: 12px; align-items: center; padding: 10px 2px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.apo-bet:last-of-type { border-bottom: 0; }
+.apo-hd { font-size: 11.5px; color: var(--muted); font-weight: 650; padding-top: 0; }
+.apo-hd > span { display: flex; align-items: center; gap: 4px; }
+.apo-hd > .n { justify-content: flex-end; }
+.apo-m { display: flex; gap: 10px; align-items: center; color: var(--text); min-width: 0; }
+.apo-m > span { min-width: 0; }
+.apo-m b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apo-m small { display: flex; gap: 5px; align-items: center; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+.apo-oc { font-size: 10.5px; font-weight: 750; padding: 0 6px; border-radius: 6px; background: var(--green-bg); color: var(--green); }
+.apo-oc.no { background: var(--red-bg); color: #ffb3bf; }
+.apo-flag { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--red-bg); color: #ffb3bf; white-space: nowrap; }
+.apo-bet .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apo-bet .n small { display: block; font-size: 11.5px; }
+.apo-pr { font-size: 12.5px; color: var(--text2); white-space: nowrap; }
+.apo-trk { position: relative; display: block; height: 4px; border-radius: 9px; background: rgba(255, 255, 255, .08); margin-top: 6px; }
+.apo-trk em { position: absolute; top: 0; height: 4px; border-radius: 9px; min-width: 4px; }
+.apo-trk em.u { background: var(--green); } .apo-trk em.d { background: var(--red); }
+.apo-until.soon, .apo-mob .soon { color: var(--gold); font-weight: 700; }
+.apo-mob { display: none; }
+.apo-more { display: flex; justify-content: center; align-items: center; gap: 4px; padding: 10px; font-size: 13px; color: var(--link); }
+.apo-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.apo-who { display: grid; gap: 4px; }
+.apo-who a { display: grid; grid-template-columns: 24px minmax(0, 1fr) 42px minmax(0, .9fr) 86px; gap: 8px; align-items: center; padding: 5px 2px; color: var(--text); font-size: 13px; border-radius: 8px; }
+.apo-who a:hover { background: var(--well); }
+.apo-who .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apo-who .w { font-size: 12px; color: var(--muted); text-align: right; }
+.apo-who .bar i { display: block; height: 6px; border-radius: 9px; }
+.apo-who .bar i.u { background: var(--green); } .apo-who .bar i.d { background: var(--red); }
+.apo-who b { text-align: right; font-variant-numeric: tabular-nums; }
+.apo-days { display: block; width: 100%; height: 96px; }
+@container (max-width: 680px) {
+  .apo-hero, .apo-two { grid-template-columns: minmax(0, 1fr); }
+  .apo-hd { display: none; }
+  .apo-bet { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; padding: 12px 2px; }
+  .apo-bet .apo-m, .apo-bet .apo-pr, .apo-bet .apo-mob { grid-column: 1 / -1; }
+  .apo-bet .apo-pay, .apo-bet .apo-until { display: none; }
+  .apo-bet .apo-stake { text-align: left; }
+  .apo-mob { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .apo-who a { grid-template-columns: 24px minmax(0, 1fr) 40px 80px; }
+  .apo-who .bar { display: none; }
+  .apo-curve { height: 120px; }
+}
+@media (max-width: 760px) {
+  .ap-bridge { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .apb-cap { grid-column: 2; grid-row: 2; text-align: left; display: flex; gap: 6px; align-items: baseline; }
+  .apb-main h1 { font-size: 18px; }
+}
+/* «?» hint */
+.qh { width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--border-strong); background: none; color: var(--muted); font-size: 10.5px; font-weight: 800; display: inline-grid; place-items: center; cursor: pointer; padding: 0; line-height: 1; flex: none; vertical-align: middle; position: relative; }
+.qh::after { content: ""; position: absolute; inset: -10px; }
+.qh:hover, .qh[aria-expanded="true"] { color: var(--text); border-color: var(--brand-line); background: var(--brand-soft); }
+.qh-bubble { position: fixed; z-index: 200; max-width: 290px; padding: 10px 12px; border-radius: 12px; background: #241c33; border: 1px solid var(--brand-line); box-shadow: 0 18px 40px -14px #000; font-size: 12.5px; color: var(--text2); line-height: 1.45; }

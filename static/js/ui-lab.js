@@ -294,7 +294,39 @@ function sparkHover() {
   }, { passive: true });
 }
 
+// ------------------------------------------------------------------ «?» hints (1.34)
+// A small round button next to a figure; a tap (or Enter) opens the explanation beside it, a tap elsewhere closes it.
+function questionHints() {
+  let bubble = null, owner = null;
+  const close = () => { bubble?.remove(); bubble = null; owner?.setAttribute("aria-expanded", "false"); owner = null; };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("button.qh");
+    if (!b) { if (!e.target.closest?.(".qh-bubble")) close(); return; }
+    e.preventDefault();
+    e.stopPropagation();
+    const same = owner === b;
+    close();
+    if (same) return;
+    bubble = document.createElement("div");
+    bubble.className = "qh-bubble";
+    bubble.setAttribute("role", "tooltip");
+    bubble.id = "qh-" + Math.random().toString(36).slice(2, 8);
+    bubble.textContent = b.dataset.q || "";
+    document.body.append(bubble);
+    owner = b;
+    b.setAttribute("aria-expanded", "true");
+    b.setAttribute("aria-describedby", bubble.id);
+    const r = b.getBoundingClientRect(), w = bubble.offsetWidth, h = bubble.offsetHeight;
+    bubble.style.left = Math.max(10, Math.min(innerWidth - w - 10, r.left + r.width / 2 - w / 2)) + "px";
+    bubble.style.top = (r.bottom + 8 + h > innerHeight - 70 ? r.top - h - 8 : r.bottom + 8) + "px";
+  }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  addEventListener("scroll", close, { passive: true });
+  addEventListener("popstate", close);
+}
+
 export function startLab() {
+  questionHints();
   islandHover();
   liveTimes();
   autoRetry();

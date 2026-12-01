@@ -1416,6 +1416,117 @@ def bets(db, uid, status="", wallet=""):
     return rows
 
 
+# ---------------------------------------------------------------- overview (1.34)
+
+SUMMARY_PERIODS = (("all", None), ("30d", 30), ("7d", 7), ("1d", 1))
+TRANSFER_KINDS = ("deposit", "withdraw", "transfer_in", "transfer_out")
+SERIES_POINTS = 240
+SOON = DAY  # a bet whose market ends within a day is shown as «сегодня»
+
+
+def result_series(db, aid, now=None):
+    """The account's result over time: equity minus the money moved in and out by then (deposits, withdrawals and
+    transfers), the same formula as `trading.summary` uses for «profit». Hourly equity snapshots plus the live point."""
+    now = now or time.time()
+    moves = db.execute(f"""SELECT at, amount FROM ledger WHERE account_id=? AND kind IN ({",".join("?" * len(TRANSFER_KINDS))})
+                           ORDER BY at""", (aid, *TRANSFER_KINDS)).fetchall()
+    points = db.execute("SELECT at, equity FROM equity_history WHERE account_id=? ORDER BY at", (aid,)).fetchall()
+    points = [*points, (now, trading.equity(db, aid)["total"])]
+    out, i, net = [], 0, 0.0
+    for at, eq in points:
+        while i < len(moves) and moves[i][0] <= at:
+            net += moves[i][1]
+            i += 1
+        out.append((at, eq - net, eq))
+    return out
+
+
+def _value_at(series, t):
+    """Result and equity at time t: the last point not after t (the first point when t is before the history)."""
+    best = series[0]
+    for p in series:
+        if p[0] > t:
+            break
+        best = p
+    return best
+
+
+def _market_ends(db, conditions):
+    """End time of each open market, from Gamma, cached for half an hour (a missing date stays None)."""
+    out = {}
+    todo = sorted({c for c in conditions if c})
+    for k in range(0, len(todo), 20):
+        chunk = todo[k:k + 20]
+        try:
+            raw = pm.cached(db, "ends:" + ",".join(chunk), 1800, lambda chunk=chunk: {
+                c: (m.get("endDate") or m.get("end_date_iso")) for c, m in pm.markets_by_condition(chunk).items()})["data"] or {}
+        except Exception:  # an outage leaves the dates empty, the rest of the overview still works
+            raw = {}
+        for c in chunk:
+            out[c] = pm.iso_to_ts(raw.get(c.lower()))
+    return out
+
+
+def _leader_out(db, aid, bet):
+    """True when the player has sold this outcome after our copy was opened and our copy of that sale did not happen."""
+    return db.execute("""SELECT 1 FROM copy_events WHERE account_id=? AND leader=? AND side='sell' AND title=? AND outcome=?
+                         AND at>=? AND status!='filled' LIMIT 1""",
+                      (aid, bet["wallet"], bet["title"], bet["outcome"], bet["opened"])).fetchone() is not None
+
+
+def summary(db, uid, now=None):
+    """Everything the autopilot overview shows (1.34): the result for each period, wins, the result curve and days,
+    open bets with their end date, and the short list of things that need attention."""
+    now = now or time.time()
+    aid = account_id(db, uid)
+    if not aid:
+        return None
+    series = result_series(db, aid, now)
+    profit, equity_now = series[-1][1], series[-1][2]
+    copies = store.rows(db.execute("SELECT status, pnl, cost, closed FROM ap_bets WHERE user_id=?", (uid,)))
+    closed = [b for b in copies if b["status"] == "closed" and abs(b["pnl"] or 0) > 0.002 * max(b["cost"], 1)]
+    net_in = db.execute(f"""SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account_id=? AND kind IN ({",".join("?" * len(TRANSFER_KINDS))})""",
+                        (aid, *TRANSFER_KINDS)).fetchone()[0]
+    periods = {}
+    for key, days in SUMMARY_PERIODS:
+        since = now - days * DAY if days else 0
+        start = _value_at(series, since) if days else (series[0][0], 0.0, net_in)
+        total = profit - start[1]
+        base = start[2] if days else net_in
+        c = [b for b in closed if (b["closed"] or 0) >= since]
+        wins = sum(1 for b in c if b["pnl"] > 0)
+        periods[key] = {"total": total, "pct": total / base if base and base > 0 else None,
+                        "closed": len(c), "wins": wins, "wr": wins / len(c) if c else None}
+    # the curve: at most SERIES_POINTS points, the last one is always «now»
+    step = max(1, len(series) // SERIES_POINTS)
+    curve = [[round(p[0]), round(p[1], 2)] for p in series[::step]]
+    if curve[-1][0] != round(series[-1][0]):
+        curve.append([round(series[-1][0]), round(series[-1][1], 2)])
+    # days: the change of the result over each of the last 30 calendar days (UTC)
+    today = int(now // DAY) * DAY
+    daily = []
+    for d in range(29, -1, -1):
+        a, b = today - d * DAY, today - d * DAY + DAY
+        if a + DAY < series[0][0]:
+            continue
+        daily.append([a, round(_value_at(series, min(b, now))[1] - _value_at(series, a)[1], 2)])
+    bets_open = bets(db, uid, "open")
+    ends = _market_ends(db, [r["condition_id"] for r in bets_open])
+    attention = []
+    for r in bets_open:
+        r["end"] = ends.get(r["condition_id"])
+        r["payout"] = r["shares"]
+        r["leader_out"] = _leader_out(db, aid, r)
+        if r["leader_out"]:
+            attention.append({"kind": "leader_out", "title": r["title"], "event_slug": r["event_slug"], "player": r.get("player") or "",
+                              "wallet": r["wallet"], "result": r["result"]})
+        if r["end"] and now <= r["end"] <= now + SOON:
+            attention.append({"kind": "soon", "title": r["title"], "event_slug": r["event_slug"], "payout": r["shares"], "end": r["end"]})
+    bets_open.sort(key=lambda r: (r["end"] is None, r["end"] or 0, -(r["value"] or 0)))
+    return {"profit": profit, "equity": equity_now, "periods": periods, "curve": curve, "daily": daily,
+            "open": bets_open, "attention": attention[:4], "at": now}
+
+
 def bet_result(r):
     """Profit or loss of one copy so far: what it brought back (sales, payout) plus what is left at the mid price, minus its cost.
 

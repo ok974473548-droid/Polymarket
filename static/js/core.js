@@ -34,6 +34,10 @@ export function compact(v, sign = false) {
   return (v < 0 ? "-" : sign ? "+" : "") + "$" + body;
 }
 // 1.30: a short sum that shows the full one in its tip: +$22,1M ↔ +$22 053 933,75
+// 1.34: a «?» next to a figure; the text says how the figure is counted (opened by a tap, see ui-lab.js).
+export function hint(text) {
+  return `<button type="button" class="qh" data-q="${esc(text)}" aria-label="Как считается" aria-expanded="false">?</button>`;
+}
 export function compactFull(v, sign = false) {
   if (v == null || !isFinite(v)) return "—";
   const full = (v < 0 ? "−$" : sign ? "+$" : "$") + nf(2, 2).format(Math.abs(v));

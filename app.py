@@ -148,8 +148,15 @@ def trader_view(db, wallet):
         value = pm.value(db, wallet)["data"]
     except (pm.UpstreamError, LookupError, ValueError):
         value = w.get("networth")
+    # 1.34.0: the trader's own statistics — by period from the positions, the fall and the months from the result history
+    history = None
+    try:
+        history = traders.drawdown_months(pm.user_pnl(db, wallet, interval="max", fidelity="1d")["data"] or [])
+    except (pm.UpstreamError, LookupError, ValueError):
+        pass
+    pstats = w.pop("pstats", None) if w else None
     return {"wallet": wallet, "stats": w, "overall": overall, "profile": stats, "networth": value,
-            "scout": traders.scout_brief(db, wallet)}
+            "scout": traders.scout_brief(db, wallet), "pstats": json.loads(pstats) if pstats else None, "history": history}
 
 
 def trader_positions(db, query):
@@ -353,6 +360,8 @@ def autopilot_get(db, path, query, uid):
         return {"rows": rows[:500], "total": len(rows), "scout": scout.status(db)}
     if path == "/api/autopilot/player":
         return autopilot.player(db, uid, q1(query, "wallet"))
+    if path == "/api/autopilot/summary":
+        return autopilot.summary(db, uid)
     if path == "/api/autopilot/bets":
         return autopilot.bets(db, uid, q1(query, "status"), q1(query, "wallet"))
     if path == "/api/autopilot/log":

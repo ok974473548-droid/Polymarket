@@ -1,18 +1,20 @@
 // Autopilot: auto-selected roster copied from one budget, bench with probation, automatic replacement.
-import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, icon, loadSession, modal, num, route,
+import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, num, route,
   short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
 import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
 import { header, needLogin } from "../layout.js";
 import { patchHTML, setText } from "../dom-update.js";
 import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
-import { bridge, contributions, dayBars, delayHistogram, digest, drawdownScale, equitySvg, funnel, journal, LOG_FILTERS, nearMiss, pathStrip, reasonGroup,
-  reasonsBar, riskNeedsBanner, rulesSentence, signalStats } from "./autopilot-ui.js";
+import { attentionRows, bridge, contributions, dayBars, delayHistogram, digest, drawdownScale, drawResultCurve, equitySvg, funnel, journal, LOG_FILTERS, nearMiss,
+  openBets, overviewTop, pathStrip, PERIODS, reasonGroup, reasonsBar, resultDays, riskNeedsBanner, rulesSentence, signalStats, whoBrought } from "./autopilot-ui.js";
 import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
 
-// 1.29: six tabs — the result first; candidates live inside the team (the path of a player), the journal has its own tab
-const TABS = [["overview", "Обзор", "pilot"], ["team", "Команда", "users"], ["trades", "Сделки", "trend"],
-  ["decisions", "Решения", "clock"], ["analytics", "Результаты", "chart"], ["settings", "Правила", "sliders"]];
-const LEGACY_TABS = { roster: "team", bench: "team", candidates: "team", bets: "trades", activity: "trades", log: "decisions", history: "analytics" };
+// 1.34: five tabs — the overview carries the result (variant A), «Ставки» the bets and copies, «Журнал» the decisions;
+// the check on history moved to «Правила». Old links keep working.
+const TABS = [["overview", "Обзор", "pilot"], ["bets", "Ставки", "trend"], ["team", "Команда", "users"],
+  ["journal", "Журнал", "clock"], ["settings", "Правила", "sliders"]];
+const LEGACY_TABS = { roster: "team", bench: "team", candidates: "team", trades: "bets", activity: "bets", log: "journal", decisions: "journal",
+  history: "overview", analytics: "overview" };
 // 1.32: after an action the page is updated in place (its own refresh), never rebuilt
 const refreshPage = (main) => {
   const scope = pageScope(main);
@@ -136,7 +138,7 @@ export async function autopilotPage(main) {
   };
   const host = $("#ap-tab");
   const drawTab = async (update = false) => {
-    const renderer = { overview: overviewTab, team: teamTab, trades: tradesTab, decisions: decisionsTab, analytics: analyticsTab, settings: settingsTab }[tab];
+    const renderer = { overview: overviewTab, bets: tradesTab, team: teamTab, journal: decisionsTab, settings: settingsTab }[tab];
     await renderer(host, d, main, update);
   };
   host.onclick = (e) => onPlayerAction(e, main);
@@ -178,38 +180,49 @@ function teamPreview(c, d) {
     <strong title="${esc(copyValuationNote(cp))}" class="${tone(knownCopyPnl(cp), 0, 0)}">${copyPnl(cp)}</strong></article>`;
 }
 
+// 1.34: variant A — result, wins, last 24 hours, in play, fall; what needs attention; open bets; who brought; by day
+const summaries = new WeakMap();
 async function overviewTab(host, d, main, update = false) {
   const $ = (selector, root = host) => root.querySelector(selector);
-  const a = d.account;
-  const win = ["1w", "1m", "all"].includes(route().q.get("w")) ? route().q.get("w") : "1m";
-  patchHTML(host, `<div class="ap2-grid">
-    <section class="card ap2-curve"><div class="ap2-head"><h2>Капитал автопилота</h2>
-        <div class="seg">${[["1w", "7Д"], ["1m", "1М"], ["all", "Всё"]].map(([k, l]) => `<a href="${withQuery({ w: k === "1m" ? null : k })}" class="${win === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div></div>
-      <div id="ap-curve"><div class="sk-rows"></div></div>
-      <div class="ap2-money">${moneyBar(a)}<div class="ap-wallet-actions"><button class="btn btn-sm" id="ap-transfer">${icon("arrow", 14)} Перевести</button>
-        <button class="btn btn-sm" data-deposit data-account="${a.id}">${icon("plus", 14)} Пополнить</button>
-        <button class="btn btn-sm" data-withdraw data-account="${a.id}">${icon("bank", 14)} Вывести</button></div></div></section>
-    <section class="card ap2-day"><div class="ap2-head"><h2>За сутки</h2><a class="small" href="${withQuery({ tab: "decisions" })}">Все решения ${icon("right", 12)}</a></div>
-      <div id="ap-digest"><div class="sk-line"></div><div class="sk-line"></div><div class="sk-line"></div></div>
-      <div class="ap2-head"><h3>Сигналы за неделю</h3><a class="small" href="${withQuery({ tab: "trades" })}">Сделки ${icon("right", 12)}</a></div>
-      <div id="ap-funnel"></div></section>
-    <section class="card ap2-contrib"><div class="ap2-head"><h2>Вклад игроков</h2><span class="muted small">результат копий за всё время</span></div>
-      ${contributions([...d.players.active, ...(d.players.retired || [])], lifetimeCopies)}</section>
-    </div>`, { preserve: update ? ["#ap-curve", "#ap-digest", "#ap-funnel"] : [] });
-  $("#ap-transfer").onclick = () => transferDialog(a, () => refreshPage(main));
   const scope = pageScope(host);
-  const [hist, log, events] = await Promise.all([
-    api(`/api/account/history?id=${a.id}&window=${win}`, undefined, { signal: scope.signal }).catch(() => []),
-    api("/api/autopilot/log", undefined, { signal: scope.signal }).catch(() => []),
-    api("/api/autopilot/events", undefined, { signal: scope.signal }).catch(() => []),
-  ]);
-  if (!scope.active()) return;
-  const now = Date.now() / 1000;
-  const cw = $("#ap-curve").clientWidth || 640;
-  patchHTML($("#ap-curve"), equitySvg(hist, log, { width: Math.max(300, Math.min(900, cw)), height: cw < 500 ? 200 : 230 }));
-  patchHTML($("#ap-digest"), digest(signalStats(events, now - 86400), log.filter((r) => r.at >= now - 86400), d));
-  const week = signalStats(events, now - 7 * 86400);
-  patchHTML($("#ap-funnel"), week.total ? funnel(week) + reasonsBar(week) : '<div class="ap-empty-inline">За неделю игроки из состава не торговали.</div>');
+  const per = PERIODS.some(([k]) => k === route().q.get("p")) ? route().q.get("p") : "all";
+  if (!update) patchHTML(host, '<div class="apo"><div class="sk-block tall"></div></div>');
+  let sum;
+  try {
+    sum = await api("/api/autopilot/summary", undefined, { signal: scope.signal });
+  } catch (e) {
+    if (update || !scope.active()) throw e;
+    host.innerHTML = errorBox(e, false);
+    return;
+  }
+  if (!scope.active() || !sum) return;
+  summaries.set(host, sum);
+  const draw = (p) => {
+    patchHTML(host, `<div class="apo">${overviewTop(d, sum, p, hint)}${attentionRows(sum)}
+      <section class="card apo-open"><div class="apo-row"><h2>Открытые ставки${sum.open.length ? ` <span class="muted">· ${num(sum.open.length)}</span>` : ""}</h2>
+        <a class="small" href="${withQuery({ tab: "bets", p: null })}">Все ставки ${icon("right", 12)}</a></div>${openBets(sum, hint, { all: withQuery({ tab: "bets", p: null }) })}</section>
+      <div class="apo-two"><section class="card"><div class="apo-row"><h2>Кто принёс ${hint("Итог копий каждого игрока за всё время и его доля побед среди решённых копий.")}</h2>
+          <a class="small" href="${withQuery({ tab: "team", p: null })}">Команда ${icon("right", 12)}</a></div>${whoBrought([...d.players.active, ...(d.players.retired || [])], lifetimeCopies)}</section>
+        <section class="card"><div class="apo-row"><h2>По дням</h2><span class="muted small">${sum.daily.length} дн. · ${num(sum.daily.filter((x) => x[1] > 0).length)} в плюс</span></div>${resultDays(sum.daily)}</section></div></div>`);
+    const since = PERIODS.find(([k]) => k === p)?.[2];
+    drawResultCurve($("#apo-curve"), sum.curve, since ? sum.at - since * 86400 : null);
+  };
+  draw(per);
+  if (update) return;
+  host.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-per]");
+    if (!b || !host.contains(b)) return;
+    replaceQuery({ p: b.dataset.per === "all" ? null : b.dataset.per });
+    const latest = summaries.get(host);
+    if (latest) { sum = latest; draw(b.dataset.per); }
+  }, { signal: scope.signal });
+  const ro = new ResizeObserver(() => {
+    const p = PERIODS.some(([k]) => k === route().q.get("p")) ? route().q.get("p") : "all";
+    const since = PERIODS.find(([k]) => k === p)?.[2], latest = summaries.get(host);
+    if (latest) drawResultCurve($("#apo-curve"), latest.curve, since ? latest.at - since * 86400 : null);
+  });
+  ro.observe(host);
+  scope.onDispose(() => ro.disconnect());
 }
 
 function teamTab(host, d, main, update = false) {
@@ -255,41 +268,12 @@ function teamTab(host, d, main, update = false) {
 function tradesTab(host, d, main, update = false) {
   const $ = (selector, root = host) => root.querySelector(selector);
   const old = route().q.get("tab");
-  const view = route().q.get("view") === "positions" || old === "bets" ? "positions" : "signals";
+  const view = route().q.get("view") === "copies" || route().q.get("view") === "signals" || old === "activity" ? "signals" : "positions";
   patchHTML(host, `<div class="ap-subnav ap-subnav-slim">
-    <div class="seg"><a href="${withQuery({ tab: "trades", view: null, status: null })}" class="${view === "signals" ? "cur" : ""}">Сигналы</a>
-      <a href="${withQuery({ tab: "trades", view: "positions", status: null })}" class="${view === "positions" ? "cur" : ""}">Позиции</a></div></div>
+    <div class="seg"><a href="${withQuery({ tab: "bets", view: null, status: null })}" class="${view === "positions" ? "cur" : ""}">Ставки</a>
+      <a href="${withQuery({ tab: "bets", view: "copies", status: null })}" class="${view === "signals" ? "cur" : ""}">Копии сделок</a></div></div>
     <div id="ap-trades-view"></div>`, { preserve: update ? ["#ap-trades-view"] : [] });
   return (view === "positions" ? betsTab : activityTab)($("#ap-trades-view"), d, main, update);
-}
-
-function analyticsTab(host, d, main, update = false) {
-  const $ = (selector, root = host) => root.querySelector(selector);
-  const st = d.stats, a = d.account;
-  patchHTML(host, `<div class="ap-analytics-strip">
-      <article class="card"><span>За всё время</span><b class="${tone(a.profit, 0.0001, 0)}">${signedUsd(a.profit || 0)}</b><small>закрытые копии и оценка открытых</small></article>
-      <article class="card"><span>Копий в плюс</span><b>${st.closed ? `${num(st.wins)} из ${num(st.closed)}` : "—"}</b><small>${st.closed ? p100(st.wr) + " решённых копий" : "ждём первые результаты"}</small></article>
-      <article class="card"><span>Открыто сейчас</span><b>${num(st.open)}</b><small>${usd(a.positions)} по рынку${st.waiting ? ` · ${num(st.waiting)} ждут цену` : ""}</small></article></div>
-    <section class="card"><div class="ap2-head"><h2>Результат по дням</h2><span class="muted small">последние 30 дней</span></div><div id="ap-days"><div class="sk-rows"></div></div></section>
-    <section class="card"><div class="ap2-head"><h2>Вклад игроков</h2><span class="muted small">результат копий за всё время</span></div>${contributions([...d.players.active, ...(d.players.retired || [])], lifetimeCopies)}</section>
-    <section class="card"><div class="ap2-head"><h2>Сравнение</h2><span class="muted small">доходность на ставку</span></div><div id="ap-bench-cmp"><div class="sk-line"></div></div></section>
-    <details class="card ap-bt-wrap"><summary><b>Проверка правил на истории</b> <span class="muted small">приближённая, не прогноз</span></summary><div id="ap-analytics-body"></div></details>`, { preserve: update ? ["#ap-days", "#ap-analytics-body"] : [] });
-  if (update) return;
-  api(`/api/account/history?id=${a.id}&window=1m`, undefined, { signal: pageScope(host).signal }).then((pts) => {
-    if (pageScope(host).active()) patchHTML($("#ap-days"), dayBars(pts));
-  }).catch(() => patchHTML($("#ap-days"), '<div class="ap-empty-inline">История счёта недоступна.</div>'));
-  api("/api/autopilot/backtest", undefined, { signal: pageScope(host).signal }).then(({ result: r }) => {
-    if (!pageScope(host).active()) return;
-    const mine = st.closed ? (st.roi ?? null) : null;
-    const items = [["Ваши копии", mine, st.closed ? `${num(st.closed)} решённых` : "ждём первые результаты"],
-      ["Состав по правилам", r?.roster?.bets ? r.roster.roi : null, r?.roster?.bets ? `${num(r.roster.bets)} ставок на истории` : "нет данных"],
-      ["Копировать всех кандидатов", r?.baseline?.bets ? r.baseline.roi : null, r?.baseline?.bets ? `${num(r.baseline.bets)} ставок на истории` : "нет данных"],
-      ["Ничего не делать", 0, "деньги лежат"]];
-    const m = Math.max(0.01, ...items.map(([, v]) => Math.abs(v || 0)));
-    patchHTML($("#ap-bench-cmp"), `<div class="ap-cmp">${items.map(([l, v, n]) => `<div><span>${l}<small>${n}</small></span><span class="neg">${v != null && v < 0 ? `<i style="width:${((-v / m) * 100).toFixed(0)}%"></i>` : ""}</span><span class="pos">${v != null && v > 0 ? `<i style="width:${((v / m) * 100).toFixed(0)}%"></i>` : ""}</span><b class="${tone(v, 0.0001, 0)}">${v == null ? "—" : sp100(v)}</b></div>`).join("")}</div>
-      <p class="muted small">История — приближённая проверка правил и завышена (кандидаты взяты из сегодняшних рейтингов). Решает работа на виртуальных деньгах.</p>`);
-  }).catch(() => patchHTML($("#ap-bench-cmp"), '<div class="ap-empty-inline">Проверка на истории ещё не считалась.</div>'));
-  $(".ap-bt-wrap").addEventListener("toggle", (e) => { if (e.target.open && !$("#ap-analytics-body").childElementCount) historyTab($("#ap-analytics-body"), d); });
 }
 
 // ------------------------------------------------------------------ decisions
@@ -329,10 +313,32 @@ function settingsTab(host, d, main, update = false) {
       ${item("swap", "Удержание", s.retention_mode === "legacy" ? "Прежние правила" : "Результат собственных копий", s.retention_mode === "legacy" ? `Серия ${s.loss_streak} проигрышей и доля побед могут вызвать замену` : `До порога — наблюдение и снижение доли; возврат ${num(s.profit_giveback_pct)}% значимой прибыли → пауза покупок`)}
       ${item("shield", "Общая просадка", `До ${num(s.max_portfolio_drawdown_pct)}%`, "От пика капитала без учёта пополнений и выводов; превышение останавливает покупки")}</div>`, { preserve: update ? [] : [] });
   $("#ap-settings-page").onclick = () => settingsDialog(d, () => refreshPage(main));
+  if (!update) rulesCheck(host.appendChild(document.createElement("div")), d);
   host.querySelectorAll("[data-set-open]").forEach((b) => b.onclick = () => {
     settingsDialog(d, () => refreshPage(main));
     document.querySelector(`dialog[open] [data-set-tab="${b.dataset.setOpen}"]`)?.click();
   });
+}
+
+// 1.34: how the rules would have done on history, against copying everyone and doing nothing (was «Результаты»)
+function rulesCheck(host, d) {
+  const $ = (selector, root = host) => root.querySelector(selector);
+  const st = d.stats;
+  host.className = "ap-rules-check";
+  host.innerHTML = `<section class="card"><div class="ap2-head"><h2>Сравнение</h2><span class="muted small">доходность на ставку</span></div><div id="ap-bench-cmp"><div class="sk-line"></div></div></section>
+    <details class="card ap-bt-wrap"><summary><b>Проверка правил на истории</b> <span class="muted small">приближённая, не прогноз</span></summary><div id="ap-analytics-body"></div></details>`;
+  api("/api/autopilot/backtest", undefined, { signal: pageScope(host).signal }).then(({ result: r }) => {
+    if (!pageScope(host).active()) return;
+    const mine = st.closed ? (st.roi ?? null) : null;
+    const items = [["Ваши копии", mine, st.closed ? `${num(st.closed)} решённых` : "ждём первые результаты"],
+      ["Состав по правилам", r?.roster?.bets ? r.roster.roi : null, r?.roster?.bets ? `${num(r.roster.bets)} ставок на истории` : "нет данных"],
+      ["Копировать всех кандидатов", r?.baseline?.bets ? r.baseline.roi : null, r?.baseline?.bets ? `${num(r.baseline.bets)} ставок на истории` : "нет данных"],
+      ["Ничего не делать", 0, "деньги лежат"]];
+    const m = Math.max(0.01, ...items.map(([, v]) => Math.abs(v || 0)));
+    patchHTML($("#ap-bench-cmp"), `<div class="ap-cmp">${items.map(([l, v, n]) => `<div><span>${l}<small>${n}</small></span><span class="neg">${v != null && v < 0 ? `<i style="width:${((-v / m) * 100).toFixed(0)}%"></i>` : ""}</span><span class="pos">${v != null && v > 0 ? `<i style="width:${((v / m) * 100).toFixed(0)}%"></i>` : ""}</span><b class="${tone(v, 0.0001, 0)}">${v == null ? "—" : sp100(v)}</b></div>`).join("")}</div>
+      <p class="muted small">История — приближённая проверка правил и завышена (кандидаты взяты из сегодняшних рейтингов). Решает работа на виртуальных деньгах.</p>`);
+  }).catch(() => patchHTML($("#ap-bench-cmp"), '<div class="ap-empty-inline">Проверка на истории ещё не считалась.</div>'));
+  $(".ap-bt-wrap").addEventListener("toggle", (e) => { if (e.target.open && !$("#ap-analytics-body").childElementCount) historyTab($("#ap-analytics-body"), d); });
 }
 
 // ------------------------------------------------------------------ first run
@@ -975,10 +981,10 @@ async function candidatesTab(host, d, main, update = false) {
 async function betsTab(host, d, main, update = false) {
   const $ = (selector, root = host) => root.querySelector(selector);
   const q = route().q;
-  const status = ["open", "closed"].includes(q.get("status")) ? q.get("status") : "";
-  patchHTML(host, `<div class="filters-row"><div class="seg">${[["", "Все"], ["open", "Открытые"], ["closed", "Закрытые"]].map(([k, l]) =>
-    `<a href="${withQuery({ status: k || null })}" class="${status === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div>
-    <span class="muted small">Стоимость — по цене рынка сейчас, под ней — результат. Выплата при выигрыше — сколько вернётся, если исход сыграет. Нажмите на строку — подробности.</span></div>
+  const status = ["all", "closed"].includes(q.get("status")) ? (q.get("status") === "all" ? "" : "closed") : "open";
+  patchHTML(host, `<div class="filters-row"><div class="seg">${[["open", "Открытые"], ["closed", "Закрытые"], ["", "Все"]].map(([k, l]) =>
+    `<a href="${withQuery({ status: k === "open" ? null : k || "all" })}" class="${status === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div>
+    <span class="muted small">Нажмите на строку — подробности и продажа.</span></div>
     <div class="tablewrap" id="b-table"><div class="sk-block tall"></div></div>`, { preserve: update ? [".filters-row", "#b-table"] : [] });
   try {
     const rows = await api("/api/autopilot/bets?status=" + status);

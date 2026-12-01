@@ -98,6 +98,16 @@ async function exercise(name, browserType, viewport, mobile) {
       case "/api/watchlist": case "/api/hot": return [];
       case "/api/notifications": return { rows: [], unread: 0 };
       case "/api/autopilot": return pilot();
+      case "/api/autopilot/backtest": return { result: null };
+      case "/api/autopilot/summary": {
+        const period = (total, closed, wins) => ({ total, pct: total / 2000, closed, wins, wr: closed ? wins / closed : null });
+        return { profit: 100, equity: 2000, at: now, periods: { all: period(100, 20, 12), "30d": period(60, 10, 6), "7d": period(20, 4, 3), "1d": period(5, 1, 1) },
+          curve: Array.from({ length: 48 }, (_, i) => [now - (47 - i) * 3600, i * 2]), daily: Array.from({ length: 7 }, (_, i) => [now - (6 - i) * 86400, i % 3 ? 4 : -2]),
+          open: Array.from({ length: 3 }, (_, i) => ({ token_id: "fixture-" + i, condition_id: "c" + i, title: `Копия на тестовый рынок ${i + 1}`, outcome: "Yes",
+            event_slug: "fixture-" + i, image: "", wallet: wallet(i + 1), player: `Игрок ${i + 1}`, cost: 10, bought: 20, shares: 20, entry: .5, price: .6,
+            value: 12, result: 2, end: now + (i + 1) * 43200, leader_out: i === 2 })),
+          attention: [{ kind: "soon", title: "Копия на тестовый рынок 1", event_slug: "fixture-0", payout: 20, end: now + 43200 }] };
+      }
       case "/api/autopilot/log": return Array.from({ length: 6 }, (_, i) => ({ kind: "review", text: `Проверка команды ${i + 1}`, at: now - i * 60 }));
       case "/api/autopilot/events": return events;
       case "/api/autopilot/candidates": {

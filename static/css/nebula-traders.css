@@ -64,14 +64,14 @@
   .tr-table .tr-who { grid-area: who; }
   .tr-table .tr-res { grid-area: res; text-align: right; }
   .tr-table .tr-res .lb-bar { width: 72px; }
-  .tr-table td[data-label="15 дней"] { grid-area: d15; text-align: left; }
-  .tr-table td[data-label="Выигрыши"] { grid-area: win; text-align: left; }
-  .tr-table td[data-label="Оценка"] { grid-area: score; text-align: right; }
+  .tr-table td[data-label="ROI"] { grid-area: d15; text-align: left; }
+  .tr-table td[data-label="Победы"] { grid-area: win; text-align: left; }
+  .tr-table td[data-label="Последняя"] { grid-area: score; text-align: right; }
   /* the three figures under the name start on one line, whatever their height */
-  .tr-table td[data-label="15 дней"], .tr-table td[data-label="Выигрыши"], .tr-table td[data-label="Оценка"] { align-self: start; }
-  .tr-table td[data-label="В игре"], .tr-table .w-star { display: none !important; }
+  .tr-table td[data-label="ROI"], .tr-table td[data-label="Победы"], .tr-table td[data-label="Последняя"] { align-self: start; }
+  .tr-table td[data-label="Объём"], .tr-table .w-star { display: none !important; }
   .tr-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 11px; display: block; margin-bottom: 3px; }
-  .tr-table td[data-label="Результат"]::before { display: none; }
+  .tr-table td[data-label="Прибыль"]::before { display: none; }
   .tr-table .tr-win small { display: none; }
   .tr-table .tr-ring { --size: 30px !important; }
   .tr-table .trader-cell b { max-width: 150px; }
@@ -199,3 +199,19 @@
   .tp-bar-row .search-mini input { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .tr-ring .arc { transition: none; } }
+
+/* 1.34.0: a «?» beside a sortable heading; the period switch; the note under the rating */
+.tr-table th .th-in { display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.tr-period a { white-space: nowrap; }
+.tr-foot { margin: 8px 14px 0; }
+@media (max-width: 760px) { .tr-controls .tr-period { width: 100%; display: flex; } .tr-controls .tr-period a { flex: 1; justify-content: center; text-align: center; } }
+/* 1.34.0: the trader's own statistics — three cards under the four figures */
+.tp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tp-stats section { padding: 14px; border-radius: 16px; background: var(--well); border: 1px solid var(--border); }
+.tp-stats h3 { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); font-weight: 650; }
+.tp-stats dl { margin: 0; display: grid; gap: 7px; }
+.tp-stats dl div { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13.5px; }
+.tp-stats dt { color: var(--text2); display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.tp-stats dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 900px) { .tp-stats { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .tr-table td[data-label="Победы"] small { display: none; } }

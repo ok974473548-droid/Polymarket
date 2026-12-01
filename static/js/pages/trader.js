@@ -7,7 +7,7 @@
 //   Стоит сейчас — what they are worth at the current price
 //   При выигрыше — what they pay if the outcome wins ($1 a share) and how many times the stake that is
 //   Получено / Итог — for a closed bet: what came back, and the difference to the stake
-import { modal } from "../core.js";
+import { modal, hint, agoHtml } from "../core.js";
 import { $, ago, api, avatar, CATEGORY_NAMES, cents, compact, dateTime, errorBox, esc, go, icon, num, route, short, signedUsd, starBtn,
   state, tagChips, thumb, toast, unwrap, usd, withQuery, shares as fmtShares, pageScope, minibar } from "../core.js";
 import { lineChart } from "../chart.js";
@@ -70,12 +70,7 @@ function hero(main, d) {
   const inPlay = d.networth ?? s.networth;
   const tags = (s.tags || []).slice(0, 3);
   const streak = s.streak;
-  const facts = [
-    d.profile?.volume != null ? ["Оборот", compact(d.profile.volume), "Сумма всех покупок и продаж"] : null,
-    s.cap_eff_30d != null ? ["Отдача оборота · 30 дн.", (s.cap_eff_30d >= 0 ? "+" : "") + s.cap_eff_30d.toFixed(2).replace(".", ",") + "%", "Результат за 30 дней к обороту за 30 дней"] : null,
-    streak ? ["Серия", `${Math.abs(streak)} дн. ${streak > 0 ? "в плюс" : "в минус"}`, "Дни подряд, когда результат рос или падал"] : null,
-    d.overall?.rank ? ["Место в рейтинге", "#" + num(d.overall.rank), "Место по результату за всё время на Polymarket"] : null,
-  ].filter(Boolean);
+  const ps = d.pstats, settled = ps?.all?.n;
   const html = `
     <div class="tp-id">${avatar(d.wallet, s.image, name, 64)}<div class="tp-who">
       <h1>${esc(name)}${d.overall?.rank && d.overall.rank <= 100 ? ` <span class="rank-chip">#${num(d.overall.rank)}</span>` : ""}</h1>
@@ -92,14 +87,55 @@ function hero(main, d) {
       <article class="tp-fig"><span>За 15 дней ${info("Изменение результата за последние 15 дней")}</span>
         ${ready ? (s.pnl_15d ? `<b class="${s.pnl_15d >= 0 ? "up" : "down"}">${signed(s.pnl_15d)}</b><small>${s.pct_15d != null ? `${s.pct_15d >= 0 ? "+" : ""}${s.pct_15d.toFixed(1).replace(".", ",")}% к капиталу` : "форма сейчас"}</small>` : '<b class="muted">0</b><small>за 15 дней без изменений</small>') : calc}</article>
       <article class="tp-fig tp-ringfig"><span>Выигрыши ${info("Доля ставок, закрытых в плюс")}</span>
-        ${ready && s.win_rate != null ? `<div>${ring(s.win_rate / 100, Math.round(s.win_rate) + "%", { size: 54 })}<small>${num(s.wins)} из ${num(s.positions)}${s.partial ? "+" : ""} ставок</small></div>` : calc}</article>
+        ${ready && s.win_rate != null ? `<div>${ring(s.win_rate / 100, Math.round(s.win_rate) + "%", { size: 54 })}<small>${num(s.wins)} из ${num(settled ?? s.positions)}${s.partial ? "+" : ""} решённых</small></div>` : calc}</article>
       <article class="tp-fig"><span>Сейчас в игре ${info("Сколько стоят открытые ставки по текущим ценам")}</span>
         ${inPlay > 0.5 ? `<b>${money(inPlay)}</b><small>${ready ? num(s.active) + " открытых ставок · " : ""}<a href="${withQuery({ tab: "positions", status: null })}" data-keep-scroll>смотреть</a></small>` : '<b class="muted">$0</b><small>сейчас ставок нет</small>'}</article>
     </div>
-    ${facts.length ? `<dl class="tp-facts">${facts.map(([k, v, t]) => `<div title="${esc(t)}"><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}`;
+    ${statsBlock(d)}`;
   const keep = $(".tp-verdict")?.outerHTML || "";
   patchHTML($("#pside"), html + keep, { preserve: [".tp-verdict"] });
   $("[data-compare]").onclick = () => compareDialog(d);
+}
+
+// ------------------------------------------------------------------ the trader's own statistics (1.34.0)
+// Three cards in the manner of the trader pages of Binance, Bybit and eToro: result, quality, how they play.
+const STAT_HINTS = {
+  roi: "Прибыль всех ставок к деньгам, вложенным в них. Открытые ставки — по цене рынка.",
+  pf: "Сумма выигрышей к сумме проигрышей. Больше 1 — трейдер в плюсе.",
+  dd: "Самое большое падение итога от лучшего значения до следующего дна.",
+  months: "Сколько из последних месяцев итог вырос.",
+  entry: "Средняя цена, по которой трейдер покупает исходы. Около 90¢ — ставит на почти решённое.",
+  hold: "Сколько дней в середине проходит от первой покупки до закрытия ставки.",
+};
+function statsBlock(d) {
+  const ps = d.pstats, h = d.history, s = d.stats || {}, prof = d.profile || {};
+  if (!ps && !h) return "";
+  const pct = (v) => (v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v * 100).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + "%");
+  const usd0 = (v) => (v == null ? "—" : (v < 0 ? "−" : "") + "$" + Math.abs(v).toLocaleString("ru-RU", { maximumFractionDigits: 0 }));
+  const sgn = (v) => (v == null ? "—" : (v > 0 ? "+" : "") + usd0(v));
+  const cls = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
+  const pf = s.gains && s.losses ? s.gains / Math.abs(s.losses) : null;
+  const row = (k, v, c = "", q = "") => `<div><dt>${k}${q ? " " + hint(q) : ""}</dt><dd class="${c}">${v}</dd></div>`;
+  const best = ps?.best ?? prof.biggest_win;
+  return `<div class="tp-stats" aria-label="Статистика трейдера">
+    <section><h3>Результат</h3><dl>
+      ${row("ROI · всё время", pct(ps?.roi_all), cls(ps?.roi_all), STAT_HINTS.roi)}
+      ${row("Лучшая ставка", sgn(best), cls(best))}
+      ${row("Худшая ставка", sgn(ps?.worst), cls(ps?.worst))}
+      ${row("Объём · всё время", prof.volume != null ? compact(prof.volume) : "—")}
+      ${d.overall?.rank ? row("Место в рейтинге", "#" + num(d.overall.rank)) : ""}</dl></section>
+    <section><h3>Качество</h3><dl>
+      ${row("Победы", ps?.all?.n ? `${Math.round(ps.all.wins / ps.all.n * 100)}% · ${num(ps.all.wins)} из ${num(ps.all.n)}` : "—")}
+      ${row("Выигрыш к проигрышу", pf == null ? "—" : "×" + pf.toLocaleString("ru-RU", { maximumFractionDigits: 2 }), pf == null ? "" : pf >= 1 ? "up" : "down", STAT_HINTS.pf)}
+      ${row("Макс. спад", h?.max_dd == null ? "—" : usd0(h.max_dd), h?.max_dd < 0 ? "down" : "", STAT_HINTS.dd)}
+      ${row("Месяцев в плюс", h?.months ? `${num(h.months_up)} из ${num(h.months)}` : "—", "", STAT_HINTS.months)}
+      ${row("Средняя цена входа", ps?.avg_entry == null ? "—" : Math.round(ps.avg_entry * 100) + "¢", "", STAT_HINTS.entry)}</dl></section>
+    <section><h3>Как играет</h3><dl>
+      ${row("Ставок в неделю", ps?.per_week == null ? "—" : "≈ " + num(ps.per_week, ps.per_week < 10 ? 1 : 0))}
+      ${row("Средняя ставка", ps?.avg_bet == null ? "—" : usd0(ps.avg_bet))}
+      ${row("Держит ставку", ps?.hold_days == null ? "—" : "≈ " + num(ps.hold_days, ps.hold_days < 3 ? 1 : 0) + " дн.", "", STAT_HINTS.hold)}
+      ${row("Последняя сделка", ps?.last ? agoHtml(ps.last) : "—")}
+      ${s.join_date || prof.join_date ? row("На Polymarket с", new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format((s.join_date || prof.join_date) * 1000)) : ""}</dl></section></div>`;
 }
 
 // ------------------------------------------------------------------ Nebula's verdict on copying

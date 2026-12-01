@@ -1,7 +1,7 @@
 // Autopilot 2 (1.29.0): the pieces of the redesigned section. The bridge sits above every tab and answers
 // "how much, what now, is it safe"; the overview draws the capital curve with the autopilot's decisions on it,
 // the last day in four lines, the funnel of signals and each player's share of the result.
-import { api, avatar, cents, dateTime, esc, icon, num, short, signedUsd, usd, withQuery } from "../core.js";
+import { api, avatar, cents, dateTime, esc, icon, num, short, signedUsd, thumb, usd, withQuery, yesNo } from "../core.js";
 
 const playerName = (p) => p.name || short(p.wallet);
 const DAY = 86400;
@@ -11,24 +11,14 @@ const signed = (v) => (v >= 0 ? "+" : "−") + money(Math.abs(v));
 // ------------------------------------------------------------------ bridge
 export function bridge(d) {
   const a = d.account, r = d.risk || {};
-  const dd = r.updated && !r.data_paused ? r.drawdown_pct || 0 : null;
-  const share = dd == null || !r.limit_pct ? 0 : Math.min(1, dd / r.limit_pct);
-  const color = share < 0.6 ? "#5ee7a0" : share < 0.85 ? "#f5c96a" : "#ff7186";
-  const len = 2 * Math.PI * 10;
   const playing = d.players.active.length;
   const state = !d.enabled ? ["off", "Выключен · новые копии не делаются"]
     : r.buy_paused ? ["wait", "Покупки на паузе · сопровождает открытые"]
-    : ["live", `Работает · копирует ${playing} ${playing % 10 === 1 && playing !== 11 ? "игрока" : "игроков"}`];
+    : ["live", `Включён · ${playing} ${playing % 10 === 1 && playing % 100 !== 11 ? "игрок" : playing % 10 >= 2 && playing % 10 <= 4 && (playing % 100 < 10 || playing % 100 >= 20) ? "игрока" : "игроков"}`];
   return `<section class="ap-bridge ${d.enabled ? "beam-on" : ""}"><i class="ap-beam" aria-hidden="true"></i>
     <span class="apb-orb">${icon("pilot", 22)}</span>
-    <div class="apb-main"><h1>Автопилот</h1><span class="apb-state"><span class="dot ${state[0]}"></span><span class="ap-eyebrow">${state[1]}</span></span>
-      <b data-roll="${esc(usd(a.total))}" data-head-figure>${usd(a.total)}</b></div>
-    <div class="apb-kvs"><div class="apb-kv"><span>Сегодня</span><b class="${(a.day_change || 0) >= 0 ? "up" : "down"}">${signedUsd(a.day_change || 0)}</b></div>
-    <div class="apb-kv apb-x"><span>За всё время</span><b class="${(a.profit || 0) >= 0 ? "up" : "down"}">${signedUsd(a.profit || 0)}</b></div>
-    <div class="apb-kv apb-x" title="${esc(r.definition || "Падение капитала от пика без учёта пополнений и выводов")}"><span>Просадка</span>
-      <b class="apb-risk"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="3.5"/>
-        <circle cx="12" cy="12" r="10" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - share)).toFixed(1)}" transform="rotate(-90 12 12)"/></svg>
-        ${dd == null ? "ждём оценку" : `${num(dd, 1)}% из ${num(r.limit_pct)}%`}</b></div></div>
+    <div class="apb-main"><h1>Автопилот</h1><span class="apb-state"><span class="dot ${state[0]}"></span><span class="ap-eyebrow">${state[1]}</span></span></div>
+    <div class="apb-cap"><span>Капитал</span><b data-roll="${esc(usd(a.total))}">${usd(a.total)}</b></div>
     <div class="ap-controls"><label class="toggle ap-switch"><input type="checkbox" id="ap-on" ${d.enabled ? "checked" : ""}><span></span><b>${d.enabled ? "Работает" : "Выключен"}</b></label>
       <button class="btn btn-sm" id="ap-settings" aria-label="Настроить">${icon("sliders", 15)}<span class="apb-lbl"> Настроить</span></button></div></section>`;
 }
@@ -101,7 +91,7 @@ export function signalStats(rows, since = 0) {
 export function reasonsBar(st, { link = true } = {}) {
   const items = [...st.reasons.entries()].sort((a, b) => b[1].n - a[1].n);
   if (!items.length) return '<p class="muted small">Пропусков нет.</p>';
-  return `<div class="ap-reasons" role="list">${items.map(([k, v]) => `<${link ? "a" : "span"} role="listitem" ${link ? `href="${withQuery({ tab: "trades", view: null, status: "skipped", reason: k })}"` : ""} style="flex:${v.n};background:${v.color}" data-tip="${esc(k)}: ${num(v.n)}"></${link ? "a" : "span"}>`).join("")}</div>
+  return `<div class="ap-reasons" role="list">${items.map(([k, v]) => `<${link ? "a" : "span"} role="listitem" ${link ? `href="${withQuery({ tab: "bets", view: "copies", status: "skipped", reason: k })}"` : ""} style="flex:${v.n};background:${v.color}" data-tip="${esc(k)}: ${num(v.n)}"></${link ? "a" : "span"}>`).join("")}</div>
     <div class="ap-legend">${items.map(([k, v]) => `<span><em style="background:${v.color}"></em>${esc(k)} · ${num(v.n)}</span>`).join("")}</div>`;
 }
 export function funnel(st) {
@@ -239,4 +229,137 @@ export function delayHistogram(rows) {
   const sorted = d.slice().sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)];
   return `<div class="ap-delay"><span class="muted small">Задержка копии</span><div class="ap-hist">${counts.map((c, i) => `<i style="height:${((c / m) * 100).toFixed(0)}%" data-tip="${labels[i]}: ${c}" class="${med < edges[i] && (i === 0 || med >= edges[i - 1]) ? "med" : ""}"></i>`).join("")}</div>
     <span class="small">медиана <b>${med < 10 ? med.toFixed(1).replace(".", ",") : Math.round(med)} с</b> · ${num(d.length)} копий</span></div>`;
+}
+
+// ------------------------------------------------------------------ overview, variant A (1.34)
+// Five figures (result, wins, last 24 h, in play, fall), what needs attention, the open bets, who brought the result,
+// the result by day. Every figure has one short name; how it is counted sits under «?».
+export const PERIODS = [["all", "Всё", null], ["30d", "30 дн.", 30], ["7d", "7 дн.", 7], ["1d", "Сутки", 1]];
+const pct = (v, d = 1) => (v == null || !isFinite(v) ? "" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v * 100).toFixed(d).replace(".", ",") + "%");
+const tone = (v) => (v > 0.005 ? "up" : v < -0.005 ? "down" : "");
+const cent = (p) => (p == null ? "—" : Math.round(p * 100) + "¢");
+const untilText = (end, now) => {
+  if (!end) return "—";
+  const d = (end - now) / DAY;
+  return d < 0 ? "решается" : d < 1 ? "сегодня" : d < 2 ? "завтра" : d < 60 ? `${Math.round(d)} дн.` : `${Math.round(d / 30)} мес.`;
+};
+export const HINTS = {
+  total: "Итог — закрытые копии плюс открытые по цене рынка, комиссии уже вычтены. Пополнения, выводы и переводы не входят. Процент — к внесённым деньгам (за всё время) или к капиталу на начало периода.",
+  wins: "Доля решённых копий, закрытых в плюс, за выбранный период. Открытые не считаются, пока цена не зафиксирована.",
+  day: "Изменение итога за последние 24 часа: закрытые копии и изменение цены открытых.",
+  play: "Сколько стоят открытые ставки сейчас — это и наибольшая возможная потеря. «Можно получить» — выплата, если сыграют все: $1 за акцию.",
+  fall: "Насколько капитал опустился от лучшего значения. На пределе автопилот приостанавливает покупки; продажи и погашения продолжаются.",
+  now: "Стоимость ставки по цене рынка; ниже — сколько это к поставленному.",
+  pay: "Сколько придёт, если исход сыграет: $1 за каждую акцию.",
+  who: "Итог копий каждого игрока за всё время и его доля побед среди решённых копий.",
+};
+
+function winRing(wr) {
+  const C = 2 * Math.PI * 19, v = wr == null ? 0 : wr;
+  const col = wr == null ? "rgba(255,255,255,.2)" : wr >= 0.55 ? "var(--green)" : wr >= 0.45 ? "var(--gold)" : "var(--red)";
+  return `<svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="19" fill="none" stroke="rgba(255,255,255,.09)" stroke-width="5"/>
+    <circle cx="23" cy="23" r="19" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - v)).toFixed(1)}" transform="rotate(-90 23 23)"/></svg>`;
+}
+
+/** The figures part of the overview for one period; `hint` makes a «?» (core.js). */
+export function overviewTop(d, sum, per, hint) {
+  const p = sum.periods[per] || sum.periods.all, a = d.account, r = d.risk || {};
+  const openValue = sum.open.reduce((s, b) => s + (b.value ?? b.cost * (b.shares / (b.bought || 1))), 0);
+  const payout = sum.open.reduce((s, b) => s + (b.shares || 0), 0);
+  const openResult = sum.open.reduce((s, b) => s + (b.result ?? 0), 0);
+  const total = per === "all" ? sum.profit : p.total;
+  const dd = r.updated && !r.data_paused ? r.drawdown_pct || 0 : null, limit = r.limit_pct || 0;
+  const share = dd == null || !limit ? 0 : Math.min(1, dd / limit);
+  const day = sum.periods["1d"];
+  return `<div class="apo-hero">
+    <section class="card apo-total"><div class="apo-row"><span class="apo-lbl">Итог ${hint(HINTS.total)}</span>
+        <div class="apo-per" role="group" aria-label="Период">${PERIODS.map(([k, l]) => `<button type="button" data-per="${k}" class="${k === per ? "on" : ""}" aria-pressed="${k === per}">${l}</button>`).join("")}</div></div>
+      <div class="apo-big ${tone(total)}" data-head-figure>${signedUsd(total)}</div>
+      <div class="apo-sub">${p.pct != null ? `<b class="${tone(p.pct)}">${pct(p.pct)}</b> ${per === "all" ? "к внесённому" : "к капиталу"} · ` : ""}${per === "all"
+        ? `закрыто <b>${signedUsd(total - openResult)}</b> · открыто <b class="${tone(openResult)}">${signedUsd(openResult)}</b>`
+        : `за ${PERIODS.find((x) => x[0] === per)[1].replace("Сутки", "сутки")}`}</div>
+      <div class="apo-curve" id="apo-curve"><svg aria-label="Итог за период"></svg></div></section>
+    <div class="apo-tiles">
+      <section class="card apo-tile"><span class="apo-lbl">Победы ${hint(HINTS.wins)}</span>
+        <div class="apo-ring">${winRing(p.wr)}<div><b class="apo-v">${p.wr == null ? "—" : Math.round(p.wr * 100) + "%"}</b><small>${p.closed ? `${num(p.wins)} из ${num(p.closed)} решённых` : "решённых копий нет"}</small></div></div></section>
+      <section class="card apo-tile"><span class="apo-lbl">За сутки ${hint(HINTS.day)}</span>
+        <b class="apo-v ${tone(a.day_change || 0)}">${signedUsd(a.day_change || 0)}</b><small>${day.closed ? `закрыто ${num(day.closed)}, в плюс ${num(day.wins)}` : "копии не закрывались"}</small></section>
+      <section class="card apo-tile"><span class="apo-lbl">В игре ${hint(HINTS.play)}</span>
+        <b class="apo-v">${usd(openValue, openValue >= 1000 ? 0 : 2)}</b><small>${sum.open.length ? `${num(sum.open.length)} ${sum.open.length % 10 === 1 && sum.open.length % 100 !== 11 ? "ставка" : sum.open.length % 10 >= 2 && sum.open.length % 10 <= 4 && (sum.open.length % 100 < 10 || sum.open.length % 100 >= 20) ? "ставки" : "ставок"} · можно получить ${usd(payout, 0)}` : "открытых ставок нет"}</small></section>
+      <section class="card apo-tile"><span class="apo-lbl">Спад ${hint(HINTS.fall)}</span>
+        <b class="apo-v">${dd == null ? "—" : num(dd, 1) + "%"}</b><div class="apo-meter"><i style="width:${(share * 100).toFixed(0)}%;background:${share < 0.6 ? "var(--green)" : share < 0.85 ? "var(--gold)" : "var(--red)"}"></i></div>
+        <small>${dd == null ? "ждём оценку капитала" : `предел ${num(limit)}%`}</small></section>
+    </div></div>`;
+}
+
+/** Things that need a decision: a player left a bet we still hold, a bet is settled today. Nothing to show — nothing drawn. */
+export function attentionRows(sum) {
+  if (!sum.attention?.length) return "";
+  return `<div class="apo-attn">${sum.attention.map((x) => x.kind === "leader_out"
+    ? `<a class="r" href="/event/${encodeURIComponent(x.event_slug)}">${icon("info", 15)}<span><b>${esc(x.player || short(x.wallet))} вышел</b> из «${esc(x.title)}» — наша копия открыта${x.result != null ? `: ${signedUsd(x.result)}` : ""}</span>${icon("right", 13)}</a>`
+    : `<a href="/event/${encodeURIComponent(x.event_slug)}">${icon("clock", 15)}<span><b>Сегодня решится</b> «${esc(x.title)}» — при выигрыше ${usd(x.payout, 0)}</span>${icon("right", 13)}</a>`).join("")}</div>`;
+}
+
+/** Open bets: market, price from entry to now, stake, value now, payout, time to settlement. */
+export function openBets(sum, hint, { limit = 8, all = "" } = {}) {
+  const rows = sum.open.slice(0, limit), now = sum.at;
+  if (!rows.length) return `<div class="ap-empty-inline">Открытых ставок нет. Новые появятся, когда игроки из состава сделают ставки.</div>`;
+  return `<div class="apo-bets" role="table" aria-label="Открытые ставки"><div class="apo-bet apo-hd" role="row"><span>Рынок</span><span>Цена</span><span class="n">Ставка</span><span class="n">Сейчас ${hint(HINTS.now)}</span><span class="n">Выплата ${hint(HINTS.pay)}</span><span class="n">Итог через</span></div>
+    ${rows.map((b) => {
+      const up = (b.price ?? b.entry) >= (b.entry ?? 0), lo = Math.min(b.entry ?? 0, b.price ?? 0), hi = Math.max(b.entry ?? 0, b.price ?? 0);
+      const until = untilText(b.end, now), soon = b.end && b.end - now < DAY;
+      return `<div class="apo-bet" role="row" data-key="${esc(b.token_id)}">
+      <a class="apo-m" href="/event/${encodeURIComponent(b.event_slug)}">${thumb(b.image, 34)}
+        <span><b>${esc(b.title)}</b><small><span class="apo-oc ${/^(no|нет)$/i.test(b.outcome) ? "no" : "yes"}">${esc(yesNo(b.outcome))}</span>${esc(b.player || short(b.wallet))}${b.leader_out ? '<span class="apo-flag">игрок вышел</span>' : ""}</small></span></a>
+      <span class="apo-pr">${cent(b.entry)} → ${cent(b.price)}<span class="apo-trk"><em style="left:${(lo * 100).toFixed(1)}%;width:${((hi - lo) * 100).toFixed(1)}%" class="${up ? "u" : "d"}"></em></span></span>
+      <span class="n apo-stake">${usd(b.cost)}</span>
+      <span class="n"><b>${b.value == null ? "—" : usd(b.value)}</b><small class="${tone(b.result || 0)}">${b.result == null ? "" : signedUsd(b.result)}</small></span>
+      <span class="n apo-pay">${usd(b.shares)}</span>
+      <span class="n apo-until ${soon ? "soon" : ""}">${until}</span>
+      <span class="apo-mob"><span>выплата ${usd(b.shares)}</span><span class="${soon ? "soon" : ""}">итог через ${until}</span></span></div>`;
+    }).join("")}${sum.open.length > limit ? `<a class="apo-more" href="${all}">Все ставки · ${num(sum.open.length)} ${icon("right", 12)}</a>` : ""}</div>`;
+}
+
+/** Who brought the result: each player's copies over all time, with their share of wins. */
+export function whoBrought(players, copiesOf) {
+  const rows = players.map((c) => ({ c, cp: copiesOf(c) })).filter((x) => x.cp?.pnl != null && Math.abs(x.cp.pnl) >= 0.005).sort((a, b) => b.cp.pnl - a.cp.pnl).slice(0, 8);
+  if (!rows.length) return '<div class="ap-empty-inline">Результатов копий пока нет.</div>';
+  const m = Math.max(...rows.map((x) => Math.abs(x.cp.pnl)));
+  return `<div class="apo-who">${rows.map(({ c, cp }) => `<a href="/traders/${c.wallet}" data-key="${c.wallet}">${avatar(c.wallet, c.image, c.name, 24)}<span class="nm">${esc(playerName(c))}</span>
+    <span class="w">${cp.wr == null ? "—" : Math.round(cp.wr * 100) + "%"}</span><span class="bar"><i class="${cp.pnl >= 0 ? "u" : "d"}" style="width:${(Math.abs(cp.pnl) / m * 100).toFixed(1)}%"></i></span>
+    <b class="${cp.pnl >= 0 ? "up" : "down"}">${signedUsd(cp.pnl)}</b></a>`).join("")}</div>`;
+}
+
+/** The result by day: green up, red down from a middle line. */
+export function resultDays(daily) {
+  if (!daily?.length) return '<div class="ap-empty-inline">По дням появится после первого дня работы.</div>';
+  const mx = Math.max(0.01, ...daily.map((x) => Math.abs(x[1]))), H = 96, mid = H / 2, w = 300 / daily.length;
+  const DF = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
+  return `<svg class="apo-days" viewBox="0 0 300 ${H}" preserveAspectRatio="none" role="img" aria-label="Итог по дням"><line x1="0" x2="300" y1="${mid}" y2="${mid}" stroke="rgba(235,224,255,.18)" stroke-width="1" vector-effect="non-scaling-stroke"/>
+    ${daily.map(([t, v], i) => { const h = Math.max(1.2, Math.abs(v) / mx * (mid - 3)); return `<rect x="${(i * w + w * 0.12).toFixed(2)}" y="${(v >= 0 ? mid - h : mid).toFixed(1)}" width="${(w * 0.76).toFixed(2)}" height="${h.toFixed(1)}" rx="1" fill="${v >= 0 ? "#5ee7a0" : "#ff7186"}"><title>${DF.format(t * 1000)}: ${signedUsd(v)}</title></rect>`; }).join("")}</svg>`;
+}
+
+/** Draws the result curve of a period into the svg of #apo-curve at its real size. */
+export function drawResultCurve(host, curve, since) {
+  const svg = host?.querySelector("svg");
+  if (!svg) return;
+  let pts = since ? curve.filter((p) => p[0] >= since) : curve.slice();
+  if (since && curve.length) {
+    const before = curve.filter((p) => p[0] < since).pop();
+    if (before) pts = [[since, before[1]], ...pts];
+  }
+  const W = host.clientWidth || 600, H = host.clientHeight || 150;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  if (pts.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#9b91aa" font-size="13">Кривая появится после первых часов работы</text>`; return; }
+  const base = since ? pts[0][1] : 0, vals = pts.map((p) => p[1] - base);
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0] || t0 + 1;
+  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const x = (t) => 4 + (t - t0) / (t1 - t0 || 1) * (W - 10), y = (v) => H - 10 - (v - lo) / (hi - lo || 1) * (H - 24);
+  const path = pts.map((p, i) => (i ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(vals[i]).toFixed(1)).join(" ");
+  const last = vals[vals.length - 1], col = last >= 0 ? "#5ee7a0" : "#ff7186";
+  svg.innerHTML = `<defs><linearGradient id="apo-cg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="rgba(235,224,255,.16)" stroke-dasharray="3 4"/>
+    <path d="${path} L${x(t1).toFixed(1)} ${y(0).toFixed(1)} L${x(t0).toFixed(1)} ${y(0).toFixed(1)}Z" fill="url(#apo-cg)"/>
+    <path d="${path}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="${x(t1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="4.5" fill="${col}" stroke="#0b0712" stroke-width="2"/>`;
 }

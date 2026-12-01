@@ -409,6 +409,8 @@ MIGRATIONS = [
     ("users", "last_login", "REAL"),
     # 1.13.0: a roster player who no longer passes selection keeps the seat until replaced, but only sells are copied
     ("ap_players", "frozen", "INTEGER NOT NULL DEFAULT 0"),
+    # 1.34.0: the trader's own statistics by period (settled positions, ROI, average bet, holding time, last trade)
+    ("wallets", "pstats", "TEXT"),
 ]
 
 # Indexes for the hot queries (created after the column migrations above).

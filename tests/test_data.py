@@ -127,6 +127,19 @@ class ListingTest(unittest.TestCase):
         self.assertIsNone(traders.scout_brief(self.db, BOARD[0]["wallet"]))
 
 
+    def test_period_board_and_own_statistics_sort(self):
+        # 1.34.0: a period picks its own Polymarket board; ROI and wins come from the stored position statistics
+        for i, roi in ((3, 0.4), (8, 0.9)):
+            ps = {"month": {"n": 4, "wins": 3, "pnl": roi * 100, "cost": 100.0}, "all": {"n": 4, "wins": 3, "pnl": 1, "cost": 1}, "roi_all": roi}
+            self.db.execute("UPDATE wallets SET pstats=? WHERE wallet=?", (json.dumps(ps), BOARD[i]["wallet"]))
+        res = traders.listing(self.db, {"period": "month", "sort": "roi", "size": "10"})
+        self.assertEqual(res["period"], "month")
+        self.assertEqual([r["wallet"] for r in res["rows"][:2]], [BOARD[8]["wallet"], BOARD[3]["wallet"]])
+        self.assertEqual(res["rows"][0]["pwin"], 75.0)
+        self.assertIsNone(res["rows"][2]["roi"])
+        self.assertTrue(self.db.execute("SELECT 1 FROM board WHERE board='overall:month'").fetchone())
+
+
 class RoutesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -205,3 +218,46 @@ class RoutesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TraderStatsTest(unittest.TestCase):
+    """1.34.0: the trader's own statistics (by period, ROI, wins of settled bets, fall, months)."""
+
+    def test_position_stats_by_period_and_wins_of_settled_only(self):
+        now = 1_800_000_000
+        day = 86400
+        # closed: (pnl, last event, cost, first purchase, average price)
+        closed = {1: (10.0, now - 2 * day, 20.0, now - 3 * day, 0.4), 2: (-5.0, now - 10 * day, 15.0, now - 12 * day, 0.6),
+                  3: (8.0, now - 40 * day, 10.0, now - 50 * day, 0.5)}
+        open_rows = [{"total_cost_usdc": 30.0, "total_size": 100.0, "total_pnl": 6.0, "avg_price": 0.3, "first_entry_at": now - day, "last_event_at": now - 3600}]
+        ps = traders.position_stats(open_rows, closed, now=now)
+        self.assertEqual((ps["week"]["n"], ps["week"]["wins"]), (1, 1))
+        self.assertEqual((ps["month"]["n"], ps["month"]["wins"], ps["month"]["pnl"], ps["month"]["cost"]), (2, 1, 5.0, 35.0))
+        self.assertEqual((ps["all"]["n"], ps["all"]["wins"]), (3, 2))
+        self.assertAlmostEqual(ps["roi_all"], (13.0 + 6.0) / (45.0 + 30.0))
+        self.assertAlmostEqual(ps["avg_bet"], 75.0 / 4)
+        self.assertEqual(ps["last"], now - 3600)
+        self.assertEqual((ps["best"], ps["worst"]), (10.0, -5.0))
+        self.assertAlmostEqual(ps["avg_entry"], (0.4 * 20 + 0.6 * 15 + 0.5 * 10 + 0.3 * 30) / 75)
+        # before 1.34.0 wins were counted over open and closed positions: the open one in profit made 3 of 4 (75%);
+        # now only settled bets count: 2 of 3
+        old_rate = sum(1 for p in [10.0, -5.0, 8.0, 6.0] if p > 0) / 4 * 100
+        self.assertEqual(old_rate, 75.0)
+        self.assertAlmostEqual(ps["all"]["wins"] / ps["all"]["n"] * 100, 200 / 3)
+        fig = traders.period_figures(ps, "month")
+        self.assertAlmostEqual(fig["roi"], 5.0 / 35.0)
+        self.assertEqual(fig["pwin"], 50.0)
+
+    def test_drawdown_and_months(self):
+        t0 = 1_700_000_000
+        pts = [{"t": t0 + i * 86400 * 10, "pnl": v} for i, v in enumerate([0, 100, 60, 150, 90, 200])]
+        r = traders.drawdown_months(pts)
+        self.assertEqual(r["max_dd"], -60)  # from 150 down to 90
+        self.assertGreaterEqual(r["months"], 2)
+        self.assertEqual(traders.drawdown_months([])["max_dd"], None)
+
+    def test_position_cost_is_price_times_shares(self):
+        # a closed position on the Data API keeps total_cost_usdc of what is left (0); the stake is avg × bought shares
+        closed = {"avg_price": 0.6862, "total_size": 154812.1275, "total_cost_usdc": 0.0, "total_pnl": -106246.4794}
+        self.assertAlmostEqual(traders.position_cost(closed), 106232.08, places=1)
+        self.assertEqual(traders.position_cost({"total_cost_usdc": 12.0}), 12.0)

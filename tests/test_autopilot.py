@@ -361,6 +361,43 @@ class AutopilotTests(Base):
         with self.assertRaises(ValueError):
             autopilot.action(self.db, self.uid, star, "restore")  # already on the bench
 
+    def test_summary_periods_series_and_open_bets(self):
+        autopilot.review(self.db, self.uid)
+        leader = self.players("active")[0]
+        (status, reason, _), _, _ = self.copy_buy(leader)
+        self.assertEqual(status, "filled", reason)
+        # two old closed copies (40 and 2 days ago), one a win and one a loss
+        for days, pnl in ((40, 8.0), (2, -3.0)):
+            self.db.execute("""INSERT INTO ap_bets(user_id, account_id, wallet, token_id, condition_id, title, outcome, opened, shares, bought,
+                               cost, proceeds, status, closed, pnl) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'closed',?,?)""",
+                            (self.uid, self.aid, leader, f"old{days}", f"oc{days}", "Old", "Yes", self.now - (days + 1) * DAY, 10, 10, 5, 5 + pnl,
+                             self.now - days * DAY, pnl))
+        # the player sells the outcome we hold and our copy of the sale is skipped
+        self.db.execute("""INSERT INTO copy_events(copy_trade_id, account_id, leader, status, side, title, outcome, at)
+                           SELECT id, account_id, leader, 'skipped', 'sell', 'Will it rain?', 'Yes', ? FROM copy_trades WHERE leader=? AND account_id=?""",
+                        (self.now + 1, leader, self.aid))
+        self.now += 2
+        with patch.object(pm, "markets_by_condition", return_value={COND.lower(): {"endDate": "2030-01-01T00:00:00Z"}}):
+            s = autopilot.summary(self.db, self.uid)
+        acc = trading.summary(self.db, self.uid, self.aid)
+        self.assertAlmostEqual(s["profit"], acc["profit"], places=6)  # the same «profit» as the account: deposits are not a result
+        self.assertEqual((s["periods"]["all"]["closed"], s["periods"]["all"]["wins"]), (2, 1))
+        self.assertEqual((s["periods"]["7d"]["closed"], s["periods"]["7d"]["wins"]), (1, 0))
+        self.assertEqual(s["periods"]["1d"]["closed"], 0)
+        self.assertEqual(len(s["open"]), 1)
+        bet = s["open"][0]
+        self.assertTrue(bet["leader_out"])
+        self.assertEqual(bet["end"], pm.iso_to_ts("2030-01-01T00:00:00Z"))
+        self.assertEqual(bet["payout"], bet["shares"])
+        self.assertEqual(s["attention"][0]["kind"], "leader_out")
+        self.assertEqual(s["curve"][-1][1], round(s["profit"], 2))
+        # a deposit moves equity, never the result
+        trading.deposit(self.db, self.uid, self.aid, 300) if hasattr(trading, "deposit") else self.db.execute(
+            "UPDATE accounts SET cash=cash+300 WHERE id=?", (self.aid,))
+        with patch.object(pm, "markets_by_condition", return_value={}):
+            after = autopilot.summary(self.db, self.uid)
+        self.assertAlmostEqual(after["profit"], trading.summary(self.db, self.uid, self.aid)["profit"], places=6)
+
     def test_disable_pauses_account(self):
         autopilot.enable(self.db, self.uid, False)
         self.assertEqual(self.db.execute("SELECT paused FROM accounts WHERE id=?", (self.aid,)).fetchone()[0], 1)

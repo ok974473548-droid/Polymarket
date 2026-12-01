@@ -602,13 +602,13 @@ class IncrementalPositions(unittest.TestCase):
         fake = FakePositions(rows)
         with patch.object(pm, "positions_page", side_effect=fake):
             closed, capped = traders.closed_positions(db, w, [r for r in rows if r["status"] == "OPEN"], now=NOW_TS)
-        self.assertEqual(sorted(p for p, _ in closed.values()), [-3, 5])
+        self.assertEqual(sorted(x[0] for x in closed.values()), [-3, 5])
         rows.append(position("4", "CLOSED", NOW_TS + 50, pnl=7))
         rows[0] = position("1", "OPEN", NOW_TS + 60, pnl=6)          # bought again: no longer closed
         fake = FakePositions(rows)
         with patch.object(pm, "positions_page", side_effect=fake):
             closed, capped = traders.closed_positions(db, w, [r for r in rows if r["status"] == "OPEN"], now=NOW_TS + 100)
-        self.assertEqual(sorted(p for p, _ in closed.values()), [-3, 7])
+        self.assertEqual(sorted(x[0] for x in closed.values()), [-3, 7])
         self.assertEqual([c["start"] for c in fake.calls], [NOW_TS - traders.SYNC_MARGIN])
         with patch.object(traders, "CLOSED_CAP", 1):                 # a history capped at one position
             with patch.object(pm, "positions_page", side_effect=FakePositions(rows)):
