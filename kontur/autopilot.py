@@ -1474,6 +1474,19 @@ def result_series(db, aid, now=None):
     return out
 
 
+def first_steps(db, uid):
+    """1.36 (UI Lab 6, D4): what a new person has already tried — a bet of their own, a favourite, a copied player,
+    the autopilot switched on. Four cheap existence checks; the page hides the card once all are done."""
+    one = lambda sql: db.execute(sql, (uid,)).fetchone() is not None
+    return {
+        "bet": one("SELECT 1 FROM orders o JOIN accounts a ON a.id=o.account_id WHERE a.user_id=? AND o.source='manual' LIMIT 1"),
+        "watch": one("SELECT 1 FROM watchlist WHERE user_id=? LIMIT 1"),
+        "copy": one("""SELECT 1 FROM copy_trades c JOIN accounts a ON a.id=c.account_id WHERE a.user_id=?
+                       AND a.id IS NOT (SELECT CAST(value AS INTEGER) FROM kv WHERE key='ap:' || a.user_id || ':account') LIMIT 1"""),
+        "autopilot": bool(settings(db, uid)["enabled"]),
+    }
+
+
 def result_since(db, uid, since, now=None):
     """Change of the autopilot's result (transfers excluded) from `since` to now, or None without an autopilot (1.36)."""
     aid = account_id(db, uid)

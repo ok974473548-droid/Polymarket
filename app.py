@@ -246,6 +246,10 @@ def get_routes(db, path, query, user):
     if path == "/api/prices":
         start, end = pm.num(q1(query, "start")), pm.num(q1(query, "end"))
         return pm.prices(db, q1(query, "token"), q1(query, "window", "max"), start, end, since=pm.num(q1(query, "since")))
+    if path == "/api/book":
+        # 1.36 (UI Lab 6, D2): the order book of one outcome for the depth chart and the price ladder of the ticket
+        bk = books.get(q1(query, "token"), watch_ttl=60)
+        return {"token": bk["token"], "asks": bk["asks"][:15], "bids": bk["bids"][:15], "tick": bk.get("tick"), "at": bk.get("at")}
     if path == "/api/holders":
         return pm.holders(db, q1(query, "condition"))
     if path == "/api/event-trades":
@@ -301,6 +305,8 @@ def get_routes(db, path, query, user):
     # ------------------------------------------------ personal
     if path == "/api/accounts/summary":
         return account_summaries(db, need(user)["id"])
+    if path == "/api/first-steps":
+        return autopilot.first_steps(db, need(user)["id"])
     if path == "/api/me":
         user = need(user)
         acc = trading.main_account(db, user["id"])

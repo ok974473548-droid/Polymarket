@@ -465,8 +465,13 @@ async function exercise(name, browserType, viewport, mobile) {
       await lastInput.scrollIntoViewIfNeeded();
       const editor = await page.locator("dialog[open]").evaluate((dialog) => {
         const rect = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height }; };
-        const pages = dialog.querySelector(".apf-pages"), select = dialog.querySelector('select[name="history_window"]');
-        return { width: innerWidth, height: innerHeight, dialog: rect(dialog), pages: rect(pages), scrollHeight: pages.scrollHeight, clientHeight: pages.clientHeight,
+        // 1.36: on a short phone screen the whole form scrolls (heading, category tabs and pages together), so the
+        // settings are not squeezed under a tall header; on a wide screen the pages scroll inside the form
+        const select = dialog.querySelector('select[name="history_window"]');
+        const scroller = [dialog.querySelector(".apf-pages"), dialog.querySelector(".ap-settings-v2")]
+          .find((n) => n && n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) || dialog.querySelector(".apf-pages");
+        const pages = scroller;
+        return { width: innerWidth, height: innerHeight, dialog: rect(dialog), pages: rect(pages), scroller: pages.className, scrollHeight: pages.scrollHeight, clientHeight: pages.clientHeight,
           close: rect(dialog.querySelector(".modal-head [data-close]")), save: rect(dialog.querySelector("#set-save")),
           input: rect(dialog.querySelector('[name="min_recent"]')), footer: rect(dialog.querySelector(".apf-actions")),
           selectArrow: getComputedStyle(select).backgroundImage, selectAppearance: getComputedStyle(select).appearance };

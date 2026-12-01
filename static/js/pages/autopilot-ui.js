@@ -2,6 +2,7 @@
 // "how much, what now, is it safe"; the overview draws the capital curve with the autopilot's decisions on it,
 // the last day in four lines, the funnel of signals and each player's share of the result.
 import { api, avatar, cents, dateTime, esc, icon, nameOf, num, signedUsd, thumb, usd, withQuery, yesNo } from "../core.js";
+import { setWhatIf, whatIfHtml } from "../whatif.js";
 
 const playerName = (p) => nameOf(p.name, p.wallet);
 const DAY = 86400;
@@ -368,6 +369,7 @@ export function betSheet(b, from, now) {
       <div><dt>При выигрыше</dt><dd>${usd(b.shares)}${x ? ` <small>×${x.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}</small>` : ""}</dd></div>
       <div><dt>Итог</dt><dd>${["решается", "—", "сегодня", "завтра"].includes(until) ? until : "через " + until}</dd></div></dl>
     <div class="apf-chart"><svg aria-label="Цена за неделю"></svg></div>
+    ${b.shares > 0 && b.cost > 0 ? whatIfHtml("apf-whatif", b.price) : ""}
     <a class="btn btn-primary btn-block" href="/event/${encodeURIComponent(b.event_slug)}">${icon("ext", 15)} Открыть рынок</a></div>`;
   document.body.append(box);
   const inner = box.querySelector(".apf-in");
@@ -391,6 +393,7 @@ export function betSheet(b, from, now) {
   addEventListener("keydown", onKey);
   box.addEventListener("click", (e) => { if (e.target === box || e.target.closest(".apf-x") || e.target.closest("a")) close(); });
   box.querySelector(".apf-x").focus({ preventScroll: true });
+  setWhatIf(box.querySelector("#apf-whatif"), b.shares, b.cost);
   // the price of the week, drawn at its real size
   if (b.token_id) api(`/api/prices?token=${encodeURIComponent(b.token_id)}&window=1w`).then((res) => {
     const pts = res?.data || res || [];

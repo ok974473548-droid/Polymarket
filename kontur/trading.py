@@ -213,6 +213,24 @@ def _take(levels, *, side, budget=None, shares=None, cap=None, rate=0.0, exponen
     return legs
 
 
+def _limit_buy_legs(levels, spec, info, balance=None):
+    """A limit buy takes the crossing asks first, never spending more than shares × limit price plus fees, and is
+    trimmed to the shares asked. The order and its preview (quote) share this (1.36: the preview passed no budget
+    and failed with «Некорректные данные» on every limit buy at or above the best ask)."""
+    rough = spec["shares"] * spec["price"]
+    need = rough + spec["shares"] * fee_per_share(spec["price"], info["fee_rate"], info["fee_exponent"])
+    legs = _take(levels, side="buy", budget=need if balance is None else min(need, balance), cap=spec["price"],
+                 rate=info["fee_rate"], exponent=info["fee_exponent"])
+    trimmed, have = [], 0.0
+    for p, q, f in legs:
+        q2 = min(q, spec["shares"] - have)
+        if q2 <= 1e-7:
+            break
+        trimmed.append((p, r6(q2), r6(f * q2 / q) if q else 0.0))
+        have += q2
+    return trimmed
+
+
 def _fill_summary(legs):
     shares = sum(q for _, q, _ in legs)
     gross = sum(p * q for p, q, _ in legs)
@@ -260,8 +278,11 @@ def quote(db, uid, body):
     bk = books.get(spec["token"], watch_ttl=120)   # the ticket re-quotes as the person types: keep this book live
     levels = bk["asks"] if spec["side"] == "buy" else bk["bids"]
     cap = spec.get("price") if spec["type"] == "limit" else spec["cap"]
-    legs = _take(levels, side=spec["side"], budget=spec.get("amount"), shares=spec.get("shares"), cap=cap,
-                 rate=info["fee_rate"], exponent=info["fee_exponent"])
+    if spec["type"] == "limit" and spec["side"] == "buy":
+        legs = _limit_buy_legs(levels, spec, info)
+    else:
+        legs = _take(levels, side=spec["side"], budget=spec.get("amount"), shares=spec.get("shares"), cap=cap,
+                     rate=info["fee_rate"], exponent=info["fee_exponent"])
     s = _fill_summary(legs)
     best = levels[0][0] if levels else None
     out = {"best": best, "fee_rate": info["fee_rate"], "min_size": info["min_size"], "tick": info["tick"], **s}
@@ -369,21 +390,9 @@ def place(db, uid, body, *, account_id=None, source="manual", copy_trade_id=None
         cap = spec["price"] if spec["type"] == "limit" else spec["cap"]
         if spec["type"] == "limit" and side == "buy":
             # Take crossing asks first, but never spend more than shares x limit price plus fees.
-            rough = spec["shares"] * spec["price"]
-            need = rough + spec["shares"] * fee_per_share(spec["price"], info["fee_rate"], info["fee_exponent"])
-            if rough > acc["balance"] + EPS:
+            if spec["shares"] * spec["price"] > acc["balance"] + EPS:
                 raise ValueError("Недостаточно средств для лимитной заявки")
-            legs = _take(levels, side="buy", budget=min(need, acc["balance"]), cap=cap,
-                         rate=info["fee_rate"], exponent=info["fee_exponent"])
-            # Trim to the requested number of shares.
-            trimmed, have = [], 0.0
-            for p, q, f in legs:
-                q2 = min(q, spec["shares"] - have)
-                if q2 <= 1e-7:
-                    break
-                trimmed.append((p, r6(q2), r6(f * q2 / q) if q else 0.0))
-                have += q2
-            legs = trimmed
+            legs = _limit_buy_legs(levels, spec, info, acc["balance"])
         else:
             legs = _take(levels, side=side, budget=budget, shares=spec.get("shares"), cap=cap,
                          rate=info["fee_rate"], exponent=info["fee_exponent"])

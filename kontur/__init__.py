@@ -1,2 +1,2 @@
 """Nebula — Polymarket analytics with virtual trading and copy trading."""
-VERSION = "1.35.0"
+VERSION = "1.36.0"

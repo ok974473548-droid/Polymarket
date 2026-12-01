@@ -1,5 +1,5 @@
 // Page modules load on demand. A navigation owns one mounted main element and scope.
-import { $, errorBox, loadSession, onRoute, pageScope, render, route, state, toast } from "./core.js";
+import { $, announce, errorBox, loadSession, onRoute, pageScope, render, route, state, toast } from "./core.js";
 import { footer, header, hotStrip, mobileBar, setupPage } from "./layout.js";
 import { startMotion } from "./ui-motion.js";
 import { startShell } from "./ui-shell.js";
@@ -167,6 +167,8 @@ async function draw(options = {}) {
         }
         main.removeAttribute("aria-busy");
         progressEnd();
+        // 1.36 (UI Lab 6): a screen reader hears where the page went (a single-page app does not reload)
+        if (options.reason === "navigate") announce("Открыто: " + document.title.replace(/ · Nebula$/, ""));
         // 1.30: a short tour on the first visit to the sections people use to decide
         if (parts[0] === "autopilot") tour("autopilot", [[".ap-bridge", "Это мостик: капитал автопилота, результат сегодня и просадка. Он виден на всех вкладках."], [".ap-tabs", "Команда — кто копируется, Сделки — что скопировано и почему пропущено, Решения — что и почему сделал автопилот."], ["#ap-on", "Здесь автопилот включается и выключается."]]);
         if (parts[0] === "traders" && !parts[1]) tour("traders", [[".tr-pulse", "Три подборки: кто в форме, кого лучше копировать и у кого больше всего в игре."], [".tr-views", "Виды рейтинга. «Для копирования» — по оценке Nebula."]]);

@@ -273,7 +273,12 @@ function sparkHover() {
 // A small round button next to a figure; a tap (or Enter) opens the explanation beside it, a tap elsewhere closes it.
 function questionHints() {
   let bubble = null, owner = null;
-  const close = () => { bubble?.remove(); bubble = null; owner?.setAttribute("aria-expanded", "false"); owner = null; };
+  // 1.36 (UI Lab 6): a popover sits in the top layer — above an open <dialog> and outside any overflow:hidden box
+  const pop = typeof HTMLElement !== "undefined" && "popover" in HTMLElement.prototype;
+  const close = () => {
+    if (bubble && pop && bubble.matches(":popover-open")) bubble.hidePopover();
+    bubble?.remove(); bubble = null; owner?.setAttribute("aria-expanded", "false"); owner = null;
+  };
   document.addEventListener("click", (e) => {
     const b = e.target.closest?.("button.qh");
     if (!b) { if (!e.target.closest?.(".qh-bubble")) close(); return; }
@@ -287,7 +292,9 @@ function questionHints() {
     bubble.setAttribute("role", "tooltip");
     bubble.id = "qh-" + Math.random().toString(36).slice(2, 8);
     bubble.textContent = b.dataset.q || "";
-    document.body.append(bubble);
+    if (pop) bubble.setAttribute("popover", "manual");
+    (pop ? document.body : b.closest("dialog[open]") || document.body).append(bubble);
+    if (pop) bubble.showPopover();
     owner = b;
     b.setAttribute("aria-expanded", "true");
     b.setAttribute("aria-describedby", bubble.id);

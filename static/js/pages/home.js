@@ -43,12 +43,13 @@ export async function homePage(main) {
     <p>Исследуйте рынки, цены исходов и сделки игроков. Ручные ставки и копирование работают с виртуальными средствами.</p></div><div class="nebula-head-actions"><a href="/markets">Все рынки</a></div></div>
     <nav class="cat-tabs home-topics" aria-label="Тематики рынков">${[["Обзор", "/"], ["Политика", "/search?q=политика"], ["Экономика", "/search?q=экономика"], ["Крипто", "/search?q=крипто"], ["Спорт", "/search?q=спорт"], ["Технологии", "/search?q=технологии"], ["Все темы", "/tags"]].map(([label, url], i) => `<a href="${url}" class="${i === 0 ? "cur" : ""}">${label}</a>`).join("")}</nav>
     <div class="home-grid nebula-home-grid"><section class="card featured nebula-feature" id="featured">${'<div class="sk-block"></div>'}</section>
-      <aside class="home-side nebula-home-side"><section class="card nebula-my-card" aria-label="Виртуальная торговля"><div class="nebula-aside-top"><small>МОЙ ВИРТУАЛЬНЫЙ СЧЁТ</small></div><div class="nebula-total-label">Стоимость портфеля</div><div class="nebula-total-value">${state.user && state.account?.total != null ? usd(state.account.total) : "—"}</div><div class="nebula-balance-note">Виртуальные средства · не реальные деньги</div><div class="nebula-side-links"><a href="/portfolio">Мои позиции</a><a href="/autopilot">Автопилот</a></div></section><div id="kpis" class="kpis"><div class="kpi sk-block"></div></div>
+      <aside class="home-side nebula-home-side"><section class="card nebula-my-card" aria-label="Виртуальная торговля"><div class="nebula-aside-top"><small>МОЙ ВИРТУАЛЬНЫЙ СЧЁТ</small></div><div class="nebula-total-label">Стоимость портфеля</div><div class="nebula-total-value">${state.user && state.account?.total != null ? usd(state.account.total) : "—"}</div><div class="nebula-balance-note">Виртуальные средства · не реальные деньги</div><div class="nebula-side-links"><a href="/portfolio">Мои позиции</a><a href="/autopilot">Автопилот</a></div></section><div id="first-steps" data-ui-own></div><div id="kpis" class="kpis"><div class="kpi sk-block"></div></div>
       </aside></div>
     <div class="nebula-discover"><div class="nebula-discover-head"><h2>Исследовать рынки</h2><a href="/markets">Открыть каталог →</a></div><div class="switch-row"><div class="big-switch" role="tablist">
       <a href="${withQuery({ show: null })}" class="${tab === "markets" ? "cur" : ""}" role="tab" aria-selected="${tab === "markets"}" data-keep-scroll>Рынки</a>
       <a href="${withQuery({ show: "traders" })}" class="${tab === "traders" ? "cur" : ""}" role="tab" aria-selected="${tab === "traders"}" data-keep-scroll>Трейдеры</a></div></div>
     <div id="home-list"></div></div>`;
+  firstSteps($("#first-steps"), scope);
   // The catalog does not depend on the overview aggregates or featured history.
   const catalog = tab === "markets"
     ? marketsList($("#home-list"), "oi", "", { registerRefresh: false, teaser: true })
@@ -210,4 +211,29 @@ async function homeTraders(host) {
   try { await refresh(); }
   catch (e) { if (scope.active()) $("#ht", host).innerHTML = errorBox(e, false); }
   return refresh;
+}
+
+// 1.36 (UI Lab 6, D4): «первые шаги» for a new person — four things worth trying once, ticked off as they happen.
+// It goes away when all four are done or when the person closes it.
+const STEPS_KEY = "nb:steps-hidden";
+async function firstSteps(box, scope) {
+  if (!box || !state.user) return;
+  try { if (localStorage.getItem(STEPS_KEY) === "1") return; } catch { /* private mode */ }
+  let d;
+  try { d = await api("/api/first-steps", undefined, { background: true, signal: scope.signal }); } catch { return; }
+  if (!scope.active()) return;
+  const steps = [["bet", "Сделать первую ставку", "Откройте рынок и купите исход — деньги виртуальные", "/markets"],
+    ["watch", "Добавить в избранное", "Звёздочка на рынке или у трейдера", "/traders"],
+    ["copy", "Скопировать игрока", "Его новые сделки повторятся на вашем счёте", "/traders"],
+    ["autopilot", "Включить автопилот", "Сам подберёт игроков и будет копировать их", "/autopilot"]];
+  const done = steps.filter(([k]) => d[k]).length;
+  if (done === steps.length) return;
+  box.innerHTML = `<section class="card first-steps" aria-label="Первые шаги"><header><b>Первые шаги</b><span class="fs-count">${done} из ${steps.length}</span>
+      <button type="button" class="icon-btn fs-x" aria-label="Скрыть первые шаги">${icon("x", 15)}</button></header>
+    <div class="fs-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}"><i style="width:${(done / steps.length) * 100}%"></i></div>
+    <ol>${steps.map(([k, t, sub, href]) => `<li class="${d[k] ? "done" : ""}"><a href="${href}"><span class="fs-tick" aria-hidden="true">${d[k] ? icon("check", 13) : ""}</span><span><b>${t}</b><small>${sub}</small></span>${d[k] ? '<span class="sr-only">— сделано</span>' : icon("right", 14)}</a></li>`).join("")}</ol></section>`;
+  box.querySelector(".fs-x").onclick = () => {
+    try { localStorage.setItem(STEPS_KEY, "1"); } catch { /* private mode */ }
+    box.innerHTML = "";
+  };
 }

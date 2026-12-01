@@ -3,7 +3,7 @@ import "./palette.js";
 import { patchHTML } from "./dom-update.js";
 import { haptic, hapticsOn, holdConfirm, setHaptics, swipeRows } from "./ui-nav.js";
 import { installApp, menuRows, paintPushState, togglePush } from "./pwa.js";
-import { $, $$, ago, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
+import { $, $$, ago, announce, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
 
 export function brand() {
   return `<a href="/" class="brand" aria-label="Nebula — на главную"><span class="brand-mark">${icon("logo", 20)}</span><span class="brand-text"><small>Prediction studio</small><b>Nebula</b></span></a>`;
@@ -269,6 +269,7 @@ async function loadBell(box) {
       const g = row.closest(".bell-group");
       row.remove();
       if (g && !g.querySelector(".note-sw")) g.remove();
+      announce("Уведомление скрыто");
     }, { part: ".note", label: "Скрыть" });
     if (n.unread) {
       await api("/api/notifications/read", {});

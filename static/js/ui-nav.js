@@ -11,7 +11,7 @@
 //  - slideConfirm / holdConfirm: buying with a deliberate gesture on touch screens; Enter still works (C2);
 //  - [data-until] counts down to a market's end every second; a market card's price flashes when it really changes (K6).
 // Every gesture has a plain tap or key alternative; with «reduce motion» nothing slides.
-import { icon, pageScope, render, toast } from "./core.js";
+import { announce, icon, pageScope, render, toast } from "./core.js";
 import { glide } from "./ui-motion.js";
 
 const phone = () => window.matchMedia?.("(max-width: 760px)").matches;
@@ -524,8 +524,9 @@ function lpMenu(el) {
   box.className = "lp-menu";
   box.setAttribute("role", "menu");
   box.setAttribute("aria-label", m.title);
+  // a manual popover: «auto» would close at once on the very finger lift that opened it
   const pop = "popover" in HTMLElement.prototype;
-  if (pop) box.setAttribute("popover", "auto");
+  if (pop) box.setAttribute("popover", "manual");
   const starOn = m.star?.classList.contains("on");
   const items = [
     ["open", icon("right", 16), m.trader ? "Открыть профиль" : "Открыть рынок"],
@@ -538,10 +539,19 @@ function lpMenu(el) {
   box.querySelector(".lp-head b").textContent = m.title;
   box.querySelector(".lp-head small").textContent = m.sub;
   document.body.append(box);
-  const close = () => { if (pop && box.matches(":popover-open")) box.hidePopover(); box.remove(); el.classList.remove("lp-lift"); };
+  const outside = (e) => { if (!box.contains(e.target)) close(); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const close = () => {
+    document.removeEventListener("pointerdown", outside, true);
+    document.removeEventListener("keydown", onKey);
+    removeEventListener("popstate", close);
+    if (pop && box.matches(":popover-open")) box.hidePopover();
+    box.remove();
+    el.classList.remove("lp-lift");
+  };
   box.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-lp]");
-    if (!b) { if (!pop && e.target === box) close(); return; }
+    if (!b) return;
     const k = b.dataset.lp, url = new URL(m.href, location.origin).href;
     close();
     if (k === "open") link(m.href);
@@ -552,13 +562,14 @@ function lpMenu(el) {
       else navigator.clipboard?.writeText(url).then(() => toast("Ссылка скопирована", "good"), () => {});
     }
   });
-  if (pop) {
-    box.addEventListener("toggle", (e) => { if (e.newState === "closed") { box.remove(); el.classList.remove("lp-lift"); } });
-    box.showPopover();
-  } else {
-    box.classList.add("lp-open");
-    setTimeout(() => document.addEventListener("pointerdown", (e) => { if (!box.contains(e.target)) close(); }, { once: true }), 0);
-  }
+  if (pop) box.showPopover();
+  else box.classList.add("lp-open");
+  // closes on the next touch outside it (not on the lift of the finger that opened it), on Escape and on Back
+  setTimeout(() => {
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", onKey);
+    addEventListener("popstate", close);
+  }, 0);
   el.classList.add("lp-lift");
   box.querySelector("[data-lp]")?.focus({ preventScroll: true });
 }
@@ -612,7 +623,6 @@ function pullToRefresh() {
   el.setAttribute("data-ui-own", "");
   el.innerHTML = `<svg viewBox="0 0 40 40" width="40" height="40"><circle class="ptr-track" cx="20" cy="20" r="14"/><circle class="ptr-arc" cx="20" cy="20" r="14" pathLength="100"/><path class="ptr-arrow" d="M20 13v12m-5-5 5 5 5-5"/></svg>`;
   document.body.append(el);
-  const live = document.querySelector("#a11y-live");
   let t = null, busy = false;
   const TRIGGER = 72;
   const set = (pull, anim) => {
@@ -652,7 +662,7 @@ function pullToRefresh() {
     busy = true;
     el.classList.add("spin");
     set(TRIGGER - 6, true);
-    if (live) live.textContent = "Обновляем страницу…";
+    announce("Обновляем страницу…");
     const started = performance.now();
     try {
       const main = document.querySelector("#main");
@@ -663,7 +673,7 @@ function pullToRefresh() {
     await new Promise((r) => setTimeout(r, Math.max(0, 450 - (performance.now() - started))));
     el.classList.remove("spin", "ready");
     set(0, true);
-    if (live) live.textContent = "Страница обновлена";
+    announce("Страница обновлена");
     busy = false;
   };
   document.addEventListener("touchend", end, { passive: true });

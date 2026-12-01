@@ -11,6 +11,8 @@ import { bindStream, streamCard } from "../stream.js";
 import { roll, rollHtml } from "../roll.js";
 import { eventCandidates } from "./home.js";
 import { thinMarket } from "../cards.js";
+import { setWhatIf, whatIfHtml } from "../whatif.js";
+import { bookHtml } from "../bookview.js";
 import { tradesTable } from "./trader.js";
 import { header } from "../layout.js";
 
@@ -445,14 +447,15 @@ function ticket(main, e, cands) {
   const q = route().q;
   const contracts = e.contracts.filter((c) => c.outcomes.length === 2 || c.outcomes.length > 0);
   const first = contracts.find((c) => c.condition === q.get("contract")) || cands[0]?.contract || contracts[0];
-  const st = { c: first, o: Number(q.get("outcome")) === 1 ? 1 : 0, side: "buy", type: "market", amount: "", shares: "", price: "", expiry: "", info: null };
+  const st = { c: first, o: Number(q.get("outcome")) === 1 ? 1 : 0, side: "buy", type: "market", amount: "", shares: "", price: "", expiry: "", info: null,
+    bookOpen: false, book: null };
   if (!first) {
     box.innerHTML = '<p class="muted">Нет доступных рынков.</p>';
     return;
   }
   st.price = (first.outcomes[st.o]?.price ?? 0.5).toFixed(2);
-  let quoteTimer = 0, quoteSeq = 0, quoteAbort = null, submitting = false;
-  scope.onDispose(() => { clearTimeout(quoteTimer); quoteAbort?.abort(); quoteSeq++; });
+  let quoteTimer = 0, quoteSeq = 0, quoteAbort = null, submitting = false, bookTimer = 0;
+  scope.onDispose(() => { clearTimeout(quoteTimer); clearTimeout(bookTimer); quoteAbort?.abort(); quoteSeq++; });
   const multi = contracts.filter((c) => !c.closed).length > 1;
 
   function draw() {
@@ -468,9 +471,12 @@ function ticket(main, e, cands) {
       <div class="tk-outs">${out.slice(0, 2).map((o, i) => `<button class="tk-out ${i ? "no" : "yes"} ${st.o === i ? "cur" : ""}" data-o="${i}">${esc(yesNo(o.name))} <b data-c="${o.token}">${rollHtml(cents(o.price))}</b></button>`).join("")}</div>
       ${!live ? '<p class="tk-closed">Рынок закрыт для торговли.</p>' : st.type === "limit" ? limitFields() : st.side === "buy" ? buyFields() : sellFields()}
       <div class="tk-summary" id="tk-sum"></div>
+      ${live && st.side === "buy" ? whatIfHtml("tk-whatif", out[st.o]?.price) : ""}
       ${state.user ? `<button class="btn btn-primary btn-block tk-go" id="tk-go" ${live ? "" : "disabled"}>${st.side === "buy" ? "Купить" : "Продать"} ${esc(yesNo(out[st.o]?.name || ""))}</button>`
         : `<button class="btn btn-primary btn-block" data-login>Войдите, чтобы торговать</button>`}
       ${state.user ? `<button type="button" class="link-btn tk-alert" id="tk-alert">${icon("bell", 13)} Оповестить о цене</button>` : ""}
+      ${live && out[st.o]?.token ? `<details class="tk-book" ${st.bookOpen ? "open" : ""}><summary>${icon("chart", 14)} Стакан «${esc(yesNo(out[st.o]?.name || ""))}» <small>глубина и уровни цены</small></summary>
+        <div class="tkb-body" id="tk-book">${st.book && st.book.token === out[st.o].token ? bookHtml(st.book, st.type === "limit" ? Number(st.price) : null) : '<div class="sk-block"></div>'}</div></details>` : ""}
       <p class="tk-note">${icon("info", 13)} Виртуальная торговля по живому стакану Polymarket. ${c.fee_rate ? `Комиссия тейкера по формуле Polymarket (ставка ${(c.fee_rate * 100).toFixed(2)}%).` : "На этом рынке нет комиссии."}</p>`;
     bind();
     if (submitting && $("#tk-go", box)) $("#tk-go", box).disabled = true;
@@ -563,6 +569,57 @@ function ticket(main, e, cands) {
     const goBtn = $("#tk-go", box);
     if (goBtn && st.side === "buy" && st.type === "market") slideConfirm(goBtn, `Протяните: ${goBtn.textContent.trim().toLowerCase()}${Number(st.amount) > 0 ? " · " + usd(Number(st.amount)) : ""}`);
     $("#tk-alert", box)?.addEventListener("click", () => alertDialog());
+    // 1.36 (UI Lab 6, D2): the book under the ticket; a tap on a level makes it the limit price
+    const det = $(".tk-book", box);
+    if (det) {
+      det.ontoggle = () => { st.bookOpen = det.open; clearTimeout(bookTimer); if (det.open) loadBook(); };
+      det.onclick = (ev) => {
+        const lv = ev.target.closest("[data-book-price]");
+        if (!lv) return;
+        const tick = st.c.tick || 0.01;
+        st.type = "limit";
+        st.price = Number(lv.dataset.bookPrice).toFixed(tick < 0.01 ? 3 : 2);
+        if (!(Number(st.shares) > 0) && Number(st.amount) > 0) st.shares = String(Math.floor((Number(st.amount) / Number(st.price)) * 100) / 100);
+        draw();
+      };
+      if (det.open) loadBook();
+    }
+  }
+
+  async function loadBook() {
+    clearTimeout(bookTimer);
+    const tok = st.c.outcomes[st.o]?.token, det = $(".tk-book", box);
+    if (!tok || !det?.open || !scope.active()) return;
+    if (document.visibilityState === "visible") {
+      try {
+        const bk = await api("/api/book?token=" + encodeURIComponent(tok), undefined, { background: true, signal: scope.signal });
+        if (!scope.active() || st.c.outcomes[st.o]?.token !== tok) return;
+        st.book = bk;
+        const body = $("#tk-book", box);
+        if (body) body.innerHTML = bookHtml(bk, st.type === "limit" ? Number(st.price) : null);
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        const body = $("#tk-book", box);
+        if (body && !st.book) body.innerHTML = `<p class="muted small">Стакан не загрузился: ${esc(err.message)}</p>`;
+      }
+    }
+    bookTimer = setTimeout(loadBook, 4000);
+  }
+
+  // 1.36 (UI Lab 6, D1): what the bet of the ticket brings if sold before the result ($10 as an example before an amount)
+  function whatIf(res, b) {
+    const el = $("#tk-whatif", box);
+    if (!el) return;
+    const price = st.c.outcomes[st.o]?.price;
+    let shares = 0, cost = 0;
+    if (st.type === "market") {
+      cost = res?.cost > 0 && b.amount > 0 ? res.cost : b.amount > 0 ? b.amount : 10;
+      shares = res?.to_win > 0 && b.amount > 0 ? res.to_win : price > 0 ? cost / price : 0;
+    } else {
+      shares = b.shares > 0 ? b.shares : 0;
+      cost = res?.cost > 0 ? res.cost : shares * (b.price || 0);
+    }
+    setWhatIf(el, shares, cost);
   }
 
   function body() {
@@ -592,6 +649,7 @@ function ticket(main, e, cands) {
     const avg = (st.c.outcomes[st.o]?.price ?? null);
     if (!state.user) {
       sum.innerHTML = summaryHtml(null, b, avg);
+      whatIf(null, b);
       return;
     }
     quoteTimer = setTimeout(async () => {
@@ -606,6 +664,7 @@ function ticket(main, e, cands) {
         if (seq !== quoteSeq || !scope.active()) return;
         st.info = res;
         sum.innerHTML = summaryHtml(res, b, avg);
+        whatIf(res, b);
       } catch (err) {
         if (seq === quoteSeq && scope.active() && err.name !== "AbortError") sum.innerHTML = `<p class="form-error">${esc(err.message)}</p>`;
       }

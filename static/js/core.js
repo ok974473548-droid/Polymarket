@@ -342,6 +342,21 @@ addEventListener("popstate", (event) => {
 });
 
 // ------------------------------------------------------------ UI bits
+// 1.36 (UI Lab 6): one polite live region for screen readers. Several messages within a second become the last one,
+// so a burst of live updates is not read out one by one.
+let liveTimer = 0, liveText = "";
+export function announce(text) {
+  liveText = String(text || "");
+  if (liveTimer) return;
+  liveTimer = setTimeout(() => {
+    liveTimer = 0;
+    const el = document.getElementById("a11y-live");
+    if (!el) return;
+    el.textContent = "";
+    requestAnimationFrame(() => { el.textContent = liveText; });
+  }, 900);
+}
+
 export function toast(text, kind = "", { action, onAction, ms = 4200 } = {}) {
   const box = $("#toasts");
   const el = document.createElement("div");

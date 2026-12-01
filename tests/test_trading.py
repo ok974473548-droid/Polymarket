@@ -111,6 +111,19 @@ class TradingTests(Base):
         self.assertEqual(filled["fees"], 0)
         self.assertAlmostEqual(self.balance(), 985)
 
+    def test_marketable_limit_buy_quote_matches_order(self):
+        """1.36: was — the preview of a limit buy at or above the best ask failed (no budget → TypeError, shown as
+        «Некорректные данные»); now it walks the asks like the order: 100 at 40¢ taken, 50 more resting at 45¢."""
+        body = {"side": "buy", "type": "limit", "condition": COND, "token": YES, "shares": 150, "price": 0.42}
+        q = trading.quote(self.db, self.uid, body)
+        self.assertAlmostEqual(q["shares"], 100, places=4)
+        self.assertAlmostEqual(q["resting"], 50, places=4)
+        self.assertEqual(q["to_win"], 150)
+        order = trading.place(self.db, self.uid, body)
+        self.assertAlmostEqual(order["filled"], q["shares"], places=4)
+        self.assertAlmostEqual(order["fees"], q["fees"], places=6)
+        self.assertEqual(order["status"], "open")
+
     def test_limit_cancel_releases_reserve(self):
         order = trading.place(self.db, self.uid, {"side": "buy", "type": "limit", "condition": COND, "token": YES,
                                                   "shares": 50, "price": 0.30})

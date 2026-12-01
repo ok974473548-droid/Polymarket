@@ -79,9 +79,9 @@ export async function setPush(on) {
 /** The account menu rows of the phone: install, pushes, vibration. */
 export function menuRows() {
   const coarse = matchMedia("(pointer: coarse)").matches;
-  return `${canInstall() ? '<button data-install>${icon("phone", 15)} <span>Установить приложение</span></button>' : ""}
-    ${pushSupported() || ios ? '<button data-push>${icon("bell", 15)} <span>Пуши на телефон</span><em class="acc-on" data-push-state>…</em></button>' : ""}
-    ${coarse && navigator.vibrate ? '<button data-haptics>${icon("wave", 15)} <span>Вибрация</span><em class="acc-on" data-haptics-state></em></button>' : ""}`;
+  return `${canInstall() ? `<button data-install>${icon("phone", 15)} <span>Установить приложение</span></button>` : ""}
+    ${pushSupported() || ios ? `<button data-push>${icon("bell", 15)} <span>Пуши на телефон</span><em class="acc-on" data-push-state>…</em></button>` : ""}
+    ${coarse && navigator.vibrate ? `<button data-haptics>${icon("wave", 15)} <span>Вибрация</span><em class="acc-on" data-haptics-state></em></button>` : ""}`;
 }
 
 const STATE_TEXT = { on: "вкл", off: "выкл", denied: "запрещены", unsupported: "нет", install: "из приложения" };

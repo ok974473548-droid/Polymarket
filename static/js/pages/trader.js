@@ -584,12 +584,28 @@ function compareDialog(me) {
     out.innerHTML = '<div class="sk-rows"></div>';
     const other = await api("/api/trader?wallet=" + b.dataset.w).catch(() => null);
     if (!other) { out.innerHTML = '<p class="muted">Не удалось загрузить игрока.</p>'; return; }
-    const pick = (x) => { const s = x.stats || {}; return { name: s.name && !/^0x[0-9a-f]{16,}/i.test(s.name) ? s.name : short(x.wallet), pnl: x.profile?.pnl ?? x.overall?.pnl ?? s.pnl, d15: s.pnl_15d, win: s.win_rate, n: s.positions, play: x.networth ?? s.networth, score: x.scout?.score }; };
+    const pick = (x) => {
+      const s = x.stats || {}, ps = x.pstats || {}, all = ps.all || {};
+      return { name: s.name && !/^0x[0-9a-f]{16,}/i.test(s.name) ? s.name : short(x.wallet), pnl: x.profile?.pnl ?? x.overall?.pnl ?? s.pnl, d15: s.pnl_15d,
+        roi: ps.roi_all != null ? ps.roi_all * 100 : null, win: all.n ? (all.wins / all.n) * 100 : s.win_rate, n: all.n ?? s.positions,
+        bet: ps.avg_bet, entry: ps.avg_entry != null ? ps.avg_entry * 100 : null, hold: ps.hold_days, week: ps.per_week,
+        play: x.networth ?? s.networth, score: x.scout?.score };
+    };
     const A = pick(me), B = pick(other);
-    const rowsC = [["Результат", "pnl", (v) => compact(v ?? 0, true)], ["15 дней", "d15", (v) => compact(v ?? 0, true)], ["Выигрыши", "win", (v) => v == null ? "—" : Math.round(v) + "%"], ["Ставок", "n", (v) => num(v ?? 0)], ["Сейчас в игре", "play", (v) => compact(v ?? 0)], ["Оценка Nebula", "score", (v) => v == null ? "—" : Math.round(v)]];
-    out.innerHTML = `<div class="cmp"><b class="cmp-a">${esc(A.name)}</b><span></span><b class="cmp-b">${esc(B.name)}</b>${rowsC.map(([l, k, f]) => {
-      const a = Math.max(0, A[k] ?? 0), bb = Math.max(0, B[k] ?? 0), m = Math.max(a, bb) || 1;
-      return `<div class="cmp-l"><small>${f(A[k])}</small><i style="width:${((a / m) * 100).toFixed(0)}%"></i></div><span class="cmp-k">${l}</span><div class="cmp-r"><i style="width:${((bb / m) * 100).toFixed(0)}%"></i><small>${f(B[k])}</small></div>`;
-    }).join("")}</div><p class="muted small">Полосы — на одной шкале для каждой строки; минус показан нулевой полосой.</p>`;
+    const n0 = (v, d = 0) => (v == null ? "—" : num(v, d));
+    // 1.36 (UI Lab 6, D3): more rows, and «только различия» hides the rows where the two are within 15% of each other
+    const rowsC = [["Результат", "pnl", (v) => compact(v ?? 0, true)], ["15 дней", "d15", (v) => compact(v ?? 0, true)],
+      ["ROI", "roi", (v) => v == null ? "—" : `${v > 0 ? "+" : ""}${Math.round(v)}%`], ["Выигрыши", "win", (v) => v == null ? "—" : Math.round(v) + "%"],
+      ["Решённых ставок", "n", (v) => n0(v)], ["Средняя ставка", "bet", (v) => v == null ? "—" : compact(v)],
+      ["Цена входа", "entry", (v) => v == null ? "—" : Math.round(v) + "¢"], ["Держит ставку", "hold", (v) => v == null ? "—" : n0(v, v < 10 ? 1 : 0) + " дн."],
+      ["Ставок в неделю", "week", (v) => n0(v, 1)], ["Сейчас в игре", "play", (v) => compact(v ?? 0)], ["Оценка Nebula", "score", (v) => v == null ? "—" : Math.round(v)]];
+    const same = (a, b) => (a == null && b == null) || (a != null && b != null && Math.abs(a - b) <= 0.15 * Math.max(Math.abs(a), Math.abs(b), 1e-9));
+    const diffs = rowsC.filter(([, k]) => !same(A[k], B[k])).length;
+    out.innerHTML = `<label class="cmp-only"><input type="checkbox" id="cmp-diff"> Только различия <small>${diffs} из ${rowsC.length}</small></label>
+      <div class="cmp"><b class="cmp-a">${esc(A.name)}</b><span></span><b class="cmp-b">${esc(B.name)}</b>${rowsC.map(([l, k, f]) => {
+      const a = Math.max(0, A[k] ?? 0), bb = Math.max(0, B[k] ?? 0), m = Math.max(a, bb) || 1, eq = same(A[k], B[k]) ? " cmp-same" : "";
+      return `<div class="cmp-l${eq}"><small>${f(A[k])}</small><i style="width:${((a / m) * 100).toFixed(0)}%"></i></div><span class="cmp-k${eq}">${l}</span><div class="cmp-r${eq}"><i style="width:${((bb / m) * 100).toFixed(0)}%"></i><small>${f(B[k])}</small></div>`;
+    }).join("")}</div><p class="muted small">Полосы — на одной шкале для каждой строки; минус показан нулевой полосой. «Похожи» — разница меньше 15%.</p>`;
+    out.querySelector("#cmp-diff").onchange = (ev) => out.querySelector(".cmp").classList.toggle("only-diff", ev.target.checked);
   };
 }
