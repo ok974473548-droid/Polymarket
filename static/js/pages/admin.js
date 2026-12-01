@@ -64,6 +64,11 @@ export async function adminPage(main) {
   main.innerHTML = `<div class="page-head"><h1>Пользователи</h1>
       <p class="muted">Новые люди попадают в приложение только по приглашению: одноразовая ссылка с ограниченным сроком.
       У каждого свой виртуальный счёт, копирование и автопилот.</p></div>
+    <section class="card adm-svc"><div class="card-head"><h3>Состояние сервиса</h3><button class="btn btn-sm" id="svc-money">${icon("check", 14)} Проверить деньги</button></div>
+      <div id="svc-box"><div class="sk-block"></div></div></section>
+    <section class="card adm-svc"><div class="card-head"><h3>Скорость у людей за 7 дней</h3></div>
+      <p class="muted small">75-й процентиль: три из четырёх открытий были не медленнее. Цели: ответ на нажатие (INP) до 200 мс, первая страница (LCP) до 2,5 с, переход между разделами до 300 мс, сдвиг вёрстки (CLS) до 0,1.</p>
+      <div id="rum-box"><div class="sk-block"></div></div></section>
     <section class="card"><div class="card-head"><h3>Приглашения</h3><button class="btn btn-primary btn-sm" id="inv-new">${icon("plus", 14)} Пригласить</button></div>
       <div id="inv-list"><div class="sk-block"></div></div></section>
     <section class="card adm-users"><div class="card-head"><h3>Все пользователи</h3></div><div id="usr-list"><div class="sk-block tall"></div></div></section>`;
@@ -71,7 +76,89 @@ export async function adminPage(main) {
     if (scope.active()) void loadInvites(main);
   });
   main.onclick = (e) => onAction(e, main);
-  await Promise.all([loadInvites(main), loadUsers(main)]);
+  $("#svc-money", main).onclick = async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try {
+      const r = await api("/api/admin/money-check?run=1", undefined, { signal: scope.signal });
+      if (!scope.active()) return;
+      toast(r.ok ? `Деньги сходятся: ${r.accounts} счетов, ${r.ledger} записей журнала` : `Расхождений: ${r.errors}`, r.ok ? "good" : "bad");
+      void loadService(main, r);
+    } catch (err) {
+      if (err.name !== "AbortError") toast(err.message, "bad");
+    } finally { b.disabled = false; }
+  };
+  await Promise.all([loadService(main), loadRum(main), loadInvites(main), loadUsers(main)]);
+}
+
+// ------------------------------------------------------------------ 1.38: service state and speed
+const secs = (v) => v == null ? "—" : v < 1 ? `${Math.round(v * 1000)} мс` : v < 120 ? `${v.toFixed(v < 10 ? 2 : 0)} с` : `${Math.round(v / 60)} мин`;
+const tile = (label, value, note, bad) => `<div class="svc-tile ${bad ? "is-bad" : ""}"><small>${label}</small><b>${value}</b><span>${note}</span></div>`;
+
+async function loadService(main, fresh) {
+  const scope = pageScope(main);
+  const box = $("#svc-box", main);
+  if (!box || !scope.active()) return;
+  try {
+    const h = await api("/api/admin/health", undefined, { signal: scope.signal });
+    if (!scope.active()) return;
+    const money = fresh || h.money;
+    const st = h.stream;
+    const cd = h.copy_delay.stream;
+    const failing = h.jobs.filter((j) => j.failing);
+    box.innerHTML = `<div class="svc-tiles">
+        ${tile("Поток сделок", !st.running ? "не запущен" : st.connected ? "на связи" : "нет связи",
+          st.running ? `тишина ${secs(st.silent)} · лидеров ${st.leaders ?? 0}` : "фоновые задачи выключены", st.running && !st.connected)}
+        ${tile("Копия через поток", cd ? secs(cd.total_s) : "—", cd ? `p90 ${secs(cd.total_p90_s)} · ${cd.copies} копий` : "копий ещё не было", cd && cd.total_p90_s > 1.5)}
+        ${tile("Проверка денег", money ? (money.ok ? "сходится" : `${money.errors} расхожд.`) : "не запускалась",
+          money ? `${money.accounts} счетов · ${ago(money.at)}${money.drifts ? ` · ${money.drifts} мелких` : ""}` : "раз в 6 часов", money && !money.ok)}
+        ${tile("Фоновые задачи", failing.length ? `${failing.length} с ошибкой` : "в порядке", `${h.jobs.length} задач · потоков ${h.threads}`, failing.length)}
+        ${tile("Защита страниц (CSP)", h.csp.mode === "enforce" ? "включена" : "наблюдение", `${h.csp.reports} сообщений о блокировке`, false)}
+        ${tile("Версия", esc(h.version), `работает ${secs(h.uptime)}`, false)}
+      </div>
+      ${money && money.issues?.length ? `<div class="adm-list svc-issues">${money.issues.slice(0, 8).map((i) => `<div class="adm-row"><div class="adm-main"><b>Счёт ${i.account_id}: ${esc(i.detail)}</b><small>${i.check} · ${i.level === "error" ? "ошибка" : "погрешность округления"}</small></div><div class="adm-num"><b>${usd(i.diff)}</b></div></div>`).join("")}</div>` : ""}
+      <details class="svc-jobs"><summary>Фоновые задачи (${h.jobs.length})</summary><div class="table-wrap"><table class="table"><thead><tr><th>Задача</th><th>Раз в</th><th>Запусков</th><th>Среднее</th><th>p95</th><th>Последний успех</th><th>Ошибки</th></tr></thead><tbody>
+        ${h.jobs.map((j) => `<tr class="${j.failing ? "is-bad" : ""}"><td>${esc(j.job)}${j.failing ? `<small class="svc-err">${esc(j.failing)}</small>` : ""}</td><td>${j.every ? secs(j.every) : "—"}</td><td>${j.runs ?? 0}</td><td>${secs(j.avg)}</td><td>${secs(j.p95)}</td><td>${j.last_ok ? ago(j.last_ok) : "—"}</td><td>${j.errors || 0}</td></tr>`).join("")}
+      </tbody></table></div></details>`;
+  } catch (e) {
+    if (scope.active() && e.name !== "AbortError") box.innerHTML = errorBox(e, false);
+  }
+}
+
+const RUM_NAMES = { inp: "Ответ на нажатие", lcp: "Первая страница", nav: "Переход", cls: "Сдвиг вёрстки", loaf: "Долгие кадры" };
+const RUM_PAGES = { home: "Главная", traders: "Трейдеры", trader: "Трейдер", markets: "Рынки", event: "Событие", tags: "Теги", watchlist: "Избранное",
+  search: "Поиск", "copy-trading": "Копирование", portfolio: "Портфель", autopilot: "Автопилот", api: "API", admin: "Пользователи", join: "Регистрация", other: "Другое" };
+
+function rumValue(r) {
+  if (r.over) return "дольше 12 с";
+  return r.metric === "cls" ? String(r.p75).replace(".", ",") : r.p75 >= 1000 ? `${(r.p75 / 1000).toFixed(1).replace(".", ",")} с` : `${r.p75} мс`;
+}
+
+async function loadRum(main) {
+  const scope = pageScope(main);
+  const box = $("#rum-box", main);
+  if (!box || !scope.active()) return;
+  try {
+    const r = await api("/api/admin/rum", undefined, { signal: scope.signal });
+    if (!scope.active()) return;
+    if (!r.overall.length) {
+      box.innerHTML = `<p class="muted small">Замеров пока нет: они приходят, когда люди закрывают или сворачивают вкладку.</p>`;
+      return;
+    }
+    const cell = (rows, m, dev) => {
+      const x = rows.find((y) => y.metric === m && y.device === dev);
+      return x ? `<td class="${x.good ? "is-good" : "is-bad"}">${rumValue(x)}<small>${x.n}</small></td>` : "<td>—</td>";
+    };
+    const metricsOrder = ["inp", "nav", "lcp", "cls", "loaf"];
+    const pages = [...new Set(r.pages.map((x) => x.page))];
+    box.innerHTML = `<div class="table-wrap"><table class="table svc-rum"><thead><tr><th></th>${metricsOrder.map((m) => `<th colspan="2">${RUM_NAMES[m]}</th>`).join("")}</tr>
+      <tr><th></th>${metricsOrder.map(() => "<th>телефон</th><th>компьютер</th>").join("")}</tr></thead><tbody>
+      <tr class="svc-all"><td>Все страницы</td>${metricsOrder.map((m) => cell(r.overall, m, "mobile") + cell(r.overall, m, "desktop")).join("")}</tr>
+      ${pages.map((p) => `<tr><td>${RUM_PAGES[p] || esc(p)}</td>${metricsOrder.map((m) => cell(r.pages.filter((x) => x.page === p), m, "mobile") + cell(r.pages.filter((x) => x.page === p), m, "desktop")).join("")}</tr>`).join("")}
+      </tbody></table></div>`;
+  } catch (e) {
+    if (scope.active() && e.name !== "AbortError") box.innerHTML = errorBox(e, false);
+  }
 }
 
 const STATUS = { open: ["Ждёт", "badge-green"], used: ["Использовано", "badge-gray"], expired: ["Истекло", "badge-gray"], revoked: ["Отозвано", "badge-red"] };

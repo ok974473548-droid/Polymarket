@@ -27,6 +27,10 @@ def _admin(db, uid):
         raise PermissionError("Это может только администратор")
 
 
+def require_admin(db, uid):
+    _admin(db, uid)
+
+
 # ---------------------------------------------------------------- invitations
 
 def create_invite(db, uid, note="", days=INVITE_DAYS):

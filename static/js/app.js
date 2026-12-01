@@ -5,6 +5,7 @@ import { startMotion } from "./ui-motion.js";
 import { startShell } from "./ui-shell.js";
 import { morphSwap, startNav } from "./ui-nav.js";
 import { startPwa } from "./pwa.js";
+import { rumNavShown, rumNavStart, startRum } from "./rum.js";
 import { progressEnd, progressStart, startLab, tour } from "./ui-lab.js";
 import { captureHorizontalScroll, restoreHorizontalScroll, captureActiveLinks, revealActiveLinks, markCurrentLinks } from "./page-lifecycle.js";
 
@@ -78,6 +79,7 @@ async function draw(options = {}) {
   const oldTop = old.getBoundingClientRect().top + scrollY;
   const previous = mounted;
   const first = lastPath === null || !old.childElementCount;
+  if (lastPath !== path) rumNavStart(parts, lastPath === null);
   const main = old.cloneNode(false);
   main.style.minHeight = preserve ? Math.ceil(Math.max(oldHeight, point.y + innerHeight - oldTop)) + "px" : "";
   main.setAttribute("aria-busy", "true");
@@ -92,8 +94,9 @@ async function draw(options = {}) {
     if (pending?.main === main) pending = null;
     previous?.dispose();
     // 1.37 (UI Lab 7, R2): a tapped market card flows into the event page
-    if (!first && morphSwap(() => place(true), main)) return;
+    if (!first && morphSwap(() => { place(true); rumNavShown(); }, main)) return;
     place(false);
+    rumNavShown();
   };
   const place = (morphing) => {
     main.removeAttribute("data-next");
@@ -231,6 +234,7 @@ startShell();
 startLab();
 startNav();
 startPwa();
+startRum();
 footer();
 loadSession({ watch: location.pathname === "/watchlist" })
   .catch(() => toast("Сервер недоступен", "bad"))

@@ -8,9 +8,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
+from . import audit
 from . import autopilot
 from . import books
 from . import copytrade
+from . import metrics
+from . import notify
 from . import db as store
 from . import polymarket as pm
 from . import scout
@@ -288,6 +291,14 @@ def _profile(db, wallet):
         db.execute("UPDATE scout_wallets SET error=?, profiled=?, priority=0 WHERE wallet=?", (str(exc)[:200], time.time(), wallet))
 
 
+def _measure(name, t0, result):
+    """1.38: how long a background job took and how it ended, for /metrics and the jobs panel of /admin."""
+    metrics.observe("kontur_job_seconds", time.perf_counter() - t0, {"job": name})
+    metrics.inc("kontur_job_runs_total", {"job": name, "result": result})
+    if result == "ok":
+        metrics.gauge("kontur_job_last_success_timestamp", time.time(), {"job": name})
+
+
 class JobPool:
     """Several threads of their own for one kind of slow per-wallet work, so it neither waits for nor slows
     the other jobs. Threads share the per-host request pace in polymarket.fetch: more threads hide network
@@ -325,11 +336,14 @@ class JobPool:
             try:
                 item = self._claim(db)
                 if item:
+                    t0 = time.perf_counter()
                     self.work(db, item)
                     self.errors.pop(self.name, None)
+                    _measure(self.name, t0, "ok")
             except Exception:  # noqa: BLE001 - a background job must never kill the thread
                 LOG.exception("job %s failed", self.name)
                 self.errors[self.name] = "внутренняя ошибка"
+                metrics.inc("kontur_job_runs_total", {"job": self.name, "result": "crash"})
                 if db.in_transaction:
                     db.execute("ROLLBACK")
             finally:
@@ -382,6 +396,57 @@ def job_search_alerts(db):
     search.check_alerts(db)
 
 
+HEALTH_SILENT = 120     # seconds without a single message from the trade stream before the administrators are told
+_health = {"told": False}
+
+
+def stream_silence():
+    """Seconds since the trade stream last received anything; None when the stream is not running here."""
+    st = stream.STREAM
+    if st is None:
+        return None
+    since = st.last_rx or metrics.STARTED_MONO
+    return max(0.0, time.monotonic() - since)
+
+
+def job_health(db):
+    """1.38: tell the administrators once when the trade stream has been silent for 2 minutes, and once when it is back.
+    Copies then go only through the Data API fallback, minutes late."""
+    silent = stream_silence()
+    if silent is None:
+        return
+    down = silent > HEALTH_SILENT
+    if down == _health["told"]:
+        return
+    admins = [r[0] for r in db.execute("SELECT id FROM users WHERE is_admin=1 AND blocked=0")]
+    if down:
+        title = f"Поток сделок молчит {int(silent // 60)} мин"
+        body = "Копии идут только через запасной опрос Polymarket, с опозданием в минуты. Подробности — /healthz."
+    else:
+        title, body = "Поток сделок снова работает", "Копирование снова идёт за секунды."
+    for uid in admins:
+        notify.add(db, uid, "system", title, body, "/admin")
+    _health["told"] = down
+    LOG.warning("health: %s", title)
+
+
+def job_money_check(db):
+    """1.38: the money self-check every 6 hours; administrators hear about new errors once."""
+    last = db.execute("SELECT MAX(at) FROM money_checks").fetchone()[0]
+    if last and time.time() - last < MONEY_CHECK_EVERY:
+        return
+    result = audit.money_check(db)
+    metrics.gauge("kontur_money_errors", result["errors"])
+    metrics.gauge("kontur_money_drifts", result["drifts"])
+    if audit.record(db, result):
+        for (uid,) in db.execute("SELECT id FROM users WHERE is_admin=1 AND blocked=0").fetchall():
+            notify.add(db, uid, "system", f"Проверка денег: {result['errors']} расхожд.",
+                       "Баланс некоторых счетов не сходится с журналом или сделками. Подробности — в разделе «Администрирование».", "/admin")
+        LOG.warning("money check: %s errors", result["errors"])
+
+
+MONEY_CHECK_EVERY = 6 * 3600
+
 FAST = [
     ("copy", job_copy, 10),
     ("watch", job_watch, 15),
@@ -390,6 +455,7 @@ FAST = [
     ("settle", job_settle, 600),
     ("equity", job_equity, 300),
     ("autopilot", job_autopilot, 30),
+    ("health", job_health, 30),
 ]
 SLOW = [
     ("boards", job_boards, 900),
@@ -403,6 +469,7 @@ SLOW = [
     ("index_events", job_index_events, 20),
     ("index_people", job_index_people, 600),
     ("search_alerts", job_search_alerts, 60),
+    ("money_check", job_money_check, 600),
 ]
 
 
@@ -425,15 +492,19 @@ class Worker(threading.Thread):
                 if time.time() - self.last.get(name, 0) < every:
                     continue
                 self.last[name] = time.time()
+                t0, result = time.perf_counter(), "ok"
                 try:
                     job(db)
                     self.errors.pop(name, None)
                 except (pm.UpstreamError, LookupError, ValueError) as exc:
                     self.errors[name] = str(exc)[:200]
+                    result = "error"
                     LOG.info("job %s: %s", name, exc)
                 except Exception:  # noqa: BLE001 - a background job must never kill the thread
                     LOG.exception("job %s failed", name)
                     self.errors[name] = "внутренняя ошибка"
+                    result = "crash"
+                _measure(name, t0, result)
                 ran = True
             if db.in_transaction:
                 db.execute("ROLLBACK")

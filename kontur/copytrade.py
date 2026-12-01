@@ -12,7 +12,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from . import bus
+from . import bus, metrics
 from . import db as store
 from . import notify
 from . import polymarket as pm
@@ -277,6 +277,10 @@ def _record(db, ct, status, reason, trade, *, source="poll", detected=None, **ex
                 extra.get("order_id"), trade.get("transaction_hash") or "", time.time(), store.key_hash(trade_key(trade)), oid,
                 source, pm.num(trade.get("timestamp")), detected,
                 json.dumps(extra["checks"], ensure_ascii=False, separators=(",", ":")) if extra.get("checks") else None))
+    metrics.inc("kontur_copies_total", {"source": source, "status": status})
+    lead_ts = pm.num(trade.get("timestamp"))
+    if status == "filled" and lead_ts:
+        metrics.observe("kontur_copy_seconds", max(0.0, time.time() - lead_ts), {"source": source}, metrics.COPY_BUCKETS)
     # 1.35: who and what, for the live capsule of the owner's page (app.py passes only these fields, only to the owner)
     bus.publish("copy", {"account_id": ct["account_id"], "status": status, "who": ct.get("nickname") or "",
                          "side": (trade.get("side") or "").lower(), "outcome": trade.get("outcome") or "",

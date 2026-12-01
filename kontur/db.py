@@ -400,6 +400,36 @@ CREATE TABLE IF NOT EXISTS push_subs(
   fails INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
+-- 1.38: what the browsers would block under the Content Security Policy (counted per distinct violation)
+CREATE TABLE IF NOT EXISTS csp_reports(
+  directive TEXT NOT NULL,
+  blocked TEXT NOT NULL,
+  source TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 1,
+  first REAL NOT NULL,
+  last REAL NOT NULL,
+  PRIMARY KEY(directive, blocked, source)
+);
+-- 1.38: results of the money self-check (kontur/audit.py), the last 60
+CREATE TABLE IF NOT EXISTS money_checks(
+  at REAL PRIMARY KEY,
+  ok INTEGER NOT NULL,
+  accounts INTEGER NOT NULL,
+  errors INTEGER NOT NULL,
+  drifts INTEGER NOT NULL,
+  errors_sig TEXT NOT NULL DEFAULT '',
+  result TEXT NOT NULL
+);
+-- 1.38: speed as people see it — counts per bucket only, per day, page, metric and kind of device (kontur/rum.py)
+CREATE TABLE IF NOT EXISTS rum(
+  day TEXT NOT NULL,
+  page TEXT NOT NULL,
+  metric TEXT NOT NULL,
+  device TEXT NOT NULL,
+  counts TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY(day, page, metric, device)
+);
 """
 
 # Columns added after 1.0.0: (table, column, definition).
@@ -423,6 +453,8 @@ MIGRATIONS = [
     ("wallets", "pstats", "TEXT"),
     # 1.36: the rules an autopilot copy went through — «почему скопировано»
     ("copy_events", "checks", "TEXT"),
+    # 1.38: PBKDF2 iterations of each password hash; older ones (240 000) are redone at the next sign-in
+    ("users", "pw_iter", "INTEGER NOT NULL DEFAULT 240000"),
 ]
 
 # Indexes for the hot queries (created after the column migrations above).

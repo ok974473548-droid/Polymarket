@@ -4,6 +4,7 @@ virtual account (orders, portfolio, copy trading, watchlist)."""
 import argparse
 import gzip
 import hashlib
+import hmac
 import json
 import logging
 import mimetypes
@@ -18,16 +19,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from kontur import VERSION, accounts, auth, autopilot, books, bus, copytrade, crypto, net, news, notify, push, scout, search, stream, traders, trading, watchlist
+from kontur import VERSION, accounts, audit, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
 from kontur import db as store
 from kontur import polymarket as pm
-from kontur.worker import FAST, SLOW, ScoutPool, WalletPool, Worker
+from kontur.worker import FAST, SLOW, ScoutPool, WalletPool, Worker, HEALTH_SILENT, stream_silence
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 LOG = logging.getLogger("kontur")
 IMAGE_HOSTS = re.compile(r"(polymarket-upload\.s3[\w.-]*\.amazonaws\.com|[\w-]+\.polymarket\.com)\Z")
 WORKERS = []
+LONG_ROUTES = {"/api/stream", "/api/live"}     # an open event stream lasts up to an hour: counted, not timed
 SKIP_AUTH = os.environ.get("KONTUR_SKIP_AUTH", "").strip().lower() in {"1", "true", "yes"}
 
 
@@ -227,6 +229,18 @@ def get_routes(db, path, query, user):
         return accounts.users(db, need(user)["id"])
     if path == "/api/admin/invites":
         return accounts.invites(db, need(user)["id"])
+    if path == "/api/admin/money-check":
+        accounts.require_admin(db, need(user)["id"])
+        return audit.money_check(db) if q1(query, "run") == "1" else (audit.latest(db) or audit.money_check(db))
+    if path == "/api/admin/rum":
+        accounts.require_admin(db, need(user)["id"])
+        return rum.summary(db, int(q1(query, "days", "7") or 7))
+    if path == "/api/admin/health":
+        accounts.require_admin(db, need(user)["id"])
+        return admin_health(db)
+    if path == "/api/admin/csp":
+        accounts.require_admin(db, need(user)["id"])
+        return security.reports(db)
     if path == "/api/crypto-round":
         return crypto.round_info(q1(query, "slug"))
     if path == "/api/home":
@@ -403,7 +417,37 @@ def autopilot_get(db, path, query, uid):
     raise HttpError(404, "Нет такого запроса")
 
 
+def admin_health(db):
+    """1.38: the service panel of /admin — stream, copy delay, background jobs, money check, CSP reports."""
+    last_ok = {lab["job"]: v for lab, v in metrics.gauges("kontur_job_last_success_timestamp")}
+    runs = {}
+    for lab, v in metrics.counters("kontur_job_runs_total"):
+        runs.setdefault(lab["job"], {})[lab["result"]] = int(v)
+    every = {name: sec for jobs in (FAST, SLOW) for name, _, sec in jobs}
+    failing = {k: v for w in WORKERS for k, v in w.errors.items()}
+    jobs = []
+    for lab, n, total, p50, p95 in metrics.snapshot("kontur_job_seconds"):
+        name = lab["job"]
+        jobs.append({"job": name, "every": every.get(name), "runs": n, "avg": round(total / n, 3) if n else None, "p95": p95,
+                     "last_ok": last_ok.get(name), "errors": runs.get(name, {}).get("error", 0) + runs.get(name, {}).get("crash", 0),
+                     "failing": failing.get(name)})
+    for name in failing:
+        if name not in {j["job"] for j in jobs}:
+            jobs.append({"job": name, "every": every.get(name), "runs": 0, "failing": failing[name]})
+    copy_q = {src: {"p50": metrics.quantile("kontur_copy_seconds", .5, {"source": src}),
+                    "p90": metrics.quantile("kontur_copy_seconds", .9, {"source": src})} for src in ("stream", "poll")}
+    silent = stream_silence()
+    return {"version": VERSION, "uptime": round(time.time() - metrics.STARTED), "threads": threading.active_count(),
+            "stream": {**{k: v for k, v in stream.status().items() if k in ("connected", "leaders", "queue", "lag_median", "lag_p90", "errors")},
+                       "silent": None if silent is None else round(silent, 1), "running": stream.STREAM is not None},
+            "copy_delay": copy_delay(db), "copy_since_start": copy_q, "jobs": sorted(jobs, key=lambda j: j["job"]),
+            "money": audit.latest(db), "csp": {"mode": security.mode(),
+                                               "reports": db.execute("SELECT COALESCE(SUM(count),0) FROM csp_reports").fetchone()[0]}}
+
+
 def post_routes(db, path, body, user, handler):
+    if path == "/api/rum":
+        return rum.record(db, body)
     if path == "/api/auth/setup":
         handler.new_session = auth.setup(db, body)
         return {"ok": True}
@@ -571,6 +615,7 @@ class Handler(BaseHTTPRequestHandler):
             extra = [*extra, ("Content-Encoding", "gzip")]
         if ctype.startswith(COMPRESSIBLE):
             extra = [*extra, ("Vary", "Accept-Encoding")]
+        self.status_sent = status
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -579,10 +624,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         for k, v in extra:
             self.send_header(k, v)
+        for k, v in security.common_headers(self.headers):
+            self.send_header(k, v)
+        if ctype.startswith("text/html"):
+            for k, v in security.page_headers(self.headers):
+                self.send_header(k, v)
         if getattr(self, "new_session", None) is not None:
             token = self.new_session
             age = auth.SESSION_DAYS * 86400 if token else 0
-            self.send_header("Set-Cookie", f"{auth.COOKIE}={token}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax")
+            self.send_header("Set-Cookie", f"{auth.COOKIE}={token}; Path=/; Max-Age={age}{security.cookie_flags(self.headers)}")
         self.end_headers()
         if self.command != "HEAD":
             try:
@@ -609,8 +659,24 @@ class Handler(BaseHTTPRequestHandler):
     def handle_any(self):
         self.request_started = time.perf_counter()
         self.new_session = None
+        self.status_sent = 0
+        path = ""
+        try:
+            path = unquote(urlsplit(self.path).path)
+            return self.dispatch(path)
+        finally:
+            route = metrics.route_label(path)
+            code = f"{self.status_sent // 100}xx" if self.status_sent else "none"
+            metrics.inc("kontur_http_requests_total", {"route": route, "method": self.command, "code": code})
+            if route not in LONG_ROUTES:
+                metrics.observe("kontur_http_request_seconds", time.perf_counter() - self.request_started, {"route": route})
+
+    def dispatch(self, path):
         url = urlsplit(self.path)
-        path = unquote(url.path)
+        if path == "/healthz":
+            return self.healthz(parse_qs(url.query))
+        if path == "/metrics":
+            return self.metrics()
         if path.startswith("/api/"):
             return self.api(path, parse_qs(url.query))
         if self.command == "POST":
@@ -639,6 +705,7 @@ class Handler(BaseHTTPRequestHandler):
         _, body, packed, etag, ctype = static_file(file, transform)
         extra = [("Cache-Control", cache), ("ETag", etag)]
         if etag in (self.headers.get("If-None-Match") or ""):
+            self.status_sent = 304
             self.send_response(304)
             for k, v in extra:
                 self.send_header(k, v)
@@ -646,6 +713,65 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return None
         return self.send(200, body, ctype, extra, packed=packed)
+
+    def csp_report(self):
+        """1.38: a browser reports what the Content Security Policy blocked (or would block). No sign-in: the browser
+        sends it by itself; only a short, counted summary is kept."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not 0 <= length <= 65536:
+            self.close_connection = True
+            return self.json(413, {"error": "Слишком большой запрос"})
+        raw = self.rfile.read(length) if length else b""
+        db = db_take(self.server.db_path)
+        try:
+            security.store_reports(db, raw)
+        finally:
+            db_give(self.server.db_path, db)
+        return self.send(204, b"", "text/plain; charset=utf-8", [("Cache-Control", "no-store")])
+
+    def healthz(self, query):
+        """1.38: is the service alive. 200 while the database answers; with ?strict=1 also 503 when the trade stream
+        has been silent for 2 minutes. Public, so it says nothing about people or money."""
+        out = {"version": VERSION, "uptime_s": round(time.time() - metrics.STARTED), "db": False}
+        db = None
+        try:
+            db = db_take(self.server.db_path)
+            db.execute("SELECT 1 FROM users LIMIT 1").fetchone()
+            out["db"] = True
+        except Exception as exc:  # noqa: BLE001
+            out["db_error"] = type(exc).__name__
+        finally:
+            if db is not None:
+                db_give(self.server.db_path, db)
+        silent = stream_silence()
+        out["worker"] = bool(WORKERS) and all(w.is_alive() if hasattr(w, "is_alive") else any(t.is_alive() for t in w.threads)
+                                                for w in WORKERS)
+        out["stream"] = None if silent is None else {"connected": stream.connected(), "silent_s": round(silent, 1)}
+        out["jobs_failing"] = sorted(k for w in WORKERS for k in w.errors)
+        ok = out["db"] and (not WORKERS or out["worker"])
+        if q1(query, "strict") == "1" and silent is not None and silent > HEALTH_SILENT:
+            ok = False
+        out["ok"] = ok
+        return self.json(200 if ok else 503, out)
+
+    def metrics(self):
+        """1.38: Prometheus text format. For an administrator signed in, or with KONTUR_METRICS_TOKEN as a bearer token."""
+        token = os.environ.get("KONTUR_METRICS_TOKEN", "")
+        given = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
+        allowed = bool(token) and hmac.compare_digest(given.encode(), token.encode())
+        if not allowed:
+            db = db_take(self.server.db_path)
+            try:
+                user = request_user(db, self.session_token)
+            finally:
+                db_give(self.server.db_path, db)
+            allowed = bool(user and user.get("is_admin"))
+        if not allowed:
+            return self.json(401 if not given else 403, {"error": "Метрики доступны администратору"})
+        return self.send(200, metrics.render().encode(), "text/plain; version=0.0.4; charset=utf-8", [("Cache-Control", "no-store")])
 
     @property
     def session_token(self):
@@ -657,6 +783,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.events()
         if path == "/api/live" and self.command == "GET":
             return self.live(query)
+        if path == "/api/csp-report" and self.command == "POST":
+            return self.csp_report()
         raw = b""
         if self.command == "POST":  # read the body first: on keep-alive, unread bytes would spoil the next request
             try:
@@ -673,6 +801,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "POST":
                 origin = self.headers.get("Origin")
                 if origin and not origin_allowed(origin, self.headers.get("Host")):
+                    raise HttpError(403, "Запрос с другого сайта отклонён")
+                if (self.headers.get("Sec-Fetch-Site") or "").lower() == "cross-site" and not origin:
                     raise HttpError(403, "Запрос с другого сайта отклонён")
                 if self.headers.get_content_type() != "application/json":
                     raise HttpError(415, "Нужен JSON")
@@ -902,6 +1032,41 @@ def own_accounts(path, uid):
         db_give(path, db)
 
 
+@metrics.collector
+def _live_gauges():
+    """Gauges read at scrape time from the parts that keep their own state."""
+    out = [("kontur_info", {"version": VERSION}, 1), ("kontur_threads", None, threading.active_count()),
+           ("kontur_live_clients", None, bus.listeners())]
+    st = stream.status()
+    if stream.STREAM is not None:
+        out += [("kontur_stream_connected", {"stream": "trades"}, int(bool(st.get("connected")))),
+                ("kontur_stream_silent_seconds", {"stream": "trades"}, stream_silence()),
+                ("kontur_stream_queue", {"stream": "trades"}, st.get("queue", 0)),
+                ("kontur_stream_leaders", None, st.get("leaders", 0)),
+                ("kontur_stream_lag_seconds", {"q": "0.5"}, st.get("lag_median")),
+                ("kontur_stream_lag_seconds", {"q": "0.9"}, st.get("lag_p90")),
+                ("kontur_stream_errors", {"stream": "trades"}, st.get("errors", 0))]
+    bk = books.status()
+    if books.STREAM is not None:
+        out += [("kontur_stream_connected", {"stream": "books"}, int(bool(bk.get("connected")))),
+                ("kontur_books_watched", None, bk.get("watched", 0)), ("kontur_books_live", None, bk.get("books", 0))]
+    out += [("kontur_upstream_requests", None, net.STATS["requests"]), ("kontur_upstream_reused", None, net.STATS["reused"]),
+            ("kontur_upstream_bytes", {"kind": "wire"}, net.STATS["bytes"]),
+            ("kontur_upstream_bytes", {"kind": "plain"}, net.STATS["bytes_plain"])]
+    out += [("kontur_upstream_route_bytes", {"route": r[0]}, r[2]) for r in net.top_routes(12)]
+    out += [("kontur_job_failing", {"job": k}, 1) for w in WORKERS for k in w.errors]
+    for path in DB_FILES:
+        for suffix in ("", "-wal"):
+            try:
+                out.append(("kontur_db_bytes", {"file": Path(path).name + suffix}, os.path.getsize(path + suffix)))
+            except OSError:
+                pass
+    return out
+
+
+DB_FILES = []
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -919,8 +1084,14 @@ def main():
     parser.add_argument("--db", default=os.environ.get("KONTUR_DB", str(ROOT / "data" / "kontur-v1.sqlite3")))
     parser.add_argument("--no-worker", action="store_true", help="не запускать фоновые задачи")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if os.environ.get("KONTUR_LOG_FORMAT", "").lower() == "json":
+        handler = logging.StreamHandler()
+        handler.setFormatter(metrics.JsonFormatter())
+        logging.basicConfig(level=logging.INFO, handlers=[handler])
+    else:
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     store.init(args.db)
+    DB_FILES.append(args.db)
     if SKIP_AUTH:
         db = store.connect(args.db)
         try:
