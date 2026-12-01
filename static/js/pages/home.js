@@ -41,7 +41,7 @@ export async function homePage(main) {
   const tab = q.get("show") === "traders" ? "traders" : "markets";
   main.innerHTML = `<div class="nebula-page-head"><div><div class="nebula-eyebrow">Nebula / Polymarket</div><h1>Обзор рынков прогнозов</h1>
     <p>Исследуйте рынки, цены исходов и сделки игроков. Ручные ставки и копирование работают с виртуальными средствами.</p></div><div class="nebula-head-actions"><a href="/markets">Все рынки</a></div></div>
-    <nav class="nebula-topics" aria-label="Тематики рынков">${[["Обзор", "/"], ["Политика", "/search?q=политика"], ["Экономика", "/search?q=экономика"], ["Крипто", "/search?q=крипто"], ["Спорт", "/search?q=спорт"], ["Технологии", "/search?q=технологии"], ["Все темы", "/tags"]].map(([label, url], i) => `<a href="${url}" class="${i === 0 ? "cur" : ""}">${label}</a>`).join("")}</nav>
+    <nav class="cat-tabs home-topics" aria-label="Тематики рынков">${[["Обзор", "/"], ["Политика", "/search?q=политика"], ["Экономика", "/search?q=экономика"], ["Крипто", "/search?q=крипто"], ["Спорт", "/search?q=спорт"], ["Технологии", "/search?q=технологии"], ["Все темы", "/tags"]].map(([label, url], i) => `<a href="${url}" class="${i === 0 ? "cur" : ""}">${label}</a>`).join("")}</nav>
     <div class="home-grid nebula-home-grid"><section class="card featured nebula-feature" id="featured">${'<div class="sk-block"></div>'}</section>
       <aside class="home-side nebula-home-side"><section class="card nebula-my-card" aria-label="Виртуальная торговля"><div class="nebula-aside-top"><small>МОЙ ВИРТУАЛЬНЫЙ СЧЁТ</small></div><div class="nebula-total-label">Стоимость портфеля</div><div class="nebula-total-value">${state.user && state.account?.total != null ? usd(state.account.total) : "—"}</div><div class="nebula-balance-note">Виртуальные средства · не реальные деньги</div><div class="nebula-side-links"><a href="/portfolio">Мои позиции</a><a href="/autopilot">Автопилот</a></div></section><div id="kpis" class="kpis"><div class="kpi sk-block"></div></div>
       </aside></div>
@@ -85,7 +85,7 @@ function renderKpis(host, data) {
   const vol = v.data?.total24h;
   const move = v.data?.previous24h ? (vol / v.data.previous24h - 1) * 100 : null;
   patchHTML(host, `
-    <div class="kpi card"><div><div class="kpi-val">${icon("trend", 16)} ${vol != null ? usd(vol, 0) : "—"}</div><small>Объём Polymarket за 24 ч ${delta(move)}</small></div>${sparkline(chartVals)}</div>`);
+    <div class="kpi card"><div><div class="kpi-val">${icon("trend", 16)} ${vol != null ? usd(vol, 0) : "—"}</div><small><span>Объём Polymarket за&nbsp;24&nbsp;ч</span>${delta(move)}</small></div>${sparkline(chartVals)}</div>`);
 }
 
 

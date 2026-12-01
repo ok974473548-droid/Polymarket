@@ -13,7 +13,13 @@ import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, max
 const TABS = [["overview", "Обзор", "pilot"], ["team", "Команда", "users"], ["trades", "Сделки", "trend"],
   ["decisions", "Решения", "clock"], ["analytics", "Результаты", "chart"], ["settings", "Правила", "sliders"]];
 const LEGACY_TABS = { roster: "team", bench: "team", candidates: "team", bets: "trades", activity: "trades", log: "decisions", history: "analytics" };
-const refreshPage = (main) => { if (pageScope(main).active()) render(); };
+// 1.32: after an action the page is updated in place (its own refresh), never rebuilt
+const refreshPage = (main) => {
+  const scope = pageScope(main);
+  if (!scope.active()) return;
+  if (!scope.refreshable) return render();
+  scope.update().catch((error) => { if (error.name !== "AbortError") render(); });
+};
 
 const p100 = (v, d = 0) => (v == null || !isFinite(v) ? "—" : (v * 100).toFixed(d).replace(".", ",") + "%");
 const sp100 = (v, d = 1) => (v == null || !isFinite(v) ? "—" : (v > 0 ? "+" : "") + (v * 100).toFixed(d).replace(".", ",") + "%");
@@ -812,10 +818,10 @@ function activeCard(c, s, d) {
   // 1.29: one compact row — who, state, result, how much is copied; the rest under «Подробнее»
   return `<article class="card pl-card pl-row ${c.warnings?.length ? "warn" : ""}" data-key="${c.wallet}">
     <div class="pl-head">${avatar(c.wallet, c.image, c.name, 36)}<div class="pl-id"><a href="/traders/${c.wallet}"><b>${c.pinned ? icon("pin", 12) + " " : ""}${esc(playerName(c))}</b></a>
-      <small>${esc(c.kind_label || "")} · в составе ${days(c.active_since)} дн.</small>
+      <small>${esc(c.kind_label || "")} · в&nbsp;составе&nbsp;${days(c.active_since)}&nbsp;дн.</small>
       <div class="pl-badges"><span class="badge ${statusClass}">${status}</span>${risk?.trial ? '<span class="badge badge-gray">Испытание</span>' : ""}</div></div>
       <div class="pl-copy-result"><strong class="${tone(knownCopyPnl(cp), 0, 0)}" title="${esc(copyValuationNote(cp))}">${copyPnl(cp)}</strong><span>за всё время</span></div></div>
-    <div class="pl-share"><span>Копирует ${how}</span><div class="share-bar"><i style="width:${used}%"></i></div><small>${usd(c.used)} из ${usd(c.share)}</small></div>
+    <div class="pl-share"><span>${mult > 0 ? `Копирует ${how}` : "Не копирует"}</span><div class="share-bar"><i style="width:${used}%"></i></div><small>${usd(c.used)} из ${usd(c.share)}</small></div>
     ${available.reason ? `<div class="pl-policy-reason">${icon(available.blocked ? "pause" : "info", 14)}<span>${esc(available.reason)}</span></div>` : ""}
     <details class="pl-more"><summary>Подробнее</summary>
       <dl class="pl-stats">

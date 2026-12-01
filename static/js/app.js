@@ -10,6 +10,10 @@ const TITLES = { "": "Аналитика Polymarket", traders: "Трейдеры
   watchlist: "Избранное", tags: "Теги", search: "Поиск", api: "API", autopilot: "Автопилот",
   admin: "Пользователи", join: "Регистрация" };
 let lastPath = null, mounted = null, dirty = false, lastInteraction = 0, inputRevision = 0;
+// 1.32: the next page is built out of sight while the current one stays on screen; it is shown when its data is
+// in (or after HOLD_MS), so a tab, a sort or a link never flashes a skeleton over the whole page.
+const HOLD_MS = 1200;
+let pending = null;
 
 async function page(main, scope) {
   const { parts } = route();
@@ -50,6 +54,16 @@ async function page(main, scope) {
 async function draw(options = {}) {
   dirty = false;
   const { parts, path } = route();
+  // a newer click wins: the page still being built for the previous one is dropped, the visible one stays
+  if (pending) {
+    pending.scope.dispose();
+    pending.main.remove();
+    pending.shown.id = "main";
+    pending.shown.classList.remove("leaving");
+    pending.shown.inert = false;
+    mounted = pending.shownScope;
+    pending = null;
+  }
   const old = $("#main");
   const point = options.scroll || (lastPath === null ? history.state?.nebulaScroll : null) || { x: scrollX, y: scrollY };
   const preserve = options.keepScroll ?? (lastPath === path || (lastPath === null && point.y > 0));
@@ -60,15 +74,50 @@ async function draw(options = {}) {
   const activeLinks = preserve && lastPath === path ? captureActiveLinks(old, scrollSelectors) : new Map();
   const oldHeight = old.getBoundingClientRect().height;
   const oldTop = old.getBoundingClientRect().top + scrollY;
-  mounted?.dispose();
+  const previous = mounted;
+  const first = lastPath === null || !old.childElementCount;
   const main = old.cloneNode(false);
   main.style.minHeight = preserve ? Math.ceil(Math.max(oldHeight, point.y + innerHeight - oldTop)) + "px" : "";
   main.setAttribute("aria-busy", "true");
   main.classList.remove("page-enter");
   progressStart();
   main.innerHTML = '<div class="sk-block tall" aria-label="Загрузка страницы"></div>';
-  old.replaceWith(main);
   const scope = mounted = pageScope(main);
+  let shown = false;
+  const show = () => {
+    if (shown) return;
+    shown = true;
+    if (pending?.main === main) pending = null;
+    previous?.dispose();
+    main.removeAttribute("data-next");
+    main.style.removeProperty("position");
+    main.style.removeProperty("top");
+    main.style.removeProperty("left");
+    main.style.removeProperty("right");
+    main.style.removeProperty("visibility");
+    main.style.removeProperty("pointer-events");
+    old.replaceWith(main);
+    // a new section eases in once, at the moment it appears; a tab or a sort inside a page does not animate
+    if (!preserve && !first) {
+      main.classList.add("page-enter");
+      const done = setTimeout(() => main.classList.remove("page-enter"), 700);
+      scope.onDispose(() => clearTimeout(done));
+    }
+    if (!preserve) scrollTo({ left: 0, top: 0, behavior: "instant" });
+    else if (restoreEntry) scrollTo({ left: point.x, top: point.y, behavior: "instant" });
+  };
+  if (first) {
+    // the very first page has nothing to keep on screen
+    show();
+  } else {
+    old.id = "";
+    old.classList.add("leaving");
+    old.inert = true;
+    main.setAttribute("data-next", "");
+    Object.assign(main.style, { position: "absolute", top: Math.round(oldTop) + "px", left: "0", right: "0", visibility: "hidden", pointerEvents: "none" });
+    old.after(main);
+  }
+  if (!shown) pending = { main, scope, shown: old, shownScope: previous };
   const touched = new WeakSet();
   const touchStrip = (event) => {
     const strip = event.target.closest?.(scrollSelectors);
@@ -79,19 +128,24 @@ async function draw(options = {}) {
   }
   state.pageSignal = scope.signal;
   state.pageLoadedAt = Date.now();
-  if (!preserve) scrollTo({ left: 0, top: 0, behavior: "instant" });
-  else if (restoreEntry) scrollTo({ left: point.x, top: point.y, behavior: "instant" });
   lastPath = path;
   document.title = (TITLES[parts[0] || ""] || "Nebula") + " · Nebula";
   header();
   mobileBar();
   hotStrip();
+  const hold = setTimeout(() => { if (scope.active()) show(); }, HOLD_MS);
+  scope.onDispose(() => clearTimeout(hold));
   try {
     await page(main, scope);
+    if (!scope.active()) return;
+    clearTimeout(hold);
+    show();
     await scope.settled();
   } catch (error) {
+    clearTimeout(hold);
     if (!scope.active() || error.name === "AbortError") return;
     console.error(error);
+    show();
     main.innerHTML = errorBox(error);
   } finally {
     if (scope.active()) {
@@ -114,12 +168,6 @@ async function draw(options = {}) {
         // 1.30: a short tour on the first visit to the sections people use to decide
         if (parts[0] === "autopilot") tour("autopilot", [[".ap-bridge", "Это мостик: капитал автопилота, результат сегодня и просадка. Он виден на всех вкладках."], [".ap-tabs", "Команда — кто копируется, Сделки — что скопировано и почему пропущено, Решения — что и почему сделал автопилот."], ["#ap-on", "Здесь автопилот включается и выключается."]]);
         if (parts[0] === "traders" && !parts[1]) tour("traders", [[".tr-pulse", "Три подборки: кто в форме, кого лучше копировать и у кого больше всего в игре."], [".tr-views", "Виды рейтинга. «Для копирования» — по оценке Nebula."]]);
-        // a new page eases in once; a quiet refresh later must not animate it again
-        if (!preserve) {
-          main.classList.add("page-enter");
-          const done = setTimeout(() => main.classList.remove("page-enter"), 700);
-          scope.onDispose(() => clearTimeout(done));
-        }
       });
       scope.onDispose(() => cancelAnimationFrame(frame));
     }

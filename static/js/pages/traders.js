@@ -29,7 +29,7 @@ export function ring(share, label, { size = 34, tone } = {}) {
   const r = size / 2 - 3.5, len = 2 * Math.PI * r;
   const color = tone || (s >= 0.6 ? "var(--green)" : s >= 0.45 ? "var(--gold)" : "var(--red)");
   return `<span class="tr-ring" style="--size:${size}px" aria-hidden="true"><svg viewBox="0 0 ${size} ${size}"><circle class="trk" cx="${size / 2}" cy="${size / 2}" r="${r}"/>
-    ${ok ? `<circle class="arc" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${color}" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - s)).toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : ""}</svg><b>${ok ? label : "—"}</b></span>`;
+    ${ok ? `<circle class="arc" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${color}" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - s)).toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : ""}</svg><b class="${ok && String(label).length >= 5 ? "l5" : ok && String(label).length === 4 ? "l4" : ""}">${ok ? label : "—"}</b></span>`;
 }
 // Won against lost as one thin bar.
 // 1.30: zero in the middle — lost to the left, won to the right, each against the larger of the two
@@ -66,7 +66,7 @@ export function traderRows(data, sortable = true) {
       return `<tr data-key="${esc(r.wallet)}">
       <td class="tr-rank-c"><span class="lb-rank ${r.rank <= 3 ? "r" + r.rank : ""}">${r.rank}</span></td>
       <td class="tr-who"><a class="trader-cell" href="/traders/${r.wallet}">${avatar(r.wallet, r.image, r.name, 34)}<span><b title="${esc(r.name || r.wallet)}">${mark(traderName(r), route().q.get("search") || "")}</b>
-        <small>${r.kind_label ? esc(r.kind_label) : ready ? `${num(r.positions)}${r.partial ? "+" : ""} ставок` : "&nbsp;"}${tags.map((t) => ` <span class="ttag ttag-${t}">${esc(TAG_NAMES[t] || t)}</span>`).join("")}</small></span></a></td>
+        ${(() => { const sub = (r.kind_label ? esc(r.kind_label) : ready ? `${num(r.positions)}${r.partial ? "+" : ""} ставок` : "") + tags.map((t) => ` <span class="ttag ttag-${t}">${esc(TAG_NAMES[t] || t)}</span>`).join(""); return sub ? `<small>${sub}</small>` : ""; })()}</span></a></td>
       <td class="num tr-res" data-label="Результат"><b class="${(r.pnl || 0) >= 0 ? "up" : "down"}">${compactFull(r.pnl || 0, true)}</b>
         <span class="lb-bar ${r.pnl < 0 ? "neg" : ""}"><i style="width:${Math.max(2, (Math.abs(r.pnl || 0) / top) * 100).toFixed(1)}%"></i></span></td>
       <td class="num" data-label="15 дней">${!ready ? wait : r.pnl_15d ? `<span class="${r.pnl_15d >= 0 ? "up" : "down"}">${r.pnl_15d >= 0 ? "+" : "−"}${compact(Math.abs(r.pnl_15d)).slice(1)}</span>` : '<span class="muted">0</span>'}</td>

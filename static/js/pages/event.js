@@ -264,7 +264,7 @@ function outcomes(host, e, cands) {
       return `<div class="out-row">
         <div class="out-name">${multi && c.image ? thumb(c.image, 40) : `<span class="dot-lg" style="background:${lineColor.get(c.token) || PALETTE[i % PALETTE.length]}"></span>`}
           <div><b>${esc(lineName.get(c.token) || c.name)}</b><small>${c.volume != null ? usd(c.volume, 0) + " объём" : ""}</small></div></div>
-        <div class="out-pct"><strong data-p="${c.token}">${rollHtml(pct(c.price))}</strong>${c.change != null ? delta(c.change * 100, 0) : ""}</div>
+        <div class="out-pct"><strong data-p="${c.token}">${rollHtml(pct(c.price))}</strong>${c.change != null ? delta(c.change * 100, 0) : '<span class="dpill-gap" aria-hidden="true"></span>'}</div>
         <div class="out-btns">${multi
           ? `<button class="buy yes" data-pick="${c.contract.condition}" data-o="0" ${live ? "" : "disabled"}><span class="bn">Купить ${esc(yesNo(yes.name))}</span> <span data-c="${yes.token}">${rollHtml(cents(yes.price))}</span></button>
              <button class="buy no" data-pick="${c.contract.condition}" data-o="1" ${live ? "" : "disabled"}><span class="bn">Купить ${esc(yesNo(no.name))}</span> <span data-c="${no.token}">${rollHtml(cents(no.price))}</span></button>`

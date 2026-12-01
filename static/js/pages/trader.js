@@ -94,7 +94,7 @@ function hero(main, d) {
       <article class="tp-fig tp-ringfig"><span>Выигрыши ${info("Доля ставок, закрытых в плюс")}</span>
         ${ready && s.win_rate != null ? `<div>${ring(s.win_rate / 100, Math.round(s.win_rate) + "%", { size: 54 })}<small>${num(s.wins)} из ${num(s.positions)}${s.partial ? "+" : ""} ставок</small></div>` : calc}</article>
       <article class="tp-fig"><span>Сейчас в игре ${info("Сколько стоят открытые ставки по текущим ценам")}</span>
-        ${inPlay > 0.5 ? `<b>${money(inPlay)}</b><small>${ready ? num(s.active) + " открытых ставок" : ""} · <a href="${withQuery({ tab: "positions", status: null })}" data-keep-scroll>смотреть</a></small>` : '<b class="muted">$0</b><small>сейчас ставок нет</small>'}</article>
+        ${inPlay > 0.5 ? `<b>${money(inPlay)}</b><small>${ready ? num(s.active) + " открытых ставок · " : ""}<a href="${withQuery({ tab: "positions", status: null })}" data-keep-scroll>смотреть</a></small>` : '<b class="muted">$0</b><small>сейчас ставок нет</small>'}</article>
     </div>
     ${facts.length ? `<dl class="tp-facts">${facts.map(([k, v, t]) => `<div title="${esc(t)}"><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}`;
   const keep = $(".tp-verdict")?.outerHTML || "";

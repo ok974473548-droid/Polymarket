@@ -8,7 +8,13 @@ import { positionsTable } from "./portfolio.js";
 import { patchHTML } from "../dom-update.js";
 
 const TABS = [["copies", "Копии"], ["positions", "Позиции"], ["activity", "Активность"], ["settings", "Настройки"]];
-const refreshPage = (main) => { if (pageScope(main).active()) render(); };
+// 1.32: after an action the page is updated in place (its own refresh), never rebuilt
+const refreshPage = (main) => {
+  const scope = pageScope(main);
+  if (!scope.active()) return;
+  if (!scope.refreshable) return render();
+  scope.update().catch((error) => { if (error.name !== "AbortError") render(); });
+};
 let hideBalance = false;
 try {
   hideBalance = localStorage.getItem("kontur.hideCopy") === "1";

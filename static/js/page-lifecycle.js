@@ -4,7 +4,7 @@ const scopes = new WeakMap();
 const signalScopes = new WeakMap();
 
 export function pageScope(element) {
-  const root = element.closest?.("#main") || element;
+  const root = element.closest?.("#main, main.main") || element;
   if (scopes.has(root)) return scopes.get(root);
   const controller = new AbortController();
   const cleanups = new Set();

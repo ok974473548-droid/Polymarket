@@ -1,6 +1,7 @@
 // Header, hot-traders strip, footer, mobile bar, search box, notifications, account menu, sign-in.
 import "./palette.js";
-import { $, $$, api, ago, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
+import { patchHTML } from "./dom-update.js";
+import { $, $$, ago, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
 
 export function brand() {
   return `<a href="/" class="brand" aria-label="Nebula — на главную"><span class="brand-mark">${icon("logo", 20)}</span><span class="brand-text"><small>Prediction studio</small><b>Nebula</b></span></a>`;
@@ -30,7 +31,8 @@ function setLive(stateName) {
 export function header() {
   const cur = currentSection();
   const u = state.user, a = state.account;
-  $("#top").innerHTML = `<div class="wrap top-row">
+  // 1.32: the header is updated in place: the menus, the account card and the nav indicator are not rebuilt per click
+  patchHTML($("#top"), `<div class="wrap top-row">
     <button class="icon-btn nav-burger" data-mobile-menu aria-label="Меню">${icon("menu", 20)}</button>
     ${brand()}
     <button class="search-trigger" data-palette aria-label="Умный поиск: рынки, трейдеры, теги">${icon("search", 16)}<span>Поиск рынков и трейдеров</span></button>
@@ -68,7 +70,7 @@ export function header() {
         </div>`
       : `<button class="btn btn-primary btn-sm" data-login>Войти</button>`}
     </div>
-  </div>`;
+  </div>`, { preserve: ["#acc-card", "#top-notifications"] });
 }
 
 export function footer() {
@@ -85,9 +87,9 @@ export function mobileBar() {
   const cur = currentSection();
   const items = [["/", "Главная", "home"], ["/markets", "Рынки", "chart"], ["/traders", "Трейдеры", "users"],
     ["/autopilot", "Автопилот", "pilot"], ["/portfolio", "Портфель", "wallet"], ["#menu", "Меню", "menu"]];
-  $("#mobile").innerHTML = items.map(([href, label, ic]) => href === "#menu"
+  patchHTML($("#mobile"), items.map(([href, label, ic]) => href === "#menu"
     ? `<button data-mobile-menu>${icon(ic, 20)}<span>${label}</span></button>`
-    : `<a href="${href}" class="${cur === href ? "cur" : ""}" ${cur === href ? 'aria-current="page"' : ""}>${icon(ic, 20)}<span>${label}</span></a>`).join("");
+    : `<a href="${href}" class="${cur === href ? "cur" : ""}" ${cur === href ? 'aria-current="page"' : ""}>${icon(ic, 20)}<span>${label}</span></a>`).join(""));
 }
 
 // ------------------------------------------------------------ hot traders strip
@@ -143,10 +145,11 @@ export async function hotStrip() {
   }
   const item = (t) => `<a class="hs-item ${hotFlash(t)}" href="/traders/${t.wallet}"><small>#${t.hot_rank}</small>${avatar(t.wallet, t.image, t.name, 18)}<b>${esc(t.name || t.wallet.slice(0, 6) + "…")}</b>${t.pct_15d != null ? `<span class="${t.pct_15d >= 0 ? "up" : "down"}">${t.pct_15d >= 0 ? "▲" : "▼"} ${Math.abs(t.pct_15d).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%</span>` : `<span class="up">${compact(t.pnl)}</span>`}</a>`;
   const run = hotCache.map(item).join("");
-  const sig = hotCache.map((t) => t.wallet + t.pct_15d).join();
+  const pinned = await pins();
+  const sig = hotCache.map((t) => t.wallet + t.pct_15d).join() + pinned;
   if (host.dataset.sig === sig) return;
   host.dataset.sig = sig;
-  host.innerHTML = `<div class="wrap hs-row"><a class="hs-label" href="/traders">${icon("fire", 14)} Популярные трейдеры ${icon("right", 12)}</a><div class="hs-viewport"><div class="hs-track"><div class="hs-run">${run}</div><div class="hs-run" aria-hidden="true">${run}</div></div></div></div>`;
+  patchHTML(host, `<div class="wrap hs-row">${pinned}<a class="hs-label" href="/traders">${icon("fire", 14)} Популярные трейдеры ${icon("right", 12)}</a><div class="hs-viewport"><div class="hs-track"><div class="hs-run">${run}</div><div class="hs-run" aria-hidden="true">${run}</div></div></div></div>`);
   $$('.hs-run[aria-hidden="true"] a', host).forEach((a) => (a.tabIndex = -1));
 }
 
@@ -479,7 +482,10 @@ export function moneyDialog(kind, accountId) {
       d.close();
       await loadSession();
       toast(deposit ? "Счёт пополнен" : "Средства выведены");
-      render();
+      // 1.32: the balance changes in place; the page is not rebuilt
+      const scope = pageScope($("#main"));
+      if (scope.refreshable) scope.update().catch(() => render());
+      else render();
     } catch (err) {
       const p = $(".form-error", f);
       p.textContent = err.message;

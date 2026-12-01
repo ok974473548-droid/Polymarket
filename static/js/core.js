@@ -37,7 +37,7 @@ export function compact(v, sign = false) {
 export function compactFull(v, sign = false) {
   if (v == null || !isFinite(v)) return "—";
   const full = (v < 0 ? "−$" : sign ? "+$" : "$") + nf(2, 2).format(Math.abs(v));
-  return Math.abs(v) < 1e4 ? `<span class="num">${full}</span>` : `<span class="cmp" data-tip="${full}">${compact(v, sign)}</span>`;
+  return Math.abs(v) < 1e4 ? `<span class="num">${full}</span>` : `<span class="num-full" data-tip="${full}">${compact(v, sign)}</span>`;
 }
 export function signedUsd(v, digits = 2) {
   if (v == null || !isFinite(v)) return "—";
