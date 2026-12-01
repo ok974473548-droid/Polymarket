@@ -708,7 +708,9 @@ class Handler(BaseHTTPRequestHandler):
                         accounts = own_accounts(self.server.db_path, user["id"])  # a profile created since the page opened
                         if not ids & accounts:
                             continue
-                    data = {}  # only a hint: which accounts of other people changed is not this page's business
+                    # only a hint: which accounts changed is not this page's business; a copy on the owner's own account
+                    # says who and what for the live capsule (1.35)
+                    data = {k: data[k] for k in COPY_FIELDS if data.get(k) not in (None, "")} if kind == "copy" else {}
                 self.wfile.write(f"event: {kind}\ndata: {json.dumps(data)}\n\n".encode())
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, OSError):
@@ -835,6 +837,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 USER_EVENTS = {"notify", "autopilot", "copy", "fill", "account", "prices"}
+COPY_FIELDS = ("status", "who", "side", "outcome", "title", "amount")
 LIVE_TOKENS = {}             # outcome token -> open event pages showing it live
 LIVE_MAX = 300
 TRADES_PER_SECOND = 5     # round buys sent to one page each second ("+ $5" floating up)               # open live connections at most (each holds a server thread)

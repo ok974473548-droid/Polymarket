@@ -4,7 +4,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from kontur import autopilot, copytrade, packs, scout, trading
+from kontur import categories, autopilot, copytrade, packs, scout, trading
 from kontur import db as store
 from kontur import polymarket as pm
 from test_trading import COND, YES, Base, book
@@ -389,6 +389,9 @@ class AutopilotTests(Base):
         self.assertTrue(bet["leader_out"])
         self.assertEqual(bet["end"], pm.iso_to_ts("2030-01-01T00:00:00Z"))
         self.assertEqual(bet["payout"], bet["shares"])
+        # 1.35: each open bet carries its topic for «in play» split by topic
+        self.assertIn(bet["cat"], categories.CATS)
+        self.assertEqual(bet["cat_name"], categories.CATS[bet["cat"]])
         self.assertEqual(s["attention"][0]["kind"], "leader_out")
         self.assertEqual(s["curve"][-1][1], round(s["profit"], 2))
         # a deposit moves equity, never the result

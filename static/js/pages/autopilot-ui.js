@@ -197,25 +197,35 @@ export function overviewTop(d, sum, per, hint) {
   const dd = r.updated && !r.data_paused ? r.drawdown_pct || 0 : null, limit = r.limit_pct || 0;
   const share = dd == null || !limit ? 0 : Math.min(1, dd / limit);
   const day = sum.periods["1d"];
-  return `<div class="apo-hero">
+  // 1.35: money in play by topic (UI Lab 5, K4)
+  const byCat = new Map();
+  for (const b of sum.open) {
+    const k = b.cat_name || "Прочее", v = b.value ?? b.cost ?? 0;
+    byCat.set(k, (byCat.get(k) || 0) + Math.max(0, v));
+  }
+  const cats = [...byCat].sort((x, y) => y[1] - x[1]);
+  const catSum = cats.reduce((s, x) => s + x[1], 0) || 1;
+  const CAT_COL = ["#a78bfa", "#ec4899", "#67e8f9", "#f5c96a", "#5ee7a0", "#c084fc"];
+  const catTop = cats.slice(0, 5), catRest = cats.slice(5).reduce((s, x) => s + x[1], 0);
+  const alloc = cats.length ? `<div class="apo-alloc" aria-hidden="true">${catTop.map(([, v], i) => `<i style="flex:${(v / catSum * 100).toFixed(1)};background:${CAT_COL[i]}"></i>`).join("")}${catRest > 0 ? `<i style="flex:${(catRest / catSum * 100).toFixed(1)};background:#8f86a8"></i>` : ""}</div>
+      <div class="apo-legend">${catTop.map(([k, v], i) => `<span><em style="background:${CAT_COL[i]}"></em>${esc(k)} ${Math.round(v / catSum * 100)}%</span>`).join("")}${catRest > 0 ? `<span><em style="background:#8f86a8"></em>Другие ${Math.round(catRest / catSum * 100)}%</span>` : ""}</div>` : "";
+  return `<div class="apo-hero apo-bento">
     <section class="card apo-total"><div class="apo-row"><span class="apo-lbl">Итог ${hint(HINTS.total)}</span>
-        <div class="apo-per" role="group" aria-label="Период">${PERIODS.map(([k, l]) => `<button type="button" data-per="${k}" class="${k === per ? "on" : ""}" aria-pressed="${k === per}">${l}</button>`).join("")}</div></div>
+        <div class="apo-per" role="group" aria-label="Период" data-scrub>${PERIODS.map(([k, l]) => `<button type="button" data-per="${k}" class="${k === per ? "on" : ""}" aria-pressed="${k === per}">${l}</button>`).join("")}</div></div>
       <div class="apo-big ${tone(total)}" data-head-figure>${signedUsd(total)}</div>
       <div class="apo-sub">${p.pct != null ? `<b class="${tone(p.pct)}">${pct(p.pct)}</b> ${per === "all" ? "к внесённому" : "к капиталу"} · ` : ""}${per === "all"
         ? `закрыто <b>${signedUsd(total - openResult)}</b> · открыто <b class="${tone(openResult)}">${signedUsd(openResult)}</b>`
         : `за ${PERIODS.find((x) => x[0] === per)[1].replace("Сутки", "сутки")}`}</div>
-      <div class="apo-curve" id="apo-curve"><svg aria-label="Итог за период"></svg></div></section>
-    <div class="apo-tiles">
-      <section class="card apo-tile"><span class="apo-lbl">Победы ${hint(HINTS.wins)}</span>
-        <div class="apo-ring">${winRing(p.wr)}<div><b class="apo-v">${p.wr == null ? "—" : Math.round(p.wr * 100) + "%"}</b><small>${p.closed ? `${num(p.wins)} из ${num(p.closed)} решённых` : "решённых копий нет"}</small></div></div></section>
-      <section class="card apo-tile"><span class="apo-lbl">За сутки ${hint(HINTS.day)}</span>
-        <b class="apo-v ${tone(a.day_change || 0)}">${signedUsd(a.day_change || 0)}</b><small>${day.closed ? `закрыто ${num(day.closed)}, в плюс ${num(day.wins)}` : "копии не закрывались"}</small></section>
-      <section class="card apo-tile"><span class="apo-lbl">В игре ${hint(HINTS.play)}</span>
-        <b class="apo-v">${usd(openValue, openValue >= 1000 ? 0 : 2)}</b><small>${sum.open.length ? `${num(sum.open.length)} ${sum.open.length % 10 === 1 && sum.open.length % 100 !== 11 ? "ставка" : sum.open.length % 10 >= 2 && sum.open.length % 10 <= 4 && (sum.open.length % 100 < 10 || sum.open.length % 100 >= 20) ? "ставки" : "ставок"} · можно получить ${usd(payout, 0)}` : "открытых ставок нет"}</small></section>
-      <section class="card apo-tile"><span class="apo-lbl">Спад ${hint(HINTS.fall)}</span>
-        <b class="apo-v">${dd == null ? "—" : num(dd, 1) + "%"}</b><div class="apo-meter"><i style="width:${(share * 100).toFixed(0)}%;background:${share < 0.6 ? "var(--green)" : share < 0.85 ? "var(--gold)" : "var(--red)"}"></i></div>
-        <small>${dd == null ? "ждём оценку капитала" : `предел ${num(limit)}%`}</small></section>
-    </div></div>`;
+      <div class="apo-curve" id="apo-curve"><svg aria-label="Итог за период"></svg></div>
+      <div class="apo-ddrow"><span class="apo-lbl">Спад ${hint(HINTS.fall)}</span><div class="apo-meter"><i style="width:${(share * 100).toFixed(0)}%;background:${share < 0.6 ? "var(--green)" : share < 0.85 ? "var(--gold)" : "var(--red)"}"></i></div>
+        <b>${dd == null ? "ждём оценку" : `${num(dd, 1)}% <small>из ${num(limit)}%</small>`}</b></div></section>
+    <section class="card apo-tile t-wins"><span class="apo-lbl">Победы ${hint(HINTS.wins)}</span>
+      <div class="apo-ring">${winRing(p.wr)}<div><b class="apo-v" data-cap="Победы">${p.wr == null ? "—" : Math.round(p.wr * 100) + "%"}</b><small>${p.closed ? `${num(p.wins)} из ${num(p.closed)} решённых` : "решённых копий нет"}</small></div></div></section>
+    <section class="card apo-tile t-day"><span class="apo-lbl">За сутки ${hint(HINTS.day)}</span>
+      <b class="apo-v ${tone(a.day_change || 0)}" data-cap="Сутки">${signedUsd(a.day_change || 0)}</b><small>${day.closed ? `закрыто ${num(day.closed)}, в плюс ${num(day.wins)}` : "копии не закрывались"}</small></section>
+    <section class="card apo-tile t-play"><div class="apo-row"><span class="apo-lbl">В игре ${hint(HINTS.play)}</span><small>${sum.open.length ? `${num(sum.open.length)} ${sum.open.length % 10 === 1 && sum.open.length % 100 !== 11 ? "ставка" : sum.open.length % 10 >= 2 && sum.open.length % 10 <= 4 && (sum.open.length % 100 < 10 || sum.open.length % 100 >= 20) ? "ставки" : "ставок"} · можно получить ${usd(payout, 0)}` : "открытых ставок нет"}</small></div>
+      <b class="apo-v" data-cap="В игре">${usd(openValue, openValue >= 1000 ? 0 : 2)}</b>${alloc}</section>
+    </div>`;
 }
 
 /** Things that need a decision: a player left a bet we still hold, a bet is settled today. Nothing to show — nothing drawn. */
@@ -227,14 +237,25 @@ export function attentionRows(sum) {
 }
 
 /** Open bets: market, price from entry to now, stake, value now, payout, time to settlement. */
-export function openBets(sum, hint, { limit = 8, all = "" } = {}) {
+export function payRing(value, payout, size = 30) {
+  const share = payout > 0 && value != null ? Math.max(0, Math.min(1, value / payout)) : 0;
+  const r = size / 2 - 3, L = 2 * Math.PI * r;
+  return `<svg class="apo-pring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="3.5"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#apo-pr-g)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${L.toFixed(1)}" stroke-dashoffset="${(L * (1 - share)).toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+}
+// the gradient of the payout rings lives once in the document, outside any layout
+if (typeof document !== "undefined" && !document.getElementById("apo-pr-defs")) {
+  document.body?.insertAdjacentHTML("beforeend", '<svg id="apo-pr-defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false"><defs><linearGradient id="apo-pr-g" x1="0" x2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset=".6" stop-color="#ec4899"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs></svg>');
+}
+
+export function openBets(sum, hint, { limit = 8, all = "", fan = false } = {}) {
   const rows = sum.open.slice(0, limit), now = sum.at;
   if (!rows.length) return `<div class="ap-empty-inline">Открытых ставок нет. Новые появятся, когда игроки из состава сделают ставки.</div>`;
-  return `<div class="apo-bets" role="table" aria-label="Открытые ставки"><div class="apo-bet apo-hd" role="row"><span>Рынок</span><span>Цена</span><span class="n">Ставка</span><span class="n">Сейчас ${hint(HINTS.now)}</span><span class="n">Выплата ${hint(HINTS.pay)}</span><span class="n">Итог через</span></div>
-    ${rows.map((b) => {
+  // 1.35: on a phone the bets are tickets in a stack; a tap fans them out, a tap on a ticket opens it (UI Lab 5, K1–K3, K7)
+  return `<div class="apo-bets ${rows.length > 1 ? "stack" : ""} ${fan ? "fan" : ""}" role="table" aria-label="Открытые ставки"><div class="apo-bet apo-hd" role="row"><span>Рынок</span><span>Цена</span><span class="n">Ставка</span><span class="n">Сейчас ${hint(HINTS.now)}</span><span class="n">Выплата ${hint(HINTS.pay)}</span><span class="n">Итог через</span></div>
+    ${rows.map((b, i) => {
       const up = (b.price ?? b.entry) >= (b.entry ?? 0), lo = Math.min(b.entry ?? 0, b.price ?? 0), hi = Math.max(b.entry ?? 0, b.price ?? 0);
       const until = untilText(b.end, now), soon = b.end && b.end - now < DAY;
-      return `<div class="apo-bet" role="row" data-key="${esc(b.token_id)}">
+      return `<div class="apo-bet s${Math.min(i, 3)}" role="row" data-key="${esc(b.token_id)}">
       <a class="apo-m" href="/event/${encodeURIComponent(b.event_slug)}">${thumb(b.image, 34)}
         <span><b>${esc(b.title)}</b><small><span class="apo-oc ${/^(no|нет)$/i.test(b.outcome) ? "no" : "yes"}">${esc(yesNo(b.outcome))}</span><span class="apo-pl">${esc(nameOf(b.player, b.wallet))}</span>${b.leader_out ? '<span class="apo-flag">игрок вышел</span>' : ""}</small></span></a>
       <span class="apo-pr">${cent(b.entry)} → ${cent(b.price)}<span class="apo-trk"><em style="left:${(lo * 100).toFixed(1)}%;width:${((hi - lo) * 100).toFixed(1)}%" class="${up ? "u" : "d"}"></em></span></span>
@@ -242,8 +263,10 @@ export function openBets(sum, hint, { limit = 8, all = "" } = {}) {
       <span class="n"><b>${b.value == null ? "—" : usd(b.value)}</b><small class="${tone(b.result || 0)}">${b.result == null ? "" : signedUsd(b.result)}</small></span>
       <span class="n apo-pay">${usd(b.shares)}</span>
       <span class="n apo-until ${soon ? "soon" : ""}">${until}</span>
-      <span class="apo-mob"><span>выплата ${usd(b.shares)}</span><span class="${soon ? "soon" : ""}">${untilPhrase(until)}</span></span></div>`;
-    }).join("")}${sum.open.length > limit ? `<a class="apo-more" href="${all}">Все ставки · ${num(sum.open.length)} ${icon("right", 12)}</a>` : ""}</div>`;
+      <span class="apo-mob"><span>выплата ${usd(b.shares)}</span><span class="${soon ? "soon" : ""}">${untilPhrase(until)}</span></span>
+      <span class="apo-stub"><span>Ставка<b>${usd(b.cost)}</b></span><span>Сейчас<b class="${tone(b.result || 0)}">${b.value == null ? "—" : usd(b.value)}</b></span>
+        <span class="apo-stub-pay">${payRing(b.value, b.shares)}<span>${until === "решается" ? "Итог" : "Выплата"}<b class="${soon ? "soon" : ""}">${until === "решается" ? "решается" : usd(b.shares, 0)}</b></span></span></span></div>`;
+    }).join("")}${rows.length > 1 ? '<button type="button" class="apo-fold">Свернуть стопку</button>' : ""}${sum.open.length > limit ? `<a class="apo-more" href="${all}">Все ставки · ${num(sum.open.length)} ${icon("right", 12)}</a>` : ""}</div>`;
 }
 
 /** Who brought the result: each player's copies over all time, with their share of wins. */
@@ -288,4 +311,64 @@ export function drawResultCurve(host, curve, since) {
     <path d="${path} L${x(t1).toFixed(1)} ${y(0).toFixed(1)} L${x(t0).toFixed(1)} ${y(0).toFixed(1)}Z" fill="url(#apo-cg)"/>
     <path d="${path}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>
     <circle cx="${x(t1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="4.5" fill="${col}" stroke="#0b0712" stroke-width="2"/>`;
+}
+
+// ------------------------------------------------------------------ K7: a bet opens into the whole screen (1.35)
+/** Opens bet `b` from the ticket `from`: the card grows into a sheet with its details and folds back on close. */
+export function betSheet(b, from, now) {
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const until = untilText(b.end, now);
+  const box = document.createElement("div");
+  box.className = "apo-full";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-label", b.title);
+  const x = b.entry > 0 ? 1 / b.entry : null;
+  box.innerHTML = `<div class="apf-in"><button type="button" class="icon-btn apf-x" aria-label="Закрыть">${icon("x", 18)}</button>
+    <div class="apf-head">${thumb(b.image, 44)}<div><b>${esc(b.title)}</b><small><span class="apo-oc ${/^(no|нет)$/i.test(b.outcome) ? "no" : "yes"}">${esc(yesNo(b.outcome))}</span> ${esc(nameOf(b.player, b.wallet))}${b.leader_out ? ' · <span class="apo-flag">игрок вышел</span>' : ""}</small></div></div>
+    <div class="apf-ring">${payRing(b.value, b.shares, 120)}<span><b>${b.shares > 0 && b.value != null ? Math.round(b.value / b.shares * 100) + "%" : "—"}</b><small>выплаты уже стоит</small></span></div>
+    <dl class="apf-kv"><div><dt>Вход → сейчас</dt><dd>${cent(b.entry)} → ${cent(b.price)}</dd></div><div><dt>Ставка</dt><dd>${usd(b.cost)}</dd></div>
+      <div><dt>Стоит сейчас</dt><dd class="${tone(b.result || 0)}">${b.value == null ? "—" : usd(b.value)} <small>${b.result == null ? "" : signedUsd(b.result)}</small></dd></div>
+      <div><dt>При выигрыше</dt><dd>${usd(b.shares)}${x ? ` <small>×${x.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}</small>` : ""}</dd></div>
+      <div><dt>Итог</dt><dd>${["решается", "—", "сегодня", "завтра"].includes(until) ? until : "через " + until}</dd></div></dl>
+    <div class="apf-chart"><svg aria-label="Цена за неделю"></svg></div>
+    <a class="btn btn-primary btn-block" href="/event/${encodeURIComponent(b.event_slug)}">${icon("ext", 15)} Открыть рынок</a></div>`;
+  document.body.append(box);
+  const inner = box.querySelector(".apf-in");
+  const flip = (a, z, back) => {
+    if (reduce || !a || typeof inner.animate !== "function") return null;
+    const r = inner.getBoundingClientRect();
+    const frames = [{ transform: `translate(${a.left - r.left}px, ${a.top - r.top}px) scale(${a.width / r.width}, ${a.height / r.height})`, opacity: .6 }, { transform: "none", opacity: 1 }];
+    return inner.animate(back ? frames.reverse() : frames, { duration: back ? 300 : 420, easing: "cubic-bezier(.2, .85, .2, 1)", fill: "both" });
+  };
+  const start = from?.getBoundingClientRect();
+  requestAnimationFrame(() => box.classList.add("on"));
+  flip(start, inner);
+  const close = () => {
+    removeEventListener("keydown", onKey);
+    box.classList.remove("on");
+    const anim = from?.isConnected ? flip(from.getBoundingClientRect(), inner, true) : null;
+    const done = () => { box.remove(); from?.focus?.({ preventScroll: true }); };
+    if (anim) anim.onfinish = done; else done();
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  addEventListener("keydown", onKey);
+  box.addEventListener("click", (e) => { if (e.target === box || e.target.closest(".apf-x") || e.target.closest("a")) close(); });
+  box.querySelector(".apf-x").focus({ preventScroll: true });
+  // the price of the week, drawn at its real size
+  if (b.token_id) api(`/api/prices?token=${encodeURIComponent(b.token_id)}&window=1w`).then((res) => {
+    const pts = res?.data || res || [];
+    const svg = box.querySelector(".apf-chart svg");
+    if (!svg || !Array.isArray(pts) || pts.length < 2) { box.querySelector(".apf-chart")?.remove(); return; }
+    const W = svg.parentElement.clientWidth || 300, H = svg.parentElement.clientHeight || 90;
+    const ps = pts.map((p) => (Array.isArray(p) ? p : [p.t, p.p]));
+    const lo = Math.min(...ps.map((p) => p[1])), hi = Math.max(...ps.map((p) => p[1]));
+    const t0 = ps[0][0], t1 = ps[ps.length - 1][0] || t0 + 1;
+    const X = (t) => 2 + (t - t0) / (t1 - t0 || 1) * (W - 4), Y = (v) => H - 6 - (v - lo) / (hi - lo || 1) * (H - 14);
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const col = (b.price ?? 0) >= (b.entry ?? 0) ? "#5ee7a0" : "#ff7186";
+    svg.innerHTML = `<path d="${ps.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join(" ")}" fill="none" stroke="${col}" stroke-width="2"/>`
+      + (b.entry != null && b.entry >= lo && b.entry <= hi ? `<line x1="0" x2="${W}" y1="${Y(b.entry).toFixed(1)}" y2="${Y(b.entry).toFixed(1)}" stroke="rgba(235,224,255,.35)" stroke-dasharray="3 4"/><text x="${W - 4}" y="${(Y(b.entry) - 4).toFixed(1)}" text-anchor="end" fill="#b8afcf" font-size="11">вход ${cent(b.entry)}</text>` : "");
+  }).catch(() => box.querySelector(".apf-chart")?.remove());
+  return close;
 }

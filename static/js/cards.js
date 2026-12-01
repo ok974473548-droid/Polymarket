@@ -1,7 +1,8 @@
 // Market card (1.26.0): a live card. One two-way contract shows a big chance with rolling digits, its change for a day,
 // a Yes/No bar and two buttons with the price in cents; pointing at a button previews the payout of $10. Several
 // contracts keep two compact rows. A match being played right now is marked «Идёт». The light under the pointer follows it.
-import { compact, esc, pct, starBtn, thumb, yesNo } from "./core.js";
+import { api, compact, esc, icon, loadSession, pct, starBtn, state, thumb, toast, yesNo } from "./core.js";
+import { slideConfirm, untilText } from "./ui-nav.js";
 
 const STAKE = 10;
 const MIN_X = 1.5;                         // the autopilot copies only bets that pay at least ×1.5
@@ -39,7 +40,8 @@ export function countdown(end) {
   if (!(left > 0 && left < 7 * 86400)) return "";
   const share = left / (7 * 86400), L = 2 * Math.PI * 7;
   const txt = left < 3600 ? Math.max(1, Math.round(left / 60)) + " мин" : left < 86400 ? Math.round(left / 3600) + " ч" : Math.round(left / 86400) + " дн";
-  return `<span class="mc-cd" data-tip="До окончания: ${txt}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="2.5"/><circle cx="9" cy="9" r="7" fill="none" stroke="${left < 86400 ? "#f5c96a" : "#9f7aea"}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${L.toFixed(1)}" stroke-dashoffset="${(L * (1 - share)).toFixed(1)}" transform="rotate(-90 9 9)"/></svg>${txt}</span>`;
+  const live = left < 2 * 86400 ? `<span class="mc-tick" data-until="${Math.round(t)}">${untilText(t)}</span>` : txt;
+  return `<span class="mc-cd" data-tip="До окончания: ${txt}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="2.5"/><circle cx="9" cy="9" r="7" fill="none" stroke="${left < 86400 ? "#f5c96a" : "#9f7aea"}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${L.toFixed(1)}" stroke-dashoffset="${(L * (1 - share)).toFixed(1)}" transform="rotate(-90 9 9)"/></svg>${live}</span>`;
 }
 
 export function marketCard(e) {
@@ -55,7 +57,8 @@ export function marketCard(e) {
         <div>${changeBadge(first.change24h)}<small>шанс «${esc(names[0])}»${first.change24h != null && Math.abs(first.change24h) >= 0.005 ? " · за сутки" : ""}</small></div></div>
       <div class="mc-split" aria-hidden="true"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : ""}
       <div class="mc-big">${first.outcomes.slice(0, 2).map((o, i) =>
-        `<a class="mc-btn ${i ? "no" : "yes"}" style="flex:${Math.max(18, Math.round((o.price ?? 0.5) * 100))}" href="${link(first, i)}" data-pay="${o.price ?? ""}" data-side="${esc(names[i])}"><small>${esc(names[i])}</small><b>${centsLabel(o.price)}</b></a>`).join("")}</div>
+        `<a class="mc-btn ${i ? "no" : "yes"}" style="flex:${Math.max(18, Math.round((o.price ?? 0.5) * 100))}" href="${link(first, i)}" data-pay="${o.price ?? ""}" data-side="${esc(names[i])}"
+          data-cond="${esc(first.condition)}" data-token="${esc(o.token || "")}" data-o="${i}"><small>${esc(names[i])}</small><b data-roll="${centsLabel(o.price)}">${centsLabel(o.price)}</b></a>`).join("")}</div>
       <div class="mc-pay" aria-live="polite"></div>`;
   } else if (first) {
     // 1.30: all outcomes as one bar (top four and the rest)
@@ -93,4 +96,74 @@ if (typeof document !== "undefined") {
   };
   document.addEventListener("pointerover", show);
   document.addEventListener("focusin", show);
+}
+
+// ------------------------------------------------------------------ C3: a mini ticket right in the card (1.35)
+// A tap on «Да» or «Нет» of a signed-in user opens a small ticket under the buttons: $10 / $50 / $100 and one Buy
+// button with the payout (on a touch screen — a slide). It is the interface's own node: a background refresh of the
+// card keeps it. The link still opens the event with a modifier key, for a guest, or with «Подробнее».
+const AMOUNTS = [10, 50, 100];
+function tkHtml(b, amount) {
+  const p = Number(b.dataset.pay), side = b.dataset.side;
+  const win = p > 0 && p < 1 ? amount / p : null;
+  return `<div class="mc-tk-chips" role="group" aria-label="Сумма">${AMOUNTS.map((v) => `<button type="button" class="chip" data-amt="${v}" aria-pressed="${v === amount}">$${v}</button>`).join("")}</div>
+    <button type="button" class="btn btn-block mc-tk-go ${b.classList.contains("no") ? "no" : "yes"}">Купить «${esc(side)}» · $${amount} → $${win ? win.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</button>
+    <a class="mc-tk-more" href="${b.getAttribute("href")}">Подробнее о рынке ${icon("right", 12)}</a>`;
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("click", async (ev) => {
+    const chip = ev.target.closest?.(".mc-tk [data-amt]");
+    if (chip) {
+      const tk = chip.closest(".mc-tk"), b = tk.closest(".mcard").querySelector(`.mc-btn[data-o="${tk.dataset.o}"]`);
+      tk.dataset.amount = chip.dataset.amt;
+      tk.innerHTML = tkHtml(b, Number(chip.dataset.amt));
+      slideConfirm(tk.querySelector(".mc-tk-go"));
+      return;
+    }
+    const go = ev.target.closest?.(".mc-tk-go");
+    if (go) {
+      const tk = go.closest(".mc-tk"), card = tk.closest(".mcard"), b = card.querySelector(`.mc-btn[data-o="${tk.dataset.o}"]`);
+      if (go.disabled) return;
+      go.disabled = true;
+      go.classList.add("is-loading");
+      try {
+        const o = await api("/api/order", { condition: b.dataset.cond, token: b.dataset.token, side: "buy", type: "market", amount: Number(tk.dataset.amount) });
+        toast(o.status === "filled" ? `Куплено: ${Number(o.filled || 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} акц. «${b.dataset.side}» по ${centsLabel(o.avg)}` : "Заявка: " + o.status, "good");
+        go.classList.remove("is-loading");
+        go.classList.add("is-done");
+        go.innerHTML = `${icon("check", 15)} Готово`;
+        loadSession();
+        setTimeout(() => { tk.remove(); card.querySelectorAll(".mc-btn").forEach((x) => x.classList.remove("picked")); card.classList.remove("has-tk"); }, 1100);
+      } catch (err) {
+        toast(err.message, "bad");
+        go.disabled = false;
+        go.classList.remove("is-loading");
+      }
+      return;
+    }
+    const b = ev.target.closest?.(".mcard .mc-btn[data-token]");
+    if (!b || !state.user || !b.dataset.token || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const card = b.closest(".mcard");
+    let tk = card.querySelector(".mc-tk");
+    if (tk && tk.dataset.o === b.dataset.o) {
+      tk.remove();
+      b.classList.remove("picked");
+      card.classList.remove("has-tk");
+      return;
+    }
+    if (!tk) {
+      tk = document.createElement("div");
+      tk.className = "mc-tk";
+      tk.setAttribute("data-ui-own", "");
+      card.querySelector(".mc-big").after(tk);
+    }
+    card.querySelectorAll(".mc-btn").forEach((x) => x.classList.toggle("picked", x === b));
+    card.classList.add("has-tk");
+    tk.dataset.o = b.dataset.o;
+    tk.dataset.amount = tk.dataset.amount || "10";
+    tk.innerHTML = tkHtml(b, Number(tk.dataset.amount));
+    slideConfirm(tk.querySelector(".mc-tk-go"));
+  }, true); // capture: the router follows links on the way up, the card decides first
 }

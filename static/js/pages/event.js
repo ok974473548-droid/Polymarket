@@ -1,10 +1,11 @@
 // Event card, modelled on polymarketanalytics.com/event/<slug>: header with tags and watchlist, Chart / Largest
 // holders / Trades tabs, period selector with a custom range, outcome rows with buy buttons, short rules,
 // Live News sidebar and the order ticket (Buy/Sell, Market/Limit, Yes/No, $ amount, To win).
-import { $, $$, ago, api, modal, sheetDrag, avatar, cents, compact, date, delta, errorBox, esc, go, icon, loadSession, pct, route, short,
+import { $, $$, ago, api, modal, avatar, cents, compact, date, delta, errorBox, esc, go, icon, loadSession, pct, route, short,
   signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
 import { PALETTE } from "../chart.js";
 import { cryptoRound, liveFeed, stopLive } from "../livechart.js";
+import { detents, slideConfirm, toolbar } from "../ui-nav.js";
 import { probChart } from "../probchart.js";
 import { bindStream, streamCard } from "../stream.js";
 import { roll, rollHtml } from "../roll.js";
@@ -66,15 +67,25 @@ export async function eventPage(main, slug) {
         ${e.oi != null ? `<span>${icon("bank", 14)} ${compact(e.oi)} открытый интерес</span>` : ""}${e.closed ? '<span class="badge badge-red">Закрыто</span>' : ""}</div></div>
       <div class="ev-actions">${starBtn("event", e.slug, e.title, e.image, true).replace('class="star-btn', 'class="btn btn-sm star-btn')}
         <a class="btn btn-sm" href="https://polymarket.com/event/${esc(e.slug)}" target="_blank" rel="noopener noreferrer">${icon("ext", 14)} Polymarket</a></div></header>
-    <nav class="tabs" aria-label="Разделы события">${TABS.map(([k, l]) =>
+    <nav class="tabs" aria-label="Разделы события" data-swipe-tabs>${TABS.map(([k, l]) =>
       `<a href="${withQuery({ tab: k === "chart" ? null : k, cursor: null })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${k === "chart" && listOnly ? "Исходы" : l}</a>`).join("")}</nav>
-    <div id="ev-tab"></div>`;
+    <div id="ev-tab" data-swipe-pane></div>`;
   bindStream(host);
   const tabHost = $("#ev-tab");
   if (tab === "chart") chartTab(tabHost, e, cands);
   else if (tab === "holders") holdersTab(tabHost, e, cands);
   else tradesTab(tabHost, e);
   ticket(main, e, cands);
+  // 1.35: the page's main actions float above the dock on a phone (UI Lab 5, N5)
+  const mc = cands.find((c) => c.contract?.outcomes?.length === 2 && !c.contract.closed)?.contract;
+  if (mc && !e.closed) {
+    const buy = (o) => () => { ticketCtl?.select(mc.condition, o, "buy"); openTicketSheet(main); };
+    const star = { cls: "round", aria: "В избранное", html: icon("star", 18), onClick: () => main.querySelector(".ev-actions .star-btn")?.click() };
+    toolbar(scope, e.contracts.filter((c) => !c.closed).length > 1
+      ? [{ cls: "primary", html: `${icon("plus", 16)} Сделать ставку`, onClick: buy(0) }, star]
+      : [{ cls: "yes", html: `${esc(yesNo(mc.outcomes[0].name))} <b>${cents(mc.outcomes[0].price)}</b>`, onClick: buy(0) },
+        { cls: "no", html: `${esc(yesNo(mc.outcomes[1].name))} <b>${cents(mc.outcomes[1].price)}</b>`, onClick: buy(1) }, star]);
+  }
   newsBox($("#news"), e);
   goLive(main, e, cands, tab);
 }
@@ -133,7 +144,7 @@ async function cryptoTab(host, e, cands) {
 }
 
 const windowOf = (q) => (WINDOWS.some((w) => w[0] === q.get("w")) ? q.get("w") : "max");
-const periods = (win, custom = false) => `<div class="seg" role="group" aria-label="Период">${WINDOWS.map(([k, l]) =>
+const periods = (win, custom = false) => `<div class="seg" role="group" aria-label="Период" data-scrub>${WINDOWS.map(([k, l]) =>
   `<a href="${withQuery({ w: k === "max" ? null : k, from: null, to: null })}" class="${win === k && !custom ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div>`;
 // the event's creation: "ВСЕ" of a young market then comes in fine steps (see polymarket.prices)
 const sinceOf = (e) => Math.floor(Date.parse(e.created || e.start || "") / 1000) || 0;
@@ -297,6 +308,7 @@ function openTicketSheet(root) {
     box.classList.remove("sheet-open");
     box.removeAttribute("role");
     box.removeAttribute("aria-label");
+    box.dispatchEvent(new CustomEvent("sheet-closed"));
     shade.remove();
     removeEventListener("keydown", onKey);
     observer.disconnect();
@@ -307,10 +319,8 @@ function openTicketSheet(root) {
   // the page went away: take the shade with it
   const observer = new MutationObserver(() => { if (!box.isConnected) close(); });
   observer.observe(document.body, { childList: true, subtree: true });
-  if (!box.dataset.sheetDrag) {
-    box.dataset.sheetDrag = "1";
-    sheetDrag(box, box, () => box.dispatchEvent(new CustomEvent("sheet-close")), (e) => box.classList.contains("sheet-open") && e.clientY - box.getBoundingClientRect().top < 44);
-  }
+  // 1.35: three heights — peek, half, full (UI Lab 5, N6); a tap on the grab zone switches half ⇄ full
+  detents(box, () => box.dispatchEvent(new CustomEvent("sheet-close")));
   box.addEventListener("sheet-close", close, { once: true });
   box.focus?.({ preventScroll: true });
 }
@@ -468,7 +478,7 @@ function ticket(main, e, cands) {
 
   const buyFields = () => `<label class="tk-label">Сумма</label>
     <div class="tk-amount"><span>$</span><input id="tk-amount" type="number" inputmode="decimal" min="1" step="0.01" placeholder="0" value="${esc(st.amount)}"></div>
-    <div class="chips tk-quick">${[1, 5, 10, 100].map((v) => `<button class="chip" data-add="${v}">+$${v}</button>`).join("")}<button class="chip" data-max>Макс.</button></div>
+    <div class="chips tk-quick">${[10, 50, 100].map((v) => `<button class="chip" data-add="${v}">+$${v}</button>`).join("")}<button class="chip" data-max>Макс.</button></div>
     ${state.account?.cash > 1 ? `<div class="tk-share"><input type="range" id="tk-share" min="0" max="100" step="1" value="${Math.min(100, Math.round(((Number(st.amount) || 0) / state.account.cash) * 100))}" aria-label="Доля свободных денег"><small id="tk-share-v">${Math.min(100, Math.round(((Number(st.amount) || 0) / state.account.cash) * 100))}% свободных денег</small></div>` : ""}`;
   const sellFields = () => `<label class="tk-label">Акции</label>
     <div class="tk-amount"><input id="tk-shares" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="${esc(st.shares)}"></div>
@@ -548,6 +558,9 @@ function ticket(main, e, cands) {
       requestQuote();
     }));
     $("#tk-go", box)?.addEventListener("click", submit);
+    // 1.35: on a touch screen the purchase is a slide to the end (UI Lab 5, C2); Enter on the handle works too
+    const goBtn = $("#tk-go", box);
+    if (goBtn && st.side === "buy" && st.type === "market") slideConfirm(goBtn, `Протяните: ${goBtn.textContent.trim().toLowerCase()}${Number(st.amount) > 0 ? " · " + usd(Number(st.amount)) : ""}`);
     $("#tk-alert", box)?.addEventListener("click", () => alertDialog());
   }
 
@@ -607,7 +620,7 @@ function ticket(main, e, cands) {
     if (!empty && res) {
       if (st.side === "buy") {
         rows.push(["Ср. цена", res.avg != null ? cents(res.avg) : st.type === "limit" ? cents(b.price) : "—"]);
-        if (res.fees) rows.push(["Комиссия", usd(res.fees)]);
+        if (res.fees && st.type === "limit") rows.push(["Комиссия", usd(res.fees)]);
         if (st.type === "limit") rows.push(["Итого", usd(res.cost)]);
         if (res.resting) rows.push(["В стакан", fmtShares(res.resting) + " акц."]);
       } else {
@@ -640,7 +653,10 @@ function ticket(main, e, cands) {
     const win = !empty && res?.to_win > 0 ? res.to_win : fallback > 0 && fallback < 1 ? stake / fallback : null;
     if (!(stake > 0) || !(win > 0)) return "";
     const x = win / stake;
-    return `<p class="tk-payout">${empty ? "Например, " : ""}<span>${usd(stake)} → <b>${usd(win)}</b> при выигрыше</span><span class="x ${x >= 1.5 ? "" : "low"}" title="${x >= 1.5 ? "Выигрыш от ×1,5 — такие ставки копирует автопилот" : "Меньше ×1,5: автопилот такие ставки не копирует"}">×${x.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}</span></p>`;
+    // 1.35: shares, fee and payout side by side under the amount (UI Lab 5, C1)
+    return `<div class="tk-pay3"><span>Акций<b>${fmtShares(win)}</b></span><span>Комиссия<b>${!empty && res ? usd(res.fees || 0) : "—"}</b></span>
+      <span>При выигрыше<b class="up">${usd(win)}</b><em class="x ${x >= 1.5 ? "" : "low"}" title="${x >= 1.5 ? "Выигрыш от ×1,5 — такие ставки копирует автопилот" : "Меньше ×1,5: автопилот такие ставки не копирует"}">×${x.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}</em></span></div>
+      ${empty ? '<p class="muted small tk-eg">Пример для $10 — введите свою сумму</p>' : ""}`;
   }
 
   // 1.30: a price alert as one sentence; it is kept as a saved search with notifications on

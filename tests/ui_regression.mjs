@@ -99,6 +99,7 @@ async function exercise(name, browserType, viewport, mobile) {
       case "/api/notifications": return { rows: [], unread: 0 };
       case "/api/autopilot": return pilot();
       case "/api/autopilot/backtest": return { result: null };
+      case "/api/prices": return Array.from({ length: 30 }, (_, i) => [now - (29 - i) * 3600, 0.4 + (i % 5) / 50]);
       case "/api/autopilot/summary": {
         const period = (total, closed, wins) => ({ total, pct: total / 2000, closed, wins, wr: closed ? wins / closed : null });
         return { profit: 100, equity: 2000, at: now, periods: { all: period(100, 20, 12), "30d": period(60, 10, 6), "7d": period(20, 4, 3), "1d": period(5, 1, 1) },
@@ -138,7 +139,8 @@ async function exercise(name, browserType, viewport, mobile) {
         const phrase = url.searchParams.get("search") || "Трейдер";
         const rows = Array.from({ length: 10 }, (_, i) => ({ wallet: wallet(i + 100), name: `${phrase} ${i + 1}`, rank: i + 1,
           image: "", stats_at: now, positions: 20, active: 5, gains: 120, losses: 20, win_rate: 60, networth: 1000, pnl: 100, tags: [] }));
-        return { rows, total: rows.length, ready: rows.length, page: 1, size: 10, sort: "pnl", dir: "desc", category: "overall", tags: {}, ranges: {} };
+        return { rows, total: rows.length, ready: rows.length, page: 1, size: 10, sort: "pnl", dir: "desc", category: "overall", tags: {}, ranges: {},
+          hist: { win: Array.from({ length: 20 }, (_, i) => Math.round(40 * Math.exp(-((i - 11) ** 2) / 12))) } };
       }
       case "/api/tags": {
         const phrase = url.searchParams.get("q") || "Тема";
@@ -432,13 +434,24 @@ async function exercise(name, browserType, viewport, mobile) {
       assert.ok(wide.page <= 361 && wide.width <= 361 && wide.barRight <= 361 && wide.barBottom <= wide.height + 1, `a long player name widened the phone layout: ${JSON.stringify(wide)}`);
       assert.ok(wide.names.includes("0x0000…0002") && !wide.names.some((n) => n.includes("-1717")), `default Polymarket names are shown as the short address: ${JSON.stringify(wide.names)}`);
       assert.ok(wide.mob.some((t) => t.endsWith("решается")) && !wide.mob.some((t) => /итог через (решается|сегодня|завтра)/.test(t)), `settlement phrase: ${JSON.stringify(wide.mob)}`);
-      const fabGap = await page.evaluate(() => {
-        const fab = document.querySelector(".nb-fab"), main = fab?.querySelector(".fab-main");
-        if (!fab || fab.hidden || !main) return null;
-        const r = main.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top - 40);
-        return hit ? !hit.closest(".nb-fab") : true;
+      // 1.35: the dock with a round search and the page toolbar replace the bottom menu and «+», all inside the screen
+      const dock = await page.evaluate(() => {
+        const s = document.querySelector(".dock-search")?.getBoundingClientRect(), tb = document.querySelector(".nb-toolbar:not([hidden])"), t = tb?.getBoundingClientRect();
+        return { fab: !!document.querySelector(".nb-fab"), search: s ? { right: s.right, bottom: s.bottom } : null, toolbar: tb ? [...tb.querySelectorAll(".tb-b")].map((b) => b.textContent.trim()) : null,
+          left: t?.left, right: t?.right, bento: !!document.querySelector(".apo-bento .t-play"), stack: document.querySelector(".apo-bets")?.className };
       });
-      assert.notEqual(fabGap, false, "the closed quick-action menu swallows taps above the «+» button");
+      diagnostics.dock = dock;
+      assert.equal(dock.fab, false, "the old «+» button is gone");
+      assert.ok(dock.search && dock.search.right <= 361 && dock.search.bottom <= 781, `dock search outside the screen: ${JSON.stringify(dock)}`);
+      assert.ok(dock.toolbar?.some((t) => /Пауза|Включить/.test(t)) && dock.left >= 0 && dock.right <= 361, `autopilot toolbar: ${JSON.stringify(dock)}`);
+      assert.ok(dock.bento && /stack/.test(dock.stack || ""), `bento and the stack of tickets: ${JSON.stringify(dock)}`);
+      // the stack fans out on the first tap; a tap on a ticket opens it to the whole screen; Escape folds it back
+      await page.locator(".apo-bets .apo-bet:not(.apo-hd)").first().click();
+      assert.equal(await page.evaluate(() => document.querySelector(".apo-bets").classList.contains("fan")), true, "the stack did not fan out");
+      await page.locator(".apo-bets .apo-bet:not(.apo-hd)").first().click();
+      await page.waitForSelector(".apo-full .apf-kv");
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector(".apo-full"));
       await page.setViewportSize(viewport);
     }
 

@@ -169,31 +169,6 @@ function hotKeys() {
   });
 }
 
-// ------------------------------------------------------------------ quick actions on the phone
-function fab() {
-  const el = document.createElement("div");
-  el.className = "nb-fab";
-  el.innerHTML = `<button type="button" class="fab-main" aria-label="Быстрые действия" aria-expanded="false">${icon("plus", 22)}</button>
-    <div class="fab-opts"><button type="button" data-palette>${icon("search", 15)} Найти рынок</button><a href="/traders?sort=score">${icon("copy", 15)} Кого копировать</a><button type="button" data-deposit>${icon("wallet", 15)} Пополнить</button></div>`;
-  document.body.append(el);
-  const main = el.querySelector(".fab-main");
-  main.onclick = () => { const on = el.classList.toggle("on"); main.setAttribute("aria-expanded", on); };
-  el.addEventListener("click", (e) => { if (e.target.closest(".fab-opts > *")) el.classList.remove("on"); });
-  const sync = () => { el.hidden = !state.user || !!document.querySelector("dialog[open]") || /^\/(event|traders\/0x)/.test(location.pathname); };
-  sync();
-  // 1.33: the button steps aside while the page is scrolled down and comes back on the way up
-  let lastY = scrollY;
-  addEventListener("scroll", () => {
-    const y = scrollY, d = y - lastY;
-    if (Math.abs(d) < 6) return;
-    if (!el.classList.contains("on")) el.classList.toggle("away", d > 0 && y > 140);
-    lastY = y;
-  }, { passive: true });
-  document.addEventListener("nebula:session", sync);
-  addEventListener("popstate", sync);
-  setInterval(sync, 1500);
-}
-
 // ------------------------------------------------------------------ density, first-visit tour
 export function setDensity(v) {
   document.documentElement.dataset.density = v;
@@ -333,7 +308,6 @@ export function startLab() {
   holdRepeat();
   marketPreview();
   hotKeys();
-  fab();
   howToggles();
   copyTicks();
   sparkHover();

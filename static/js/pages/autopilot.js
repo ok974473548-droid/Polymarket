@@ -1,11 +1,12 @@
 // Autopilot: auto-selected roster copied from one budget, bench with probation, automatic replacement.
+import { toolbar } from "../ui-nav.js";
 import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, nameOf, num, route,
   short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
 import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
 import { header, needLogin } from "../layout.js";
 import { patchHTML, setText } from "../dom-update.js";
 import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
-import { attentionRows, bridge, delayHistogram, drawdownScale, drawResultCurve, journal, LOG_FILTERS, nearMiss,
+import { attentionRows, betSheet, bridge, delayHistogram, drawdownScale, drawResultCurve, journal, LOG_FILTERS, nearMiss,
   openBets, overviewTop, pathStrip, PERIODS, reasonGroup, reasonsBar, resultDays, riskNeedsBanner, rulesSentence, signalStats, whoBrought } from "./autopilot-ui.js";
 import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
 
@@ -115,16 +116,17 @@ export async function autopilotPage(main) {
   autopilotSnapshots.set(main, d);
   const s = d.settings, a = d.account, st = d.stats;
   const policy = () => riskNeedsBanner(d, trialBudgetExhausted(d)) ? riskSummary(d) : "";
-  main.innerHTML = `${bridge(d)}
-    <nav class="tabs ap-tabs" aria-label="Разделы автопилота">${TABS.map(([k, l, ic]) => `<a href="${withQuery({ tab: k === "overview" ? null : k, view: null, status: null, reason: null })}" class="${tab === k ? "cur" : ""}" ${tab === k ? 'aria-current="page"' : ""} data-keep-scroll>${icon(ic, 15)} ${l}${
+  main.innerHTML = `${bridge(d)}<div id="ap-undo" aria-live="polite"></div>
+    <nav class="tabs ap-tabs" aria-label="Разделы автопилота" data-swipe-tabs>${TABS.map(([k, l, ic]) => `<a href="${withQuery({ tab: k === "overview" ? null : k, view: null, status: null, reason: null })}" class="${tab === k ? "cur" : ""}" ${tab === k ? 'aria-current="page"' : ""} data-keep-scroll>${icon(ic, 15)} ${l}${
       k === "team" ? ` <span class="count">${d.players.active.length + d.players.bench.length}</span>` : ""}</a>`).join("")}</nav>
-    <div id="ap-policy-status">${policy()}</div><div id="ap-tab"></div>`;
+    <div id="ap-policy-status">${policy()}</div><div id="ap-tab" data-swipe-pane></div>`;
   $("#ap-on").onchange = async (e) => {
     const control = e.target, requested = control.checked;
     control.disabled = true;
     try {
       await api("/api/autopilot/enable", { on: requested });
-      toast(requested ? "Автопилот включён" : "Автопилот выключен: новые копии не делаются");
+      // 1.35: the switch says what changed and gives 5 seconds to take it back (UI Lab 5, C6)
+      undoNote(main, requested);
       refreshPage(main);
     } catch (err) {
       control.checked = d.enabled;
@@ -132,6 +134,14 @@ export async function autopilotPage(main) {
     } finally { control.disabled = false; }
   };
   $("#ap-settings").onclick = () => settingsDialog(d, () => refreshPage(main));
+  // 1.35: the main actions float above the dock on a phone (UI Lab 5, N5)
+  const actions = () => toolbar(scope, [
+    { cls: d.enabled ? "" : "primary", html: d.enabled ? `${icon("pause", 16)} Пауза` : `${icon("play", 16)} Включить`,
+      onClick: () => { const c = $("#ap-on"); if (!c || c.disabled) return; c.checked = !c.checked; c.dispatchEvent(new Event("change")); } },
+    { cls: "round", aria: "Настроить", html: icon("sliders", 18), onClick: () => $("#ap-settings")?.click() },
+    { cls: "primary", html: `${icon("plus", 16)} Пополнить`, attrs: `data-deposit data-account="${a.id}"` },
+  ]);
+  actions();
   $("#ap-policy-status").onclick = (event) => {
     const button = event.target.closest("[data-risk-reset]");
     if (button) void resetRisk(button.dataset.riskReset, main);
@@ -161,6 +171,7 @@ export async function autopilotPage(main) {
     setText(main, ".ap-switch b", d.enabled ? "Работает" : "Выключен");
     setText(main, ".ap-tabs .count", d.players.active.length + d.players.bench.length);
     patchHTML($("#ap-policy-status"), policy());
+    actions();
     await drawTab(true);
   });
 }
@@ -182,10 +193,11 @@ async function overviewTab(host, d, main, update = false) {
   }
   if (!scope.active() || !sum) return;
   summaries.set(host, sum);
+  let fan = false;
   const draw = (p) => {
     patchHTML(host, `<div class="apo">${overviewTop(d, sum, p, hint)}${attentionRows(sum)}
       <section class="card apo-open"><div class="apo-row"><h2>Открытые ставки${sum.open.length ? ` <span class="muted">· ${num(sum.open.length)}</span>` : ""}</h2>
-        <a class="small" href="${withQuery({ tab: "bets", p: null })}">Все ставки ${icon("right", 12)}</a></div>${openBets(sum, hint, { all: withQuery({ tab: "bets", p: null }) })}</section>
+        <a class="small" href="${withQuery({ tab: "bets", p: null })}">Все ставки ${icon("right", 12)}</a></div>${openBets(sum, hint, { all: withQuery({ tab: "bets", p: null }), fan })}</section>
       <div class="apo-two"><section class="card"><div class="apo-row"><h2>Кто принёс ${hint("Итог копий каждого игрока за всё время и его доля побед среди решённых копий.")}</h2>
           <a class="small" href="${withQuery({ tab: "team", p: null })}">Команда ${icon("right", 12)}</a></div>${whoBrought([...d.players.active, ...(d.players.retired || [])], lifetimeCopies)}</section>
         <section class="card"><div class="apo-row"><h2>По дням</h2><span class="muted small">${sum.daily.length} дн. · ${num(sum.daily.filter((x) => x[1] > 0).length)} в плюс</span></div>${resultDays(sum.daily)}</section></div></div>`);
@@ -195,6 +207,19 @@ async function overviewTab(host, d, main, update = false) {
   draw(per);
   if (update) return;
   host.addEventListener("click", (e) => {
+    // 1.35: on a phone the open bets are a stack: a tap fans it out, a tap on a ticket opens it (UI Lab 5, K3, K7)
+    const fold = e.target.closest(".apo-fold");
+    if (fold) { fan = false; fold.closest(".apo-bets")?.classList.remove("fan"); return; }
+    const ticket = e.target.closest(".apo-bet:not(.apo-hd)");
+    const list = ticket?.closest(".apo-bets");
+    if (ticket && list && host.contains(list) && list.getBoundingClientRect().width <= 680) {
+      e.preventDefault();
+      if (list.classList.contains("stack") && !list.classList.contains("fan")) { fan = true; list.classList.add("fan"); return; }
+      const latest = summaries.get(host) || sum;
+      const bet = latest.open.find((x) => x.token_id === ticket.dataset.key);
+      if (bet) betSheet(bet, ticket, latest.at);
+      return;
+    }
     const b = e.target.closest("[data-per]");
     if (!b || !host.contains(b)) return;
     replaceQuery({ p: b.dataset.per === "all" ? null : b.dataset.per });
@@ -1196,3 +1221,36 @@ async function playerDialog(wallet, main = $("#main")) {
 }
 
 export { playerDialog };
+
+// 1.35: what turning the autopilot off or on changed, with 5 seconds to take it back (UI Lab 5, C6)
+function undoNote(main, on) {
+  const box = main.querySelector("#ap-undo");
+  if (!box) return;
+  clearInterval(box._t);
+  if (on) {
+    box.innerHTML = `<div class="ap-undo ok">${icon("check", 15)}<span>Автопилот работает: новые копии снова делаются.</span></div>`;
+    box._t = setTimeout(() => { box.innerHTML = ""; }, 3200);
+    return;
+  }
+  let k = 5;
+  box.innerHTML = `<div class="ap-undo">${icon("pause", 15)}<span>Покупки остановлены. Продажи и погашения продолжаются.</span><button type="button" class="btn btn-sm">Вернуть · ${k}</button></div>`;
+  const b = box.querySelector("button");
+  b.onclick = async () => {
+    clearInterval(box._t);
+    b.disabled = true;
+    try {
+      await api("/api/autopilot/enable", { on: true });
+      const c = main.querySelector("#ap-on");
+      if (c) c.checked = true;
+      undoNote(main, true);
+      refreshPage(main);
+    } catch (err) {
+      toast(err.message, "bad");
+      b.disabled = false;
+    }
+  };
+  box._t = setInterval(() => {
+    k -= 1;
+    if (k <= 0) { clearInterval(box._t); b.remove(); } else b.textContent = `Вернуть · ${k}`;
+  }, 1000);
+}

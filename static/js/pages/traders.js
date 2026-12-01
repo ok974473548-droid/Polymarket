@@ -113,7 +113,7 @@ export async function tradersPage(main) {
       <p>Прибыль, доходность и победы трейдеров Polymarket за выбранный период.</p></div></header>
     <section class="tr-pulse" id="tr-pulse" aria-label="Подборки">${[0, 1, 2].map(() => '<div class="tr-pulse-card"><div class="sk-line"></div><div class="sk-line"></div><div class="sk-line"></div></div>').join("")}</section>
     <div class="tr-controls">
-      <nav class="seg tr-period" aria-label="Период">${PERIODS.map(([k, l]) => `<a href="${withQuery({ period: k === "all" ? null : k, page: null })}" class="${period === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
+      <nav class="seg tr-period" aria-label="Период" data-scrub>${PERIODS.map(([k, l]) => `<a href="${withQuery({ period: k === "all" ? null : k, page: null })}" class="${period === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
       <nav class="seg tr-views" aria-label="Вид рейтинга">${VIEWS.map(([k, l, ic, tip]) => `<a href="${withQuery({ sort: k === "pnl" ? null : k, dir: null, page: null, tab: null })}" class="${sort === k ? "cur" : ""}" title="${esc(tip)}" data-keep-scroll>${icon(ic, 14)} ${l}</a>`).join("")}</nav>
       <div class="tr-tools"><label class="search-mini">${icon("search", 14)}<input id="tr-search" type="search" placeholder="Имя или адрес" value="${esc(q.get("search") || "")}" aria-label="Поиск трейдера"></label>
         <div class="dropdown filters-dd"><button class="btn btn-sm">${icon("sliders", 14)} Фильтры${filtersOn ? ` <span class="count">${filtersOn}</span>` : ""}</button><div class="menu filters-panel" id="fpanel"></div></div></div></div>
@@ -196,6 +196,16 @@ function filterChips(q) {
 // Three short lists over the same rating: who is in form, who Nebula rates best, who has most in play.
 async function pulse(host, cat) {
   const scope = pageScope(host);
+  if (!host.dataset.passBound) {
+    host.dataset.passBound = "1";
+    host.addEventListener("click", (e) => {
+      const b = e.target.closest(".pass-in");
+      if (!b) return;
+      const on = b.getAttribute("aria-pressed") !== "true";
+      b.setAttribute("aria-pressed", String(on));
+      b.closest(".pass").classList.toggle("flip", on);
+    });
+  }
   const pick = (sort, period = "all") => api(`/api/traders?sort=${sort}&size=10&category=${cat}&period=${period}`, undefined, { signal: scope.signal }).then((d) => d.rows).catch(() => []);
   const [form, best, whales] = await Promise.all([pick("pnl", "week"), pick("score"), pick("networth")]);
   if (!scope.active()) return;
@@ -203,12 +213,29 @@ async function pulse(host, cat) {
       <a href="${withQuery(sort === "week" ? { sort: null, period: "week", dir: null, page: null } : { sort, dir: null, page: null })}" data-keep-scroll>Все ${icon("right", 12)}</a></header>
     ${rows.length ? rows.map((r, i) => `<a class="tr-pulse-row" href="/traders/${r.wallet}"><em>${i + 1}</em>${avatar(r.wallet, r.image, r.name, 26)}<span>${esc(traderName(r))}</span>${value(r)}</a>`).join("")
       : '<p class="muted small">Пока нет данных</p>'}</article>`;
-  patchHTML(host, card("fire", "Лучшие за неделю", "week", form.filter((r) => r.pnl > 0).slice(0, 3),
-    (r) => `<b class="up">+${compact(r.pnl).slice(1)}</b>`)
+  const week = form.filter((r) => r.pnl > 0).slice(0, 8);
+  patchHTML(host, (week.length ? passports(week) : card("fire", "Лучшие за неделю", "week", [], () => ""))
     + card("pilot", "Для копирования", "score", best.filter((r) => r.score > 0).slice(0, 3),
       (r) => `<b class="tr-score">${Math.round(r.score)}<small>/100</small></b>`)
     + card("whale", "Больше всех в игре", "networth", whales.filter((r) => r.networth > 0).slice(0, 3),
       (r) => `<b>${compact(r.networth)}</b>`));
+}
+
+// 1.35: the best of the week as passports (UI Lab 5, K5): the face says who and how the week went, the back — how
+// they play. A tap (or Enter) turns the card; the links on the back open the profile or copying.
+function passports(rows) {
+  const pct = (v) => (v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v * 100).toLocaleString("ru-RU", { maximumFractionDigits: 0 }) + "%");
+  return `<section class="tr-pass" aria-label="Лучшие за неделю"><header><span>${icon("fire", 15)} Лучшие за неделю</span>
+      <a href="${withQuery({ sort: null, period: "week", dir: null, page: null })}" data-keep-scroll>Все ${icon("right", 12)}</a></header>
+    <div class="tp-rail">${rows.map((r, i) => `<article class="pass" data-key="${esc(r.wallet)}"><button type="button" class="pass-in" aria-pressed="false" aria-label="${esc(traderName(r))}: перевернуть карточку">
+      <span class="pass-face"><em class="pass-n">#${i + 1}</em>${avatar(r.wallet, r.image, r.name, 52)}<b class="pass-name">${esc(traderName(r))}</b>
+        <span class="pass-tags">${r.kind_label ? `<span class="ttag">${esc(r.kind_label)}</span>` : (r.tags || []).filter((t) => t !== "top10").slice(0, 1).map((t) => `<span class="ttag ttag-${t}">${esc(TAG_NAMES[t] || t)}</span>`).join("")}</span>
+        <strong class="up">+${compact(r.pnl).slice(1)}<small>за неделю</small></strong>
+        <span class="pass-ring">${r.pwin != null ? ring(r.pwin / 100, Math.round(r.pwin) + "%", { size: 40 }) + "<small>побед</small>" : '<small class="muted">победы считаются</small>'}</span></span>
+      <span class="pass-back"><b>Как играет</b><span class="pass-kv"><span>ROI<b class="${r.roi > 0 ? "up" : r.roi < 0 ? "down" : ""}">${pct(r.roi)}</b></span>
+        <span>Ставок в неделю<b>${r.per_week != null ? "≈ " + num(r.per_week, r.per_week < 10 ? 1 : 0) : "—"}</b></span><span>Объём<b>${r.volume ? compact(r.volume) : "—"}</b></span>
+        <span>Оценка Nebula<b>${r.score > 0 ? Math.round(r.score) : "—"}</b></span></span></span></button>
+      <span class="pass-links"><a href="/traders/${r.wallet}">Профиль</a><a class="go" href="/copy-trading/new?leader=${r.wallet}">${icon("copy", 13)} Копировать</a></span></article>`).join("")}</div></section>`;
 }
 
 function filtersPanel(box, data) {
@@ -218,7 +245,7 @@ function filtersPanel(box, data) {
     <label class="field-sm">Метка<select name="tag"><option value="">Любая</option>${Object.entries(data.tags).map(([k, l]) =>
       `<option value="${k}" ${q.get("tag") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
     <label class="toggle field-sm"><input type="checkbox" name="active" ${q.get("active") === "1" ? "checked" : ""}><span></span> Только с открытыми ставками</label>
-    <div class="range dual-win"><span>Доля выигрышей, %</span><div class="dual"><div class="tr"><i id="dw-fill"></i></div>
+    <div class="range dual-win"><span>Доля выигрышей, %</span>${data.hist?.win?.some((n) => n > 0) ? `<div class="dw-hist" aria-hidden="true">${data.hist.win.map((n) => `<i style="height:${Math.max(3, n / Math.max(...data.hist.win) * 100).toFixed(1)}%"></i>`).join("")}</div>` : ""}<div class="dual"><div class="tr"><i id="dw-fill"></i></div>
       <input type="range" id="dw-lo" min="0" max="100" step="1" value="${esc(q.get("win_min") || 0)}" aria-label="Выигрыши от"><input type="range" id="dw-hi" min="0" max="100" step="1" value="${esc(q.get("win_max") || 100)}" aria-label="Выигрыши до"></div><small id="dw-v"></small></div>
     ${RANGES.filter(([k]) => k !== "win").map(([k, label]) => {
       const [lo, hi] = data.ranges[k] || [];
@@ -246,7 +273,12 @@ function filtersPanel(box, data) {
     const lo = Math.min(+$("#dw-lo").value, +$("#dw-hi").value), hi = Math.max(+$("#dw-lo").value, +$("#dw-hi").value);
     $("#dw-fill").style.left = lo + "%";
     $("#dw-fill").style.width = hi - lo + "%";
-    $("#dw-v").textContent = `${lo}% – ${hi}%`;
+    // 1.35: the bars outside the range dim, the count says how many traders the range keeps (UI Lab 5, C5)
+    const hist = data.hist?.win || [];
+    const inside = (i) => i * 5 + 2.5 >= lo && i * 5 + 2.5 <= hi;
+    box.querySelectorAll(".dw-hist i").forEach((bar, i) => bar.classList.toggle("off", !inside(i)));
+    const n = hist.reduce((s, v, i) => s + (inside(i) ? v : 0), 0);
+    $("#dw-v").textContent = `${lo}% – ${hi}%${hist.length ? ` · ${n.toLocaleString("ru-RU")} ${n % 10 === 1 && n % 100 !== 11 ? "трейдер" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "трейдера" : "трейдеров"}` : ""}`;
   };
   $("#dw-lo").oninput = $("#dw-hi").oninput = dw;
   dw();

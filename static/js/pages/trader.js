@@ -8,6 +8,7 @@
 //   При выигрыше — what they pay if the outcome wins ($1 a share) and how many times the stake that is
 //   Получено / Итог — for a closed bet: what came back, and the difference to the stake
 import { modal, hint, agoHtml } from "../core.js";
+import { toolbar } from "../ui-nav.js";
 import { $, ago, api, avatar, CATEGORY_NAMES, cents, compact, dateTime, errorBox, esc, go, icon, num, route, short, signedUsd, starBtn,
   state, tagChips, thumb, toast, unwrap, usd, withQuery, shares as fmtShares, pageScope, minibar } from "../core.js";
 import { lineChart } from "../chart.js";
@@ -30,9 +31,9 @@ export async function traderPage(main, wallet) {
   const tab = TABS.some((t) => t[0] === q.get("tab")) ? q.get("tab") : "chart";
   main.innerHTML = `<nav class="nb-breadcrumb" aria-label="Навигация по игрокам"><a href="/traders">Трейдеры</a><details class="crumb-sib"><summary aria-label="Соседние разделы">▾</summary><div>${[["", "Рейтинг"], ["pnl_15d", "В форме"], ["score", "Для копирования"], ["networth", "Киты"]].map(([k, l]) => `<a href="/traders${k ? "?sort=" + k : ""}">${l}</a>`).join("")}</div></details><span>/</span><span>Профиль</span></nav>
     <div class="tp"><section class="tp-hero" id="pside"><div class="sk-block tall"></div></section>
-    <nav class="tabs p-tabs" aria-label="Разделы профиля">${TABS.map(([k, l, ic]) =>
+    <nav class="tabs p-tabs" aria-label="Разделы профиля" data-swipe-tabs>${TABS.map(([k, l, ic]) =>
       `<a href="${withQuery({ tab: k === "chart" ? null : k, cursor: null, status: null, sort: null, title: null })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${icon(ic, 15)} ${l}</a>`).join("")}</nav>
-    <div id="ptab"></div></div>`;
+    <div id="ptab" data-swipe-pane></div></div>`;
   const host = $("#ptab"), refreshers = [];
   if (tab === "chart") chartTab(host, wallet);
   else if (tab === "positions") positionsTab(host, wallet, refreshers);
@@ -53,6 +54,9 @@ export async function traderPage(main, wallet) {
   }
   hero(main, data);
   verdict(main, wallet, data);
+  // 1.35: copy and the star float above the dock on a phone (UI Lab 5, N5)
+  toolbar(scope, [{ cls: "primary", html: `${icon("copy", 16)} Копировать`, href: `/copy-trading/new?leader=${wallet}` },
+    { cls: "round", aria: "В избранное", html: icon("star", 18), onClick: () => main.querySelector(".tp-actions .star-btn")?.click() }]);
 }
 
 // ------------------------------------------------------------------ head

@@ -194,7 +194,8 @@ export function betsTable(rows, status = "") {
         : `<span class="badge ${(r.pnl || 0) >= 0 ? "badge-green" : "badge-red"}">Продана</span>`;
       const sub = `${outcomePill(r.outcome)} ${open ? fmtShares(r.shares) + " акц." : "закрыта " + when(r.closed)}`;
       return `<tr class="tx-row${open ? "" : " is-closed"}" data-key="bet${r.id}" data-bet="${r.id}">
-        <td class="c-mkt">${marketCell(r, 32, `/event/${esc(r.event_slug)}?contract=${esc(r.condition_id)}`, sub)}</td>
+        <td class="c-mkt">${marketCell(r, 32, `/event/${esc(r.event_slug)}?contract=${esc(r.condition_id)}`, sub)}${!open && r.resolved
+          ? `<span class="tx-stamp ${(r.pnl || 0) > 0 ? "won" : "lost"}" aria-hidden="true">${(r.pnl || 0) > 0 ? "Выиграла" : "Проиграла"}</span>` : ""}</td>
         <td class="c-who">${playerCell(r.wallet, r.player)}</td>
         <td class="num c-price nowrap">${cents(r.entry)} → ${cents(exit)}</td>
         <td class="num c-a" data-label="Вложено">${money(usd(r.cost), sold)}</td>

@@ -336,6 +336,16 @@ RANGES = {"pnl": "b.pnl", "networth": "w.networth", "active": "w.active", "gains
           "losses": "w.losses", "positions": "w.positions", "win": "w.win_rate"}
 
 
+def win_histogram(db, board):
+    """Traders of a board in each 5% of the win rate (20 bins), whatever the filters: the filter shows how many fall in
+    a range before it is applied (1.35)."""
+    bins = [0] * 20
+    for b, n in db.execute("""SELECT MIN(19, MAX(0, CAST(w.win_rate / 5 AS INTEGER))), COUNT(*) FROM board b JOIN wallets w ON w.wallet=b.wallet
+                              WHERE b.board=? AND w.win_rate IS NOT NULL GROUP BY 1""", (board,)):
+        bins[int(b)] += n
+    return bins
+
+
 def listing(db, q):
     """Rating table: tabs (overall/whales/sports/crypto/politics), category, sort, filters, paging."""
     tab = q.get("tab", "leaderboard")
@@ -390,6 +400,7 @@ def listing(db, q):
     ready = sum(1 for r in rows if r["stats_at"])
     return {"rows": rows[(page - 1) * size: page * size], "total": total, "page": page, "size": size, "sort": sort,
             "dir": direction.lower(), "category": category, "tab": tab, "ranges": ranges, "ready": ready, "period": period,
+            "hist": {"win": win_histogram(db, name)},
             "tags": TAGS}
 
 

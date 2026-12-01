@@ -1,6 +1,7 @@
 // Header, hot-traders strip, footer, mobile bar, search box, notifications, account menu, sign-in.
 import "./palette.js";
 import { patchHTML } from "./dom-update.js";
+import { holdConfirm } from "./ui-nav.js";
 import { $, $$, ago, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
 
 export function brand() {
@@ -87,9 +88,10 @@ export function mobileBar() {
   const cur = currentSection();
   const items = [["/", "Главная", "home"], ["/markets", "Рынки", "chart"], ["/traders", "Трейдеры", "users"],
     ["/autopilot", "Автопилот", "pilot"], ["/portfolio", "Портфель", "wallet"], ["#menu", "Меню", "menu"]];
+  // 1.35: the dock shows icons; the name is read aloud and appears next to the icon when the dock shrinks
   patchHTML($("#mobile"), items.map(([href, label, ic]) => href === "#menu"
-    ? `<button data-mobile-menu>${icon(ic, 20)}<span>${label}</span></button>`
-    : `<a href="${href}" class="${cur === href ? "cur" : ""}" ${cur === href ? 'aria-current="page"' : ""}>${icon(ic, 20)}<span>${label}</span></a>`).join(""));
+    ? `<button data-mobile-menu aria-label="${label}">${icon(ic, 20)}<span>${label}</span></button>`
+    : `<a href="${href}" aria-label="${label}" class="${cur === href ? "cur" : ""}" ${cur === href ? 'aria-current="page"' : ""}>${icon(ic, 20)}<span>${label}</span></a>`).join(""));
 }
 
 // ------------------------------------------------------------ hot traders strip
@@ -317,6 +319,12 @@ function connectLive() {
   };
   live.addEventListener("notify", () => checkNotifications());
   for (const kind of ["copy", "fill", "account", "prices"]) live.addEventListener(kind, () => refreshSoon());
+  // 1.35: a copy says who and what — the live capsule shows it for a moment
+  live.addEventListener("copy", (e) => {
+    let detail = {};
+    try { detail = JSON.parse(e.data || "{}"); } catch { /* an old server sends nothing */ }
+    document.dispatchEvent(new CustomEvent("nebula:copy", { detail }));
+  });
   live.addEventListener("autopilot", () => refreshSoon(["autopilot"]));
   live.onerror = () => {
     if (!state.user || document.hidden) closeLive();
@@ -470,6 +478,8 @@ export function moneyDialog(kind, accountId) {
       <button class="btn btn-primary btn-block">${deposit ? "Пополнить" : "Вывести"}</button>
     </form>`);
   const f = $("#money-form", d);
+  // 1.35: taking money out on a touch screen is a 1.2 s hold (UI Lab 5, C2); Enter in the amount still submits
+  if (!deposit) holdConfirm(f.querySelector("button.btn-primary"));
   f.amount.focus();
   f.addEventListener("click", (e) => {
     const c = e.target.closest("[data-v]");

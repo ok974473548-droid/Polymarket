@@ -1,5 +1,6 @@
 // Virtual account: value, day change, available cash, profit, Deposit/Withdraw, equity chart,
 // Positions (search, sort, sell) / Open orders (cancel) / History.
+import { toolbar } from "../ui-nav.js";
 import { $, api, cents, confirmBox, spark, dateTime, delta, emptyBox, errorBox, esc, go, guardSubmit, icon, loadSession, modal, route, signedUsd,
   state, thumb, toast, usd, withQuery, yesNo, shares as fmtShares, pageScope, replaceQuery } from "../core.js";
 import { lineChart } from "../chart.js";
@@ -35,6 +36,11 @@ export async function portfolioPage(main) {
   }
   if (!scope.active()) return;
   state.account = mainAcc;
+  // 1.35: the account's money actions float above the dock on a phone (UI Lab 5, N5)
+  toolbar(scope, a.kind === "main"
+    ? [{ cls: "primary", html: `${icon("plus", 16)} Пополнить`, attrs: "data-deposit" }, { html: `${icon("bank", 16)} Вывести`, attrs: "data-withdraw" }]
+    : [{ cls: "primary", html: `${icon(a.id === pilotId ? "pilot" : "copy", 16)} ${a.id === pilotId ? "Управление автопилотом" : "Профиль копирования"}`,
+        href: a.id === pilotId ? "/autopilot" : `/copy-trading?profile=${encodeURIComponent(a.id)}` }]);
   // Собственные ставки — основной счёт; Автопилот и профили копирования — отдельные счета того же пользователя.
   const accLabel = (acc) => acc.kind === "main" ? "Собственные ставки" : acc.id === pilotId ? "Автопилот" : (acc.name || "Счёт копирования");
   const manageLink = (acc) => acc.id === pilotId ? "/autopilot" : `/copy-trading?profile=${encodeURIComponent(acc.id)}`;
@@ -52,7 +58,7 @@ export async function portfolioPage(main) {
         <p class="muted small">Виртуальный счёт в долларах. Цены и комиссии — с живых рынков Polymarket.${a.kind === "main" ? "" : " Переводы — на странице управления."}</p></section>
       <section class="card pf-chart"><div class="pf-top"><div><small>Финансовый результат · ${esc(accLabel(a))}</small><div class="pf-big ${a.profit >= 0 ? "up" : "down"}" data-roll="${esc(signedUsd(a.profit))}" data-roll-in data-how="Результат = капитал сейчас − всё, что внесли, + всё, что вывели. Капитал — деньги, резерв заявок и стоимость позиций по рынку.">${signedUsd(a.profit)}</div><button type="button" class="link-btn pf-share" data-share>${icon("ext", 13)} Поделиться</button>
         <small class="muted">В позициях ${usd(a.positions)} · нереализовано <span class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</span></small></div>
-        <div class="seg">${WINDOWS.map(([k, l]) => `<a href="${withQuery({ w: k === "1w" ? null : k })}" class="${win === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div></div>
+        <div class="seg" data-scrub>${WINDOWS.map(([k, l]) => `<a href="${withQuery({ w: k === "1w" ? null : k })}" class="${win === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</div></div>
         <div class="nb-chart-disclaimer">График показывает стоимость счёта, включая денежные переводы. Не является графиком торговой доходности.</div><div id="eq-plot"></div></section></div>
     <section class="nb-money-breakdown" aria-label="Состав счёта"><div><span>Вложено</span><strong>${usd(a.invested)}</strong><small>Себестоимость открытых позиций</small></div><div><span>Стоимость сейчас</span><strong>${usd(a.positions)}</strong><small>Оценка открытых позиций</small></div><div><span>Открытый результат</span><strong class="${a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.unrealized)}</strong><small>Пока не зафиксирован</small></div><div><span>Результат без переоценки</span><strong class="${a.profit - a.unrealized >= 0 ? "up" : "down"}">${signedUsd(a.profit - a.unrealized)}</strong><small>Общий результат − открытый</small></div><div><span>Резерв заявок</span><strong>${usd(a.reserved || 0)}</strong><small>Не доступен для новых входов</small></div></section>
     <section class="pf-where"><div class="card pf-map"><div class="ap2-head"><h3>Где деньги</h3><span class="muted small">по стоимости сейчас</span></div><div id="pf-tree"></div></div>

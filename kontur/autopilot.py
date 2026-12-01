@@ -1512,6 +1512,11 @@ def summary(db, uid, now=None):
         daily.append([a, round(_value_at(series, min(b, now))[1] - _value_at(series, a)[1], 2)])
     bets_open = bets(db, uid, "open")
     ends = _market_ends(db, [r["condition_id"] for r in bets_open])
+    # 1.35: the topic of each bet, for «in play» split by topic (cached tags or the words of the title, no request)
+    cats = categories.of_events(db, {r["event_slug"]: r["title"] for r in bets_open if r.get("event_slug")})
+    for r in bets_open:
+        r["cat"] = cats.get(r.get("event_slug"), "other")
+        r["cat_name"] = categories.CATS.get(r["cat"], categories.CATS["other"])
     attention = []
     for r in bets_open:
         r["end"] = ends.get(r["condition_id"])

@@ -276,7 +276,10 @@ def _record(db, ct, status, reason, trade, *, source="poll", detected=None, **ex
                 trade.get("price"), trade.get("size"), extra.get("amount"), extra.get("shares"), extra.get("price"),
                 extra.get("order_id"), trade.get("transaction_hash") or "", time.time(), store.key_hash(trade_key(trade)), oid,
                 source, pm.num(trade.get("timestamp")), detected))
-    bus.publish("copy", {"account_id": ct["account_id"], "status": status})
+    # 1.35: who and what, for the live capsule of the owner's page (app.py passes only these fields, only to the owner)
+    bus.publish("copy", {"account_id": ct["account_id"], "status": status, "who": ct.get("nickname") or "",
+                         "side": (trade.get("side") or "").lower(), "outcome": trade.get("outcome") or "",
+                         "title": (trade.get("title") or "")[:90], "amount": extra.get("amount")})
     if ct["notify"] and status != "skipped":
         uid = db.execute("SELECT user_id FROM accounts WHERE id=?", (ct["account_id"],)).fetchone()[0]
         who = ct["nickname"] or (ct["leader"][:6] + "…" + ct["leader"][-4:])

@@ -15,6 +15,30 @@ const CUR = ":scope > .cur, :scope > [aria-pressed=\"true\"]";
 const reduce = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const last = new Map();                     // control key -> {x, y, w, h}
 
+function put(ind, p) {
+  ind.style.width = p.w + "px";
+  ind.style.height = p.h + "px";
+  ind.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  ind._at = p;
+}
+// 1.35: the highlight flows like a drop — the leading edge goes first, the trailing edge catches up (UI Lab 5, N3)
+export function glide(ind, to) {
+  const from = ind._at;
+  if (!from || reduce() || from.y !== to.y || typeof ind.animate !== "function" || (from.x === to.x && from.w === to.w)) {
+    put(ind, to);
+    return;
+  }
+  const right = to.x > from.x;
+  const mid = right ? { x: from.x, w: to.x + to.w - from.x } : { x: to.x, w: from.x + from.w - to.x };
+  ind.classList.add("still");
+  put(ind, to);
+  ind._glide?.cancel();
+  const frame = (p, w, h) => ({ transform: `translate(${p}px, ${to.y}px)`, width: w + "px", height: h + "px" });
+  ind._glide = ind.animate([frame(from.x, from.w, from.h), { ...frame(mid.x, mid.w, to.h), offset: 0.42 }, frame(to.x, to.w, to.h)],
+    { duration: 460, easing: "cubic-bezier(.3, .9, .3, 1)" });
+  ind._glide.onfinish = ind._glide.oncancel = () => { ind._glide = null; ind.classList.remove("still"); };
+}
+
 // The same control after a re-render: its kind and the words of its items (counts stripped).
 export function controlKey(box) {
   const words = [...box.children].filter((x) => !x.classList.contains("seg-ind"))
@@ -41,29 +65,24 @@ function placeOne(box) {
     ind.setAttribute("data-ui-own", "");
     box.append(ind);
   }
-  const set = (p) => {
-    ind.style.width = p.w + "px";
-    ind.style.height = p.h + "px";
-    ind.style.transform = `translate(${p.x}px, ${p.y}px)`;
-  };
+  const set = (p) => put(ind, p);
   const same = ind.dataset.at === `${at.x},${at.y},${at.w},${at.h}`;
   ind.dataset.at = `${at.x},${at.y},${at.w},${at.h}`;
   ind.style.opacity = "1";
   ind.style.borderRadius = getComputedStyle(cur).borderRadius;
   if (same) return;
   if (fresh && was && !reduce() && (was.x !== at.x || was.w !== at.w)) {
-    // a re-rendered control: start where the old highlight stood, then slide
+    // a re-rendered control: start where the old highlight stood, then flow over
     ind.classList.add("still");
     set(was);
     ind.getBoundingClientRect();
-    ind.classList.remove("still");
-    set(at);
+    glide(ind, at);
   } else if (fresh || reduce()) {
     ind.classList.add("still");
     set(at);
     ind.getBoundingClientRect();
     ind.classList.remove("still");
-  } else set(at);
+  } else glide(ind, at);
 }
 
 let queued = 0;
@@ -138,10 +157,7 @@ export function startMotion() {
     const box = item.parentElement;
     const ind = box.querySelector(":scope > .seg-ind");
     if (!ind || reduce()) return;
-    const at = { x: item.offsetLeft, y: item.offsetTop, w: item.offsetWidth, h: item.offsetHeight };
-    ind.style.width = at.w + "px";
-    ind.style.height = at.h + "px";
-    ind.style.transform = `translate(${at.x}px, ${at.y}px)`;
+    glide(ind, { x: item.offsetLeft, y: item.offsetTop, w: item.offsetWidth, h: item.offsetHeight });
   }, true);
   schedule();
   rollAll(document.body);

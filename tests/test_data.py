@@ -108,6 +108,16 @@ class ListingTest(unittest.TestCase):
         self.assertTrue(all(r["win_rate"] >= 45 for r in res["rows"]))
         self.assertTrue(all(r["active"] > 0 for r in res["rows"]))
 
+    def test_win_histogram_ignores_filters(self):
+        # 1.35: 20 bins of 5% of the win rate over the whole board, so the filter shows counts before it is applied
+        full = traders.listing(self.db, {"size": "10"})
+        narrow = traders.listing(self.db, {"win_min": "45", "size": "10"})
+        self.assertEqual(len(full["hist"]["win"]), 20)
+        self.assertEqual(full["hist"], narrow["hist"])
+        known = self.db.execute("SELECT COUNT(*) FROM board b JOIN wallets w ON w.wallet=b.wallet WHERE b.board=? AND w.win_rate IS NOT NULL",
+                                ("overall:all",)).fetchone()[0]
+        self.assertEqual(sum(full["hist"]["win"]), known)
+
     def test_top10_tag(self):
         res = traders.listing(self.db, {"tag": "top10"})
         self.assertEqual(res["total"], 10)

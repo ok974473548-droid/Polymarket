@@ -99,18 +99,61 @@ function startTips() {
 }
 
 // ------------------------------------------------------------ compact page head
-let bar = null, barShown = false, queued = 0;
+// 1.35: the compact head is a live capsule (UI Lab 5, N2): a black pill with the page and its main figure. A tap opens the
+// figures the page marked with [data-cap="label"] and a «Наверх» button; with no such figures a tap goes to the top.
+// A new copy opens the capsule for a moment and says what was copied, even when the page is at its top.
+let bar = null, barShown = false, queued = 0, pulseTimer = 0;
+const capItems = () => [...(document.querySelector("#main")?.querySelectorAll("[data-cap]") || [])].slice(0, 3);
 function headBar() {
   if (bar) return bar;
-  bar = document.createElement("button");
-  bar.type = "button";
-  bar.className = "nb-compact-head";
-  bar.setAttribute("aria-label", "Наверх");
-  bar.innerHTML = '<span class="ch-title"></span><span class="ch-fig"></span><span class="ch-up" aria-hidden="true">↑</span>';
-  bar.tabIndex = -1;
-  bar.addEventListener("click", () => scrollTo({ top: 0, behavior: reduce() ? "instant" : "smooth" }));
+  bar = document.createElement("div");
+  bar.className = "nb-compact-head nb-cap";
+  bar.innerHTML = `<button type="button" class="cap-main" aria-expanded="false"><span class="cap-dot" aria-hidden="true"></span><span class="ch-title"></span><span class="ch-fig"></span></button>
+    <div class="cap-more" hidden></div><p class="cap-msg" role="status" hidden></p>`;
+  const main = bar.querySelector(".cap-main");
+  main.tabIndex = -1;
+  main.addEventListener("click", () => {
+    if (bar.classList.contains("open")) return closeCap();
+    const items = capItems();
+    if (!items.length) { scrollTo({ top: 0, behavior: reduce() ? "instant" : "smooth" }); return; }
+    const more = bar.querySelector(".cap-more");
+    more.innerHTML = items.map(() => "<span><small></small><b></b></span>").join("") + '<button type="button" class="cap-top">↑ Наверх</button>';
+    items.forEach((n, i) => {
+      const cell = more.children[i];
+      cell.querySelector("small").textContent = n.dataset.cap;
+      cell.querySelector("b").textContent = figureText(n);
+      cell.querySelector("b").className = n.classList.contains("up") ? "up" : n.classList.contains("down") ? "down" : "";
+    });
+    more.querySelector(".cap-top").onclick = () => { closeCap(); scrollTo({ top: 0, behavior: reduce() ? "instant" : "smooth" }); };
+    more.hidden = false;
+    bar.classList.add("open");
+    main.setAttribute("aria-expanded", "true");
+  });
   document.body.append(bar);
   return bar;
+}
+function closeCap() {
+  if (!bar) return;
+  bar.classList.remove("open");
+  bar.querySelector(".cap-more").hidden = true;
+  bar.querySelector(".cap-main").setAttribute("aria-expanded", "false");
+}
+/** Opens the capsule for a moment with a short message (a new copy). */
+export function capPulse(text) {
+  const b = headBar();
+  const msg = b.querySelector(".cap-msg");
+  msg.textContent = text;
+  msg.hidden = false;
+  if (!b.querySelector(".ch-title").textContent) b.querySelector(".ch-title").textContent = "Nebula";
+  const edge = document.querySelector("#top")?.getBoundingClientRect().bottom || 0;
+  if (!barShown) b.style.top = Math.max(0, Math.round(edge)) + "px";
+  b.classList.add("on", "pulse");
+  clearTimeout(pulseTimer);
+  pulseTimer = setTimeout(() => {
+    b.classList.remove("pulse");
+    msg.hidden = true;
+    if (!barShown) b.classList.remove("on");
+  }, 3200);
 }
 function figureText(el) {
   if (!el) return "";
@@ -134,8 +177,9 @@ function checkHead() {
   }
   if (show !== barShown && (bar || show)) {
     barShown = show;
-    headBar().classList.toggle("on", show);
-    headBar().tabIndex = show ? 0 : -1;
+    if (!show) closeCap();
+    if (!headBar().classList.contains("pulse")) headBar().classList.toggle("on", show);
+    headBar().querySelector(".cap-main").tabIndex = show ? 0 : -1;
   }
 }
 const scheduleHead = () => { if (!queued) queued = requestAnimationFrame(checkHead); };
@@ -148,6 +192,15 @@ export function setMood() {
 
 export function startShell() {
   startTips();
+  document.addEventListener("nebula:copy", (e) => {
+    const c = e.detail || {};
+    if (!c.status || ["skipped", "failed"].includes(c.status)) return;
+    const side = c.side === "sell" ? "Продажа" : "Копия";
+    const oc = { yes: "Да", no: "Нет" }[String(c.outcome || "").toLowerCase()] || c.outcome || "";
+    const amount = c.amount > 0 ? " · $" + Number(c.amount).toLocaleString("ru-RU", { maximumFractionDigits: 2 }) : "";
+    capPulse(side + (c.who ? ": " + c.who : "") + (oc ? " · " + oc : "") + amount + (c.title ? " · " + c.title : ""));
+  });
+  addEventListener("popstate", closeCap);
   addEventListener("scroll", scheduleHead, { passive: true });
   addEventListener("resize", scheduleHead, { passive: true });
   document.addEventListener("nebula:session", setMood);
