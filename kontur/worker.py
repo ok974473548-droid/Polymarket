@@ -12,6 +12,7 @@ from . import audit
 from . import autopilot
 from . import books
 from . import copytrade
+from . import jobs
 from . import metrics
 from . import notify
 from . import db as store
@@ -404,15 +405,16 @@ _health = {"told": False}
 def stream_silence():
     """Seconds since the trade stream last received anything; None when the stream is not running here."""
     st = stream.STREAM
-    if st is None:
+    if st is None or not st.leaders:        # nobody to follow: the stream is idle on purpose, not silent
         return None
-    since = st.last_rx or metrics.STARTED_MONO
+    since = max(st.last_rx, getattr(st, "idle_at", 0.0)) or metrics.STARTED_MONO
     return max(0.0, time.monotonic() - since)
 
 
 def job_health(db):
-    """1.38: tell the administrators once when the trade stream has been silent for 2 minutes, and once when it is back.
-    Copies then go only through the Data API fallback, minutes late."""
+    """1.38: tell the administrators once when the trade stream has been silent for 2 minutes, and once when it is back
+    (copies then go only through the Data API fallback, minutes late); and once when a job misses two runs in a row."""
+    _jobs_overdue(db)
     silent = stream_silence()
     if silent is None:
         return
@@ -429,6 +431,23 @@ def job_health(db):
         notify.add(db, uid, "system", title, body, "/admin")
     _health["told"] = down
     LOG.warning("health: %s", title)
+
+
+_overdue_told = set()
+
+
+def _jobs_overdue(db, now=None):
+    now = now or time.time()
+    late = {j.name for j in jobs.JOBS.values() if j.overdue(now) > 0}
+    for name in sorted(late - _overdue_told):
+        job = jobs.JOBS[name]
+        for (uid,) in db.execute("SELECT id FROM users WHERE is_admin=1 AND blocked=0").fetchall():
+            notify.add(db, uid, "system", f"Задача «{job.doc or name}» отстаёт",
+                       f"Последний удачный запуск {int((now - (job.last_ok or job.last_start)) // 60)} мин назад при норме раз в "
+                       f"{int(job.every)} с. {('Ошибка: ' + job.last_error) if job.last_error else ''}".strip(), "/admin")
+        LOG.warning("job %s is overdue", name)
+    _overdue_told.intersection_update(late)
+    _overdue_told.update(late)
 
 
 def job_money_check(db):
@@ -448,64 +467,60 @@ def job_money_check(db):
 
 MONEY_CHECK_EVERY = 6 * 3600
 
+# 1.38: declared jobs (kontur/jobs.py): name, function, every N seconds, budget of one run, thread group
 FAST = [
-    ("copy", job_copy, 10),
-    ("watch", job_watch, 15),
-    ("orders", job_orders, 2),
-    ("marks", job_marks, 15),
-    ("settle", job_settle, 600),
-    ("equity", job_equity, 300),
-    ("autopilot", job_autopilot, 30),
-    ("health", job_health, 30),
+    jobs.declare("copy", job_copy, 10, budget=20, doc="Запасное копирование через Data API"),
+    jobs.declare("watch", job_watch, 15, doc="Новые сделки отслеживаемых трейдеров"),
+    jobs.declare("orders", job_orders, 2, budget=10, doc="Исполнение стоящих лимитных заявок"),
+    jobs.declare("marks", job_marks, 15, doc="Переоценка открытых позиций"),
+    jobs.declare("settle", job_settle, 600, budget=120, doc="Погашение разрешённых рынков"),
+    jobs.declare("equity", job_equity, 300, doc="Снимок капитала счетов"),
+    jobs.declare("autopilot", job_autopilot, 30, budget=60, doc="Пересмотр состава и риска автопилота"),
+    jobs.declare("health", job_health, 30, doc="Тревоги: молчащий поток, отстающие задачи"),
 ]
 SLOW = [
-    ("boards", job_boards, 900),
-    ("categories", job_categories, 15),
-    ("census", job_census, 4),
-    ("tags", job_tags, 8),
-    ("discover", job_discover, 300),
-    ("backtest", job_backtest, 120),
-    ("rescore", job_rescore, 60),
-    ("calibration", job_calibration, 600),
-    ("index_events", job_index_events, 20),
-    ("index_people", job_index_people, 600),
-    ("search_alerts", job_search_alerts, 60),
-    ("money_check", job_money_check, 600),
+    jobs.declare("boards", job_boards, 900, budget=300, group="slow", doc="Рейтинги трейдеров"),
+    jobs.declare("categories", job_categories, 15, budget=120, group="slow", doc="Категории трейдера по запросу"),
+    jobs.declare("census", job_census, 4, budget=60, group="slow", doc="Перепись рынков"),
+    jobs.declare("tags", job_tags, 8, budget=60, group="slow", doc="Подсчёт тегов"),
+    jobs.declare("discover", job_discover, 300, budget=600, group="slow", doc="Поиск новых игроков"),
+    jobs.declare("backtest", job_backtest, 120, budget=600, group="slow", doc="Проверка автопилота на истории"),
+    jobs.declare("rescore", job_rescore, 60, budget=120, group="slow", doc="Пересчёт профилей по новой формуле"),
+    jobs.declare("calibration", job_calibration, 600, budget=300, group="slow", doc="Точность цен"),
+    jobs.declare("index_events", job_index_events, 20, budget=120, group="slow", doc="Индекс событий для поиска"),
+    jobs.declare("index_people", job_index_people, 600, budget=300, group="slow", doc="Индекс трейдеров для поиска"),
+    jobs.declare("search_alerts", job_search_alerts, 60, budget=60, group="slow", doc="Оповещения сохранённых поисков"),
+    jobs.declare("money_check", job_money_check, 600, budget=120, group="slow", doc="Проверка денег (раз в 6 часов)"),
 ]
 
 
 class Worker(threading.Thread):
-    def __init__(self, path, jobs, name):
+    """Runs one group of declared jobs, each when it is due (kontur/jobs.py)."""
+
+    def __init__(self, path, group, name):
         super().__init__(name="kontur-" + name, daemon=True)
         self.path = path
-        self.jobs = jobs
+        self.jobs = group
         self.stop = threading.Event()
-        self.last = {}
-        self.errors = {}
+
+    @property
+    def errors(self):
+        return {j.name: j.last_error for j in self.jobs if j.fails}
 
     def run(self):
         db = store.connect(self.path)
+        try:
+            jobs.load(db, self.jobs)
+        except Exception:  # noqa: BLE001 - without the saved state every job simply runs once now
+            LOG.exception("job state not loaded")
         while not self.stop.is_set():
             ran = False
-            for name, job, every in self.jobs:
+            for job in self.jobs:
                 if self.stop.is_set():
                     break
-                if time.time() - self.last.get(name, 0) < every:
+                if time.time() < job.next_due:
                     continue
-                self.last[name] = time.time()
-                t0, result = time.perf_counter(), "ok"
-                try:
-                    job(db)
-                    self.errors.pop(name, None)
-                except (pm.UpstreamError, LookupError, ValueError) as exc:
-                    self.errors[name] = str(exc)[:200]
-                    result = "error"
-                    LOG.info("job %s: %s", name, exc)
-                except Exception:  # noqa: BLE001 - a background job must never kill the thread
-                    LOG.exception("job %s failed", name)
-                    self.errors[name] = "внутренняя ошибка"
-                    result = "crash"
-                _measure(name, t0, result)
+                jobs.run(db, job)
                 ran = True
             if db.in_transaction:
                 db.execute("ROLLBACK")

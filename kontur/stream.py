@@ -59,6 +59,7 @@ class TradeStream(threading.Thread):
         self.leaders = set()
         self.connected = False
         self.last_rx = 0.0
+        self.idle_at = time.monotonic()     # 1.38: when it last had nobody to follow (silence is counted from then)
         self.lags = collections.deque(maxlen=500)   # seconds from the leader's fill to our receipt
         self.stats = {"connects": 0, "messages": 0, "matched": 0, "copied": 0, "errors": 0, "error": "", "since": None,
                       "wire": 0, "plain": 0}
@@ -197,6 +198,7 @@ class TradeStream(threading.Thread):
         while not self.stop.is_set():
             self._refresh_leaders(db)
             if not self.leaders:            # nobody to follow: no connection at all
+                self.idle_at = time.monotonic()
                 self.stop.wait(LEADERS_EVERY)
                 continue
             started = time.monotonic()

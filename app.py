@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from kontur import VERSION, accounts, audit, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
+from kontur import VERSION, accounts, audit, jobs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
 from kontur import db as store
 from kontur import state as svc
 from kontur import polymarket as pm
@@ -202,28 +202,27 @@ def user_message(exc):
 
 def admin_health(db):
     """1.38: the service panel of /admin — stream, copy delay, background jobs, money check, CSP reports."""
-    last_ok = {lab["job"]: v for lab, v in metrics.gauges("kontur_job_last_success_timestamp")}
-    runs = {}
-    for lab, v in metrics.counters("kontur_job_runs_total"):
-        runs.setdefault(lab["job"], {})[lab["result"]] = int(v)
-    every = {name: sec for jobs in (FAST, SLOW) for name, _, sec in jobs}
-    failing = {k: v for w in WORKERS for k, v in w.errors.items()}
-    jobs = []
-    for lab, n, total, p50, p95 in metrics.snapshot("kontur_job_seconds"):
-        name = lab["job"]
-        jobs.append({"job": name, "every": every.get(name), "runs": n, "avg": round(total / n, 3) if n else None, "p95": p95,
-                     "last_ok": last_ok.get(name), "errors": runs.get(name, {}).get("error", 0) + runs.get(name, {}).get("crash", 0),
-                     "failing": failing.get(name)})
-    for name in failing:
-        if name not in {j["job"] for j in jobs}:
-            jobs.append({"job": name, "every": every.get(name), "runs": 0, "failing": failing[name]})
+    now = time.time()
+    rows = []
+    for job in jobs.JOBS.values():
+        v = job.view(now)
+        h = next(((n, total, p95) for lab, n, total, _, p95 in metrics.snapshot("kontur_job_seconds") if lab["job"] == job.name), None)
+        v.update(avg=round(h[1] / h[0], 3) if h and h[0] else None, p95=h[2] if h else None, last_ok=job.last_ok,
+                 failing=job.last_error if job.fails else None)
+        rows.append(v)
+    for lab, n, total, _, p95 in metrics.snapshot("kontur_job_seconds"):
+        if lab["job"] not in jobs.JOBS:      # the per-wallet pools (scout, wallet)
+            rows.append({"job": lab["job"], "every": None, "runs": n, "avg": round(total / n, 3) if n else None, "p95": p95,
+                         "last_ok": next((v for l2, v in metrics.gauges("kontur_job_last_success_timestamp") if l2["job"] == lab["job"]), None),
+                         "errors": 0, "failing": next((w.errors.get(lab["job"]) for w in WORKERS if lab["job"] in w.errors), None)})
     copy_q = {src: {"p50": metrics.quantile("kontur_copy_seconds", .5, {"source": src}),
                     "p90": metrics.quantile("kontur_copy_seconds", .9, {"source": src})} for src in ("stream", "poll")}
     silent = stream_silence()
-    return {"version": VERSION, "uptime": round(time.time() - metrics.STARTED), "threads": threading.active_count(),
+    return {"version": VERSION, "uptime": round(now - metrics.STARTED), "threads": threading.active_count(),
             "stream": {**{k: v for k, v in stream.status().items() if k in ("connected", "leaders", "queue", "lag_median", "lag_p90", "errors")},
                        "silent": None if silent is None else round(silent, 1), "running": stream.STREAM is not None},
-            "copy_delay": copy_delay(db), "copy_since_start": copy_q, "jobs": sorted(jobs, key=lambda j: j["job"]),
+            "copy_delay": copy_delay(db), "copy_since_start": copy_q, "jobs": sorted(rows, key=lambda j: j["job"]),
+            "failures": jobs.failures(db, 20), "schema": store.version(db),
             "money": audit.latest(db), "csp": {"mode": security.mode(),
                                                "reports": db.execute("SELECT COALESCE(SUM(count),0) FROM csp_reports").fetchone()[0]}}
 
@@ -1512,8 +1511,8 @@ def main():
     server = Server((args.host, args.port), Handler)
     server.db_path = args.db
     if not args.no_worker:
-        for jobs, name in ((FAST, "fast"), (SLOW, "slow")):
-            w = Worker(args.db, jobs, name)
+        for group, name in ((FAST, "fast"), (SLOW, "slow")):
+            w = Worker(args.db, group, name)
             w.start()
             WORKERS.append(w)
         for pool in (ScoutPool(args.db), WalletPool(args.db)):

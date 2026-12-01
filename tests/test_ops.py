@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import app
-from kontur import auth, bus, metrics, notify, rum, security, worker
+from kontur import auth, bus, jobs, metrics, notify, rum, security, worker
 from kontur import db as store
 
 
@@ -156,6 +156,15 @@ class StreamAlertTest(unittest.TestCase):
             worker.job_health(self.db)
         self.assertEqual(self.titles()[-1], "boss: Поток сделок снова работает")
         self.assertEqual(len(self.titles()), 2)
+
+    def test_idle_stream_without_leaders_is_not_silent(self):
+        from kontur import stream
+        fake = type("S", (), {"leaders": set(), "last_rx": 0.0, "idle_at": 0.0})()
+        with patch.object(stream, "STREAM", fake):
+            self.assertIsNone(worker.stream_silence())
+            fake.leaders = {"0xabc"}
+            fake.idle_at = time.monotonic() - 30            # someone to follow appeared 30 s ago, nothing received yet
+            self.assertAlmostEqual(worker.stream_silence(), 30, delta=1)
 
     def test_no_stream_no_alert(self):
         with patch.object(worker, "stream_silence", return_value=None):
@@ -410,6 +419,92 @@ class StreamResumeTest(unittest.TestCase):
         c, nxt = self.open("zzzzzz.5")
         self.assertEqual(nxt()["event"], "resync")
         c.close()
+
+
+class JobsTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        path = str(Path(self.dir.name) / "t.sqlite3")
+        store.init(path)
+        self.db = store.connect(path)
+        self.calls = []
+
+    def tearDown(self):
+        self.db.close()
+        self.dir.cleanup()
+
+    def job(self, fail=None, every=10):
+        def fn(db):
+            self.calls.append(1)
+            if fail:
+                raise fail
+        return jobs.Job("t", fn, every, budget=5)
+
+    def test_failures_back_off_and_one_success_restores_the_pace(self):
+        j = self.job(ValueError("Polymarket не ответил"))
+        now = 1_000_000.0
+        for expect in (20, 40, 80):
+            self.assertEqual(jobs.run(self.db, j, now=now), "error")
+            self.assertEqual(j.next_due - now, expect)
+            now = j.next_due
+        self.assertEqual(j.fails, 3)
+        j.fn = lambda db: None
+        self.assertEqual(jobs.run(self.db, j, now=now), "ok")
+        self.assertEqual((j.fails, j.next_due - now, j.last_error), (0, 10, ""))
+
+    def test_backoff_is_capped_at_an_hour(self):
+        j = self.job(ValueError("x"))
+        j.fails = 30
+        self.assertEqual(jobs.backoff(j), 3600)
+
+    def test_a_crash_is_recorded_not_raised(self):
+        j = self.job(RuntimeError("boom"))
+        self.assertEqual(jobs.run(self.db, j), "crash")
+        row = jobs.failures(self.db)[0]
+        self.assertEqual((row["job"], row["result"]), ("t", "crash"))
+        self.assertIn("RuntimeError: boom", row["error"])
+
+    def test_state_survives_a_restart(self):
+        j = self.job()
+        jobs.run(self.db, j, now=time.time())
+        fresh = self.job()
+        jobs.load(self.db, [fresh])
+        self.assertAlmostEqual(fresh.next_due, j.next_due, places=3)
+        self.assertEqual(fresh.last_ok, j.last_ok)
+
+    def test_failure_log_is_bounded(self):
+        j = self.job(ValueError("x"))
+        with patch.object(jobs, "KEEP_FAILURES", 5):
+            for _ in range(12):
+                jobs.run(self.db, j)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM job_failures").fetchone()[0], 5)
+
+    def test_overdue_after_two_missed_runs_and_admins_told_once(self):
+        auth.create_user(self.db, "boss", "password123", admin=True)
+        j = jobs.Job("late_job", lambda db: None, 60, budget=10, doc="Тестовая задача")
+        now = time.time()
+        j.last_ok = now - 100
+        self.assertEqual(j.overdue(now), 0)                 # 100 s < 2 × 60 + 10
+        j.last_ok = now - 200
+        self.assertEqual(round(j.overdue(now)), 70)
+        with patch.dict(jobs.JOBS, {"late_job": j}, clear=True):
+            worker._overdue_told.clear()
+            worker._jobs_overdue(self.db, now)
+            worker._jobs_overdue(self.db, now + 30)
+            titles = [r[0] for r in self.db.execute("SELECT title FROM notifications")]
+            self.assertEqual(titles, ["Задача «Тестовая задача» отстаёт"])
+            j.last_ok = now + 40                             # back on time, then late again: told again
+            worker._jobs_overdue(self.db, now + 41)
+            j.last_ok = now - 500
+            worker._jobs_overdue(self.db, now + 42)
+            self.assertEqual(self.db.execute("SELECT COUNT(*) FROM notifications").fetchone()[0], 2)
+
+    def test_every_declared_job_has_a_description_and_group(self):
+        self.assertGreaterEqual(len(worker.FAST) + len(worker.SLOW), 20)
+        for j in worker.FAST + worker.SLOW:
+            self.assertTrue(j.doc, j.name)
+            self.assertIn(j.group, ("fast", "slow"))
+            self.assertIs(jobs.JOBS[j.name], j)
 
 
 if __name__ == "__main__":

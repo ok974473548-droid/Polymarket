@@ -107,8 +107,9 @@ async function loadService(main, fresh) {
     const cd = h.copy_delay.stream;
     const failing = h.jobs.filter((j) => j.failing);
     box.innerHTML = `<div class="svc-tiles">
-        ${tile("Поток сделок", !st.running ? "не запущен" : st.connected ? "на связи" : "нет связи",
-          st.running ? `тишина ${secs(st.silent)} · лидеров ${st.leaders ?? 0}` : "фоновые задачи выключены", st.running && !st.connected)}
+        ${tile("Поток сделок", !st.running ? "не запущен" : !st.leaders ? "ждёт" : st.connected ? "на связи" : "нет связи",
+          !st.running ? "фоновые задачи выключены" : !st.leaders ? "копировать пока некого" : `тишина ${secs(st.silent)} · лидеров ${st.leaders}`,
+          st.running && st.leaders > 0 && !st.connected)}
         ${tile("Копия через поток", cd ? secs(cd.total_s) : "—", cd ? `p90 ${secs(cd.total_p90_s)} · ${cd.copies} копий` : "копий ещё не было", cd && cd.total_p90_s > 1.5)}
         ${tile("Проверка денег", money ? (money.ok ? "сходится" : `${money.errors} расхожд.`) : "не запускалась",
           money ? `${money.accounts} счетов · ${ago(money.at)}${money.drifts ? ` · ${money.drifts} мелких` : ""}` : "раз в 6 часов", money && !money.ok)}
@@ -117,9 +118,10 @@ async function loadService(main, fresh) {
         ${tile("Версия", esc(h.version), `работает ${secs(h.uptime)}`, false)}
       </div>
       ${money && money.issues?.length ? `<div class="adm-list svc-issues">${money.issues.slice(0, 8).map((i) => `<div class="adm-row"><div class="adm-main"><b>Счёт ${i.account_id}: ${esc(i.detail)}</b><small>${i.check} · ${i.level === "error" ? "ошибка" : "погрешность округления"}</small></div><div class="adm-num"><b>${usd(i.diff)}</b></div></div>`).join("")}</div>` : ""}
-      <details class="svc-jobs"><summary>Фоновые задачи (${h.jobs.length})</summary><div class="table-wrap"><table class="table"><thead><tr><th>Задача</th><th>Раз в</th><th>Запусков</th><th>Среднее</th><th>p95</th><th>Последний успех</th><th>Ошибки</th></tr></thead><tbody>
-        ${h.jobs.map((j) => `<tr class="${j.failing ? "is-bad" : ""}"><td>${esc(j.job)}${j.failing ? `<small class="svc-err">${esc(j.failing)}</small>` : ""}</td><td>${j.every ? secs(j.every) : "—"}</td><td>${j.runs ?? 0}</td><td>${secs(j.avg)}</td><td>${secs(j.p95)}</td><td>${j.last_ok ? ago(j.last_ok) : "—"}</td><td>${j.errors || 0}</td></tr>`).join("")}
-      </tbody></table></div></details>`;
+      <details class="svc-jobs" ${failing.length || h.jobs.some((j) => j.overdue > 0) ? "open" : ""}><summary>Фоновые задачи (${h.jobs.length})</summary><div class="table-wrap"><table class="table"><thead><tr><th>Задача</th><th>Раз в</th><th>Запусков</th><th>Среднее</th><th>p95</th><th>Последний успех</th><th>Следующий</th><th>Ошибки</th></tr></thead><tbody>
+        ${h.jobs.map((j) => `<tr class="${j.failing || j.overdue > 0 ? "is-bad" : ""}"><td title="${esc(j.doc || "")}">${esc(j.job)}${j.overdue > 0 ? ' <span class="badge badge-red">отстаёт</span>' : ""}${j.doc ? `<small class="svc-doc">${esc(j.doc)}</small>` : ""}${j.failing ? `<small class="svc-err">${j.fails > 1 ? `${j.fails} раза подряд: ` : ""}${esc(j.failing)}</small>` : ""}</td><td>${j.every ? secs(j.every) : "—"}</td><td>${j.runs ?? 0}</td><td>${secs(j.avg)}</td><td>${secs(j.p95)}</td><td>${j.last_ok ? ago(j.last_ok) : "—"}</td><td>${j.next_due ? (j.next_due * 1000 <= Date.now() ? "сейчас" : "через " + secs(j.next_due - Date.now() / 1000)) : "—"}</td><td>${j.errors || 0}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${h.failures?.length ? `<h4 class="svc-sub">Последние сбои</h4><div class="adm-list">${h.failures.slice(0, 8).map((f) => `<div class="adm-row"><div class="adm-main"><b>${esc(f.job)}: ${esc(f.error || f.result)}</b><small>${ago(f.at)} · ${secs(f.seconds)}</small></div></div>`).join("")}</div>` : ""}</details>`;
   } catch (e) {
     if (scope.active() && e.name !== "AbortError") box.innerHTML = errorBox(e, false);
   }

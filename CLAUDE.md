@@ -9,19 +9,21 @@
 - Docker: `docker compose up -d --build` (том `kontur-data`).
 - Тесты: `PYTHONPATH=.:tests python -m unittest discover -s tests -p 'test_*.py'` (изолированные данные; расчёты `roundchart.js` — через node, если он есть).
 - Замер скорости: `PYTHONPATH=. python research/bench_perf.py` (сеть, сервер, база, поток сделок).
-- Переменные: `KONTUR_DB`, `HOST`, `PORT`, `KONTUR_SCOUT_THREADS` (6), `KONTUR_SCOUT_GAP` (0.06 с), `KONTUR_STATS_THREADS` (4), `KONTUR_STATS_GAP` (0.06 с).
+- Переменные: `KONTUR_DB`, `HOST`, `PORT`, `KONTUR_LOG_FORMAT` (json), `KONTUR_CSP` (enforce), `KONTUR_METRICS_TOKEN`, `KONTUR_SCOUT_THREADS` (6), `KONTUR_SCOUT_GAP` (0.06 с), `KONTUR_STATS_THREADS` (4), `KONTUR_STATS_GAP` (0.06 с).
 
 ## Карта
 | Файл | Что делает |
 |---|---|
-| `app.py` | HTTP-сервер на stdlib (HTTP/1.1 keep-alive, TCP_NODELAY, gzip, статика из памяти с ETag/304, пул соединений с базой), маршруты `/api/*`, события `/api/stream` (SSE), прокси картинок |
+| `app.py` | Маршруты — реестр `@api(метод, адрес, доступ, описание)` (`ROUTES`, `call_route`, `GET /api/routes`; чужой метод — 405); HTTP-сервер на stdlib (HTTP/1.1 keep-alive, TCP_NODELAY, gzip, статика из памяти с ETag/304, пул соединений с базой), маршруты `/api/*`, события `/api/stream` (SSE), прокси картинок |
+| `kontur/metrics.py`, `security.py`, `audit.py`, `rum.py` | 1.38: счётчики и гистограммы → `/metrics` (Prometheus, администратор или `KONTUR_METRICS_TOKEN`), `/healthz` (`strict=1` — 503 при молчании потока), JSON-логи (`KONTUR_LOG_FORMAT=json`); заголовки безопасности и CSP в режиме наблюдения (`KONTUR_CSP=enforce` — строго, отчёты `/api/csp-report` → `csp_reports`), Secure/HSTS за HTTPS; самопроверка денег (баланс = журнал = сделки, раз в 6 ч → `money_checks`, `research/money_audit.py`); скорость у людей (INP/LCP/CLS/переходы/долгие кадры по корзинам → `rum`, клиент `static/js/rum.js`); панели на `/admin` |
+| `kontur/state.py`, `jobs.py` | 1.38: типизированное состояние вместо `kv` (`ap_state`, `ap_player_risk`, `copy_trades.ap_trial`, `service_state` — только имена из `SERVICE`, `wallet_categories`); фоновые задачи — объявленный реестр (`jobs.declare`: срок, бюджет, группа; отступ после ошибок, `job_state`/`job_failures`, тревога при двух пропущенных сроках) |
 | `kontur/net.py` | HTTPS-клиент: постоянные соединения по хосту, gzip, системный прокси, GET и POST JSON, учёт байтов по маршрутам (`ROUTES`) |
 | `kontur/ws.py` | WebSocket-клиент на stdlib (TLS, прокси, буфер кадров при таймаутах, сжатие permessage-deflate) |
 | `kontur/stream.py` | Живой поток сделок RTDS → копирование за ~1 с; исполнители по лидерам (порядок сделок сохраняется) |
 | `kontur/books.py` | Живые стаканы (CLOB WS) — только для лимитных заявок и открытого тикета; `books.get` — из памяти, предзагруженный или по сети; позиции переоцениваются через `pm.midpoints` |
 | `kontur/crypto.py` | Криптораунды «вверх или вниз»: живые цены Chainlink (RTDS `crypto_prices_chainlink`, по запросу), данные раунда (цель, история: идущий — последние минуты, завершённый — целиком; прошлые раунды; `live` — идущий сейчас) с polymarket.com/api — варианты `fiveminute`/`fifteen`/`onehour`/`fourhour`/`oneday` и `twapEnabled=true`, как у polymarket.com; `/api/crypto-round`, живой канал страницы события `/api/live` (SSE: `price` из стаканов — `books.shown`, `crypto`, `trade` — покупки раунда из RTDS `activity/trades` с фильтром `event_slug` без пробелов, не больше 5 в секунду) |
 | `kontur/packs.py` | Ставки игроков: одна сжатая запись (zlib, по столбцам) на кошелёк в `scout_packs`; перенос старой `scout_bets` при запуске |
-| `kontur/bus.py` | Шина событий внутри процесса (для SSE): `account` (движение денег), `prices` (счета с изменившейся ценой), `copy`, `fill`, `autopilot`, `notify`; точечные обновления зарегистрированы через `pageScope(main).refresh(...)`; жизненный цикл страницы — `page-lifecycle.js`, объединение GET — `request-pool.js`, сохранение элементов — `dom-update.js`; триггеры — `layout.js` |
+| `kontur/bus.py` | Шина событий внутри процесса (для SSE; 1.38: номера событий, 2 минуты хранятся `RESUMABLE`, `/api/stream?last=` — только пропущенное или `resync`): `account` (движение денег), `prices` (счета с изменившейся ценой), `copy`, `fill`, `autopilot`, `notify`; точечные обновления зарегистрированы через `pageScope(main).refresh(...)`; жизненный цикл страницы — `page-lifecycle.js`, объединение GET — `request-pool.js`, сохранение элементов — `dom-update.js`; триггеры — `layout.js` |
 | `kontur/views.py` | Какой график у страницы события, как решает Polymarket: `round` (криптораунд), `asset` (цена монеты), `single` (одна линия), `match` (цвета команд, ничья серая), `multi` (negRisk, `seriesColor` → палитра), `none` (независимые вопросы — только список); проверка на 41 событии исследования — `tests/data/events_24nov2026.json.gz` |
 | `kontur/polymarket.py` | Клиенты Gamma / Data API v2 / CLOB, темп запросов по хостам, пауза для всех при 429, кэш; событие с `teams`, `score`, `series`, `tweets`, `view`; история цен — CLOB с шагами периодов Polymarket (`history_params`: 1Ч–1Д минута, 1Н 5 мин, 1М 30 мин, ВСЕ 12 ч, молодой рынок — с создания) |
 | `kontur/scout.py` | Поиск и оценка игроков для автопилота: ставки из позиций (догрузка: закрытые — только новые, `start`), копия с задержкой и комиссией (0.05·p·(1−p)), метрики, умение против цены (`skill_stats` по событиям, порог BH `skill_cut`), тип поведения, отбор (`selection`: skill / winrate; выигрыш ×`min_payout` и порог `min_leader_trade` проверяются у каждой ставки, не у игрока), балл, живое проскальзывание по копиям (`live_slip`), пересчёт старых профилей (`refresh_metrics`), проверка на истории |
@@ -47,7 +49,9 @@
 - Всё «на момент now», без заглядывания в будущее; проверка на истории — только по данным на дату отбора.
 - Расчёты не меняются молча: при смене формулы — тест «было → стало» и строка в README.
 - Версия — `kontur/__init__.py` и заголовок README; история — разделы «Новое в …» в README.
-- База пользователя обновляется без потерь (новые таблицы и поля добавляются при запуске).
+- База пользователя обновляется без потерь (новые таблицы и поля добавляются при запуске). С 1.38 перенос и изменение данных — только нумерованным шагом `db.STEPS` (выполненный шаг не правится, добавляется следующий); новое состояние — в таблицы с полями, не в `kv`.
+- Новый маршрут — только через `@api(...)` в `app.py`; новая фоновая задача — `jobs.declare(...)` в `worker.py`.
+- Торговый движок меняется только с прогоном `tests/test_money_golden.py`; эталон переписывается (`KONTUR_GOLDEN_UPDATE=1`) лишь при намеренной смене расчёта со строкой «было → стало» в README.
 - Имена трейдеров и игроков — через `nameOf(name, wallet)` из `core.js`: имя по умолчанию Polymarket (адрес с числом, одно слово из 53 знаков) показывается коротким адресом. Страница не шире экрана (`html, body { overflow-x: clip }`): иначе Chrome на Android растягивает раскладку и фиксированные нижнее меню и шторки уезжают за край; проверка — `tests/ui_regression.mjs`.
 
 ## Известные недостатки отбора (см. `research/README.md`)

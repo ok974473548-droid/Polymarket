@@ -177,3 +177,5 @@ html.privacy.peek-money :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-c
 .svc-rum td.is-good { color: var(--green); }
 .svc-rum td.is-bad { color: var(--red); }
 .svc-rum tr.svc-all td { font-weight: 650; }
+.svc-doc { display: block; color: var(--muted); font-size: 12px; white-space: normal; max-width: 280px; }
+.svc-sub { margin: 14px 0 4px; font-size: 14px; color: var(--text2); }

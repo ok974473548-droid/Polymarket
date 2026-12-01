@@ -467,6 +467,25 @@ CREATE TABLE IF NOT EXISTS wallet_categories(
   detail TEXT NOT NULL,
   at REAL NOT NULL
 );
+-- 1.38: background jobs (kontur/jobs.py): the state of each job and its last failures
+CREATE TABLE IF NOT EXISTS job_state(
+  job TEXT PRIMARY KEY,
+  last_start REAL,
+  last_ok REAL,
+  last_seconds REAL,
+  fails INTEGER NOT NULL DEFAULT 0,
+  next_due REAL,
+  last_error TEXT NOT NULL DEFAULT '',
+  updated REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS job_failures(
+  id INTEGER PRIMARY KEY,
+  job TEXT NOT NULL,
+  at REAL NOT NULL,
+  seconds REAL,
+  result TEXT NOT NULL,
+  error TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS wallet_category_requests(
   wallet TEXT PRIMARY KEY,
   at REAL NOT NULL
