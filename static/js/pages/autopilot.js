@@ -5,7 +5,7 @@ import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
 import { header, needLogin } from "../layout.js";
 import { patchHTML, setText } from "../dom-update.js";
 import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
-import { attentionRows, bridge, contributions, dayBars, delayHistogram, digest, drawdownScale, drawResultCurve, equitySvg, funnel, journal, LOG_FILTERS, nearMiss,
+import { attentionRows, bridge, delayHistogram, drawdownScale, drawResultCurve, journal, LOG_FILTERS, nearMiss,
   openBets, overviewTop, pathStrip, PERIODS, reasonGroup, reasonsBar, resultDays, riskNeedsBanner, rulesSentence, signalStats, whoBrought } from "./autopilot-ui.js";
 import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
 
@@ -165,21 +165,6 @@ export async function autopilotPage(main) {
   });
 }
 
-// ------------------------------------------------------------------ command centre
-function moneyBar(a) {
-  const total = Math.max(a.total || 0, 1);
-  const used = Math.max(0, Math.min(100, ((a.positions || 0) / total) * 100));
-  return `<div class="ap-moneybar" title="${usd(a.positions)} в позициях"><i style="width:${used}%"></i></div>
-    <div class="ap-money-legend"><span><i class="free"></i>Свободно ${usd(a.cash)}</span><span><i class="used"></i>В позициях ${usd(a.positions)}</span>${a.reserved ? `<span><i class="reserved"></i>Резерв заявок ${usd(a.reserved)}</span>` : ""}</div>`;
-}
-
-function teamPreview(c, d) {
-  const cp = lifetimeCopies(c);
-  return `<article class="ap-person" data-key="${c.wallet}"><a href="/traders/${c.wallet}">${avatar(c.wallet, c.image, c.name, 34)}<span><b>${esc(playerName(c))}</b>
-    <small>${copyAvailability(c, d).label}${c.risk?.trial ? " · испытание" : ""}</small></span></a>
-    <strong title="${esc(copyValuationNote(cp))}" class="${tone(knownCopyPnl(cp), 0, 0)}">${copyPnl(cp)}</strong></article>`;
-}
-
 // 1.34: variant A — result, wins, last 24 hours, in play, fall; what needs attention; open bets; who brought; by day
 const summaries = new WeakMap();
 async function overviewTab(host, d, main, update = false) {
@@ -299,6 +284,10 @@ function settingsTab(host, d, main, update = false) {
   const trial = d.risk?.trial || {};
   patchHTML(host, `<section class="card ap-rules"><div class="ap2-head"><h2>Стратегия</h2><button class="btn btn-primary btn-sm" id="ap-settings-page">${icon("sliders", 15)} Все настройки</button></div>
       ${rulesSentence(d)}</section>
+    <section class="card ap-money"><div class="ap2-head"><h3>Деньги автопилота</h3><span class="muted small">капитал ${usd(a.total)} · свободно ${usd(a.cash)} · в ставках ${usd(a.positions)}</span></div>
+      <div class="ap-wallet-actions"><button class="btn btn-sm" id="ap-transfer">${icon("arrow", 14)} Перевести с основного</button>
+        <button class="btn btn-sm" data-deposit data-account="${a.id}">${icon("plus", 14)} Пополнить</button>
+        <button class="btn btn-sm" data-withdraw data-account="${a.id}">${icon("bank", 14)} Вывести</button></div></section>
     <div class="ap-rules-grid"><section class="card"><div class="ap2-head"><h3>Просадка</h3></div>${drawdownScale(d)}</section>
       <section class="card"><div class="ap2-head"><h3>Бюджет испытания</h3></div>
         <div class="row-between small"><span>Занято новыми игроками</span><b>${trial.used == null ? "—" : usd(trial.used)} из ${trial.budget == null ? "—" : usd(trial.budget)}</b></div>
@@ -313,6 +302,7 @@ function settingsTab(host, d, main, update = false) {
       ${item("swap", "Удержание", s.retention_mode === "legacy" ? "Прежние правила" : "Результат собственных копий", s.retention_mode === "legacy" ? `Серия ${s.loss_streak} проигрышей и доля побед могут вызвать замену` : `До порога — наблюдение и снижение доли; возврат ${num(s.profit_giveback_pct)}% значимой прибыли → пауза покупок`)}
       ${item("shield", "Общая просадка", `До ${num(s.max_portfolio_drawdown_pct)}%`, "От пика капитала без учёта пополнений и выводов; превышение останавливает покупки")}</div>`, { preserve: update ? [] : [] });
   $("#ap-settings-page").onclick = () => settingsDialog(d, () => refreshPage(main));
+  $("#ap-transfer").onclick = () => transferDialog(a, () => refreshPage(main));
   if (!update) rulesCheck(host.appendChild(document.createElement("div")), d);
   host.querySelectorAll("[data-set-open]").forEach((b) => b.onclick = () => {
     settingsDialog(d, () => refreshPage(main));
@@ -1036,19 +1026,6 @@ async function activityTab(host, d, main, update = false) {
 
 const LOG_ICONS = { enable: "play", disable: "pause", bench: "users", promote: "arrow", bootstrap: "bolt", pass: "check", fail: "x",
   replace: "swap", rotate: "swap", retire: "logout", ban: "ban", unban: "check", pin: "pin", unpin: "pin", settings: "sliders", manual: "plus" };
-
-async function logTab(host) {
-  const $ = (selector, root = host) => root.querySelector(selector);
-  host.innerHTML = '<div class="card ap-log" id="log"><div class="sk-block tall"></div></div>';
-  try {
-    const rows = await api("/api/autopilot/log");
-    $("#log").innerHTML = rows.length ? rows.map((r) => `<div class="log-row log-${r.kind}"><span class="log-ic">${icon(LOG_ICONS[r.kind] || "info", 15)}</span>
-      <div><p>${esc(r.text)}</p><small>${dateTime(r.at)}${r.wallet ? ` · <a href="/traders/${r.wallet}">профиль</a> · <button class="link-btn" data-detail="${r.wallet}">оценка</button>` : ""}</small></div></div>`).join("")
-      : '<p class="muted pad">Журнал пуст. Здесь появятся входы в состав, испытания и замены с причинами.</p>';
-  } catch (e) {
-    $("#log").innerHTML = errorBox(e, false);
-  }
-}
 
 // ------------------------------------------------------------------ history check
 async function historyTab(host, d) {

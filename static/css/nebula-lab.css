@@ -330,19 +330,14 @@ input[type="checkbox"]:not(.toggle input):not(.apf-switch input):checked { backg
   /* the floating button never sits on the last line of content */
   .main { padding-bottom: 96px; }
 }
-/* autopilot bridge: on a computer the three figures stay in the bridge's own grid */
-.apb-kvs { display: contents; }
+
 @media (max-width: 760px) {
   /* the bridge on a phone: who and how much on the first line, the switch beside it; today, all time and the fall below */
   .ap-bridge { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 14px; }
   .ap-bridge .ap-controls { grid-column: 3; grid-row: 1; flex-direction: row; align-items: center; gap: 6px; }
   .ap-bridge .ap-controls .ap-switch b, .ap-bridge .apb-lbl { display: none; }
   .ap-bridge #ap-settings { width: 40px; min-width: 40px; padding: 0; justify-content: center; }
-  .apb-kvs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
-  .ap-bridge .apb-kvs > .apb-kv:nth-child(n) { display: grid; grid-column: auto; }
-  .apb-kv > b { font-size: 15px; }
-  .apb-risk { font-size: 13px !important; gap: 5px; }
-  .apb-risk svg { width: 18px; height: 18px; }
+
   .apb-main > b { font-size: 26px; }
   /* money actions in three equal parts; filter strips scroll in one line */
   .ap-wallet-actions { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }

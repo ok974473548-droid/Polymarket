@@ -33,9 +33,7 @@
 .nb-aggregate-primary { position:relative; }
 .nb-aggregate-primary:before { content:""; position:absolute; inset:0 6px; background:linear-gradient(90deg,rgba(103,232,249,.052),transparent); border-radius:9px; pointer-events:none; }
 .nb-aggregate-primary strong { color:#f8f5ff; font-size:clamp(26px,2.9vw,40px); }
-.nb-account-links { display:flex; flex-wrap:wrap; align-items:center; gap:7px; padding:11px 22px 15px; border-top:1px solid var(--nb-outline); }
-.nb-account-links a { font-size:11px; font-weight:660; color:#c7c1d9; padding:7px 10px; border:1px solid rgba(182,158,213,.16); background:rgba(255,255,255,.02); border-radius:999px; }
-.nb-account-links a:hover { color:#f6eeff; border-color:rgba(182,158,213,.43); }
+
 .nb-account-scope { margin:27px 0 14px; }
 .nb-account-scope h2 { font-size:23px; font-weight:730; letter-spacing:-.025em; margin:4px 0; }
 .nb-account-scope p { color:var(--muted); font-size:12px; }
@@ -85,14 +83,7 @@
 .nb-copy-stats dd { font-size:clamp(14px,1.25vw,19px); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 .copy-balance { grid-template-columns:minmax(230px, .75fr) minmax(0,1.8fr); gap:16px; }
 .copy-balance .pause-all { grid-column:1/-1; padding-top:10px; border-top:1px solid var(--nb-outline); }
-.ap-command { border-radius:20px; }
-.ap-wallet { background:linear-gradient(140deg,rgba(40,31,60,.94),rgba(21, 17, 29, .97)); }
-.ap-wallet .ap-wallet-total b { font-variant-numeric:tabular-nums; }
-.ap-metrics .ap-metric { border-radius:14px; min-height:111px; }
-.ap-metrics .ap-metric:first-child { border:1px solid rgba(103,232,249,.22); background:rgba(103,232,249,.055); }
-.ap-metrics .ap-metric b { font-variant-numeric:tabular-nums; }
-.ap-metrics .ap-metric span { color:#bcb0cb; }
-.ap-overview .ap-people { grid-template-columns: repeat(2, minmax(0,1fr)); }
+
 .pl-grid { grid-template-columns:repeat(auto-fill,minmax(min(445px,100%),1fr)); gap:14px; }
 .pl-card { border-radius:17px; background:linear-gradient(140deg,rgba(34,28,54,.9),rgba(23, 18, 31, .94)); border-color:rgba(158,146,197,.16); }
 .pl-card:hover { border-color:rgba(150,129,212,.35); }
@@ -107,8 +98,7 @@
 .nb-event-head { border-bottom:1px solid var(--nb-outline); padding-bottom:18px; margin-bottom:17px; }
 .nb-event-head .ev-title h1 { font-size:clamp(25px,2vw,33px); letter-spacing:-.038em; line-height:1.22; }
 .nb-event-layout .ticket { border:1px solid rgba(153,139,220,.25); background:linear-gradient(145deg,rgba(35,29,55,.93),rgba(22, 16, 31, .97)); }
-.nb-trader-profile .p-id h1 { letter-spacing:-.035em; }
-.nb-trader-profile .pmain .tabs { margin-bottom:16px; }
+
 .traders-table tr:hover { background:rgba(103,232,249,.035); }
 .traders-table td { font-variant-numeric:tabular-nums; }
 .mcard { border-radius:15px; box-shadow:none; }
@@ -141,8 +131,7 @@
   .nb-aggregate-grid > div:first-child { grid-column:1/-1; }
   .nb-aggregate-grid > div:nth-child(2n) { border-left:0; }
   .nb-aggregate-primary strong { font-size:36px; }
-  .nb-account-links { padding:12px; }
-  .nb-account-links a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; font-size:12px; overflow-wrap:anywhere; }
+
   .nb-money-breakdown { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .nb-money-breakdown > div { padding:13px 11px; border-top:1px solid var(--nb-outline); }
   .nb-money-breakdown > div:first-child,.nb-money-breakdown > div:nth-child(2) { border-top:0; }
@@ -152,9 +141,7 @@
   .nb-copy-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .nb-copy-stats > div { min-width:0; }
   .nb-event-head { flex-wrap:wrap; }
-  .ap-overview .ap-people { grid-template-columns:1fr; }
+
   .pl-grid { grid-template-columns:1fr; }
 }
 @media(prefers-reduced-motion:reduce){.nb-account-links a,.mcard,.pl-card{transition:none!important}}
-
-.ap-money-legend i.reserved{background:#e8c77a}

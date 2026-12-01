@@ -45,8 +45,7 @@
 .tr-table .trader-cell small { color: var(--muted); font-size: 12px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
 .tr-table .tr-res b { font-size: 15px; font-variant-numeric: tabular-nums; }
 .tr-table .tr-res .lb-bar { display: block; margin: 6px 0 0 auto; width: 110px; }
-.tr-win { display: inline-flex; align-items: center; gap: 8px; }
-.tr-win small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+
 .tr-table .w-star { width: 40px; }
 @media (max-width: 760px) {
   .tr-pulse { grid-template-columns: minmax(0, 1fr); gap: 10px; }
@@ -72,7 +71,7 @@
   .tr-table td[data-label="Объём"], .tr-table .w-star { display: none !important; }
   .tr-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 11px; display: block; margin-bottom: 3px; }
   .tr-table td[data-label="Прибыль"]::before { display: none; }
-  .tr-table .tr-win small { display: none; }
+
   .tr-table .tr-ring { --size: 30px !important; }
   .tr-table .trader-cell b { max-width: 150px; }
 }
@@ -96,10 +95,6 @@
 .tp-fig small { color: var(--muted); font-size: 12px; }
 .tp-fig small a { color: var(--link); }
 .tp-ringfig > div { display: flex; align-items: center; gap: 12px; }
-.tp-facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
-.tp-facts div { display: flex; gap: 8px; align-items: baseline; padding: 6px 12px; border-radius: 99px; background: rgba(255, 255, 255, .03); border: 1px solid var(--border); }
-.tp-facts dt { color: var(--muted); font-size: 12px; }
-.tp-facts dd { margin: 0; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
 
 /* ---------- профиль: оценка Nebula */
 .tp-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; border-radius: 18px;

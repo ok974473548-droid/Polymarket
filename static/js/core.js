@@ -545,14 +545,6 @@ export function minibar(value, max, tone = "green") {
   const w = max > 0 ? Math.max(2, Math.min(100, (value / max) * 100)) : 0;
   return `<div class="mb mb-${tone}"><i style="width:${w}%"></i></div>`;
 }
-export function winBadge(v) {
-  if (v == null) return '<span class="muted">—</span>';
-  return `<span class="badge ${v >= 50 ? "badge-green" : "badge-red"}">${pctRaw(v)}</span>`;
-}
-export function pnlBadge(v, digits = 0) {
-  if (v == null) return '<span class="muted">—</span>';
-  return `<span class="badge-solid ${v >= 0 ? "pos" : "neg"}">${usd(v, digits)}</span>`;
-}
 export function delta(v, digits = 1, suffix = "%") {
   if (v == null || !isFinite(v)) return "";
   const cls = v > 0 ? "up" : v < 0 ? "down" : "flat";

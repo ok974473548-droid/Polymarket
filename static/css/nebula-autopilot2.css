@@ -10,10 +10,7 @@
 .apb-state { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); min-width: 0; }
 .apb-state .ap-eyebrow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apb-main > b { font-size: clamp(26px, 2.6vw, 34px); font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.apb-kv { display: grid; gap: 2px; min-width: 0; }
-.apb-kv > span { color: var(--muted); font-size: 12px; }
-.apb-kv > b { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.apb-risk { display: flex; align-items: center; gap: 7px; font-size: 14px !important; }
+
 .ap-bridge .ap-controls { display: flex; gap: 8px; align-items: center; }
 .ap-bridge .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
 .ap-bridge .dot.live { background: var(--green); animation: live-pulse 1.6s infinite; }
@@ -21,41 +18,20 @@
 .ap-bridge .dot.off { background: #6b6478; }
 .ap-bridge.beam-on > .ap-beam { border-radius: 23px; }
 
-/* ---------- обзор */
-.ap2-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; }
-.ap2-grid > .card { padding: 16px; display: grid; gap: 12px; align-content: start; }
-.ap2-contrib { grid-column: 1 / -1; }
 .ap2-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .ap2-head h2 { margin: 0; font-size: 17px; }
 .ap2-head h3 { margin: 4px 0 0; font-size: 14.5px; }
 .ap2-head a { color: var(--muted); display: inline-flex; align-items: center; gap: 3px; }
-.apc-svg { display: block; }
-.apc-svg .apc-mark { cursor: help; outline: none; }
-.apc-svg .apc-mark:focus circle, .apc-svg .apc-mark:hover circle { stroke: #fff; }
-.ap2-money { display: grid; gap: 10px; }
-.ap-digest { display: grid; gap: 8px; font-size: 13.5px; }
-.ap-digest > div { display: flex; gap: 10px; align-items: flex-start; }
+
 .ap-digest .ic, .apj .ic { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex: none; }
-.ap-funnel { display: grid; gap: 6px; }
-.ap-fun { display: grid; grid-template-columns: 120px minmax(0, 1fr) 44px; gap: 8px; align-items: center; font-size: 12.5px; color: var(--text2); }
-.ap-fun i { display: block; height: 12px; border-radius: 6px; background: var(--brand-grad); }
-.ap-fun b { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+
 .ap-reasons { display: flex; height: 14px; border-radius: 7px; overflow: hidden; gap: 2px; margin-top: 4px; }
 .ap-reasons > * { display: block; min-width: 4px; transition: filter .15s ease; }
 .ap-reasons > a:hover { filter: brightness(1.3); }
 .ap-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text2); }
 .ap-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .ap-legend em { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.ap-contrib { display: grid; gap: 4px; }
-.ap-contrib a { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr) minmax(0, 1fr) 90px; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 10px; font-size: 13px; color: inherit; }
-.ap-contrib a:hover { background: var(--well); }
-.ap-contrib .nm { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ap-contrib .nm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ap-contrib .neg { display: flex; justify-content: flex-end; }
-.ap-contrib i { display: block; height: 10px; border-radius: 5px; }
-.ap-contrib .neg i { background: var(--red); }
-.ap-contrib .pos i { background: var(--green); }
-.ap-contrib b { text-align: right; font-variant-numeric: tabular-nums; }
+
 .ap-empty-inline { color: var(--muted); font-size: 13px; padding: 10px 0; }
 
 /* ---------- команда */
@@ -128,24 +104,22 @@
 .ap-dd-bar small.lim { transform: translateX(-100%); color: var(--red); }
 .ap-dd p { margin: 0; }
 
-/* ---------- результаты */
-.ap-analytics-strip { margin-bottom: 14px; }
 #ap-tab > .card { padding: 16px; margin-bottom: 14px; display: grid; gap: 10px; }
 .ap-bt-wrap summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
 
 @media (max-width: 1100px) {
   .ap-bridge { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-  .ap-bridge .apb-kv.apb-x { display: none; }
+
   .ap2-grid, .ap-sig-head { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .ap-bridge { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 12px; padding: 14px; }
   .apb-orb { width: 40px; height: 40px; border-radius: 13px; }
-  .ap-bridge .apb-kv:not(.apb-x) { grid-column: 2; }
+
   .ap-bridge .ap-controls { grid-column: 3; grid-row: 1; flex-direction: column; align-items: flex-end; }
   .ap-bridge .ap-controls #ap-settings { padding-inline: 10px; }
   .ap-rules-grid { grid-template-columns: minmax(0, 1fr); }
-  .ap-contrib a { grid-template-columns: minmax(0, 1.2fr) minmax(0, .7fr) minmax(0, .7fr) 74px; }
+
   .ap-near-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .ap-near-row .btn { grid-column: 2 / -1; justify-self: start; }
   .ap-path a { flex: 1 1 100%; }
@@ -248,3 +222,4 @@
 .qh::after { content: ""; position: absolute; inset: -10px; }
 .qh:hover, .qh[aria-expanded="true"] { color: var(--text); border-color: var(--brand-line); background: var(--brand-soft); }
 .qh-bubble { position: fixed; z-index: 200; max-width: 290px; padding: 10px 12px; border-radius: 12px; background: #241c33; border: 1px solid var(--brand-line); box-shadow: 0 18px 40px -14px #000; font-size: 12.5px; color: var(--text2); line-height: 1.45; }
+.ap-money .ap-wallet-actions { display: flex; gap: 8px; flex-wrap: wrap; }

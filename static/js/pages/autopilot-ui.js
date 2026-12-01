@@ -29,35 +29,6 @@ export function riskNeedsBanner(d, trialFull) {
   return !!r && (r.buy_paused || r.data_paused || r.drawdown_latched || trialFull);
 }
 
-// ------------------------------------------------------------------ capital curve with decisions on it
-export function equitySvg(points, marks, { width = 640, height = 220 } = {}) {
-  const pts = (points || []).filter((p) => p[1] != null);
-  if (pts.length < 2) return '<div class="ap-empty-inline">История капитала появится после первых сделок.</div>';
-  const W = width, H = height, L = 8, R = 62, T = 12, B = 22;
-  const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
-  let lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1]));
-  if (hi - lo < 1) { lo -= 1; hi += 1; }
-  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
-  const X = (t) => L + ((t - t0) / (t1 - t0 || 1)) * (W - L - R);
-  const Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  const line = pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
-  const up = pts[pts.length - 1][1] >= pts[0][1];
-  const col = up ? "#5ee7a0" : "#ff7186";
-  const valueAt = (t) => { let best = pts[0]; for (const p of pts) { if (p[0] <= t) best = p; else break; } return best[1]; };
-  const ticks = [lo + pad, (lo + hi) / 2, hi - pad].map((v) => `<line x1="${L}" x2="${W - R + 4}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="rgba(255,255,255,.06)"/>
-    <text x="${W - R + 8}" y="${(Y(v) + 4).toFixed(1)}" font-size="11" fill="#9b91aa">${usd(v, v >= 1000 ? 0 : 2)}</text>`).join("");
-  const dates = [t0, (t0 + t1) / 2, t1].map((t, i) => `<text x="${X(t).toFixed(1)}" y="${H - 6}" font-size="11" fill="#9b91aa" text-anchor="${["start", "middle", "end"][i]}">${new Date(t * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" })}</text>`).join("");
-  const inside = (marks || []).filter((m) => m.at >= t0 && m.at <= t1).slice(0, 14);
-  const mk = inside.map((m) => {
-    const x = X(m.at), y = Y(valueAt(m.at));
-    return `<g class="apc-mark" tabindex="0" data-tip="${esc(m.text)} · ${new Date(m.at * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" })}"><line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y.toFixed(1)}" y2="${H - B}" stroke="rgba(245,201,106,.4)" stroke-dasharray="2 3"/>
-      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="#f5c96a" stroke="#0b0712" stroke-width="2"/></g>`;
-  }).join("");
-  return `<svg class="apc-svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Капитал автопилота"><defs><linearGradient id="apcg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
-    ${ticks}<polygon points="${X(t0).toFixed(1)},${H - B} ${line} ${X(t1).toFixed(1)},${H - B}" fill="url(#apcg)"/><polyline points="${line}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"/>
-    <circle cx="${X(t1).toFixed(1)}" cy="${Y(pts[pts.length - 1][1]).toFixed(1)}" r="4.5" fill="${col}"/>${mk}${dates}</svg>`;
-}
-
 // ------------------------------------------------------------------ signals: reasons, funnel, last day
 const REASONS = [
   [/меньше \$|мелк/i, "Меньше порога суммы", "#6b6478"],
@@ -94,15 +65,6 @@ export function reasonsBar(st, { link = true } = {}) {
   return `<div class="ap-reasons" role="list">${items.map(([k, v]) => `<${link ? "a" : "span"} role="listitem" ${link ? `href="${withQuery({ tab: "bets", view: "copies", status: "skipped", reason: k })}"` : ""} style="flex:${v.n};background:${v.color}" data-tip="${esc(k)}: ${num(v.n)}"></${link ? "a" : "span"}>`).join("")}</div>
     <div class="ap-legend">${items.map(([k, v]) => `<span><em style="background:${v.color}"></em>${esc(k)} · ${num(v.n)}</span>`).join("")}</div>`;
 }
-export function funnel(st) {
-  const max = Math.max(1, st.total);
-  const row = (label, n, color, hint) => `<div class="ap-fun" title="${esc(hint)}"><span>${label}</span><i style="width:${Math.max(2, (n / max) * 100).toFixed(1)}%;${color ? `background:${color}` : ""}"></i><b>${num(n)}</b></div>`;
-  return `<div class="ap-funnel">${row("Сделки игроков", st.total, "", "Все сделки игроков из состава")}
-    ${row("Скопировано", st.filled, "#5ee7a0", "Скопировали на виртуальный счёт")}
-    ${st.waiting ? row("Ждут цену", st.waiting, "#f5c96a", "Лимитная заявка ждёт цену игрока") : ""}
-    ${row("Пропущено", st.skipped, "#6b6478", "Не подошли под правила — причины ниже")}
-    ${st.failed ? row("Ошибка", st.failed, "#ff7186", "Polymarket не ответил или заявка не исполнилась") : ""}</div>`;
-}
 const LOG_IC = { enable: ["play", "var(--green-bg)"], disable: ["pause", "rgba(255,255,255,.06)"], bench: ["users", "rgba(103,232,249,.16)"], promote: ["arrow", "rgba(159,122,234,.22)"],
   bootstrap: ["bolt", "rgba(159,122,234,.22)"], pass: ["check", "var(--green-bg)"], fail: ["x", "var(--red-bg)"], replace: ["swap", "rgba(245,201,106,.18)"],
   rotate: ["swap", "rgba(245,201,106,.18)"], retire: ["logout", "var(--red-bg)"], ban: ["ban", "var(--red-bg)"], unban: ["check", "var(--green-bg)"],
@@ -115,26 +77,6 @@ export function humanLog(text) {
     .replace(/: начато испытание \(балл (\d+)\)/, ": начато испытание, оценка $1")
     .replace(/\(балл (\d+)\)/g, "(оценка $1)");
 }
-export function digest(st, log, d) {
-  const lines = [];
-  if (st.total) lines.push(["trend", "var(--green-bg)", `Скопировано <b>${num(st.filled)}</b> из ${num(st.total)} сделок игроков${st.amount ? ` на <b>${money(st.amount)}</b>` : ""}`]);
-  for (const r of log.slice(0, 3)) lines.push([...(LOG_IC[r.kind] || ["info", "rgba(255,255,255,.06)"]), esc(humanLog(r.text))]);
-  if (d.risk?.buy_paused) lines.push(["pause", "var(--red-bg)", "Новые покупки на паузе: " + esc(d.risk.reason || "сработал предел риска")]);
-  if (!lines.length) return '<div class="ap-empty-inline">За сутки ничего не произошло: игроки не торговали.</div>';
-  return `<div class="ap-digest">${lines.map(([ic, bg, t]) => `<div><span class="ic" style="background:${bg}">${icon(ic, 13)}</span><span>${t}</span></div>`).join("")}</div>`;
-}
-
-// ------------------------------------------------------------------ contribution of players
-export function contributions(players, copiesOf) {
-  const rows = players.map((c) => ({ c, v: copiesOf(c)?.pnl })).filter((x) => x.v != null && Math.abs(x.v) >= 0.005).sort((a, b) => b.v - a.v);
-  if (!rows.length) return '<div class="ap-empty-inline">Результатов копий пока нет: ни одна копия ещё не закрыта и не переоценена.</div>';
-  const m = Math.max(...rows.map((x) => Math.abs(x.v)));
-  return `<div class="ap-contrib">${rows.slice(0, 10).map(({ c, v }) => `<a href="/traders/${c.wallet}" data-key="${c.wallet}">
-    <span class="nm">${avatar(c.wallet, c.image, c.name, 22)}<span>${esc(playerName(c))}</span></span>
-    <span class="neg">${v < 0 ? `<i style="width:${((-v / m) * 100).toFixed(1)}%"></i>` : ""}</span><span class="pos">${v > 0 ? `<i style="width:${((v / m) * 100).toFixed(1)}%"></i>` : ""}</span>
-    <b class="${v >= 0 ? "up" : "down"}">${signed(v)}</b></a>`).join("")}</div>`;
-}
-
 // ------------------------------------------------------------------ team: the path of a player
 export function pathStrip(d, view, candidates) {
   const trial = d.players.active.filter((c) => c.risk?.trial).length;
@@ -198,24 +140,6 @@ export function drawdownScale(d) {
   return `<div class="ap-dd"><div class="ap-dd-bar">${pos == null ? "" : `<em style="left:${pos.toFixed(1)}%"></em><small style="left:${pos.toFixed(1)}%">сейчас ${num(now, 1)}%</small>`}
     <em class="lim" style="left:100%"></em><small class="lim" style="left:100%">пауза ${num(lim)}%</small></div>
     <p class="muted small">${now == null ? "Ждём полную оценку открытых позиций — тогда появится текущая просадка." : `Пик капитала ${usd(r.high_water)} (без учёта пополнений и выводов). Ещё ${num(Math.max(0, lim - now), 1)} п. до паузы покупок.`}</p></div>`;
-}
-
-// ------------------------------------------------------------------ results by day
-export function dayBars(points) {
-  const pts = (points || []).filter((p) => p[1] != null);
-  if (pts.length < 3) return '<div class="ap-empty-inline">Результат по дням появится через несколько дней работы.</div>';
-  const byDay = new Map();
-  for (const [t, v] of pts) byDay.set(Math.floor(t / DAY), v);
-  const daysList = [...byDay.entries()].sort((a, b) => a[0] - b[0]);
-  const diffs = daysList.slice(1).map(([k, v], i) => [k, v - daysList[i][1]]).slice(-30);
-  if (!diffs.length) return '<div class="ap-empty-inline">Нужно хотя бы два дня истории.</div>';
-  const m = Math.max(0.01, ...diffs.map(([, v]) => Math.abs(v)));
-  const W = 600, H = 120, w = W / diffs.length;
-  const best = diffs.reduce((a, b) => (b[1] > a[1] ? b : a)), worst = diffs.reduce((a, b) => (b[1] < a[1] ? b : a));
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Результат по дням"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="rgba(255,255,255,.15)"/>
-    ${diffs.map(([k, v], i) => { const h = (Math.abs(v) / m) * (H / 2 - 6) + 1; return `<rect x="${(i * w + 1.5).toFixed(1)}" width="${Math.max(1, w - 3).toFixed(1)}" y="${(v >= 0 ? H / 2 - h : H / 2).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${v >= 0 ? "#5ee7a0" : "#ff7186"}" data-tip="${DAY_FMT.format(k * DAY * 1000)}: ${signed(v)}"/>`; }).join("")}</svg>
-    <div class="row-between small"><span class="muted">${DAY_FMT.format(diffs[0][0] * DAY * 1000)}</span><span>лучший день <b class="up">${signed(best[1])}</b> · худший <b class="down">${signed(worst[1])}</b></span><span class="muted">${DAY_FMT.format(diffs[diffs.length - 1][0] * DAY * 1000)}</span></div>
-    <p class="muted small">Изменение стоимости счёта за день, включая пополнения и выводы в этот день.</p>`;
 }
 
 // ------------------------------------------------------------------ copy delay histogram

@@ -1,8 +1,19 @@
+# Only what the app needs at runtime goes into the image
+.git
+.github
 data
+android
+tests
+research
+docs
+scripts
+test-results
+node_modules
 __pycache__
 *.pyc
-.git
-android
-
-node_modules/
-test-results/
+*.md
+START.cmd
+compose.yaml
+Dockerfile
+.dockerignore
+.env

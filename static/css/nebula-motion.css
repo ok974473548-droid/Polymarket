@@ -135,9 +135,7 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 
 /* ---------- 6. рейтинг строками-карточками */
 .lb-rank { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; font-weight: 800; font-size: 12.5px; color: var(--muted); background: rgba(255, 255, 255, .04); }
-.lb-rank.r1 { color: #1a1206; background: linear-gradient(135deg, #ffe39a, #f5c96a 55%, #d99b2b); box-shadow: 0 6px 16px -8px rgba(245, 201, 106, .9); }
-.lb-rank.r2 { color: #14121a; background: linear-gradient(135deg, #f3f1f8, #bfbacb); }
-.lb-rank.r3 { color: #1b0f08; background: linear-gradient(135deg, #f1bf92, #c27c48); }
+
 .lb-bar { height: 5px; border-radius: 9px; background: rgba(255, 255, 255, .06); margin-top: 6px; max-width: 220px; overflow: hidden; }
 .lb-bar i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(90deg, #9f7aea, #ec4899 70%, #67e8f9); transform-origin: left; animation: lb-grow .8s cubic-bezier(.2, .8, .2, 1) both; }
 .lb-bar.neg i { background: linear-gradient(90deg, #ff7186, #c2415a); }
@@ -156,11 +154,6 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
   animation: beam-spin 3.6s linear infinite;
 }
 @keyframes beam-spin { to { --beam-a: 360deg; } }
-.ap-steps { display: flex; gap: 6px; margin-top: 12px; }
-.ap-steps span { flex: 1; display: grid; gap: 5px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
-.ap-steps span::before { content: ""; height: 5px; border-radius: 9px; background: rgba(255, 255, 255, .07); }
-.ap-steps span.on { color: var(--text2); }
-.ap-steps span.on::before { background: var(--brand-grad); }
 
 /* ---------- 8. кольцо риска */
 .ap-rings { display: flex; flex-wrap: wrap; gap: 12px 22px; }
@@ -279,9 +272,8 @@ body { background-color: transparent; }
     border-radius: 22px 22px 0 0 !important; padding-top: 26px !important; padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important;
     background: #1a1525 !important; box-shadow: 0 -24px 60px -20px rgba(0, 0, 0, .9); animation: sheet-in .38s cubic-bezier(.2, .9, .25, 1);
   }
-  .ticket .tk-sheet-close { display: inline-grid; }
 }
-.ticket .tk-sheet-close { display: none; position: absolute; right: 12px; top: 12px; z-index: 2; }
+
 @keyframes sheet-in { from { transform: translateY(100%); } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -289,9 +281,6 @@ body { background-color: transparent; }
   .nb-tip, .nb-compact-head { transition: none; }
 }
 
-/* 1.27.1: крупный результат в профиле игрока подстраивается под ширину плитки и не налезает на соседнюю */
-.p-balance { container-type: inline-size; min-width: 0; }
-.p-pnl { font-size: clamp(24px, 11cqi, 52px); white-space: nowrap; }
 /* 1.27.1: телефон — в рейтинге место видно, а звезда «в избранное» убрана (она есть в профиле), чтобы PnL помещался */
 @media (max-width: 760px) {
   .traders-table.lb th:nth-child(1), .traders-table.lb td:nth-child(1) { display: none; }

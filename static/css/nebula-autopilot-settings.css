@@ -396,7 +396,7 @@
 .pl-policy-reason { display: flex; gap: 8px; align-items: flex-start; padding: 9px 10px; margin: 0 0 13px; border-radius: 8px; background: rgba(140, 112, 180, .09); font-size: 11px; color: #c5b6db; line-height: 1.5; }
 .pl-policy-reason svg { flex: 0 0 auto; margin-top: 2px; }
 .pl-diagnostic { display: flex; flex-direction: column; gap: 4px; color: #a291bb; font-size: 10.5px; line-height: 1.45; margin: 6px 0 12px; }
-.pl-legacy-note { color: #b8ac8e; font-size: 10px; line-height: 1.5; margin: 0 0 12px; }
+
 .ap-analysis-note { display: flex; gap: 6px; align-items: center; color: #c2b2d9; font-size: 11px; line-height: 1.45; margin: 11px 0 7px; }
 .ap-analysis-note svg { flex: 0 0 auto; }
 .ap-player-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 18px 0; }
