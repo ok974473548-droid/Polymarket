@@ -81,6 +81,7 @@ export function menuRows() {
   const coarse = matchMedia("(pointer: coarse)").matches;
   return `${canInstall() ? `<button data-install>${icon("phone", 15)} <span>Установить приложение</span></button>` : ""}
     ${pushSupported() || ios ? `<button data-push>${icon("bell", 15)} <span>Пуши на телефон</span><em class="acc-on" data-push-state>…</em></button>` : ""}
+    <button data-privacy>${icon("eyeoff", 15)} <span>Скрыть суммы</span><em class="acc-on" data-privacy-state></em></button>
     ${coarse && navigator.vibrate ? `<button data-haptics>${icon("wave", 15)} <span>Вибрация</span><em class="acc-on" data-haptics-state></em></button>` : ""}`;
 }
 

@@ -415,6 +415,23 @@ def scout_brief(db, wallet):
             "recent_n": m.get("recent_n") or 0, "hold_days": m.get("hold_days")}
 
 
+def brief(db, wallet):
+    """1.37: what the hover card over a trader's name shows — only what Nebula already keeps, no network call."""
+    w = pm.address(wallet).lower()
+    row = store.one(db.execute("""SELECT wallet, name, image, pnl, pnl_15d, win_rate, volume, networth, pstats
+                                  FROM wallets WHERE wallet=?""", (w,)))
+    if not row:
+        return {"wallet": w, "known": False}
+    ps = json.loads(row.pop("pstats") or "null") or {}
+    whole = ps.get("all") or {}
+    out = {**row, "known": True, "roi": ps.get("roi_all"), "settled": whole.get("n"), "wins": whole.get("wins"),
+           "per_week": ps.get("per_week"), "last": ps.get("last")}
+    sb = scout_brief(db, w)
+    if sb:
+        out.update(score=sb["score"], kind_label=sb["kind_label"])
+    return out
+
+
 def hot(db, limit=10):
     rows = store.rows(db.execute("""SELECT b.rank, b.wallet, b.name, b.image, b.pnl, w.pnl_15d, w.pct_15d, w.networth
                                     FROM board b JOIN wallets w ON w.wallet=b.wallet

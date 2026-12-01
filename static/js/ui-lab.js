@@ -106,13 +106,21 @@ export function enhanceCombos(root = document) {
 
 // ------------------------------------------------------------------ hold to repeat, faster
 function holdRepeat() {
-  let t = 0, n = 0;
-  const stop = () => { clearTimeout(t); t = 0; };
+  let t = 0, n = 0, held = null;
+  const stop = () => { clearTimeout(t); t = 0; if (held) { delete held.dataset.mult; held = null; } };
   document.addEventListener("pointerdown", (e) => {
     const b = e.target.closest?.("[data-repeat]");
     if (!b || e.button !== 0) return;
     n = 0;
-    const again = () => { n++; b.click(); t = setTimeout(again, n > 12 ? 40 : n > 5 ? 90 : 160); };
+    // 1.37 (UI Lab 7, H4): the step grows while held — ×1, after 8 repeats ×5, after 20 ×25; a light tick every 5
+    const again = () => {
+      n++;
+      b.dataset.mult = n > 20 ? 25 : n > 8 ? 5 : 1;
+      b.click();
+      if (n % 5 === 0) document.dispatchEvent(new CustomEvent("nebula:haptic", { detail: [5] }));
+      t = setTimeout(again, n > 20 ? 70 : n > 8 ? 110 : 170);
+    };
+    held = b;
     t = setTimeout(again, 380);
   });
   for (const ev of ["pointerup", "pointercancel", "pointerleave", "blur"]) document.addEventListener(ev, stop, true);

@@ -425,25 +425,31 @@ export function fitDialogViewport(dialog) {
 // 1.27: on a phone a dialog is a sheet from the bottom; pulling its handle down far enough closes it.
 export function sheetDrag(sheet, handle, close, canStart = () => true) {
   if (!handle) return;
-  let y0 = null, dy = 0;
+  let y0 = null, dy = 0, trail = [];
   const phone = () => window.matchMedia?.("(max-width: 760px)").matches;
   handle.addEventListener("pointerdown", (e) => {
     if (!phone() || e.button !== 0 || e.target.closest("button, a, input, select") || !canStart(e)) return;
-    y0 = e.clientY; dy = 0;
+    y0 = e.clientY; dy = 0; trail = [[e.timeStamp, e.clientY]];
     handle.setPointerCapture?.(e.pointerId);
     sheet.classList.add("dragging");
   });
   handle.addEventListener("pointermove", (e) => {
     if (y0 == null) return;
-    dy = Math.max(0, e.clientY - y0);
+    // 1.37 (UI Lab 7, S4): up past the edge the sheet gives a little, like rubber
+    const raw = e.clientY - y0;
+    dy = raw >= 0 ? raw : -Math.min(28, -raw * 0.2);
     sheet.style.translate = `0 ${dy}px`;
+    trail.push([e.timeStamp, e.clientY]);
+    if (trail.length > 6) trail.shift();
   });
   const end = () => {
     if (y0 == null) return;
     y0 = null;
     sheet.classList.remove("dragging");
-    sheet.style.transition = "translate .22s ease";
-    if (dy > Math.min(140, sheet.offsetHeight * 0.25)) {
+    sheet.style.transition = "translate .3s cubic-bezier(.2, 1.15, .4, 1)";
+    const [t0, ya] = trail[0], [t1, yb] = trail[trail.length - 1], v = (yb - ya) / Math.max(1, t1 - t0);
+    if (dy > Math.min(140, sheet.offsetHeight * 0.25) || (v > 0.7 && dy > 12)) {
+      sheet.style.transition = "translate .2s ease-in";
       sheet.style.translate = "0 100%";
       setTimeout(() => { close(); sheet.style.translate = ""; sheet.style.transition = ""; }, 200);
     } else {

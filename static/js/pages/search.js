@@ -324,7 +324,7 @@ async function emptyHome(host) {
   const $ = (selector) => main.querySelector(selector);
   if (!scope.active()) return;
   $("#s-tabs").innerHTML = "";
-  $("#s-facets").innerHTML = `<div class="facet-tip">${icon("sparkle", 16)}<p>Нажмите <kbd>Ctrl</kbd> <kbd>K</kbd> на любой странице, чтобы искать, не уходя с неё.</p></div>`;
+  $("#s-facets").innerHTML = `<div class="facet-tip">${icon("sparkle", 16)}<p>Пишите фразой: <b>«киты купили да трамп за сутки»</b>, <b>«крипто 30–70¢ до конца недели»</b>, <b>«@ трейдеры политика винрейт &gt; 70%»</b>. Поиск сам разберёт тему, цену и срок.</p></div>`;
   const examples = ["трамп", "трейдеры политика винрейт > 70% активные", "рынки дешевле $0,20 до конца недели", "киты купили да за сутки",
     "биткоин горячие", "@", "мои позиции", "ьшфьш"];
   let h = { recent: [], saved: [], trending: [], top_traders: [] };

@@ -5,7 +5,7 @@ import { $, $$, ago, api, modal, avatar, cents, compact, date, delta, errorBox, 
   signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
 import { PALETTE } from "../chart.js";
 import { cryptoRound, liveFeed, stopLive } from "../livechart.js";
-import { detents, slideConfirm, toolbar } from "../ui-nav.js";
+import { clampMore, detents, holdUpConfirm, slideConfirm, toolbar, unslide } from "../ui-nav.js";
 import { probChart } from "../probchart.js";
 import { bindStream, streamCard } from "../stream.js";
 import { roll, rollHtml } from "../roll.js";
@@ -117,12 +117,13 @@ function goLive(main, e, cands, tab) {
 // 1.30: how the market resolves in three lines — source, date, condition; the full text on demand
 function rulesHtml(e) {
   if (!e.rules) return "";
+  requestAnimationFrame(() => clampMore(document.body));   // 1.37: three lines and «показать ещё N строк»
   const src = e.resolution ? (/^https?:\/\//.test(e.resolution) ? `<a href="${esc(e.resolution)}" target="_blank" rel="noopener noreferrer">${esc(e.resolution.replace(/^https?:\/\/(www\.)?/, "").split("/")[0])}</a>` : esc(e.resolution)) : "";
   const end = e.end ? new Date(e.end).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
   return `<section class="card rules rules-card"><h2>${icon("info", 16)} Как решится</h2>
     <div class="rc-lines">${src ? `<div>${icon("ext", 14)}<span>Источник: <b>${src}</b></span></div>` : ""}${end ? `<div>${icon("calendar", 14)}<span>Срок: <b>${esc(end)}</b></span></div>` : ""}
       <div>${icon("check", 14)}<span>${esc(shortRules(e.rules))}</span></div></div>
-    <details class="rc-full"><summary>Полные правила</summary><p>${esc(e.rules)}</p></details></section>`;
+    <div class="rc-full"><b class="rc-h">Полные правила</b><p class="clamped" data-clamp>${esc(e.rules)}</p><button type="button" class="link-btn more-btn">Показать полностью</button></div></section>`;
 }
 
 function chartTab(host, e, cands) {
@@ -484,7 +485,7 @@ function ticket(main, e, cands) {
   }
 
   const buyFields = () => `<label class="tk-label">Сумма</label>
-    <div class="tk-amount"><span>$</span><input id="tk-amount" type="number" inputmode="decimal" min="1" step="0.01" placeholder="0" value="${esc(st.amount)}"></div>
+    <div class="tk-amount tk-amount-pm"><button type="button" class="tk-pm" data-amt="-1" data-repeat aria-label="Меньше на $1 (удерживайте — быстрее)">−</button><span>$</span><input id="tk-amount" type="number" inputmode="decimal" min="1" step="0.01" placeholder="0" value="${esc(st.amount)}"><button type="button" class="tk-pm" data-amt="1" data-repeat aria-label="Больше на $1 (удерживайте — быстрее)">+</button></div>
     <div class="chips tk-quick">${[10, 50, 100].map((v) => `<button class="chip" data-add="${v}">+$${v}</button>`).join("")}<button class="chip" data-max>Макс.</button></div>
     ${state.account?.cash > 1 ? `<div class="tk-share"><input type="range" id="tk-share" min="0" max="100" step="1" value="${Math.min(100, Math.round(((Number(st.amount) || 0) / state.account.cash) * 100))}" aria-label="Доля свободных денег"><small id="tk-share-v">${Math.min(100, Math.round(((Number(st.amount) || 0) / state.account.cash) * 100))}% свободных денег</small></div>` : ""}`;
   const sellFields = () => `<label class="tk-label">Акции</label>
@@ -535,7 +536,14 @@ function ticket(main, e, cands) {
       draw();
     }));
     const amount = $("#tk-amount", box), sh = $("#tk-shares", box), price = $("#tk-price", box), exp = $("#tk-exp", box);
-    if (amount) amount.oninput = () => { st.amount = amount.value; requestQuote(); };
+    if (amount) amount.oninput = () => { st.amount = amount.value; requestQuote(); armGo(); };
+    $$("[data-amt]", box).forEach((b) => (b.onclick = () => {
+      const step = Number(b.dataset.amt) * Number(b.dataset.mult || 1);
+      st.amount = String(Math.max(0, Math.round(((Number(st.amount) || 0) + step) * 100) / 100));
+      amount.value = st.amount;
+      requestQuote();
+      armGo();
+    }));
     if (sh) sh.oninput = () => { st.shares = sh.value; requestQuote(); };
     if (price) price.oninput = () => { st.price = price.value; if ($("#tk-pslide", box)) $("#tk-pslide", box).value = Math.round(Number(price.value) * 100); fillHint(); requestQuote(); };
     if (exp) exp.onchange = () => { st.expiry = exp.value; };
@@ -565,9 +573,7 @@ function ticket(main, e, cands) {
       requestQuote();
     }));
     $("#tk-go", box)?.addEventListener("click", submit);
-    // 1.35: on a touch screen the purchase is a slide to the end (UI Lab 5, C2); Enter on the handle works too
-    const goBtn = $("#tk-go", box);
-    if (goBtn && st.side === "buy" && st.type === "market") slideConfirm(goBtn, `Протяните: ${goBtn.textContent.trim().toLowerCase()}${Number(st.amount) > 0 ? " · " + usd(Number(st.amount)) : ""}`);
+    armGo(true);
     $("#tk-alert", box)?.addEventListener("click", () => alertDialog());
     // 1.36 (UI Lab 6, D2): the book under the ticket; a tap on a level makes it the limit price
     const det = $(".tk-book", box);
@@ -620,6 +626,30 @@ function ticket(main, e, cands) {
       cost = res?.cost > 0 ? res.cost : shares * (b.price || 0);
     }
     setWhatIf(el, shares, cost);
+  }
+
+  // 1.35: on a touch screen a purchase is a slide to the end (UI Lab 5, C2); 1.37 (UI Lab 7, H1): from $100 —
+  // hold the button to read what will happen and pull the finger up to confirm. Selling every share works the same.
+  let bigGo = null;
+  function armGo(force = false) {
+    const goBtn = $("#tk-go", box);
+    if (!goBtn) return;
+    const buy = st.side === "buy" && st.type === "market";
+    const big = buy ? Number(st.amount) >= 100 : st.side === "sell" && st.type === "market";
+    if (!force && big === bigGo) return;
+    bigGo = big;
+    goBtn._holdUp?.();
+    unslide(goBtn);
+    if (big) holdUpConfirm(goBtn, {
+      when: () => (st.side === "buy" ? Number(st.amount) >= 100 : (Number(st.shares) || 0) >= (st.info?.available_shares || Infinity) - 1e-6),
+      summary: () => {
+        const r = st.info || {};
+        return st.side === "buy"
+          ? `<b>${esc(goBtn.textContent.replace(/удерживайте.*$/, "").trim())} · ${usd(Number(st.amount))}</b><dl class="hu-kv"><dt>Акций</dt><dd>${r.to_win ? fmtShares(r.to_win) : "—"}</dd><dt>Ср. цена</dt><dd>${r.avg != null ? cents(r.avg) : "—"}</dd><dt>Комиссия</dt><dd>${usd(r.fees || 0)}</dd><dt>При выигрыше</dt><dd class="up">${r.to_win ? usd(r.to_win) : "—"}</dd></dl>`
+          : `<b>Продать все акции</b><dl class="hu-kv"><dt>Акций</dt><dd>${fmtShares(Number(st.shares) || 0)}</dd><dt>Ср. цена</dt><dd>${r.avg != null ? cents(r.avg) : "—"}</dd><dt>Вы получите</dt><dd class="up">${r.receive != null ? usd(r.receive) : "—"}</dd></dl>`;
+      },
+    });
+    else if (buy) slideConfirm(goBtn, `Протяните: ${goBtn.textContent.trim().toLowerCase()}`);
   }
 
   function body() {

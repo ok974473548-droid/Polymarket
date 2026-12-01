@@ -331,3 +331,24 @@ class PushTest(unittest.TestCase):
         notify.add(self.db, self.uid, "copy", "Копия 2", "Купили Нет по 55¢", "/copy-trading")
         got = push.latest(self.db, self.uid)
         self.assertEqual((got["note"]["title"], got["unread"]), ("Копия 2", 2))
+
+
+class TraderBriefTest(unittest.TestCase):
+    """1.37: the hover card over a trader's name reads only what is stored (no network), ROI and wins from pstats."""
+
+    def test_brief_from_stored_stats(self):
+        d = tempfile.TemporaryDirectory()
+        path = str(Path(d.name) / "t.sqlite3")
+        store.init(path)
+        db = store.connect(path)
+        w = "0x" + "ab" * 20
+        db.execute("INSERT INTO wallets(wallet, name, image, pnl, pstats) VALUES(?,?,?,?,?)",
+                   (w, "Lucerys", "", 48200.0, json.dumps({"all": {"n": 50, "wins": 32}, "roi_all": 0.31, "per_week": 11})))
+        with patch.object(pm, "fetch", side_effect=AssertionError("no network")):
+            b = traders.brief(db, w.upper().replace("0X", "0x"))
+            self.assertEqual((b["known"], b["name"], b["settled"], b["wins"], b["roi"], b["per_week"]), (True, "Lucerys", 50, 32, 0.31, 11))
+            self.assertFalse(traders.brief(db, "0x" + "cd" * 20)["known"])
+        with self.assertRaises(ValueError):
+            traders.brief(db, "not-a-wallet")
+        db.close()
+        d.cleanup()

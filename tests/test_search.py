@@ -170,3 +170,32 @@ class IndexTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ForgetHistoryTest(unittest.TestCase):
+    """1.37: one line of the search history can be removed — a past query by its text, an opened item by its key."""
+
+    def test_forget_one_line(self):
+        import tempfile
+        from pathlib import Path
+        from kontur import auth
+        from kontur import db as store
+        from kontur import search
+        d = tempfile.TemporaryDirectory()
+        path = str(Path(d.name) / "t.sqlite3")
+        store.init(path)
+        db = store.connect(path)
+        uid = auth.create_user(db, "owner", "password123", admin=True)
+        search.remember(db, uid, "query", "биткоин", "биткоин")
+        search.remember(db, uid, "query", "выборы", "выборы")
+        search.visit(db, uid, {"kind": "event", "key": "rain", "title": "Дождь", "url": "/event/rain"})
+        self.assertEqual(search.home(db, uid)["recent"], ["выборы", "биткоин"])
+        search.forget(db, uid, "query", "биткоин")
+        search.forget(db, uid, "open", "event:rain")
+        h = search.home(db, uid)
+        self.assertEqual(h["recent"], ["выборы"])
+        self.assertEqual(h["opened"], [])
+        with self.assertRaises(ValueError):
+            search.forget(db, uid, "saved", "1")
+        db.close()
+        d.cleanup()

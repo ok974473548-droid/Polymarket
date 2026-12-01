@@ -20,7 +20,7 @@ export function marketsPage(main) {
       <a href="${withQuery({ sort: null, category: null })}" class="${!tag && order !== "new" ? "cur" : ""}">${icon("trend", 14)} Обзор</a>
       <a href="${withQuery({ sort: "new", category: null })}" class="${!tag && order === "new" ? "cur" : ""}">${icon("plus", 14)} Новые</a>
       ${MARKET_TABS.map((t) => `<a href="${withQuery({ category: t })}" class="${tag === t ? "cur" : ""}">${esc(CATEGORY_NAMES[t] || t)}</a>`).join("")}</nav>
-    <details class="card screener"><summary>${icon("sliders", 15)} Подобрать рынки фразой</summary>
+    <details class="card screener"><summary>${icon("sliders", 15)} Подобрать рынки фразой <span class="scr-chips" id="scr-chips"></span></summary>
       <form class="scr-f" id="scr"><p class="scr-sentence">Рынки
         <select name="cat" aria-label="Категория"><option value="">любой темы</option>${MARKET_TABS.map((t) => `<option value="${esc((CATEGORY_NAMES[t] || t).toLowerCase())}">${esc(CATEGORY_NAMES[t] || t)}</option>`).join("")}</select>,
         где цена <select name="price" aria-label="Цена"><option value="">любая</option><option value="цена до 30¢">до 30¢</option><option value="цена 30-70¢">30–70¢</option><option value="цена от 70¢">от 70¢</option><option value="цена от 90¢">от 90¢</option></select>,
@@ -33,7 +33,16 @@ export function marketsPage(main) {
   $("#m-sort").value = order;
   // 1.30: the screener writes a smart-search phrase and opens the search with it
   const scr = $("#scr"), phrase = () => [scr.cat.value, scr.price.value, scr.vol.value, scr.end.value].filter(Boolean).join(" ") || "рынки";
-  const show = () => { $("#scr-q").textContent = "«" + phrase() + "»"; };
+  // 1.37 (UI Lab 7, R5): what is chosen stays visible as chips while the form is folded; ✕ drops one condition
+  const chipsOf = () => [["cat", scr.cat], ["price", scr.price], ["vol", scr.vol], ["end", scr.end]].filter(([, el]) => el.value)
+    .map(([k, el]) => `<span class="chip chip-f" data-k="${k}">${esc(el.selectedOptions[0].textContent)}<button type="button" data-unset="${k}" aria-label="Убрать условие">${icon("x", 11)}</button></span>`).join("");
+  const show = () => { $("#scr-q").textContent = "«" + phrase() + "»"; $("#scr-chips").innerHTML = chipsOf(); };
+  $("#scr-chips").onclick = (ev) => {
+    const u = ev.target.closest("[data-unset]");
+    ev.preventDefault();
+    if (u) { scr[u.dataset.unset].value = ""; show(); return; }
+    if (ev.target.closest(".chip")) $(".screener").open = true;
+  };
   scr.onchange = show;
   scr.onsubmit = (ev) => { ev.preventDefault(); go("/search?q=" + encodeURIComponent(phrase())); };
   show();

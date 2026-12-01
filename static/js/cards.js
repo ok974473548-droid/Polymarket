@@ -2,7 +2,7 @@
 // a Yes/No bar and two buttons with the price in cents; pointing at a button previews the payout of $10. Several
 // contracts keep two compact rows. A match being played right now is marked «Идёт». The light under the pointer follows it.
 import { api, compact, esc, icon, loadSession, pct, starBtn, state, thumb, toast, yesNo } from "./core.js";
-import { slideConfirm, untilText } from "./ui-nav.js";
+import { morphFrom, slideConfirm, untilText } from "./ui-nav.js";
 
 const STAKE = 10;
 const MIN_X = 1.5;                         // the autopilot copies only bets that pay at least ×1.5
@@ -177,3 +177,10 @@ if (typeof document !== "undefined") {
     slideConfirm(tk.querySelector(".mc-tk-go"));
   }, true); // capture: the router follows links on the way up, the card decides first
 }
+
+// 1.37 (UI Lab 7, R2): a tap on a card's title or picture remembers the picture, so it can flow into the event page
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest?.(".mcard .mc-head a[href^='/event/'], .mcard .mc-head .thumb");
+  if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
+  morphFrom(a.closest(".mcard").querySelector(".mc-head .thumb"));
+}, true);

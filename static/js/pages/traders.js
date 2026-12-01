@@ -4,6 +4,7 @@
 import { $, agoHtml, api, avatar, CATEGORY_NAMES, compact, compactFull, errorBox, esc, go, hint, icon, nameOf, num, pager, route,
   starBtn, TAG_NAMES, withQuery, pageScope, replaceQuery } from "../core.js";
 import { patchHTML } from "../dom-update.js";
+import { railDots, swipeRows } from "../ui-nav.js";
 
 // A view is a ready ordering of the same rating.
 export const VIEWS = [
@@ -149,11 +150,24 @@ export async function tradersPage(main) {
     }, 350);
   };
   filtersPanel($("#fpanel"), data);
+  // 1.37 (UI Lab 7, R5): the chip opens the filters with its field in focus; ✕ removes it
+  main.querySelector(".tr-fchips")?.addEventListener("click", (ev) => {
+    const c = ev.target.closest(".tr-fchip");
+    if (!c || ev.target.closest("a")) return;
+    const dd = main.querySelector(".filters-dd");
+    dd?.classList.add("open");
+    dd?.querySelector("button")?.setAttribute("aria-expanded", "true");
+    const k = c.dataset.edit, field = main.querySelector(`#fpanel [name="${CSS.escape(k)}"]`) || (k.startsWith("win") ? main.querySelector("#dw-lo") : null);
+    field?.focus({ preventScroll: false });
+  });
   const drawBoard = (data) => {
     const note = data.ready < data.total
       ? `<p class="calc-note">${icon("clock", 14)} Статистика готова для ${num(data.ready)} из ${num(data.total)} трейдеров, остальные досчитываются.</p>` : "";
     patchHTML($("#board"), note + traderRows(data) + `<div class="table-foot">${pager(data.page, data.size, data.total, (p) => withQuery({ page: p }))}
     <label class="rows-sel">Строк<select id="tr-size">${[10, 25, 50, 100].map((n) => `<option ${n === data.size ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>`);
+    // 1.37 (UI Lab 7, S1): on a phone a rating row swipes both ways — right: ★ to favourites, left: copy the trader
+    swipeRows($("#board"), ".tr-table tbody tr[data-key]", (row) => go(`/copy-trading/new?leader=${row.dataset.key}`),
+      { part: "td", label: "Копировать", right: { label: "★ Избранное", onCommit: (row) => row.querySelector("[data-star]")?.click() } });
     $("#tr-size").onchange = (e) => go(withQuery({ size: e.target.value, page: null }));
   };
   drawBoard(data);
@@ -190,7 +204,7 @@ function filterChips(q) {
   if (q.get("search")) items.push([{ search: null }, "Поиск: " + q.get("search")]);
   if (!items.length) return "";
   const all = Object.assign({}, ...items.map(([c]) => c));
-  return `<div class="tr-fchips">${items.map(([c, l]) => `<a class="chip on" href="${withQuery({ ...c, page: null })}" data-keep-scroll>${esc(l)} ✕</a>`).join("")}<a class="small muted" href="${withQuery({ ...all, page: null })}" data-keep-scroll>Сбросить всё</a></div>`;
+  return `<div class="tr-fchips">${items.map(([c, l]) => `<span class="chip on tr-fchip" data-edit="${esc(Object.keys(c)[0])}" role="button" tabindex="0">${esc(l)}<a href="${withQuery({ ...c, page: null })}" data-keep-scroll aria-label="Убрать фильтр">✕</a></span>`).join("")}<a class="small muted" href="${withQuery({ ...all, page: null })}" data-keep-scroll>Сбросить всё</a></div>`;
 }
 
 // Three short lists over the same rating: who is in form, who Nebula rates best, who has most in play.
@@ -219,6 +233,7 @@ async function pulse(host, cat) {
       (r) => `<b class="tr-score">${Math.round(r.score)}<small>/100</small></b>`)
     + card("whale", "Больше всех в игре", "networth", whales.filter((r) => r.networth > 0).slice(0, 3),
       (r) => `<b>${compact(r.networth)}</b>`));
+  railDots(host.querySelector(".tp-rail"), "Трейдер");   // 1.37 (UI Lab 7, S5)
 }
 
 // 1.35: the best of the week as passports (UI Lab 5, K5): the face says who and how the week went, the back — how

@@ -1,7 +1,7 @@
 // Header, hot-traders strip, footer, mobile bar, search box, notifications, account menu, sign-in.
 import "./palette.js";
 import { patchHTML } from "./dom-update.js";
-import { haptic, hapticsOn, holdConfirm, setHaptics, swipeRows } from "./ui-nav.js";
+import { haptic, hapticsOn, holdConfirm, privacyOn, setHaptics, setPrivacy, swipeRows } from "./ui-nav.js";
 import { installApp, menuRows, paintPushState, togglePush } from "./pwa.js";
 import { $, $$, ago, announce, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
 
@@ -47,8 +47,8 @@ export function header() {
     </nav>
     <div class="top-actions">
       <a href="/watchlist" class="watch-link ${cur === "/watchlist" ? "cur" : ""}" ${cur === "/watchlist" ? 'aria-current="page"' : ""}>${icon("star", 15)}<span>Избранное</span></a>
-      <button class="search-box" data-palette aria-label="Умный поиск (Ctrl+K)">
-        ${icon("search", 15)}<span>Поиск рынков, трейдеров…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd>
+      <button class="search-box" data-palette aria-label="Умный поиск" aria-keyshortcuts="Control+K Meta+K /">
+        ${icon("search", 15)}<span>Поиск рынков, трейдеров…</span>
       </button>
       ${u ? `<a href="/portfolio" class="pf-chip" ${cur === "/portfolio" ? 'aria-current="page"' : ""}><small>Портфель</small><b>${usd(a?.total ?? 0)}</b></a>
         <button class="btn btn-primary btn-sm" data-deposit>Пополнить</button>
@@ -181,6 +181,8 @@ document.addEventListener("click", async (e) => {
       paintPushState(d);
       const hs = d.querySelector("[data-haptics-state]");
       if (hs) hs.textContent = hapticsOn() ? "вкл" : "выкл";
+      const ps = d.querySelector("[data-privacy-state]");
+      if (ps) ps.textContent = privacyOn() ? "вкл" : "выкл";
     }
   } else if (e.target.closest(".menu a, .menu button")) {
     for (const d of $$(".dropdown.open")) closeDropdown(d);
@@ -436,6 +438,14 @@ document.addEventListener("click", async (e) => {
   if (e.target.closest("button[data-install]")) return installApp();
   const pb = e.target.closest("button[data-push]");
   if (pb) return togglePush(pb);
+  // 1.37 (UI Lab 7, H2): blur the money on screen; holding a figure shows it
+  const pv = e.target.closest("button[data-privacy]");
+  if (pv) {
+    setPrivacy(!privacyOn());
+    pv.querySelector("[data-privacy-state]").textContent = privacyOn() ? "вкл" : "выкл";
+    toast(privacyOn() ? "Суммы скрыты: удерживайте сумму, чтобы увидеть" : "Суммы снова видны");
+    return;
+  }
   const hb = e.target.closest("button[data-haptics]");
   if (hb) {
     setHaptics(!hapticsOn());

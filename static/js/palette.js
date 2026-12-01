@@ -1,6 +1,7 @@
 // Smart search palette (Ctrl/Cmd+K, "/" or the header search): one box for markets, traders, tags, the user's
 // own data and commands, with a preview of the highlighted item and quick actions.
 import { $, $$, api, avatar, compact, date, esc, fitDialogViewport, go, icon, pct, price, short, starBtn, state, tagChips, thumb, toast, unwrap, usd } from "./core.js";
+import { swipeRows } from "./ui-nav.js";
 
 export const KIND_LABELS = { events: "Рынки", traders: "Трейдеры", tags: "Теги", mine: "Моё", commands: "Команды" };
 export const BEHAVIOUR = { directional: "Направленный", short_crypto: "Короткая крипта", market_maker: "Маркет-мейкер", sniper: "Снайпер",
@@ -98,12 +99,14 @@ export function openPalette(initial = "") {
   dlg.className = "pal";
   dlg.setAttribute("aria-label", "Умный поиск");
   dlg.innerHTML = `<div class="pal-box">
-    <div class="pal-in">${icon("search", 18)}<input type="text" placeholder="Рынок, трейдер, адрес, ссылка или «киты купили да трамп за сутки»" autocomplete="off" spellcheck="false" aria-label="Поиск" role="combobox" aria-expanded="true" aria-controls="pal-list"><button class="pal-close" data-pal-close aria-label="Закрыть"><kbd>Esc</kbd></button></div>
+    <div class="pal-in">${icon("search", 18)}<input type="search" enterkeyhint="search" placeholder="Рынок, трейдер, адрес, ссылка или «киты купили да трамп за сутки»" autocomplete="off" spellcheck="false" aria-label="Поиск" role="combobox" aria-expanded="true" aria-controls="pal-list">
+      <button type="button" class="pal-clear" data-pal-clear aria-label="Очистить" hidden>${icon("x", 14)}</button>
+      <button type="button" class="pal-close" data-pal-close aria-label="Закрыть поиск"><span class="pc-x">${icon("x", 18)}</span><span class="pc-t">Отмена</span></button><i class="pal-load" aria-hidden="true"></i></div>
     <div class="pal-chips" hidden></div>
     <div class="pal-quick">${QUICK.map((t) => `<button type="button" class="chip" data-quick="${esc(t)}">${esc(t)}</button>`).join("")}</div>
     <div class="pal-body"><div class="pal-list" id="pal-list" role="listbox"></div><aside class="pal-prev" aria-live="polite"></aside></div>
-    <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> выбор</span><span><kbd>Enter</kbd> открыть</span><span><kbd>Ctrl</kbd><kbd>Enter</kbd> все результаты</span>
-      <span class="pal-pref"><b>@</b> трейдеры <b>#</b> теги <b>$</b> рынки <b>&gt;</b> команды</span></div>
+    <div class="pal-foot"><span class="pal-pref">Искать только:</span>${[["@", "трейдеров"], ["#", "теги"], ["$", "рынки"], [">", "команды"]].map(([p, l]) => `<button type="button" class="pal-px" data-prefix="${esc(p)}"><b>${esc(p)}</b> ${l}</button>`).join("")}
+      <button type="button" class="pal-all" data-pal-all>Все результаты ${icon("right", 13)}</button></div>
   </div>`;
   document.body.append(dlg);
   const input = $("input", dlg);
@@ -116,7 +119,24 @@ export function openPalette(initial = "") {
     }
     dialog.remove();
   });
+  const clearBtn = $(".pal-clear", dlg);
+  const syncClear = () => { clearBtn.hidden = !input.value; };
+  syncClear();
   dlg.addEventListener("click", (e) => {
+    // 1.37: clear the field, a prefix, all results, edit a past query, forget one line of the history
+    if (e.target.closest("[data-pal-clear]")) { input.value = ""; syncClear(); input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); return; }
+    const px = e.target.closest("[data-prefix]");
+    if (px) { input.value = px.dataset.prefix + " " + input.value.replace(/^[@#$>]\s*/, ""); syncClear(); input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); return; }
+    if (e.target.closest("[data-pal-all]")) return all(input.value);
+    const fill = e.target.closest("[data-fill]");
+    if (fill) { e.preventDefault(); e.stopPropagation(); input.value = fill.dataset.fill; syncClear(); input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); input.setSelectionRange(input.value.length, input.value.length); return; }
+    const fg = e.target.closest("[data-forget]");
+    if (fg) { e.preventDefault(); e.stopPropagation(); forget(fg.closest(".pal-row")); return; }
+    if (e.target.closest("[data-clear-recent]")) {
+      e.preventDefault();
+      api("/api/search/recent/clear", {}).then(() => { homeData = null; lookup(""); toast("История поиска очищена"); }).catch((x) => toast(x.message, "bad"));
+      return;
+    }
     const qb = e.target.closest("[data-quick]");
     if (qb) { input.value = qb.dataset.quick; input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); return; }
     if (e.target === dlg || e.target.closest("[data-pal-close]")) return dlg.close();
@@ -136,6 +156,7 @@ export function openPalette(initial = "") {
     if (row && Number(row.dataset.i) !== cur) select(Number(row.dataset.i), false);
   });
   input.addEventListener("input", () => {
+    syncClear();
     cancelLookup();
     items = [];
     input.removeAttribute("aria-activedescendant");
@@ -163,6 +184,22 @@ export function openPalette(initial = "") {
   dialog.showModal();
   input.focus();
   lookup(initial);
+  // 1.37: on a phone a past query or opened item is forgotten by swiping it left
+  swipeRows($(".pal-list", dialog), ".pal-row[data-hist]", (row) => forget(row), { part: ":scope > *", label: "Удалить" });
+}
+
+// one line of the history goes, on the server and on the screen
+function forget(row) {
+  if (!row) return;
+  const it = items[Number(row.dataset.i)];
+  if (!it) return;
+  const body = it.kind === "query" ? { kind: "query", value: it.title } : { kind: "open", value: it.histKey };
+  api("/api/search/recent/forget", body).catch(() => {});
+  homeData = null;
+  row.style.transition = "opacity .2s ease, max-height .25s ease";
+  row.style.maxHeight = row.offsetHeight + "px";
+  requestAnimationFrame(() => { row.style.opacity = "0"; row.style.maxHeight = "0px"; });
+  setTimeout(() => row.remove(), 260);
 }
 
 function all(q) {
@@ -209,9 +246,11 @@ async function action(what, it) {
 }
 
 function rowHtml(it, i) {
-  return `<a href="${esc(it.url || "#")}" class="pal-row ${i === cur ? "cur" : ""}" data-i="${i}" role="option" aria-selected="${i === cur}" id="pal-o${i}">
+  const hist = it.kind === "query" || it.histKey;
+  return `<a href="${esc(it.url || "#")}" class="pal-row ${i === cur ? "cur" : ""}" data-i="${i}" role="option" aria-selected="${i === cur}" id="pal-o${i}"${hist ? " data-hist" : ""}>
     ${itemIcon(it, 28)}<span class="pal-t"><b>${markQ(it.title)}</b><small>${itemMeta(it)}</small></span>${badges(it)}
-    ${it.kind === "query" ? `<kbd class="pal-tab">Tab</kbd>` : ""}</a>`;
+    ${it.kind === "query" ? `<button type="button" class="pal-fill" data-fill="${esc(it.title)}" aria-label="Подставить «${esc(it.title)}» в поиск, чтобы поправить">${icon("arrow", 14)}</button>` : ""}
+    ${hist ? `<button type="button" class="pal-forget" data-forget aria-label="Убрать из истории">${icon("x", 13)}</button>` : ""}</a>`;
 }
 
 function draw(sections, note = "") {
@@ -301,6 +340,12 @@ async function lookup(raw) {
   const current = () => dlg === dialog && dialog.open && revision === lookupRevision && !controller.signal.aborted;
   const q = raw.trim();
   lastQ = q;
+  // 1.37: a thin running line under the field while the answer is on its way
+  const box = $(".pal-in", dialog);
+  box?.classList.add("loading");
+  controller.signal.addEventListener("abort", () => box?.classList.remove("loading"));
+  const doneLoading = () => { if (current()) box?.classList.remove("loading"); };
+  setTimeout(doneLoading, 8000);
   const quick = $(".pal-quick", dialog);
   if (quick) quick.hidden = !!q;
   const chips = $(".pal-chips", dialog);
@@ -320,9 +365,10 @@ async function lookup(raw) {
     }
     if (!current()) return;
     const h = homeData;
+    doneLoading();
     return draw([
-      ["Недавние запросы", h.recent.map((t) => ({ kind: "query", key: t, title: t, subtitle: "Повторить поиск" }))],
-      ["Вы открывали", h.opened.map((o) => ({ kind: o.key.split(":")[0], key: o.key.split(":").slice(1).join(":"), title: o.title, image: o.image, url: o.url, subtitle: o.subtitle, data: {} }))],
+      ["Недавние запросы", h.recent.map((t) => ({ kind: "query", key: t, title: t, subtitle: "Повторить поиск" })), h.recent.length ? '<button type="button" class="pal-more pal-clr" data-clear-recent>Очистить</button>' : ""],
+      ["Вы открывали", h.opened.map((o) => ({ kind: o.key.split(":")[0], key: o.key.split(":").slice(1).join(":"), histKey: o.key, title: o.title, image: o.image, url: o.url, subtitle: o.subtitle, data: {} }))],
       ["Сохранённые поиски", h.saved.slice(0, 5).map((s) => ({ kind: "saved", key: String(s.id), title: s.name, url: `/search?saved=${s.id}`, data: { notify: s.notify } }))],
       ["Сейчас популярно", h.trending],
       ["Трейдеры в ударе", h.top_traders.slice(0, 3)],
@@ -332,6 +378,7 @@ async function lookup(raw) {
   try {
     const r = unwrap(await api("/api/search?q=" + encodeURIComponent(q), undefined, { signal: controller.signal }));
     if (!current()) return;
+    doneLoading();
     if (r.go) {
       chips.hidden = true;
       return draw([["Переход", [{ kind: "command", key: r.go, title: r.go.startsWith("/traders/") ? "Открыть профиль трейдера " + short(r.go.split("/")[2]) : "Открыть " + r.go, url: r.go, icon: "arrow", subtitle: "Распознана ссылка или адрес" }]]]);
@@ -356,7 +403,9 @@ async function lookup(raw) {
     sections.push(["", [{ kind: "all", q, key: "all", title: `Все результаты по «${q}»`, url: "/search?q=" + encodeURIComponent(q), subtitle: "Фильтры, сортировка, сохранение поиска" }]]);
     draw(sections, relaxed);
   } catch (e) {
-    if (e.name !== "AbortError" && current()) $(".pal-list", dialog).innerHTML = `<div class="pal-empty">${icon("alert", 18)}<b>${esc(e.message)}</b></div>`;
+    doneLoading();
+    if (e.name !== "AbortError" && current()) $(".pal-list", dialog).innerHTML = `<div class="pal-empty">${icon("alert", 18)}<b>${esc(e.message)}</b><button type="button" class="btn btn-sm" data-retry>Повторить</button></div>`;
+    $("[data-retry]", dialog)?.addEventListener("click", () => lookup(raw));
   }
 }
 

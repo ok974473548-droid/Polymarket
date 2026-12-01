@@ -279,6 +279,8 @@ def get_routes(db, path, query, user):
         return traders.hot(db, 10)
     if path == "/api/trader":
         return trader_view(db, q1(query, "wallet"))
+    if path == "/api/trader/brief":
+        return traders.brief(db, q1(query, "wallet"))
     if path == "/api/trader/pnl":
         window = q1(query, "window", "max")
         interval = {"7d": "1w", "1m": "1m"}.get(window, "max")
@@ -485,6 +487,8 @@ def post_routes(db, path, body, user, handler):
         return search.delete_saved(db, uid, body.get("id"))
     if path == "/api/search/recent/clear":
         return search.clear_history(db, uid)
+    if path == "/api/search/recent/forget":
+        return search.forget(db, uid, body.get("kind"), body.get("value"))
     if path == "/api/notifications/read":
         return notify.mark_read(db, uid)
     if path == "/api/notifications/hide":

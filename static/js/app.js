@@ -3,7 +3,7 @@ import { $, announce, errorBox, loadSession, onRoute, pageScope, render, route, 
 import { footer, header, hotStrip, mobileBar, setupPage } from "./layout.js";
 import { startMotion } from "./ui-motion.js";
 import { startShell } from "./ui-shell.js";
-import { startNav } from "./ui-nav.js";
+import { morphSwap, startNav } from "./ui-nav.js";
 import { startPwa } from "./pwa.js";
 import { progressEnd, progressStart, startLab, tour } from "./ui-lab.js";
 import { captureHorizontalScroll, restoreHorizontalScroll, captureActiveLinks, revealActiveLinks, markCurrentLinks } from "./page-lifecycle.js";
@@ -91,6 +91,11 @@ async function draw(options = {}) {
     shown = true;
     if (pending?.main === main) pending = null;
     previous?.dispose();
+    // 1.37 (UI Lab 7, R2): a tapped market card flows into the event page
+    if (!first && morphSwap(() => place(true), main)) return;
+    place(false);
+  };
+  const place = (morphing) => {
     main.removeAttribute("data-next");
     main.style.removeProperty("position");
     main.style.removeProperty("top");
@@ -100,7 +105,7 @@ async function draw(options = {}) {
     main.style.removeProperty("pointer-events");
     old.replaceWith(main);
     // a new section eases in once, at the moment it appears; a tab or a sort inside a page does not animate
-    if (!preserve && !first) {
+    if (!preserve && !first && !morphing) {
       main.classList.add("page-enter");
       const done = setTimeout(() => main.classList.remove("page-enter"), 700);
       scope.onDispose(() => clearTimeout(done));

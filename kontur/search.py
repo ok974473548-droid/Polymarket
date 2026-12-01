@@ -728,6 +728,17 @@ def home(db, uid):
     return out
 
 
+def forget(db, uid, kind, value):
+    """1.37: one line of the history goes — a past query (by its text) or an opened item (by its key)."""
+    if kind == "query":
+        db.execute("DELETE FROM search_history WHERE user_id=? AND kind='query' AND title=?", (uid, str(value or "")[:300]))
+    elif kind == "open":
+        db.execute("DELETE FROM search_history WHERE user_id=? AND kind='open' AND key=?", (uid, str(value or "")[:300]))
+    else:
+        raise ValueError("Неизвестный тип записи")
+    return {"ok": True}
+
+
 def clear_history(db, uid):
     db.execute("DELETE FROM search_history WHERE user_id=?", (uid,))
     return {"ok": True}

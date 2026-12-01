@@ -1,8 +1,9 @@
 // Virtual account: value, day change, available cash, profit, Deposit/Withdraw, equity chart,
 // Positions (search, sort, sell) / Open orders (cancel) / History.
-import { swipeRows, toolbar } from "../ui-nav.js";
+import { holdUpConfirm, swipeRows, toolbar } from "../ui-nav.js";
+import { setWhatIf, whatIfHtml } from "../whatif.js";
 import { $, api, cents, confirmBox, spark, dateTime, delta, emptyBox, errorBox, esc, go, guardSubmit, icon, loadSession, modal, route, signedUsd,
-  state, thumb, toast, usd, withQuery, yesNo, shares as fmtShares, pageScope, replaceQuery } from "../core.js";
+  state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope, replaceQuery } from "../core.js";
 import { lineChart } from "../chart.js";
 import { aggregateVirtualAccounts } from "../finance.js";
 import { shareCard } from "../ui-lab.js";
@@ -153,6 +154,13 @@ function riskLight(p, total) {
   return `<span class="risk-light l${lvl}" data-tip="${["Низкий", "Средний", "Высокий"][lvl]} риск: ${why}"><i></i><i></i><i></i></span>`;
 }
 const track = (avg, now) => avg == null || now == null ? "" : `<span class="tp-track ${now >= avg ? "up" : "down"}" data-tip="Вход ${cents(avg)} → сейчас ${cents(now)}"><i style="width:${(Math.min(1, now) * 100).toFixed(1)}%"></i><em style="left:${(Math.min(1, avg) * 100).toFixed(1)}%"></em></span>`;
+// 1.37 (UI Lab 7, R3): open drawers survive background refreshes (the table is redrawn with them)
+const openDrawers = new Set();
+const drawerRow = (p, accountId) => `<tr class="pos-drawer" data-key="${esc(p.token)}:d"><td colspan="6"><div class="pd-in">
+    <div class="pd-chart" data-key="pd-${esc(p.token)}" data-token="${esc(p.token)}" data-avg="${p.avg ?? ""}"><small class="muted">Цена за неделю</small></div>
+    <div class="pd-wi" data-key="pdwi-${esc(p.token)}" data-token="${esc(p.token)}"></div>
+    <div class="pd-acts"><button class="btn btn-sm" data-sell="${p.token}" data-cond="${p.condition}" data-acc="${accountId}" data-max="${p.shares}" data-title="${esc(p.title)}" data-outcome="${esc(yesNo(p.outcome))}">Продать</button>
+      <a class="btn btn-sm" href="/event/${esc(p.event_slug)}?contract=${p.condition}">На рынок</a></div></div></td></tr>`;
 export function positionsTable(rows, accountId, total = 0) {
   return `<table class="table position-table account-table"><thead><tr><th>Рынок</th><th class="num">Ср. → текущая</th><th class="num">Вложено</th><th class="num">Стоимость</th><th class="num">Выплата при выигрыше</th><th></th></tr></thead><tbody>
     ${rows.map((p) => {
@@ -161,8 +169,34 @@ export function positionsTable(rows, accountId, total = 0) {
       <td class="num" data-label="Ср. → текущая"><span class="cell-value">${cents(p.avg)} → ${cents(p.price)}</span></td><td class="num" data-label="Вложено"><span class="cell-value">${usd(p.cost)}</span></td>
       <td class="num" data-label="Стоимость"><span class="cell-value">${usd(p.value)}<small class="block ${(p.pnl || 0) >= 0 ? "up" : "down"}">${p.pnl != null ? signedUsd(p.pnl) : ""} ${ret != null ? "(" + ret.toFixed(1) + "%)" : ""}</small></span></td>
       <td class="num" data-label="Выплата при выигрыше"><span class="cell-value">${p.to_win != null ? usd(p.to_win) : "—"}${p.to_win != null && p.cost != null ? `<small class="block ${(p.to_win - p.cost) >= 0 ? "up" : "down"}">Прибыль: ${signedUsd(p.to_win - p.cost)}</small>` : ""}</span></td>
-      <td class="num account-actions"><button class="btn btn-sm" data-sell="${p.token}" data-cond="${p.condition}" data-acc="${accountId}" data-max="${p.shares}" data-title="${esc(p.title)}" data-outcome="${esc(yesNo(p.outcome))}">Продать</button></td></tr>`;
+      <td class="num account-actions"><button class="btn btn-sm" data-sell="${p.token}" data-cond="${p.condition}" data-acc="${accountId}" data-max="${p.shares}" data-title="${esc(p.title)}" data-outcome="${esc(yesNo(p.outcome))}">Продать</button>
+        <button class="icon-btn pd-tg" data-drawer="${esc(p.token)}" aria-expanded="${openDrawers.has(p.token)}" aria-label="Подробнее о позиции">${icon("down", 16)}</button></td></tr>${openDrawers.has(p.token) ? drawerRow(p, accountId) : ""}`;
     }).join("")}</tbody></table>`;
+}
+
+// the drawer's chart and what-if are filled after the table is on screen; both are kept by patchHTML (data-ui-own)
+export function fillDrawers(host, rows) {
+  for (const wi of host.querySelectorAll(".pd-wi")) {
+    const p = rows.find((r) => r.token === wi.dataset.token);
+    if (!p || wi.querySelector(".whatif")) continue;
+    wi.insertAdjacentHTML("beforeend", whatIfHtml("wi-" + p.token.slice(-12), p.price));
+    setWhatIf(wi.querySelector(".whatif"), p.shares, p.cost);
+  }
+  for (const box of host.querySelectorAll(".pd-chart")) {
+    if (box._loading || box.querySelector("svg")) continue;
+    box._loading = true;
+    api(`/api/prices?token=${encodeURIComponent(box.dataset.token)}&window=1w`, undefined, { background: true }).then((res) => {
+      const pts = unwrap(res) || [];
+      if (pts.length < 2 || !box.isConnected) return;
+      const W = Math.max(200, box.clientWidth), H = 64, vals = pts.map((x) => x[1]), avg = Number(box.dataset.avg) || null;
+      const lo = Math.min(...vals, avg ?? 1) - 0.01, hi = Math.max(...vals, avg ?? 0) + 0.01;
+      const x = (i) => (i / (pts.length - 1)) * W, y = (v) => H - 4 - ((v - lo) / (hi - lo)) * (H - 8);
+      const up = vals[vals.length - 1] >= (avg ?? vals[0]);
+      box.insertAdjacentHTML("beforeend", `<svg data-ui-own viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Цена за неделю: ${cents(vals[0])} → ${cents(vals[vals.length - 1])}">
+        ${avg != null ? `<line x1="0" x2="${W}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}" stroke="#a99dc6" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>` : ""}
+        <path d="${vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")}" fill="none" stroke="${up ? "#5ee7a0" : "#ff7186"}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`);
+    }).catch(() => {});
+  }
 }
 
 document.addEventListener("click", (e) => {
@@ -192,6 +226,11 @@ function sellDialog(d0) {
     }, 250);
   };
   f.shares.oninput = quote;
+  // 1.37 (UI Lab 7, H1): selling every share on a touch screen — hold, read, pull up
+  holdUpConfirm(f.querySelector("button.btn-primary"), {
+    when: () => Number(f.shares.value) >= max - 1e-6,
+    summary: () => `<b>Продать все акции</b><p class="muted small" style="margin:4px 0 0">${esc(d0.title)} · ${esc(d0.outcome)}</p>${$("#sell-sum", d).innerHTML ? `<div class="tk-summary">${$("#sell-sum", d).innerHTML}</div>` : ""}`,
+  });
   f.addEventListener("click", (e) => {
     const c = e.target.closest("[data-part]");
     if (!c) return;
@@ -255,6 +294,14 @@ async function positionsTab(host, aid, total = 0) {
       patchHTML($("#p-table"), emptyBox(status === "open" ? "Нет открытых позиций" : "Нет закрытых позиций", status === "open" ? "Откройте любой рынок и купите исход в тикете." : "", status === "open" ? '<a class="btn btn-primary" href="/markets">Открыть рынки</a>' : ""));
       return;
     }
+    // 1.37 (UI Lab 7, R3): the ▾ of a row opens its drawer
+    $("#p-table").onclick = (ev) => {
+      const t = ev.target.closest("[data-drawer]");
+      if (!t) return;
+      const k = t.dataset.drawer;
+      if (openDrawers.has(k)) openDrawers.delete(k); else openDrawers.add(k);
+      draw();
+    };
     // 1.36 (UI Lab 6, M2): on a phone an open position is sold by swiping its row to the left
     if (status === "open") swipeRows($("#p-table"), "tr[data-key]", (row) => row.querySelector("[data-sell]")?.click(), { part: "td", label: "Продать" });
     patchHTML($("#p-table"), status === "open" ? positionsTable(list, aid, total)
@@ -262,6 +309,7 @@ async function positionsTab(host, aid, total = 0) {
         ${list.map((p) => `<tr data-key="${esc(p.token)}"><td class="account-market"><a class="ev-cell" href="/event/${esc(p.event_slug)}">${thumb(p.image, 28)}<span>${esc(p.title)} <small class="muted">${esc(yesNo(p.outcome))}</small></span></a></td>
           <td data-label="Итог"><span class="cell-value">${p.status === "redeemed" ? `<span class="badge ${p.payout > 0 ? "badge-green" : "badge-red"}">${p.payout > 0 ? "Выигрыш" : "Проигрыш"}</span>` : '<span class="badge badge-gray">Продана</span>'}</span></td>
           <td class="num ${p.realized >= 0 ? "up" : "down"}" data-label="Реализовано"><span class="cell-value">${signedUsd(p.realized)}</span></td><td class="num small" data-label="Закрыта"><span class="cell-value">${dateTime(p.updated)}</span></td></tr>`).join("")}</tbody></table>`);
+    if (status === "open") fillDrawers($("#p-table"), list);
   };
   $("#p-q").oninput = () => {
     replaceQuery({ q: $("#p-q").value.trim() || null });

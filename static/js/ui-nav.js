@@ -228,44 +228,64 @@ function swipeTabs() {
  * the row, calls onCommit(row). The row says what the swipe does in data-swipe-label; the same action always has a
  * visible button too, the swipe is only a shortcut. A swipe never opens the row's link.
  */
-export function swipeRows(host, sel, onCommit, { part = null, label = "" } = {}) {
+export function swipeRows(host, sel, onCommit, { part = null, label = "", right = null } = {}) {
+  // 1.36: left swipe with the action word in the gap. 1.37 (UI Lab 7, S1): `right: { label, onCommit }` adds the
+  // other side; a short swipe (past 64 px) leaves the row open on a real button, a long one (past 35%) acts at once.
   if (!host) return;
   host._swipeRows ||= new Set();
   if (host._swipeRows.has(sel)) return;
   host._swipeRows.add(sel);
-  let t = null, lab = null;
+  let t = null, lab = null, open = null;
   const parts = (row) => (part ? [...row.querySelectorAll(part)] : [row.firstElementChild].filter(Boolean));
-  // the action word fills the gap that opens on the right while the row slides left (works for table rows too)
-  const gap = (row, x, armed) => {
-    if (!label || !x) { lab?.remove(); lab = null; return; }
-    if (!lab) { lab = document.createElement("div"); lab.className = "swipe-lab"; lab.setAttribute("aria-hidden", "true"); lab.textContent = label; document.body.append(lab); }
+  const side = (x) => (x > 0 ? right : { label, onCommit });
+  const gap = (row, x, armed, tappable = false) => {
+    if (!x || !side(x)?.label) { lab?.remove(); lab = null; return; }
+    if (!lab) { lab = document.createElement("button"); lab.type = "button"; lab.className = "swipe-lab"; document.body.append(lab); }
     const r = row.getBoundingClientRect();
-    Object.assign(lab.style, { top: r.top + "px", height: r.height + "px", left: r.right + x + "px", width: -x + "px" });
+    lab.textContent = side(x).label;
+    lab.classList.toggle("right", x > 0);
     lab.classList.toggle("armed", !!armed);
+    lab.classList.toggle("tap", tappable);
+    lab.tabIndex = tappable ? 0 : -1;
+    lab.setAttribute("aria-hidden", tappable ? "false" : "true");
+    Object.assign(lab.style, { top: r.top + "px", height: r.height + "px", left: (x > 0 ? r.left : r.right + x) + "px", width: Math.abs(x) + "px" });
+    if (tappable) lab.onclick = () => { const o = open; shut(true); side(o.x).onCommit(o.row); haptic([12]); };
   };
   const put = (row, x, anim) => parts(row).forEach((el) => { el.style.transition = anim ? "transform .32s cubic-bezier(.3, 1.2, .5, 1)" : "none"; el.style.transform = x ? `translateX(${x}px)` : ""; });
+  const shut = (anim = true) => {
+    if (!open) return;
+    const { row } = open;
+    open = null;
+    put(row, 0, anim);
+    gap(row, 0);
+    row.classList.remove("swiping", "swipe-armed");
+    document.removeEventListener("pointerdown", outside, true);
+    removeEventListener("scroll", onScroll, true);
+  };
+  const outside = (e) => { if (!lab?.contains(e.target)) shut(); };
+  const onScroll = () => shut(false);
   host.addEventListener("touchstart", (e) => {
     t = null;
     if (e.touches.length !== 1) return;
     const row = e.target.closest?.(sel);
     if (!row || !host.contains(row)) return;
-    if (label && !row.dataset.swipeLabel) row.dataset.swipeLabel = label;
-    t = { row, x0: e.touches[0].clientX, y0: e.touches[0].clientY, dx: 0, lock: null };
+    if (open && open.row !== row) shut();
+    t = { row, x0: e.touches[0].clientX - (open?.row === row ? open.x : 0), y0: e.touches[0].clientY, dx: 0, lock: null };
   }, { passive: true });
   host.addEventListener("touchmove", (e) => {
     if (!t) return;
     const dx = e.touches[0].clientX - t.x0, dy = e.touches[0].clientY - t.y0;
     if (t.lock == null) {
       if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-      t.lock = dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.3 ? "x" : "y";
+      t.lock = (dx < 0 || right) && Math.abs(dx) > Math.abs(dy) * 1.3 ? "x" : "y";
       if (t.lock === "x") t.row.classList.add("swiping");
     }
     if (t.lock !== "x") return;
     e.preventDefault();
-    t.dx = Math.min(0, dx);
+    t.dx = right ? dx : Math.min(0, dx);
     put(t.row, t.dx);
-    const armed = -t.dx > t.row.offsetWidth * 0.35;
-    if (armed !== t.row.classList.contains("swipe-armed") && armed) haptic([8]);
+    const armed = Math.abs(t.dx) > t.row.offsetWidth * 0.35;
+    if (armed && !t.row.classList.contains("swipe-armed")) haptic([8]);
     t.row.classList.toggle("swipe-armed", armed);
     gap(t.row, t.dx, armed);
   }, { passive: false });
@@ -276,12 +296,19 @@ export function swipeRows(host, sel, onCommit, { part = null, label = "" } = {})
     const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
     row.addEventListener("click", stop, { capture: true, once: true });
     setTimeout(() => row.removeEventListener("click", stop, { capture: true }), 400);
-    const armed = -dx > row.offsetWidth * 0.35;
-    if (armed) {
-      put(row, -row.offsetWidth, true);
-      gap(row, -row.offsetWidth, true);
+    const W = row.offsetWidth;
+    if (Math.abs(dx) > W * 0.35 && side(dx)) {
+      put(row, dx > 0 ? W : -W, true);
+      gap(row, dx > 0 ? W : -W, true);
       haptic([12]);
-      setTimeout(() => { put(row, 0, false); gap(row, 0); row.classList.remove("swiping", "swipe-armed"); onCommit(row); }, 260);
+      setTimeout(() => { put(row, 0, false); gap(row, 0); row.classList.remove("swiping", "swipe-armed"); side(dx).onCommit(row); }, 260);
+    } else if (Math.abs(dx) > 64 && side(dx)) {
+      const x = dx > 0 ? 116 : -116;
+      open = { row, x };
+      put(row, x, true);
+      setTimeout(() => { if (open?.row === row) gap(row, x, false, true); }, 10);
+      document.addEventListener("pointerdown", outside, true);
+      addEventListener("scroll", onScroll, true);
     } else {
       put(row, 0, true);
       gap(row, 0);
@@ -310,19 +337,24 @@ export function detents(sheet, close, { grab = 46 } = {}) {
   if (sheet._detents) { set("half"); return; }
   sheet._detents = true;
   set("half");
-  let y0 = null, h0 = 0, moved = false;
+  let y0 = null, h0 = 0, moved = false, trail = [];
   sheet.addEventListener("pointerdown", (e) => {
     if (!sheet.classList.contains("sheet-open") || e.button !== 0 || !phone()) return;
     if (e.clientY - sheet.getBoundingClientRect().top > grab || e.target.closest("button, a, input, select")) return;
-    y0 = e.clientY; h0 = sheet.offsetHeight; moved = false;
+    y0 = e.clientY; h0 = sheet.offsetHeight; moved = false; trail = [[e.timeStamp, e.clientY]];
     sheet.setPointerCapture?.(e.pointerId);
     sheet.classList.add("dragging");
   });
   sheet.addEventListener("pointermove", (e) => {
     if (y0 == null) return;
-    const dy = y0 - e.clientY;
+    const dy = y0 - e.clientY, hs = H();
     if (Math.abs(dy) > 5) moved = true;
-    sheet.style.maxHeight = Math.max(60, Math.min(H().full, h0 + dy)) + "px";
+    // 1.37 (UI Lab 7, S4): past the top the sheet resists like rubber instead of stopping dead
+    let h = h0 + dy;
+    if (h > hs.full) h = hs.full + (h - hs.full) * 0.22;
+    sheet.style.maxHeight = Math.max(60, h) + "px";
+    trail.push([e.timeStamp, e.clientY]);
+    if (trail.length > 6) trail.shift();
   });
   const up = () => {
     if (y0 == null) return;
@@ -333,6 +365,10 @@ export function detents(sheet, close, { grab = 46 } = {}) {
       return;
     }
     const h = sheet.offsetHeight, hs = H();
+    // a quick flick decides by its direction: down from any height closes, up opens fully
+    const [t0, ya] = trail[0], [t1, yb] = trail[trail.length - 1], v = (yb - ya) / Math.max(1, t1 - t0);
+    if (v > 0.8) { close(); return; }
+    if (v < -0.8) { set("full"); return; }
     if (h < hs.peek - 50) { close(); return; }
     set(Object.entries(hs).sort((a, b) => Math.abs(a[1] - h) - Math.abs(b[1] - h))[0][0]);
   };
@@ -493,6 +529,9 @@ export function startNav() {
   document.addEventListener("nebula:haptic", (e) => haptic(e.detail || [15]));
   longPress();
   pullToRefresh();
+  shrinkOnScroll();
+  privacy();
+  traderHover();
   dock();
   swipeTabs();
   scrubber();
@@ -514,7 +553,10 @@ function lpModel(el) {
   const star = el.querySelector("[data-star]");
   const wallet = trader ? href.split("/").pop() : "";
   const sub = trader ? (el.querySelector(".tr-res b")?.textContent || "").trim() : (el.querySelector(".mc-foot span")?.textContent || "").trim();
-  return { href, trader, title, img, star, wallet, sub };
+  // 1.37 (H5): the figures of the row itself — what a quick look needs (ROI, wins, volume, last bet)
+  const facts = trader ? [...el.querySelectorAll("td[data-label]")].filter((td) => !/Прибыль/.test(td.dataset.label))
+    .map((td) => [td.dataset.label, (td.querySelector("b")?.textContent || td.textContent || "").trim().replace(/\s+/g, " ")]).filter(([, v]) => v && v !== "считается").slice(0, 4) : [];
+  return { href, trader, title, img, star, wallet, sub, facts };
 }
 function lpMenu(el) {
   const m = lpModel(el);
@@ -535,7 +577,9 @@ function lpMenu(el) {
     ["share", icon("ext", 16), navigator.share ? "Поделиться" : "Копировать ссылку"],
   ].filter(Boolean);
   box.innerHTML = `<div class="lp-head">${m.img ? `<img src="${m.img}" alt="" width="40" height="40">` : ""}<span><b></b><small></small></span></div>
-    ${items.map(([k, ic, t]) => `<button type="button" role="menuitem" data-lp="${k}">${ic}<span>${t}</span></button>`).join("")}`;
+    ${m.facts?.length ? `<dl class="lp-facts">${m.facts.map(([k, v]) => `<div><dt>${tbEsc(k)}</dt><dd>${tbEsc(v)}</dd></div>`).join("")}</dl>` : ""}
+    ${items.map(([k, ic, t]) => `<button type="button" role="menuitem" data-lp="${k}">${ic}<span>${t}</span></button>`).join("")}
+    <p class="lp-tip">Не отпуская палец, ведите к действию и отпустите на нём</p>`;
   box.querySelector(".lp-head b").textContent = m.title;
   box.querySelector(".lp-head small").textContent = m.sub;
   document.body.append(box);
@@ -597,6 +641,7 @@ function longPress() {
       if (!t) return;
       t.fired = true;
       el.classList.remove("lp-press");
+      t.slide = true;
       haptic([18]);
       lpMenu(el);
       const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
@@ -604,8 +649,19 @@ function longPress() {
       setTimeout(() => el.removeEventListener("click", stop, { capture: true }), 700);
     }, 480);
   }, { passive: true });
+  // 1.37 (H5): while the finger that opened the card is still down, it highlights an action; lifting it there runs it
+  let hot = null;
+  const pick = (x, y) => {
+    const it = document.elementFromPoint(x, y)?.closest?.(".lp-menu [data-lp]") || null;
+    if (it !== hot) { hot?.classList.remove("lp-hot"); hot = it; if (hot) { hot.classList.add("lp-hot"); haptic([6]); } }
+  };
+  document.addEventListener("touchmove", (e) => { if (t?.slide) { e.preventDefault(); pick(e.touches[0].clientX, e.touches[0].clientY); } }, { passive: false });
   document.addEventListener("pointermove", (e) => { if (t && !t.fired && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 9) cancel(); }, { passive: true });
-  document.addEventListener("pointerup", () => { if (t && !t.fired) cancel(); else t = null; }, { passive: true });
+  document.addEventListener("pointerup", () => {
+    if (t && !t.fired) { cancel(); return; }
+    if (t?.slide && hot) { const h = hot; hot = null; h.classList.remove("lp-hot"); setTimeout(() => h.click(), 0); }
+    t = null;
+  }, { passive: true });
   document.addEventListener("pointercancel", cancel, { passive: true });
   // the browser's own link menu would open at the same moment
   document.addEventListener("contextmenu", (e) => { if (e.target.closest?.(LP_TARGETS) && matchMedia("(pointer: coarse)").matches) e.preventDefault(); });
@@ -678,4 +734,232 @@ function pullToRefresh() {
   };
   document.addEventListener("touchend", end, { passive: true });
   document.addEventListener("touchcancel", () => { if (t) { t = null; set(0, true); } }, { passive: true });
+}
+
+// ------------------------------------------------------------------ R2 card → page (1.37, UI Lab 7)
+// A tap on a market card remembers its picture; when the event page appears, the picture flows into the page's own
+// (View Transitions API). Only the main object moves; without the API or with «reduce motion» the page just appears.
+let morph = null;
+export function morphFrom(el) { morph = el ? { el, at: Date.now() } : null; }
+/** Runs `swap` (which puts the new page on screen) inside a view transition when a fresh card picture is waiting. */
+export function morphSwap(swap, root) {
+  const m = morph;
+  morph = null;
+  const ok = m && Date.now() - m.at < 4000 && m.el.isConnected && document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!ok) { swap(); return false; }
+  m.el.style.viewTransitionName = "nb-hero";
+  const t = document.startViewTransition(() => {
+    swap();
+    m.el.style.viewTransitionName = "";
+    const dst = root.querySelector(".ev-img");
+    if (dst) dst.style.viewTransitionName = "nb-hero";
+  });
+  t.finished.finally(() => root.querySelector(".ev-img")?.style.removeProperty("view-transition-name")).catch(() => {});
+  return true;
+}
+
+// ------------------------------------------------------------------ R4 «показать полностью» (1.37)
+// A long text shows three lines and how many more there are; the button opens the rest smoothly.
+export function clampMore(root) {
+  for (const box of root.querySelectorAll("[data-clamp]:not([data-clamp-ready])")) {
+    box.setAttribute("data-clamp-ready", "");
+    const btn = box.nextElementSibling?.matches?.(".more-btn") ? box.nextElementSibling : null;
+    if (!btn) continue;
+    const lh = parseFloat(getComputedStyle(box).lineHeight) || 21;
+    const hidden = () => { box.classList.remove("clamped"); const full = box.scrollHeight; box.classList.add("clamped"); return Math.max(0, Math.round((full - box.clientHeight) / lh)); };
+    const n = hidden();
+    if (!n) { box.classList.remove("clamped"); btn.hidden = true; continue; }
+    const word = (k) => (k % 10 === 1 && k % 100 !== 11 ? "строку" : k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 10 || k % 100 >= 20) ? "строки" : "строк");
+    btn.textContent = `Показать ещё ${n} ${word(n)}`;
+    btn.setAttribute("aria-expanded", "false");
+    btn.onclick = () => {
+      const h0 = box.clientHeight, open = box.classList.contains("clamped");
+      box.classList.toggle("clamped");
+      const h1 = box.clientHeight;
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) box.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
+      btn.textContent = open ? "Свернуть" : `Показать ещё ${n} ${word(n)}`;
+      btn.setAttribute("aria-expanded", String(open));
+    };
+  }
+}
+
+// ------------------------------------------------------------------ R6 the summary shrinks while the page scrolls (1.37)
+// Where CSS scroll-driven animations exist the browser does it (nebula-seven.css); elsewhere a class at 90 px.
+function shrinkOnScroll() {
+  if (CSS.supports?.("animation-timeline: scroll()")) return;
+  let on = null, raf = 0;
+  addEventListener("scroll", () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const v = scrollY > 90;
+      if (v !== on) { on = v; document.documentElement.classList.toggle("scrolled-head", v); }
+    });
+  }, { passive: true });
+}
+
+// ------------------------------------------------------------------ H1 hold and pull up (1.37, UI Lab 7)
+// For big money on a touch screen: holding the button shows what will happen; pulling the finger up confirms,
+// letting go cancels. `when()` decides at the moment of the press (e.g. «from $100», «all the shares»); otherwise
+// the button works as before. Enter and other keys (click detail 0) are not blocked. Returns a function that undoes it.
+export function holdUpConfirm(btn, { when = () => true, summary = () => "" } = {}) {
+  if (!btn || !coarse() || btn._holdUp) return () => {};
+  let s = null, ok = false, card = null, timer = 0;
+  const hint = document.createElement("small");
+  hint.className = "hu-hint";
+  const label = () => { hint.textContent = when() ? "удерживайте и потяните вверх" : ""; };
+  btn.append(hint);
+  label();
+  const hide = () => { clearTimeout(timer); card?.remove(); card = null; btn.classList.remove("hu-on", "hu-arm"); };
+  const onClick = (e) => { if (!ok && e.detail > 0 && when()) { e.preventDefault(); e.stopImmediatePropagation(); } ok = false; };
+  const down = (e) => {
+    label();
+    if (btn.disabled || e.button > 0 || !when()) return;
+    s = { y: e.clientY, open: false, arm: false };
+    btn.setPointerCapture?.(e.pointerId);
+    btn.classList.add("hu-on");
+    timer = setTimeout(() => {
+      if (!s) return;
+      s.open = true;
+      card = document.createElement("div");
+      card.className = "hu-card";
+      card.setAttribute("role", "status");
+      card.innerHTML = `${summary()}<p class="hu-say">${icon("right", 14)} Потяните вверх — подтвердить · отпустите — отмена</p>`;
+      document.body.append(card);
+      const r = btn.getBoundingClientRect();
+      card.style.left = Math.max(10, r.left) + "px";
+      card.style.width = Math.min(innerWidth - 20, r.width) + "px";
+      card.style.bottom = Math.max(10, innerHeight - r.top + 10) + "px";
+      haptic([10]);
+    }, 320);
+  };
+  const move = (e) => {
+    if (!s?.open) return;
+    const arm = s.y - e.clientY > 56;
+    if (arm !== s.arm) { s.arm = arm; btn.classList.toggle("hu-arm", arm); card?.classList.toggle("arm", arm); if (arm) haptic([16]); }
+  };
+  const up = () => {
+    if (!s) return;
+    const { arm, open } = s;
+    s = null;
+    hide();
+    if (arm) { ok = true; haptic([18]); btn.form ? btn.form.requestSubmit(btn) : btn.click(); }
+    else if (open) toast("Отменено — палец отпущен");
+  };
+  const tm = (e) => { if (s?.open) e.preventDefault(); };
+  btn.addEventListener("click", onClick, true);
+  btn.addEventListener("pointerdown", down);
+  btn.addEventListener("pointermove", move);
+  btn.addEventListener("pointerup", up);
+  btn.addEventListener("pointercancel", up);
+  btn.addEventListener("touchmove", tm, { passive: false });
+  btn.classList.add("hu-btn");
+  btn._holdUp = () => {
+    hide(); hint.remove(); btn.classList.remove("hu-btn");
+    btn.removeEventListener("click", onClick, true);
+    btn.removeEventListener("pointerdown", down);
+    btn.removeEventListener("pointermove", move);
+    btn.removeEventListener("pointerup", up);
+    btn.removeEventListener("pointercancel", up);
+    btn.removeEventListener("touchmove", tm);
+    delete btn._holdUp;
+  };
+  return btn._holdUp;
+}
+/** Takes back slideConfirm from a button (the ticket switches between slide and hold-and-pull by amount). */
+export function unslide(btn) {
+  if (!btn?.dataset.slide) return;
+  const w = btn.previousElementSibling;
+  if (w?.classList.contains("slide-go")) w.remove();
+  btn.classList.remove("sg-hidden");
+  delete btn.dataset.slide;
+}
+
+// ------------------------------------------------------------------ H2 hide the sums (1.37)
+// «Скрыть суммы» blurs money on screen (for public places); holding a blurred figure shows them while the finger
+// stays. The choice is kept in this browser only.
+const PRIV_KEY = "nb:privacy";
+export function privacyOn() { try { return localStorage.getItem(PRIV_KEY) === "on"; } catch { return false; } }
+export function setPrivacy(on) {
+  try { localStorage.setItem(PRIV_KEY, on ? "on" : "off"); } catch { /* private mode */ }
+  document.documentElement.classList.toggle("privacy", on);
+}
+const PRIV_SEL = ".pf-chip b, .acc-card b, .nebula-total-value, .apb-cap b, .nb-aggregate-grid strong, .account-card strong, .apo-bento b, .account-table td.num .cell-value, .bell-digest b, [data-money]";
+function privacy() {
+  document.documentElement.classList.toggle("privacy", privacyOn());
+  const hold = (e) => { if (document.documentElement.classList.contains("privacy") && e.target.closest?.(PRIV_SEL)) { document.documentElement.classList.add("peek-money"); haptic([8]); } };
+  const off = () => document.documentElement.classList.remove("peek-money");
+  document.addEventListener("pointerdown", hold, true);
+  for (const k of ["pointerup", "pointercancel", "blur"]) addEventListener(k, off, true);
+}
+
+// ------------------------------------------------------------------ S5 rail with dots (1.37, UI Lab 7)
+// A native scroll-snap rail; the dots under it show where you are and jump to a card; ← → on the rail and the two
+// buttons move one card. (Chrome 135+ can draw the dots itself with ::scroll-marker; this works everywhere.)
+export function railDots(rail, label = "Карточка") {
+  if (!rail || rail._dots) return;
+  const cards = [...rail.children];
+  if (cards.length < 2) return;
+  rail._dots = true;
+  rail.tabIndex = 0;
+  const bar = document.createElement("div");
+  bar.className = "rail-dots";
+  bar.setAttribute("data-ui-own", "");
+  bar.innerHTML = `<button type="button" class="rd-arr" data-d="-1" aria-label="Назад">${icon("right", 14)}</button><span class="rd-dots">${cards.map((c, i) => `<button type="button" aria-label="${tbEsc(label)} ${i + 1}"></button>`).join("")}</span><button type="button" class="rd-arr" data-d="1" aria-label="Вперёд">${icon("right", 14)}</button>`;
+  rail.after(bar);
+  const dots = [...bar.querySelectorAll(".rd-dots button")];
+  const cur = () => { let best = 0, bd = Infinity; cards.forEach((c, i) => { const d = Math.abs(c.offsetLeft - rail.scrollLeft - (rail.clientWidth - c.offsetWidth) / 2); if (d < bd) { bd = d; best = i; } }); return best; };
+  const go = (i) => { const c = cards[Math.max(0, Math.min(cards.length - 1, i))]; rail.scrollTo({ left: c.offsetLeft - (rail.clientWidth - c.offsetWidth) / 2, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
+  let raf = 0;
+  const paint = () => { raf = 0; const k = cur(); dots.forEach((d, i) => { d.classList.toggle("on", i === k); d.setAttribute("aria-current", i === k ? "true" : "false"); }); };
+  rail.addEventListener("scroll", () => { raf ||= requestAnimationFrame(paint); }, { passive: true });
+  bar.addEventListener("click", (e) => { const a = e.target.closest(".rd-arr"); if (a) return go(cur() + Number(a.dataset.d)); const i = dots.indexOf(e.target.closest("button")); if (i >= 0) go(i); });
+  rail.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); go(cur() + (e.key === "ArrowRight" ? 1 : -1)); } });
+  paint();
+}
+
+// ------------------------------------------------------------------ O6 a trader's card on hover (1.37, UI Lab 7)
+// On a computer, resting the pointer (or the keyboard focus) on a trader's name for 0.4 s shows a small card with the
+// figures Nebula keeps for that wallet: no network call, so it is instant after the first time.
+const briefCache = new Map();
+function traderHover() {
+  if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  let card = null, timer = 0, hideT = 0, cur = null;
+  const fmt = (v) => (v == null ? "—" : (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString("ru-RU", { maximumFractionDigits: Math.abs(v) < 1000 ? 0 : 0, notation: Math.abs(v) >= 1e4 ? "compact" : "standard" }));
+  const hide = () => { clearTimeout(timer); card?.classList.remove("on"); cur = null; };
+  const show = async (a) => {
+    const wallet = (a.getAttribute("href").match(/0x[0-9a-fA-F]{40}/) || [])[0];
+    if (!wallet) return;
+    let d = briefCache.get(wallet);
+    if (!d) {
+      try { d = await (await fetch("/api/trader/brief?wallet=" + wallet, { credentials: "same-origin" })).json(); } catch { return; }
+      briefCache.set(wallet, d);
+    }
+    if (cur !== a || !d || d.error) return;
+    card ||= Object.assign(document.createElement("div"), { className: "th-card" });
+    card.setAttribute("role", "tooltip");
+    if (!card.isConnected) document.body.append(card);
+    const name = d.name && !/^0x[0-9a-f]{6,}/i.test(d.name) && !/^0x.*-\d{6,}$/.test(d.name) ? d.name : wallet.slice(0, 6) + "…" + wallet.slice(-4);
+    const pct = (v) => (v == null ? "—" : Math.round(v * 100) + "%");
+    card.innerHTML = `<div class="th-head">${d.image ? `<img src="/img?u=${encodeURIComponent(d.image)}" alt="" width="34" height="34">` : `<span class="th-av">${tbEsc(name.slice(0, 2))}</span>`}<span><b>${tbEsc(name)}</b><small>${d.kind_label ? tbEsc(d.kind_label) : "трейдер Polymarket"}</small></span></div>
+      <dl><div><dt>Итог</dt><dd class="${(d.pnl || 0) >= 0 ? "up" : "down"}">${fmt(d.pnl)}</dd></div><div><dt>ROI</dt><dd>${pct(d.roi)}</dd></div>
+        <div><dt>Победы</dt><dd>${d.settled ? Math.round((d.wins / d.settled) * 100) + "%" : "—"}</dd></div><div><dt>В неделю</dt><dd>${d.per_week != null ? d.per_week.toFixed(d.per_week < 10 ? 1 : 0).replace(".", ",") : "—"}</dd></div></dl>
+      ${d.score > 0 ? `<p>Оценка Nebula <b>${Math.round(d.score)}</b></p>` : ""}`;
+    const r = a.getBoundingClientRect();
+    card.style.left = Math.max(8, Math.min(innerWidth - 268, r.left)) + "px";
+    card.style.top = (r.bottom + 8 + 170 > innerHeight ? r.top - 8 - card.offsetHeight : r.bottom + 8) + "px";
+    card.classList.add("on");
+  };
+  const enter = (a) => { clearTimeout(hideT); if (a === cur) return; hide(); cur = a; timer = setTimeout(() => show(a), 400); };
+  document.addEventListener("pointerover", (e) => {
+    if (e.pointerType !== "mouse") return;
+    const a = e.target.closest?.('a[href^="/traders/0x"]');
+    if (a && !a.closest(".th-card")) enter(a);
+    else if (!e.target.closest?.(".th-card") && cur) { clearTimeout(timer); hideT = setTimeout(hide, 180); }
+  });
+  document.addEventListener("focusin", (e) => { const a = e.target.closest?.('a[href^="/traders/0x"]'); if (a && a.matches(":focus-visible")) enter(a); });
+  document.addEventListener("focusout", () => { hideT = setTimeout(hide, 150); });
+  addEventListener("scroll", hide, { passive: true });
+  addEventListener("popstate", hide);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
 }
