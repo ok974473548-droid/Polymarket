@@ -286,6 +286,8 @@ async function loadBell(box) {
 // One event channel and one refresh scheduler per visible browser tab.
 let lastSeen = 0, live = null, liveUser = null, refreshTimer = 0;
 let lastChip = 0, lastQuiet = Date.now(), reconnecting = false;
+// 1.38: the id of the last live event seen; a new connection sends it and gets only what was missed
+let lastId = "", resumeCheck = 0;
 const pendingPages = new Set();
 const USER_PAGES = ["portfolio", "copy-trading", "autopilot"];
 const PUBLIC_EVERY = { "": 60, markets: 60, traders: 60, tags: 60, watchlist: 60 };
@@ -339,15 +341,24 @@ function connectLive() {
     lastSeen = 0;
     lastChip = 0;
     reconnecting = false;
+    lastId = "";
   }
   if (live || !user || document.hidden || !window.EventSource) return;
-  live = new EventSource("/api/stream");
+  live = new EventSource("/api/stream" + (lastId ? "?last=" + encodeURIComponent(lastId) : ""));
   setLive("wait");
   live.onopen = () => {
     setLive("on");
-    if (reconnecting) refreshSoon();
+    // without an id the server cannot say what was missed: refresh as before; with one it replays or says «resync»
+    if (reconnecting && !lastId) refreshSoon();
     reconnecting = true;
   };
+  const seen = (e) => { if (e.lastEventId) lastId = e.lastEventId; };
+  for (const kind of ["hello", "resumed", "notify", "copy", "fill", "account", "prices", "autopilot", "resync"]) live.addEventListener(kind, seen);
+  live.addEventListener("resync", () => {
+    checkNotifications();
+    updateChip({ force: true });
+    refreshSoon();
+  });
   live.addEventListener("notify", () => checkNotifications());
   for (const kind of ["copy", "fill", "account", "prices"]) live.addEventListener(kind, () => refreshSoon());
   // 1.35: a copy says who and what — the live capsule shows it for a moment
@@ -384,9 +395,15 @@ document.addEventListener("visibilitychange", () => {
   }
   connectLive();
   if (Date.now() - lastQuiet < 10000) return;
-  updateChip({ force: true });
-  checkNotifications();
-  refreshSoon([route().parts[0] || ""]);
+  const catchUp = () => {
+    updateChip({ force: true });
+    checkNotifications();
+    refreshSoon([route().parts[0] || ""]);
+  };
+  // 1.38: with an id the stream itself brings what was missed (or «resync»); refresh only if it does not open
+  if (!lastId) return catchUp();
+  clearTimeout(resumeCheck);
+  resumeCheck = setTimeout(() => { if (!document.hidden && live?.readyState !== 1) catchUp(); }, 4000);
 });
 addEventListener("pagehide", closeLive);
 setInterval(() => {

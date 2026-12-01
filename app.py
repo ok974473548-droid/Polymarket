@@ -1200,7 +1200,11 @@ class Handler(BaseHTTPRequestHandler):
             db_give(self.server.db_path, db)
 
     def events(self):
-        """Server-sent events: tells the page that its data changed (notifications, copies, fills) — no polling."""
+        """Server-sent events: tells the page that its data changed (notifications, copies, fills) — no polling.
+
+        1.38: each event carries an id; a page that comes back after a break sends the last id it saw (the
+        Last-Event-ID header, or ?last= when it opens a new connection itself) and gets only the events it missed,
+        or one «resync» when they are no longer kept — then it refreshes as before."""
         db = db_take(self.server.db_path)
         try:
             user = request_user(db, self.session_token)
@@ -1209,8 +1213,32 @@ class Handler(BaseHTTPRequestHandler):
             db_give(self.server.db_path, db)
         if not user:
             return self.json(401, {"error": "Войдите, чтобы продолжить"})
+        query = parse_qs(urlsplit(self.path).query)
+        last_text = self.headers.get("Last-Event-ID") or q1(query, "last")
         q = bus.subscribe()
         self.close_connection = True
+        own = {"accounts": accounts}
+
+        def deliver(kind, data):
+            """What of this event goes to this person, or None."""
+            if kind not in USER_EVENTS:
+                return None  # live prices of event pages go over /api/live
+            if kind in ("notify", "autopilot") and data.get("user_id") != user["id"]:
+                return None
+            if kind in ("copy", "fill", "account", "prices"):
+                ids = set(data.get("accounts") or [data.get("account_id")])
+                if not ids & own["accounts"]:
+                    own["accounts"] = own_accounts(self.server.db_path, user["id"])  # a profile created since the page opened
+                    if not ids & own["accounts"]:
+                        return None
+                # only a hint: which accounts changed is not this page's business; a copy on the owner's own account
+                # says who and what for the live capsule (1.35)
+                return {k: data[k] for k in COPY_FIELDS if data.get(k) not in (None, "")} if kind == "copy" else {}
+            return data
+
+        def write(kind, data, seq):
+            self.wfile.write(f"id: {bus.event_id(seq)}\nevent: {kind}\ndata: {json.dumps(data)}\n\n".encode())
+
         try:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -1218,29 +1246,45 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
             self.wfile.write(b"retry: 3000\n\n")
+            floor = bus.current()
+            if last_text:
+                seq = bus.parse_id(last_text)
+                missed = bus.since(seq) if seq is not None else None
+                if missed is None:
+                    write("resync", {}, floor)
+                    metrics.inc("kontur_sse_resume_total", {"result": "resync"})
+                else:
+                    sent = 0
+                    for ev in missed:
+                        floor = max(floor, ev.seq)
+                        out = deliver(ev[0], ev[1])
+                        if out is not None:
+                            write(ev[0], out, ev.seq)
+                            sent += 1
+                    write("resumed", {"missed": sent}, floor)
+                    metrics.inc("kontur_sse_resume_total", {"result": "resumed"})
+            else:
+                write("hello", {}, floor)       # gives the browser an id to come back with
             self.wfile.flush()
             until = time.time() + 3600   # the browser reconnects by itself; bounded so threads do not pile up
             while time.time() < until:
                 try:
-                    kind, data, _ = q.get(timeout=15)
+                    ev = q.get(timeout=15)
                 except queue.Empty:
                     self.wfile.write(b": ping\n\n")
                     self.wfile.flush()
                     continue
-                if kind not in USER_EVENTS:
-                    continue  # live prices of event pages go over /api/live
-                if kind in ("notify", "autopilot") and data.get("user_id") != user["id"]:
+                if q.lost:      # this page fell behind and lost events: one refresh instead of a wrong picture
+                    q.lost = False
+                    write("resync", {}, getattr(ev, "seq", floor))
+                    self.wfile.flush()
+                seq = getattr(ev, "seq", 0)
+                if seq and seq <= floor:
+                    continue    # already sent from the kept events
+                out = deliver(ev[0], ev[1])
+                if out is None:
                     continue
-                if kind in ("copy", "fill", "account", "prices"):
-                    ids = set(data.get("accounts") or [data.get("account_id")])
-                    if not ids & accounts:
-                        accounts = own_accounts(self.server.db_path, user["id"])  # a profile created since the page opened
-                        if not ids & accounts:
-                            continue
-                    # only a hint: which accounts changed is not this page's business; a copy on the owner's own account
-                    # says who and what for the live capsule (1.35)
-                    data = {k: data[k] for k in COPY_FIELDS if data.get(k) not in (None, "")} if kind == "copy" else {}
-                self.wfile.write(f"event: {kind}\ndata: {json.dumps(data)}\n\n".encode())
+                write(ev[0], out, seq)
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass

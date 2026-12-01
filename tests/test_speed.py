@@ -453,8 +453,12 @@ class Server(unittest.TestCase):
         bus.publish("notify", {"user_id": uid + 999})   # another user's event is not delivered
         notify.add(db, uid, "copy", "Скопирована покупка")
         db.close()
-        self.assertEqual(resp.fp.readline(), b"event: notify\n")
-        self.assertEqual(json.loads(resp.fp.readline().removeprefix(b"data: ")), {"user_id": uid})
+        ev = read_event(resp)
+        while ev.get("event") == "hello":     # 1.38: the first event gives the browser an id to come back with
+            ev = read_event(resp)
+        self.assertEqual(ev["event"], "notify")
+        self.assertEqual(json.loads(ev["data"]), {"user_id": uid})
+        self.assertTrue(ev["id"].startswith(bus.BOOT + "."))
         sse.close()
 
     def test_events_need_login(self):
@@ -463,6 +467,21 @@ class Server(unittest.TestCase):
         r = c.getresponse()
         r.read()
         self.assertEqual(r.status, 401)
+
+
+def read_event(resp):
+    """One server-sent event as {field: value} (comments and the retry line skipped)."""
+    out = {}
+    while True:
+        line = resp.fp.readline().decode().rstrip("\n")
+        if not line:
+            if out:
+                return out
+            continue
+        if line.startswith(":") or line.startswith("retry:"):
+            continue
+        key, _, value = line.partition(": ")
+        out[key] = value
 
 
 # ---------------------------------------------------------------- packed bets (1.3.0)

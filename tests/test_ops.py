@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import app
-from kontur import auth, metrics, rum, security, worker
+from kontur import auth, bus, metrics, notify, rum, security, worker
 from kontur import db as store
 
 
@@ -318,6 +318,98 @@ class AdminPanelsTest(unittest.TestCase):
         self.assertEqual((status, money["ok"], money["accounts"]), (200, True, 1))
         for path in ("/api/admin/rum", "/api/admin/health", "/api/admin/money-check"):
             self.assertEqual(self.s.call(path)[0], 401, path)
+
+
+class BusResumeTest(unittest.TestCase):
+    def setUp(self):
+        bus.reset()
+
+    def test_since_returns_only_what_was_missed(self):
+        bus.publish("notify", {"user_id": 1})
+        mark = bus.current()
+        bus.publish("book", {"t": "x"})             # live prices are not kept
+        bus.publish("account", {"account_id": 5})
+        bus.publish("copy", {"account_id": 5})
+        missed = bus.since(mark)
+        self.assertEqual([e[0] for e in missed], ["account", "copy"])
+        self.assertEqual([e.seq for e in missed], [mark + 2, mark + 3])
+        self.assertEqual(bus.since(bus.current()), [])
+
+    def test_too_old_or_foreign_ids_ask_for_a_refresh(self):
+        bus.publish("notify", {"user_id": 1})
+        old = bus.current()
+        with patch.object(bus, "KEEP_EVENTS", 3):
+            for _ in range(5):
+                bus.publish("account", {"account_id": 1})
+            self.assertIsNone(bus.since(old))
+        self.assertIsNone(bus.parse_id("ffffff.3") if bus.BOOT != "ffffff" else None)
+        self.assertEqual(bus.parse_id(bus.event_id(7)), 7)
+        self.assertIsNone(bus.parse_id("garbage"))
+        self.assertIsNone(bus.since(bus.current() + 10))    # a number from the future: refresh
+
+    def test_old_events_expire_after_two_minutes(self):
+        bus.publish("account", {"account_id": 1})
+        mark = bus.current() - 1
+        with patch.object(bus.time, "time", return_value=time.time() + bus.KEEP_SECONDS + 1):
+            self.assertIsNone(bus.since(mark))
+
+    def test_a_full_listener_knows_it_lost_events(self):
+        q = bus.subscribe(maxsize=1)
+        try:
+            bus.publish("account", {})
+            self.assertFalse(q.lost)
+            bus.publish("account", {})
+            self.assertTrue(q.lost)
+            kind, data, at = q.get_nowait()          # still a (kind, data, at) tuple for old readers
+            self.assertEqual(kind, "account")
+        finally:
+            bus.unsubscribe(q)
+
+
+class StreamResumeTest(unittest.TestCase):
+    """/api/stream with ?last=: only the missed events of this person, or one «resync»."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.s = Server()
+        _, _, h = cls.s.call("/api/auth/setup", {"username": "owner", "password": "password123"})
+        cls.cookie = h["Set-Cookie"].split(";")[0]
+        db = store.connect(cls.s.path)
+        cls.uid = db.execute("SELECT id FROM users").fetchone()[0]
+        db.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.s.close()
+
+    def open(self, last=None):
+        import http.client
+        from test_speed import read_event
+        c = http.client.HTTPConnection("127.0.0.1", self.s.server.server_address[1], timeout=5)
+        c.request("GET", "/api/stream" + (f"?last={last}" if last else ""), headers={"Cookie": self.cookie})
+        r = c.getresponse()
+        return c, (lambda: read_event(r))
+
+    def test_resume_replays_own_missed_events_only(self):
+        c, nxt = self.open()
+        hello = nxt()
+        self.assertEqual(hello["event"], "hello")
+        c.close()
+        db = store.connect(self.s.path)
+        notify.add(db, self.uid, "copy", "Пока вас не было")        # missed while away
+        bus.publish("notify", {"user_id": self.uid + 1})            # someone else's
+        db.close()
+        c, nxt = self.open(hello["id"])
+        first = nxt()
+        self.assertEqual((first["event"], json.loads(first["data"])), ("notify", {"user_id": self.uid}))
+        done = nxt()
+        self.assertEqual((done["event"], json.loads(done["data"])), ("resumed", {"missed": 1}))
+        c.close()
+
+    def test_unknown_id_gets_resync(self):
+        c, nxt = self.open("zzzzzz.5")
+        self.assertEqual(nxt()["event"], "resync")
+        c.close()
 
 
 if __name__ == "__main__":
