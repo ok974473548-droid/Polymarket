@@ -64,7 +64,7 @@ export async function eventPage(main, slug) {
       <h1>${esc(e.title)}</h1>
       <div class="ev-meta"><span>${icon("vol", 14)} ${usd(e.volume, 0)} объём</span>${e.end ? `<span>${icon("calendar", 14)} ${date(e.end)}</span>` : ""}
         ${e.oi != null ? `<span>${icon("bank", 14)} ${compact(e.oi)} открытый интерес</span>` : ""}${e.closed ? '<span class="badge badge-red">Закрыто</span>' : ""}</div></div>
-      <div class="ev-actions">${starBtn("event", e.slug, e.title, e.image, true)}
+      <div class="ev-actions">${starBtn("event", e.slug, e.title, e.image, true).replace('class="star-btn', 'class="btn btn-sm star-btn')}
         <a class="btn btn-sm" href="https://polymarket.com/event/${esc(e.slug)}" target="_blank" rel="noopener noreferrer">${icon("ext", 14)} Polymarket</a></div></header>
     <nav class="tabs" aria-label="Разделы события">${TABS.map(([k, l]) =>
       `<a href="${withQuery({ tab: k === "chart" ? null : k, cursor: null })}" class="${tab === k ? "cur" : ""}" data-keep-scroll>${k === "chart" && listOnly ? "Исходы" : l}</a>`).join("")}</nav>

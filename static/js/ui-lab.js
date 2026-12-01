@@ -181,6 +181,14 @@ function fab() {
   el.addEventListener("click", (e) => { if (e.target.closest(".fab-opts > *")) el.classList.remove("on"); });
   const sync = () => { el.hidden = !state.user || !!document.querySelector("dialog[open]") || /^\/(event|traders\/0x)/.test(location.pathname); };
   sync();
+  // 1.33: the button steps aside while the page is scrolled down and comes back on the way up
+  let lastY = scrollY;
+  addEventListener("scroll", () => {
+    const y = scrollY, d = y - lastY;
+    if (Math.abs(d) < 6) return;
+    if (!el.classList.contains("on")) el.classList.toggle("away", d > 0 && y > 140);
+    lastY = y;
+  }, { passive: true });
   document.addEventListener("nebula:session", sync);
   addEventListener("popstate", sync);
   setInterval(sync, 1500);

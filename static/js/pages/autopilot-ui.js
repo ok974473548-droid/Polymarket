@@ -23,14 +23,14 @@ export function bridge(d) {
     <span class="apb-orb">${icon("pilot", 22)}</span>
     <div class="apb-main"><h1>Автопилот</h1><span class="apb-state"><span class="dot ${state[0]}"></span><span class="ap-eyebrow">${state[1]}</span></span>
       <b data-roll="${esc(usd(a.total))}" data-head-figure>${usd(a.total)}</b></div>
-    <div class="apb-kv"><span>Сегодня</span><b class="${(a.day_change || 0) >= 0 ? "up" : "down"}">${signedUsd(a.day_change || 0)}</b></div>
+    <div class="apb-kvs"><div class="apb-kv"><span>Сегодня</span><b class="${(a.day_change || 0) >= 0 ? "up" : "down"}">${signedUsd(a.day_change || 0)}</b></div>
     <div class="apb-kv apb-x"><span>За всё время</span><b class="${(a.profit || 0) >= 0 ? "up" : "down"}">${signedUsd(a.profit || 0)}</b></div>
     <div class="apb-kv apb-x" title="${esc(r.definition || "Падение капитала от пика без учёта пополнений и выводов")}"><span>Просадка</span>
       <b class="apb-risk"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="3.5"/>
         <circle cx="12" cy="12" r="10" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - share)).toFixed(1)}" transform="rotate(-90 12 12)"/></svg>
-        ${dd == null ? "ждём оценку" : `${num(dd, 1)}% из ${num(r.limit_pct)}%`}</b></div>
+        ${dd == null ? "ждём оценку" : `${num(dd, 1)}% из ${num(r.limit_pct)}%`}</b></div></div>
     <div class="ap-controls"><label class="toggle ap-switch"><input type="checkbox" id="ap-on" ${d.enabled ? "checked" : ""}><span></span><b>${d.enabled ? "Работает" : "Выключен"}</b></label>
-      <button class="btn btn-sm" id="ap-settings">${icon("sliders", 15)} Настроить</button></div></section>`;
+      <button class="btn btn-sm" id="ap-settings" aria-label="Настроить">${icon("sliders", 15)}<span class="apb-lbl"> Настроить</span></button></div></section>`;
 }
 
 // The risk banner is only shown when something needs attention.

@@ -73,7 +73,7 @@ export async function portfolioPage(main) {
       const sp = $("#pf-spark");
       if (sp) sp.innerHTML = spark(pts);
       chart?.destroy();
-      chart = lineChart($("#eq-plot"), [{ name: "Стоимость", color: "#1b60d6", area: true, points: pts }], { unit: "$", height: 200, intraday: win === "1d" || win === "1w", empty: "История появится после первых сделок" });
+      chart = lineChart($("#eq-plot"), [{ name: "Стоимость", color: "#9f7aea", area: true, points: pts }], { unit: "$", height: 200, intraday: win === "1d" || win === "1w", empty: "История появится после первых сделок" });
     } catch { /* retain the last chart during temporary network failures */ }
   };
   main.addEventListener("click", (e) => {

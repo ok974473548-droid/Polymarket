@@ -8,10 +8,13 @@ const fmtPct = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
 const fmtUsd = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const fmtDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
+// Below $100 000 the axis shows the full amount (with cents when the step is that small):
+// a flat account used to read «$1K, $1K, $1 000» on three different lines.
+const fmtUsd2 = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
 export function axisMoney(v) {
   const a = Math.abs(v);
-  const [d, s] = a >= 1e9 ? [1e9, "B"] : a >= 1e6 ? [1e6, "M"] : a >= 1e3 ? [1e3, "K"] : [1, ""];
-  return (v < 0 ? "-$" : "$") + (s ? fmtPct.format(a / d) + s : fmtUsd.format(a));
+  const [d, s] = a >= 1e9 ? [1e9, "B"] : a >= 1e6 ? [1e6, "M"] : a >= 1e5 ? [1e3, "K"] : [1, ""];
+  return (v < 0 ? "-$" : "$") + (s ? fmtPct.format(a / d) + s : fmtUsd2.format(a));
 }
 
 /**

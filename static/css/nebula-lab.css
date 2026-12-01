@@ -271,8 +271,8 @@ input[type="checkbox"]:not(.toggle input):not(.apf-switch input):checked { backg
 }
 /* the goal form and the big search: the button is as tall as its field */
 .pf-goal-f .btn { height: 36px; }
-.search-big { align-items: stretch; }
-.search-big .btn { height: auto; }
+.search-big .btn { align-self: stretch; }
+.search-big .btn { height: auto; min-height: 36px; }
 /* a card title and its note sit on one baseline */
 .pf-where .ap2-head { align-items: baseline; }
 /* the ticket: «Купить / Продать» and «Рыночная / Лимитная» share one line, equal halves, equal height */
@@ -295,4 +295,71 @@ input[type="checkbox"]:not(.toggle input):not(.apf-switch input):checked { backg
 .ap-sig-head > :only-child { grid-column: 1 / -1; }
 @media (max-width: 760px) {
   .pf-goal-f input, .pf-goal-f .btn, .search-big input { height: 44px; min-height: 44px; }
+}
+
+/* ===== 1.33: the phone ================================================================================ */
+.nb-fab { transition: transform .25s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
+.nb-fab.away { transform: translateY(150%); opacity: 0; pointer-events: none; }
+@media (max-width: 760px) {
+  /* tap targets: nothing a thumb needs is under ~36 px */
+  .mc-row a.yes, .mc-row a.no { min-height: 34px; min-width: 48px; display: inline-flex; align-items: center; justify-content: center; }
+  .mc-foot .star-btn, .s-acts .star-btn, .s-acts .btn-sm { min-height: 38px; min-width: 38px; }
+  .tchip { height: 32px; padding: 0 11px; }
+  .tk-row > .tk-sides button, .tk-row > .tk-typeseg button { min-height: 40px; }
+  .tk-select, .combo-q, .rows-sel select, .scr-sentence select { min-height: 42px; }
+  .screener > summary, .rc-full > summary { min-height: 44px; display: flex; align-items: center; }
+  .link-btn, .pf-share, .tk-alert { min-height: 40px; display: inline-flex; align-items: center; }
+  .crumb-sib summary { padding: 8px 10px; margin: -8px 0; }
+  .p-address { min-height: 36px; }
+  .nebula-discover-head a, .s-ghead > a, .tr-pulse-card header a, .wizard a.back { min-height: 36px; display: inline-flex; align-items: center; }
+  .legend .lg, .legend .lg-more { min-height: 36px; display: inline-flex; align-items: center; }
+  /* the trader strip: an icon instead of the long label, the names run behind it */
+  .hs-label { font-size: 0; gap: 2px; position: relative; z-index: 1; padding-right: 8px; background: linear-gradient(90deg, var(--bg) 70%, transparent); }
+  .hs-label .ic { width: 15px; height: 15px; }
+  /* the chart legend is one line that scrolls, not three rows above the chart */
+  .legend { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -2px; padding: 0 2px 2px; }
+  .legend::-webkit-scrollbar { display: none; }
+  .legend > * { flex: none; }
+  /* the profile: «Копировать» across the card, the three others below it in equal parts */
+  .tp-actions { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+  .tp-actions > .btn-primary { grid-column: 1 / -1; }
+  .tp-actions > * { justify-content: center; min-height: 44px; }
+  /* the event head: both actions are buttons of one size */
+  .ev-actions { display: flex; gap: 8px; }
+  .ev-actions > * { flex: 1; justify-content: center; min-height: 40px; }
+  /* the floating button never sits on the last line of content */
+  .main { padding-bottom: 96px; }
+}
+/* autopilot bridge: on a computer the three figures stay in the bridge's own grid */
+.apb-kvs { display: contents; }
+@media (max-width: 760px) {
+  /* the bridge on a phone: who and how much on the first line, the switch beside it; today, all time and the fall below */
+  .ap-bridge { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 14px; }
+  .ap-bridge .ap-controls { grid-column: 3; grid-row: 1; flex-direction: row; align-items: center; gap: 6px; }
+  .ap-bridge .ap-controls .ap-switch b, .ap-bridge .apb-lbl { display: none; }
+  .ap-bridge #ap-settings { width: 40px; min-width: 40px; padding: 0; justify-content: center; }
+  .apb-kvs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .ap-bridge .apb-kvs > .apb-kv:nth-child(n) { display: grid; grid-column: auto; }
+  .apb-kv > b { font-size: 15px; }
+  .apb-risk { font-size: 13px !important; gap: 5px; }
+  .apb-risk svg { width: 18px; height: 18px; }
+  .apb-main > b { font-size: 26px; }
+  /* money actions in three equal parts; filter strips scroll in one line */
+  .ap-wallet-actions { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .ap-wallet-actions .btn { padding-inline: 6px; justify-content: center; }
+  .filters-row > .seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .filters-row > .seg > * { flex: none; }
+}
+@media (max-width: 760px) {
+  /* the event facts sit in a row that wraps, not one under another */
+  .ev-meta { flex-direction: row !important; flex-wrap: wrap; gap: 4px 14px !important; }
+  /* the trader strip label and the news timeline dots get a thumb-sized area */
+  .hs-label { min-height: 36px; }
+  .news-strip > a { position: relative; }
+  .news-strip > a::after { content: ""; position: absolute; inset: -12px -6px; }
+}
+@media (max-width: 760px) {
+  .ev-head { gap: 12px; }
+  .ev-head .ev-img { width: 48px !important; height: 48px !important; }
+  .ev-meta { font-size: 12.5px; }
 }
