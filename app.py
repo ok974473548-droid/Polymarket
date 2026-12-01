@@ -191,181 +191,6 @@ SEARCH_FACETS = ("category", "side", "outcome", "behaviour", "tag", "mine", "act
                  "liquidity_min", "liquidity_max", "price_min", "price_max", "amount_min", "amount_max", "period_h", "sort")
 
 
-def search_get(db, path, query, user):
-    uid = user["id"] if user else None
-    phrase = q1(query, "q")[:200]
-    if path == "/api/search":
-        return search.quick(db, uid, phrase)
-    if path == "/api/search/full":
-        kind = q1(query, "kind")
-        kind = kind if kind in {"all", "events", "traders", "trades", "tags", "mine"} else None
-        params = {k: q1(query, k)[:40] for k in SEARCH_FACETS if q1(query, k)}
-        offset = q1(query, "offset", "0")
-        res = search.full(db, uid, phrase, kind, params, limit=50, offset=int(offset) if offset.isdigit() else 0,
-                          record=q1(query, "record") == "1")
-        if res.get("kind") == "trades":
-            res["rows"] = trade_rows(db, res["rows"])
-        return res
-    if path == "/api/search/home":
-        return search.home(db, uid)
-    if path == "/api/search/saved":
-        return {"rows": search.saved(db, need(user)["id"])}
-    if path == "/api/search/status":
-        return search.status(db)
-    raise HttpError(404, "Нет такого запроса")
-
-
-def get_routes(db, path, query, user):
-    if path == "/api/health":
-        return {"ok": True, "version": VERSION}
-    if path == "/api/session":
-        if not user:
-            return {"user": None, "setup": not auth.has_users(db)}
-        acc = trading.main_account(db, user["id"])
-        return {"user": user, "setup": False, "account": trading.summary(db, user["id"], acc["id"]),
-                "unread": db.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read=0", (user["id"],)).fetchone()[0]}
-    if path == "/api/auth/invite":
-        return accounts.check_invite(db, q1(query, "token"))
-    if path == "/api/admin/users":
-        return accounts.users(db, need(user)["id"])
-    if path == "/api/admin/invites":
-        return accounts.invites(db, need(user)["id"])
-    if path == "/api/admin/money-check":
-        accounts.require_admin(db, need(user)["id"])
-        return audit.money_check(db) if q1(query, "run") == "1" else (audit.latest(db) or audit.money_check(db))
-    if path == "/api/admin/rum":
-        accounts.require_admin(db, need(user)["id"])
-        return rum.summary(db, int(q1(query, "days", "7") or 7))
-    if path == "/api/admin/health":
-        accounts.require_admin(db, need(user)["id"])
-        return admin_health(db)
-    if path == "/api/admin/csp":
-        accounts.require_admin(db, need(user)["id"])
-        return security.reports(db)
-    if path == "/api/crypto-round":
-        return crypto.round_info(q1(query, "slug"))
-    if path == "/api/home":
-        return home(db)
-    if path == "/api/markets":
-        offset = q1(query, "offset", "0")
-        res = pm.catalog(db, order=q1(query, "order", "oi"), tag=q1(query, "tag"),
-                         offset=int(offset) if offset.isdigit() else 0, limit=20)
-        if isinstance(res.get("data"), list):
-            search.note_events(db, res["data"])
-        return res
-    if path == "/api/event":
-        ev = pm.event_by_slug(db, q1(query, "slug"))
-        if isinstance(ev, dict):
-            ev = {**ev, "calibration": scout.calibration_of(db)}   # 1.36: «точность цены» next to the price
-        return ev
-    if path == "/api/prices":
-        start, end = pm.num(q1(query, "start")), pm.num(q1(query, "end"))
-        return pm.prices(db, q1(query, "token"), q1(query, "window", "max"), start, end, since=pm.num(q1(query, "since")))
-    if path == "/api/book":
-        # 1.36 (UI Lab 6, D2): the order book of one outcome for the depth chart and the price ladder of the ticket
-        bk = books.get(q1(query, "token"), watch_ttl=60)
-        return {"token": bk["token"], "asks": bk["asks"][:15], "bids": bk["bids"][:15], "tick": bk.get("tick"), "at": bk.get("at")}
-    if path == "/api/holders":
-        return pm.holders(db, q1(query, "condition"))
-    if path == "/api/event-trades":
-        res = pm.trades(db, event_id=re.sub(r"\D", "", q1(query, "event_id"))[:20], side=q1(query, "side"),
-                        cursor=q1(query, "cursor"), limit=25)
-        res["data"]["rows"] = trade_rows(db, res["data"]["rows"])
-        return res
-    if path == "/api/news":
-        return news.for_event(db, q1(query, "title")[:300])
-    if path.startswith("/api/search"):
-        return search_get(db, path, query, user)
-    if path == "/api/tags":
-        data = json.loads(svc.get(db, "tags", '{"rows": [], "events": 0, "at": null}'))
-        phrase = q1(query, "q").strip().lower()
-        rows = [r for r in data["rows"] if not phrase or phrase in r["label"].lower() or phrase in r["slug"]]
-        if phrase and len(rows) < 5:
-            try:
-                found = pm.search(db, phrase)["data"]["tags"]
-                known = {r["slug"] for r in rows}
-                rows += [{"slug": t["slug"], "label": t["label"], "count": None} for t in found if t["slug"] not in known]
-            except (pm.UpstreamError, LookupError, ValueError):
-                pass
-        return {"rows": rows, "events": data["events"], "at": data["at"]}
-    if path == "/api/traders":
-        return traders.listing(db, {k: v[0] for k, v in query.items()})
-    if path == "/api/hot":
-        return traders.hot(db, 10)
-    if path == "/api/trader":
-        return trader_view(db, q1(query, "wallet"))
-    if path == "/api/trader/brief":
-        return traders.brief(db, q1(query, "wallet"))
-    if path == "/api/trader/pnl":
-        window = q1(query, "window", "max")
-        interval = {"7d": "1w", "1m": "1m"}.get(window, "max")
-        fidelity = "1h" if window == "7d" else "1d"
-        return pm.user_pnl(db, q1(query, "wallet"), interval=interval, fidelity=fidelity)
-    if path == "/api/trader/positions":
-        return trader_positions(db, query)
-    if path == "/api/trader/trades":
-        res = pm.trades(db, user=q1(query, "wallet"), side=q1(query, "side"), cursor=q1(query, "cursor"), limit=25)
-        return res
-    if path == "/api/trader/categories":
-        wallet = pm.address(q1(query, "wallet"))
-        data = traders.categories(db, wallet)
-        if not data["detail_ready"] or time.time() - (data["detail_at"] or 0) > 86400:
-            db.execute("INSERT OR IGNORE INTO wallet_category_requests(wallet, at) VALUES(?,?)", (wallet, time.time()))
-        return data
-    if path == "/api/status":
-        return {"version": VERSION,
-                "wallets": db.execute("SELECT COUNT(*), SUM(stats_at IS NOT NULL) FROM wallets").fetchone()[:],
-                "jobs": {k: v for w in WORKERS for k, v in w.errors.items()},
-                "trades_stream": stream.status(), "books_stream": books.status(), "copy_delay": copy_delay(db),
-                "network": dict(net.STATS), "routes": net.top_routes(), "live_clients": bus.listeners(),
-                "cache": pm.cache_status(), "search": search.status(db)}
-    # ------------------------------------------------ personal
-    if path == "/api/accounts/summary":
-        return account_summaries(db, need(user)["id"])
-    if path == "/api/first-steps":
-        return autopilot.first_steps(db, need(user)["id"])
-    if path == "/api/me":
-        user = need(user)
-        acc = trading.main_account(db, user["id"])
-        return {"account": trading.summary(db, user["id"], acc["id"]), "profiles": copytrade.profiles(db, user["id"])}
-    if path.startswith("/api/account"):
-        user = need(user)
-        aid = q1(query, "id") or trading.main_account(db, user["id"])["id"]
-        if path == "/api/account":
-            return trading.summary(db, user["id"], aid)
-        if path == "/api/account/history":
-            return trading.history(db, user["id"], aid, q1(query, "window", "1w"))
-        if path == "/api/account/positions":
-            trading.owned_account(db, user["id"], aid)
-            return trading.position_rows(db, int(aid), q1(query, "status", "open"))
-        if path == "/api/account/orders":
-            return trading.orders(db, user["id"], aid, q1(query, "status", "open"))
-        if path == "/api/account/activity":
-            return trading.activity(db, user["id"], aid)
-    if path == "/api/copy/profiles":
-        return copytrade.profiles(db, need(user)["id"])
-    if path == "/api/copy/trades":
-        return copytrade.listing(db, need(user)["id"], q1(query, "account"))
-    if path == "/api/copy/trade":
-        return copytrade.get(db, need(user)["id"], q1(query, "id"))
-    if path == "/api/copy/events":
-        return copytrade.events(db, need(user)["id"], q1(query, "account"), q1(query, "status"))
-    if path.startswith("/api/autopilot"):
-        return autopilot_get(db, path, query, need(user)["id"])
-    if path == "/api/watchlist":
-        return watchlist.listing(db, need(user)["id"])
-    if path == "/api/push/key":
-        return {"key": push.public_key(db)}
-    if path == "/api/push/latest":
-        return push.latest(db, need(user)["id"])
-    if path == "/api/notifications":
-        res = notify.listing(db, need(user)["id"])
-        if res.get("digest"):
-            res["digest"]["result"] = autopilot.result_since(db, user["id"], res["digest"]["since"])
-        return res
-    raise HttpError(404, "Нет такого запроса")
-
-
 def user_message(exc):
     """Our own errors are written in Russian for the person; Python's own (int('x'), a None) are not shown as they are."""
     text = str(exc)
@@ -373,49 +198,6 @@ def user_message(exc):
         return text
     LOG.info("bad request data: %s", text)
     return "Некорректные данные в запросе"
-
-
-def autopilot_get(db, path, query, uid):
-    if path == "/api/autopilot":
-        svc.put(db, "scout:wanted", "1")
-        return autopilot.overview(db, uid)
-    if path == "/api/autopilot/candidates":
-        s = autopilot.settings(db, uid)
-        states = {r[0]: r[1] for r in db.execute("SELECT wallet, state FROM ap_players WHERE user_id=?", (uid,))}
-        rows = scout.candidates(db, s)
-        phrase = q1(query, "q").strip().lower()
-        if phrase:
-            rows = [r for r in rows if phrase in (r["name"] or "").lower() or phrase in r["wallet"]]
-        if q1(query, "passed") == "1":
-            rows = [r for r in rows if r["passed"]]
-        for r in rows:
-            r["state"] = states.get(r["wallet"])
-        return {"rows": rows[:500], "total": len(rows), "scout": scout.status(db)}
-    if path == "/api/autopilot/player":
-        return autopilot.player(db, uid, q1(query, "wallet"))
-    if path == "/api/autopilot/summary":
-        return autopilot.summary(db, uid)
-    if path == "/api/autopilot/bets":
-        return autopilot.bets(db, uid, q1(query, "status"), q1(query, "wallet"))
-    if path == "/api/autopilot/log":
-        return autopilot.log_rows(db, uid)
-    if path == "/api/autopilot/decisions":
-        wallet = q1(query, "wallet")
-        limit = max(1, min(200, int(q1(query, "limit") or 100)))
-        sql, params = "SELECT * FROM ap_decisions WHERE user_id=?", [uid]
-        if wallet:
-            sql += " AND wallet=?"
-            params.append(pm.address(wallet))
-        rows = store.rows(db.execute(sql + " ORDER BY id DESC LIMIT ?", (*params, limit)))
-        for row in rows:
-            row["snapshot"] = json.loads(row["snapshot"])
-        return rows
-    if path == "/api/autopilot/events":
-        aid = autopilot.account_id(db, uid)
-        return copytrade.events(db, uid, aid, q1(query, "status")) if aid else []
-    if path == "/api/autopilot/backtest":
-        return {"result": autopilot.backtest_result(db, uid)}
-    raise HttpError(404, "Нет такого запроса")
 
 
 def admin_health(db):
@@ -446,104 +228,685 @@ def admin_health(db):
                                                "reports": db.execute("SELECT COALESCE(SUM(count),0) FROM csp_reports").fetchone()[0]}}
 
 
-def post_routes(db, path, body, user, handler):
-    if path == "/api/rum":
-        return rum.record(db, body)
-    if path == "/api/auth/setup":
-        handler.new_session = auth.setup(db, body)
-        return {"ok": True}
-    if path == "/api/auth/login":
-        handler.new_session = auth.login(db, body, handler.client_address[0])
-        return {"ok": True}
-    if path == "/api/auth/register":
-        handler.new_session = accounts.register(db, body)
-        return {"ok": True}
-    if path.startswith("/api/admin/"):
+# ---------------------------------------------------------------- route registry (1.38)
+# Every /api route is one entry: method, path, who may call it and a line about what it does. The handler looks
+# the request up here instead of walking a chain of conditions: the list of routes is known (GET /api/routes),
+# a known path with another method answers 405, and each route is timed in /metrics under its own name.
+
+class Call:
+    """What a route function gets: the database, the query or JSON body, the person (may be None) and the handler."""
+    __slots__ = ("db", "query", "body", "user", "handler")
+
+    def __init__(self, db, query, body, user, handler):
+        self.db, self.query, self.body, self.user, self.handler = db, query, body, user, handler
+
+    def q(self, key, default=""):
+        return q1(self.query, key, default)
+
+    @property
+    def uid(self):
+        return need(self.user)["id"]
+
+
+class Route:
+    __slots__ = ("method", "path", "access", "doc", "fn")
+
+    def __init__(self, method, path, access, doc, fn):
+        self.method, self.path, self.access, self.doc, self.fn = method, path, access, doc, fn
+
+
+ROUTES = {}
+ACCESS = ("public", "user", "admin")
+
+
+def api(method, path, access="public", doc=""):
+    """Register a route; access: public (no sign-in), user (signed in), admin (signed-in administrator)."""
+    assert access in ACCESS and path.startswith("/api/")
+
+    def add(fn):
+        key = (method, path)
+        if key in ROUTES:
+            raise ValueError(f"маршрут {method} {path} уже есть")
+        ROUTES[key] = Route(method, path, access, doc or (fn.__doc__ or "").strip().split("\n")[0], fn)
+        return fn
+    return add
+
+
+def call_route(db, method, path, query, body, user, handler):
+    r = ROUTES.get(("GET" if method == "HEAD" else method, path))
+    if r is None:
+        if any(p == path for _, p in ROUTES):
+            handler.allow = ", ".join(sorted(m for m, p in ROUTES if p == path))
+            raise HttpError(405, "Этот адрес так не вызывается")
+        raise HttpError(404, "Нет такого запроса" if method != "POST" else "Нет такого действия")
+    if r.access != "public":
         uid = need(user)["id"]
-        if path == "/api/admin/invite":
-            return accounts.create_invite(db, uid, body.get("note"), body.get("days") or accounts.INVITE_DAYS)
-        if path == "/api/admin/invite/revoke":
-            return accounts.revoke_invite(db, uid, body.get("id"))
-        if path == "/api/admin/user/block":
-            return accounts.set_blocked(db, uid, body.get("id"), bool(body.get("blocked")))
-        if path == "/api/admin/user/delete":
-            return accounts.delete_user(db, uid, body.get("id"))
-    if path == "/api/auth/logout":
-        auth.logout(db, handler.session_token)
-        handler.new_session = ""
-        return {"ok": True}
-    user = need(user)
-    uid = user["id"]
-    if path == "/api/auth/password":
-        handler.new_session = auth.change_password(db, uid, body)
-        return {"ok": True}
-    if path == "/api/account/deposit":
-        return trading.deposit(db, uid, body.get("id") or trading.main_account(db, uid)["id"], body.get("amount"))
-    if path == "/api/account/withdraw":
-        return trading.withdraw(db, uid, body.get("id") or trading.main_account(db, uid)["id"], body.get("amount"))
-    if path == "/api/account/transfer":
-        return trading.transfer_from_main(db, uid, body.get("id"), body.get("amount"))
-    if path == "/api/quote":
-        return trading.quote(db, uid, body)
-    if path == "/api/order":
-        return trading.place(db, uid, body)
-    if path == "/api/order/cancel":
-        return trading.cancel(db, uid, body.get("id"))
-    if path == "/api/copy/profile":
-        return copytrade.create_profile(db, uid, body.get("name"))
-    if path == "/api/copy/profile/rename":
-        return copytrade.rename_profile(db, uid, body.get("id"), body.get("name"))
-    if path == "/api/copy/profile/pause":
-        return copytrade.pause_profile(db, uid, body.get("id"), body.get("paused"))
-    if path == "/api/copy/profile/delete":
-        return copytrade.delete_profile(db, uid, body.get("id"))
-    if path == "/api/copy/trade":
-        return copytrade.create(db, uid, body.get("account"), body)
-    if path == "/api/copy/trade/update":
-        return copytrade.update(db, uid, body.get("id"), body)
-    if path == "/api/copy/trade/pause":
-        return copytrade.set_paused(db, uid, body.get("id"), body.get("paused"))
-    if path == "/api/copy/trade/delete":
-        return copytrade.remove(db, uid, body.get("id"))
-    if path == "/api/autopilot/enable":
-        budget = pm.num(body.get("budget"))
-        return autopilot.enable(db, uid, bool(body.get("on")), budget if budget and budget > 0 else None)
-    if path == "/api/autopilot/settings":
-        return autopilot.update_settings(db, uid, body)
-    if path == "/api/autopilot/risk/reset":
-        wallet = pm.address(body["wallet"]) if body.get("wallet") else None
-        return autopilot.reset_risk(db, uid, wallet=wallet)
-    if path == "/api/autopilot/action":
-        return autopilot.action(db, uid, body.get("wallet"), body.get("action"))
-    if path == "/api/autopilot/backtest":
-        return {"result": autopilot.run_backtest(db, uid)}
-    if path == "/api/autopilot/review":
-        svc.ap_set(db, uid, review_now=1)
-        return {"ok": True}
-    if path == "/api/watchlist":
-        return watchlist.toggle(db, uid, body)
-    if path == "/api/search/visit":
-        return search.visit(db, uid, body)
-    if path == "/api/search/saved":
-        return search.save(db, uid, body)
-    if path == "/api/search/saved/update":
-        return search.update_saved(db, uid, body)
-    if path == "/api/search/saved/delete":
-        return search.delete_saved(db, uid, body.get("id"))
-    if path == "/api/search/recent/clear":
-        return search.clear_history(db, uid)
-    if path == "/api/search/recent/forget":
-        return search.forget(db, uid, body.get("kind"), body.get("value"))
-    if path == "/api/notifications/read":
-        return notify.mark_read(db, uid)
-    if path == "/api/notifications/hide":
-        return notify.hide(db, uid, body.get("id"))
-    if path == "/api/push/subscribe":
-        host = handler.headers.get("Host") or ""
-        return push.subscribe(db, uid, body.get("endpoint"), handler.headers.get("Origin") or (f"https://{host}" if host else ""))
-    if path == "/api/push/unsubscribe":
-        return push.unsubscribe(db, uid, body.get("endpoint"))
-    raise HttpError(404, "Нет такого действия")
+        if r.access == "admin":
+            accounts.require_admin(db, uid)
+    return r.fn(Call(db, query, body, user, handler))
+
+
+def route_list():
+    return [{"method": r.method, "path": r.path, "access": r.access, "doc": r.doc}
+            for r in sorted(ROUTES.values(), key=lambda r: (r.path, r.method))]
+
+
+# ------------------------------------------------ service and access
+
+@api("GET", "/api/health", doc="Сервер отвечает: версия")
+def _(c):
+    return {"ok": True, "version": VERSION}
+
+
+@api("GET", "/api/routes", doc="Список маршрутов API: метод, адрес, кому доступен")
+def _(c):
+    return {"version": VERSION, "routes": route_list()}
+
+
+@api("GET", "/api/session", doc="Кто вошёл, основной счёт и непрочитанные уведомления")
+def _(c):
+    user, db = c.user, c.db
+    if not user:
+        return {"user": None, "setup": not auth.has_users(db)}
+    acc = trading.main_account(db, user["id"])
+    return {"user": user, "setup": False, "account": trading.summary(db, user["id"], acc["id"]),
+            "unread": db.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read=0", (user["id"],)).fetchone()[0]}
+
+
+@api("GET", "/api/auth/invite", doc="Проверить ссылку-приглашение")
+def _(c):
+    return accounts.check_invite(c.db, c.q("token"))
+
+
+@api("POST", "/api/auth/setup", doc="Создать первого пользователя (администратора)")
+def _(c):
+    c.handler.new_session = auth.setup(c.db, c.body)
+    return {"ok": True}
+
+
+@api("POST", "/api/auth/login", doc="Войти")
+def _(c):
+    c.handler.new_session = auth.login(c.db, c.body, c.handler.client_address[0])
+    return {"ok": True}
+
+
+@api("POST", "/api/auth/register", doc="Регистрация по приглашению")
+def _(c):
+    c.handler.new_session = accounts.register(c.db, c.body)
+    return {"ok": True}
+
+
+@api("POST", "/api/auth/logout", doc="Выйти")
+def _(c):
+    auth.logout(c.db, c.handler.session_token)
+    c.handler.new_session = ""
+    return {"ok": True}
+
+
+@api("POST", "/api/auth/password", "user", "Сменить пароль")
+def _(c):
+    c.handler.new_session = auth.change_password(c.db, c.uid, c.body)
+    return {"ok": True}
+
+
+@api("POST", "/api/rum", doc="Замеры скорости из браузера (только числа)")
+def _(c):
+    return rum.record(c.db, c.body)
+
+
+# ------------------------------------------------ administrator
+
+@api("GET", "/api/admin/users", "admin", "Все пользователи")
+def _(c):
+    return accounts.users(c.db, c.uid)
+
+
+@api("GET", "/api/admin/invites", "admin", "Приглашения")
+def _(c):
+    return accounts.invites(c.db, c.uid)
+
+
+@api("POST", "/api/admin/invite", "admin", "Создать приглашение")
+def _(c):
+    return accounts.create_invite(c.db, c.uid, c.body.get("note"), c.body.get("days") or accounts.INVITE_DAYS)
+
+
+@api("POST", "/api/admin/invite/revoke", "admin", "Отозвать приглашение")
+def _(c):
+    return accounts.revoke_invite(c.db, c.uid, c.body.get("id"))
+
+
+@api("POST", "/api/admin/user/block", "admin", "Заблокировать или разблокировать")
+def _(c):
+    return accounts.set_blocked(c.db, c.uid, c.body.get("id"), bool(c.body.get("blocked")))
+
+
+@api("POST", "/api/admin/user/delete", "admin", "Удалить пользователя со всеми данными")
+def _(c):
+    return accounts.delete_user(c.db, c.uid, c.body.get("id"))
+
+
+@api("GET", "/api/admin/money-check", "admin", "Проверка денег (run=1 — запустить сейчас)")
+def _(c):
+    return audit.money_check(c.db) if c.q("run") == "1" else (audit.latest(c.db) or audit.money_check(c.db))
+
+
+@api("GET", "/api/admin/rum", "admin", "Скорость у людей: p75 по страницам")
+def _(c):
+    days = c.q("days", "7")
+    return rum.summary(c.db, int(days) if days.isdigit() else 7)
+
+
+@api("GET", "/api/admin/health", "admin", "Состояние сервиса: поток, копии, задачи, деньги")
+def _(c):
+    return admin_health(c.db)
+
+
+@api("GET", "/api/admin/csp", "admin", "Сообщения браузеров о блокировках CSP")
+def _(c):
+    return security.reports(c.db)
+
+
+@api("GET", "/api/admin/schema", "admin", "Версии схемы базы и выполненные миграции")
+def _(c):
+    return {"version": store.version(c.db), "steps": store.versions(c.db)}
+
+
+@api("GET", "/api/status", doc="Состояние потоков, сети, кэша и поиска")
+def _(c):
+    db = c.db
+    return {"version": VERSION,
+            "wallets": db.execute("SELECT COUNT(*), SUM(stats_at IS NOT NULL) FROM wallets").fetchone()[:],
+            "jobs": {k: v for w in WORKERS for k, v in w.errors.items()},
+            "trades_stream": stream.status(), "books_stream": books.status(), "copy_delay": copy_delay(db),
+            "network": dict(net.STATS), "routes": net.top_routes(), "live_clients": bus.listeners(),
+            "cache": pm.cache_status(), "search": search.status(db)}
+
+
+# ------------------------------------------------ markets and events
+
+@api("GET", "/api/home", doc="Главная: подборки рынков")
+def _(c):
+    return home(c.db)
+
+
+@api("GET", "/api/crypto-round", doc="Криптораунд «вверх или вниз»: цель и история")
+def _(c):
+    return crypto.round_info(c.q("slug"))
+
+
+@api("GET", "/api/markets", doc="Каталог рынков (order, tag, offset)")
+def _(c):
+    offset = c.q("offset", "0")
+    res = pm.catalog(c.db, order=c.q("order", "oi"), tag=c.q("tag"), offset=int(offset) if offset.isdigit() else 0, limit=20)
+    if isinstance(res.get("data"), list):
+        search.note_events(c.db, res["data"])
+    return res
+
+
+@api("GET", "/api/event", doc="Событие по адресу (slug)")
+def _(c):
+    ev = pm.event_by_slug(c.db, c.q("slug"))
+    if isinstance(ev, dict):
+        ev = {**ev, "calibration": scout.calibration_of(c.db)}   # 1.36: «точность цены» next to the price
+    return ev
+
+
+@api("GET", "/api/prices", doc="История цены исхода (token, window, start, end, since)")
+def _(c):
+    start, end = pm.num(c.q("start")), pm.num(c.q("end"))
+    return pm.prices(c.db, c.q("token"), c.q("window", "max"), start, end, since=pm.num(c.q("since")))
+
+
+@api("GET", "/api/book", doc="Стакан исхода: 15 уровней с каждой стороны")
+def _(c):
+    # 1.36 (UI Lab 6, D2): the order book of one outcome for the depth chart and the price ladder of the ticket
+    bk = books.get(c.q("token"), watch_ttl=60)
+    return {"token": bk["token"], "asks": bk["asks"][:15], "bids": bk["bids"][:15], "tick": bk.get("tick"), "at": bk.get("at")}
+
+
+@api("GET", "/api/holders", doc="Крупнейшие держатели рынка")
+def _(c):
+    return pm.holders(c.db, c.q("condition"))
+
+
+@api("GET", "/api/event-trades", doc="Сделки события")
+def _(c):
+    res = pm.trades(c.db, event_id=re.sub(r"\D", "", c.q("event_id"))[:20], side=c.q("side"), cursor=c.q("cursor"), limit=25)
+    res["data"]["rows"] = trade_rows(c.db, res["data"]["rows"])
+    return res
+
+
+@api("GET", "/api/news", doc="Новости по названию события")
+def _(c):
+    return news.for_event(c.db, c.q("title")[:300])
+
+
+@api("GET", "/api/tags", doc="Теги с числом событий (q — поиск)")
+def _(c):
+    db = c.db
+    data = json.loads(svc.get(db, "tags", '{"rows": [], "events": 0, "at": null}'))
+    phrase = c.q("q").strip().lower()
+    rows = [r for r in data["rows"] if not phrase or phrase in r["label"].lower() or phrase in r["slug"]]
+    if phrase and len(rows) < 5:
+        try:
+            found = pm.search(db, phrase)["data"]["tags"]
+            known = {r["slug"] for r in rows}
+            rows += [{"slug": t["slug"], "label": t["label"], "count": None} for t in found if t["slug"] not in known]
+        except (pm.UpstreamError, LookupError, ValueError):
+            pass
+    return {"rows": rows, "events": data["events"], "at": data["at"]}
+
+
+# ------------------------------------------------ search
+
+@api("GET", "/api/search", doc="Быстрый поиск (палитра)")
+def _(c):
+    return search.quick(c.db, c.user["id"] if c.user else None, c.q("q")[:200])
+
+
+@api("GET", "/api/search/full", doc="Полный поиск с условиями")
+def _(c):
+    kind = c.q("kind")
+    kind = kind if kind in {"all", "events", "traders", "trades", "tags", "mine"} else None
+    params = {k: c.q(k)[:40] for k in SEARCH_FACETS if c.q(k)}
+    offset = c.q("offset", "0")
+    res = search.full(c.db, c.user["id"] if c.user else None, c.q("q")[:200], kind, params, limit=50,
+                      offset=int(offset) if offset.isdigit() else 0, record=c.q("record") == "1")
+    if res.get("kind") == "trades":
+        res["rows"] = trade_rows(c.db, res["rows"])
+    return res
+
+
+@api("GET", "/api/search/home", doc="Страница поиска: недавнее и сохранённое")
+def _(c):
+    return search.home(c.db, c.user["id"] if c.user else None)
+
+
+@api("GET", "/api/search/saved", "user", "Сохранённые поиски")
+def _(c):
+    return {"rows": search.saved(c.db, c.uid)}
+
+
+@api("GET", "/api/search/status", doc="Состояние индекса поиска")
+def _(c):
+    return search.status(c.db)
+
+
+@api("POST", "/api/search/visit", "user", "Запомнить открытый результат")
+def _(c):
+    return search.visit(c.db, c.uid, c.body)
+
+
+@api("POST", "/api/search/saved", "user", "Сохранить поиск")
+def _(c):
+    return search.save(c.db, c.uid, c.body)
+
+
+@api("POST", "/api/search/saved/update", "user", "Изменить сохранённый поиск")
+def _(c):
+    return search.update_saved(c.db, c.uid, c.body)
+
+
+@api("POST", "/api/search/saved/delete", "user", "Удалить сохранённый поиск")
+def _(c):
+    return search.delete_saved(c.db, c.uid, c.body.get("id"))
+
+
+@api("POST", "/api/search/recent/clear", "user", "Очистить историю поиска")
+def _(c):
+    return search.clear_history(c.db, c.uid)
+
+
+@api("POST", "/api/search/recent/forget", "user", "Убрать строку из истории поиска")
+def _(c):
+    return search.forget(c.db, c.uid, c.body.get("kind"), c.body.get("value"))
+
+
+# ------------------------------------------------ traders
+
+@api("GET", "/api/traders", doc="Рейтинг трейдеров")
+def _(c):
+    return traders.listing(c.db, {k: v[0] for k, v in c.query.items()})
+
+
+@api("GET", "/api/hot", doc="Лучшие за неделю")
+def _(c):
+    return traders.hot(c.db, 10)
+
+
+@api("GET", "/api/trader", doc="Профиль трейдера")
+def _(c):
+    return trader_view(c.db, c.q("wallet"))
+
+
+@api("GET", "/api/trader/brief", doc="Карточка трейдера при наведении (только из базы)")
+def _(c):
+    return traders.brief(c.db, c.q("wallet"))
+
+
+@api("GET", "/api/trader/pnl", doc="Кривая прибыли трейдера")
+def _(c):
+    window = c.q("window", "max")
+    interval = {"7d": "1w", "1m": "1m"}.get(window, "max")
+    return pm.user_pnl(c.db, c.q("wallet"), interval=interval, fidelity="1h" if window == "7d" else "1d")
+
+
+@api("GET", "/api/trader/positions", doc="Позиции трейдера")
+def _(c):
+    return trader_positions(c.db, c.query)
+
+
+@api("GET", "/api/trader/trades", doc="Сделки трейдера")
+def _(c):
+    return pm.trades(c.db, user=c.q("wallet"), side=c.q("side"), cursor=c.q("cursor"), limit=25)
+
+
+@api("GET", "/api/trader/categories", doc="Категории трейдера (подробности считаются в фоне)")
+def _(c):
+    wallet = pm.address(c.q("wallet"))
+    data = traders.categories(c.db, wallet)
+    if not data["detail_ready"] or time.time() - (data["detail_at"] or 0) > 86400:
+        c.db.execute("INSERT OR IGNORE INTO wallet_category_requests(wallet, at) VALUES(?,?)", (wallet, time.time()))
+    return data
+
+
+# ------------------------------------------------ accounts and orders
+
+def _aid(c):
+    return c.q("id") or trading.main_account(c.db, c.uid)["id"]
+
+
+@api("GET", "/api/accounts/summary", "user", "Сводка всех счетов одним снимком")
+def _(c):
+    return account_summaries(c.db, c.uid)
+
+
+@api("GET", "/api/first-steps", "user", "Первые шаги")
+def _(c):
+    return autopilot.first_steps(c.db, c.uid)
+
+
+@api("GET", "/api/me", "user", "Основной счёт и профили копирования")
+def _(c):
+    acc = trading.main_account(c.db, c.uid)
+    return {"account": trading.summary(c.db, c.uid, acc["id"]), "profiles": copytrade.profiles(c.db, c.uid)}
+
+
+@api("GET", "/api/account", "user", "Счёт (id — по умолчанию основной)")
+def _(c):
+    return trading.summary(c.db, c.uid, _aid(c))
+
+
+@api("GET", "/api/account/history", "user", "Капитал счёта во времени")
+def _(c):
+    return trading.history(c.db, c.uid, _aid(c), c.q("window", "1w"))
+
+
+@api("GET", "/api/account/positions", "user", "Позиции счёта (status=open|closed)")
+def _(c):
+    aid = _aid(c)
+    trading.owned_account(c.db, c.uid, aid)
+    return trading.position_rows(c.db, int(aid), c.q("status", "open"))
+
+
+@api("GET", "/api/account/orders", "user", "Заявки счёта")
+def _(c):
+    return trading.orders(c.db, c.uid, _aid(c), c.q("status", "open"))
+
+
+@api("GET", "/api/account/activity", "user", "Движение денег по счёту")
+def _(c):
+    return trading.activity(c.db, c.uid, _aid(c))
+
+
+@api("POST", "/api/account/deposit", "user", "Пополнить виртуальный счёт")
+def _(c):
+    return trading.deposit(c.db, c.uid, c.body.get("id") or trading.main_account(c.db, c.uid)["id"], c.body.get("amount"))
+
+
+@api("POST", "/api/account/withdraw", "user", "Вывести со счёта")
+def _(c):
+    return trading.withdraw(c.db, c.uid, c.body.get("id") or trading.main_account(c.db, c.uid)["id"], c.body.get("amount"))
+
+
+@api("POST", "/api/account/transfer", "user", "Перевести с основного счёта в профиль")
+def _(c):
+    return trading.transfer_from_main(c.db, c.uid, c.body.get("id"), c.body.get("amount"))
+
+
+@api("POST", "/api/quote", "user", "Предпросмотр заявки")
+def _(c):
+    return trading.quote(c.db, c.uid, c.body)
+
+
+@api("POST", "/api/order", "user", "Разместить заявку")
+def _(c):
+    return trading.place(c.db, c.uid, c.body)
+
+
+@api("POST", "/api/order/cancel", "user", "Отменить заявку")
+def _(c):
+    return trading.cancel(c.db, c.uid, c.body.get("id"))
+
+
+# ------------------------------------------------ copy trading
+
+@api("GET", "/api/copy/profiles", "user", "Профили копирования")
+def _(c):
+    return copytrade.profiles(c.db, c.uid)
+
+
+@api("GET", "/api/copy/trades", "user", "Кого копирует профиль")
+def _(c):
+    return copytrade.listing(c.db, c.uid, c.q("account"))
+
+
+@api("GET", "/api/copy/trade", "user", "Одно копирование")
+def _(c):
+    return copytrade.get(c.db, c.uid, c.q("id"))
+
+
+@api("GET", "/api/copy/events", "user", "Журнал копий")
+def _(c):
+    return copytrade.events(c.db, c.uid, c.q("account"), c.q("status"))
+
+
+@api("POST", "/api/copy/profile", "user", "Создать профиль копирования")
+def _(c):
+    return copytrade.create_profile(c.db, c.uid, c.body.get("name"))
+
+
+@api("POST", "/api/copy/profile/rename", "user", "Переименовать профиль")
+def _(c):
+    return copytrade.rename_profile(c.db, c.uid, c.body.get("id"), c.body.get("name"))
+
+
+@api("POST", "/api/copy/profile/pause", "user", "Пауза профиля")
+def _(c):
+    return copytrade.pause_profile(c.db, c.uid, c.body.get("id"), c.body.get("paused"))
+
+
+@api("POST", "/api/copy/profile/delete", "user", "Удалить профиль")
+def _(c):
+    return copytrade.delete_profile(c.db, c.uid, c.body.get("id"))
+
+
+@api("POST", "/api/copy/trade", "user", "Начать копировать трейдера")
+def _(c):
+    return copytrade.create(c.db, c.uid, c.body.get("account"), c.body)
+
+
+@api("POST", "/api/copy/trade/update", "user", "Изменить условия копирования")
+def _(c):
+    return copytrade.update(c.db, c.uid, c.body.get("id"), c.body)
+
+
+@api("POST", "/api/copy/trade/pause", "user", "Пауза копирования")
+def _(c):
+    return copytrade.set_paused(c.db, c.uid, c.body.get("id"), c.body.get("paused"))
+
+
+@api("POST", "/api/copy/trade/delete", "user", "Перестать копировать")
+def _(c):
+    return copytrade.remove(c.db, c.uid, c.body.get("id"))
+
+
+# ------------------------------------------------ autopilot
+
+@api("GET", "/api/autopilot", "user", "Обзор автопилота (заодно включает поиск игроков)")
+def _(c):
+    svc.put(c.db, "scout:wanted", "1")
+    return autopilot.overview(c.db, c.uid)
+
+
+@api("GET", "/api/autopilot/candidates", "user", "Кандидаты в состав (q, passed=1)")
+def _(c):
+    db, uid = c.db, c.uid
+    s = autopilot.settings(db, uid)
+    states = {r[0]: r[1] for r in db.execute("SELECT wallet, state FROM ap_players WHERE user_id=?", (uid,))}
+    rows = scout.candidates(db, s)
+    phrase = c.q("q").strip().lower()
+    if phrase:
+        rows = [r for r in rows if phrase in (r["name"] or "").lower() or phrase in r["wallet"]]
+    if c.q("passed") == "1":
+        rows = [r for r in rows if r["passed"]]
+    for r in rows:
+        r["state"] = states.get(r["wallet"])
+    return {"rows": rows[:500], "total": len(rows), "scout": scout.status(db)}
+
+
+@api("GET", "/api/autopilot/player", "user", "Игрок автопилота")
+def _(c):
+    return autopilot.player(c.db, c.uid, c.q("wallet"))
+
+
+@api("GET", "/api/autopilot/summary", "user", "Итог автопилота по периодам")
+def _(c):
+    return autopilot.summary(c.db, c.uid)
+
+
+@api("GET", "/api/autopilot/bets", "user", "Ставки автопилота")
+def _(c):
+    return autopilot.bets(c.db, c.uid, c.q("status"), c.q("wallet"))
+
+
+@api("GET", "/api/autopilot/log", "user", "Журнал автопилота")
+def _(c):
+    return autopilot.log_rows(c.db, c.uid)
+
+
+@api("GET", "/api/autopilot/decisions", "user", "Решения политики автопилота (wallet, limit)")
+def _(c):
+    wallet = c.q("wallet")
+    limit = c.q("limit")
+    limit = max(1, min(200, int(limit) if limit.isdigit() else 100))
+    sql, params = "SELECT * FROM ap_decisions WHERE user_id=?", [c.uid]
+    if wallet:
+        sql += " AND wallet=?"
+        params.append(pm.address(wallet))
+    rows = store.rows(c.db.execute(sql + " ORDER BY id DESC LIMIT ?", (*params, limit)))
+    for row in rows:
+        row["snapshot"] = json.loads(row["snapshot"])
+    return rows
+
+
+@api("GET", "/api/autopilot/events", "user", "Журнал копий автопилота")
+def _(c):
+    aid = autopilot.account_id(c.db, c.uid)
+    return copytrade.events(c.db, c.uid, aid, c.q("status")) if aid else []
+
+
+@api("GET", "/api/autopilot/backtest", "user", "Последняя проверка на истории")
+def _(c):
+    return {"result": autopilot.backtest_result(c.db, c.uid)}
+
+
+@api("POST", "/api/autopilot/enable", "user", "Включить или выключить автопилот (budget — перевести)")
+def _(c):
+    budget = pm.num(c.body.get("budget"))
+    return autopilot.enable(c.db, c.uid, bool(c.body.get("on")), budget if budget and budget > 0 else None)
+
+
+@api("POST", "/api/autopilot/settings", "user", "Настройки автопилота")
+def _(c):
+    return autopilot.update_settings(c.db, c.uid, c.body)
+
+
+@api("POST", "/api/autopilot/risk/reset", "user", "Сбросить защиту (портфеля или игрока)")
+def _(c):
+    wallet = pm.address(c.body["wallet"]) if c.body.get("wallet") else None
+    return autopilot.reset_risk(c.db, c.uid, wallet=wallet)
+
+
+@api("POST", "/api/autopilot/action", "user", "Действие с игроком (закрепить, убрать, …)")
+def _(c):
+    return autopilot.action(c.db, c.uid, c.body.get("wallet"), c.body.get("action"))
+
+
+@api("POST", "/api/autopilot/backtest", "user", "Запустить проверку на истории")
+def _(c):
+    return {"result": autopilot.run_backtest(c.db, c.uid)}
+
+
+@api("POST", "/api/autopilot/review", "user", "Пересмотреть состав сейчас")
+def _(c):
+    svc.ap_set(c.db, c.uid, review_now=1)
+    return {"ok": True}
+
+
+# ------------------------------------------------ watchlist, notifications, push
+
+@api("GET", "/api/watchlist", "user", "Избранное")
+def _(c):
+    return watchlist.listing(c.db, c.uid)
+
+
+@api("POST", "/api/watchlist", "user", "Добавить или убрать из избранного")
+def _(c):
+    return watchlist.toggle(c.db, c.uid, c.body)
+
+
+@api("GET", "/api/notifications", "user", "Уведомления и «пока вас не было»")
+def _(c):
+    res = notify.listing(c.db, c.uid)
+    if res.get("digest"):
+        res["digest"]["result"] = autopilot.result_since(c.db, c.uid, res["digest"]["since"])
+    return res
+
+
+@api("POST", "/api/notifications/read", "user", "Отметить прочитанными")
+def _(c):
+    return notify.mark_read(c.db, c.uid)
+
+
+@api("POST", "/api/notifications/hide", "user", "Убрать уведомление")
+def _(c):
+    return notify.hide(c.db, c.uid, c.body.get("id"))
+
+
+@api("GET", "/api/push/key", doc="Открытый ключ пушей сайта")
+def _(c):
+    return {"key": push.public_key(c.db)}
+
+
+@api("GET", "/api/push/latest", "user", "Что показать в пуше")
+def _(c):
+    return push.latest(c.db, c.uid)
+
+
+@api("POST", "/api/push/subscribe", "user", "Подписать браузер на пуши")
+def _(c):
+    host = c.handler.headers.get("Host") or ""
+    return push.subscribe(c.db, c.uid, c.body.get("endpoint"), c.handler.headers.get("Origin") or (f"https://{host}" if host else ""))
+
+
+@api("POST", "/api/push/unsubscribe", "user", "Отписать браузер от пушей")
+def _(c):
+    return push.unsubscribe(c.db, c.uid, c.body.get("endpoint"))
+
+
+del _
 
 
 # ---------------------------------------------------------------- HTTP
@@ -643,6 +1006,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def json(self, status, obj):
         extra = [("Cache-Control", "no-store")]
+        if status == 405 and getattr(self, "allow", None):
+            extra.append(("Allow", self.allow))
         if getattr(self, "request_started", None) is not None:
             extra.append(("Server-Timing", f"app;dur={(time.perf_counter() - self.request_started) * 1000:.1f}"))
         self.send(status, json.dumps(obj, ensure_ascii=False, allow_nan=False, default=str).encode(),
@@ -661,6 +1026,7 @@ class Handler(BaseHTTPRequestHandler):
         self.request_started = time.perf_counter()
         self.new_session = None
         self.status_sent = 0
+        self.allow = None
         path = ""
         try:
             path = unquote(urlsplit(self.path).path)
@@ -813,9 +1179,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise HttpError(400, "Запрос не читается: ожидается JSON") from None
                 if not isinstance(body, dict):
                     raise HttpError(400, "Ожидается объект JSON")
-                result = post_routes(db, path, body, user, self)
+                result = call_route(db, "POST", path, query, body, user, self)
             else:
-                result = get_routes(db, path, query, user)
+                result = call_route(db, self.command, path, query, {}, user, self)
             self.json(200, result)
         except HttpError as exc:
             self.json(exc.status, {"error": str(exc)})

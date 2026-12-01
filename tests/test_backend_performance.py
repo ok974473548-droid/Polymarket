@@ -275,12 +275,12 @@ class CrawlProgressTests(DatabaseTest):
 class AccountsSummaryTests(Base):
     def test_authentication_is_required(self):
         with self.assertRaises(app.HttpError) as error:
-            app.get_routes(self.db, "/api/accounts/summary", {}, None)
+            app.call_route(self.db, "GET", "/api/accounts/summary", {}, {}, None, None)
         self.assertEqual(error.exception.status, 401)
 
     def test_summary_is_read_only_and_does_not_initialize_autopilot(self):
         before = self.db.total_changes
-        result = app.get_routes(self.db, "/api/accounts/summary", {}, {"id": self.uid})
+        result = app.call_route(self.db, "GET", "/api/accounts/summary", {}, {}, {"id": self.uid}, None)
         self.assertEqual(result, {"accounts": [trading.summary(self.db, self.uid, self.acc["id"])],
                                   "autopilot_account_id": None})
         self.assertEqual(self.db.total_changes, before)
@@ -300,7 +300,7 @@ class AccountsSummaryTests(Base):
         before = self.db.total_changes
         with patch.object(autopilot, "overview", side_effect=AssertionError("no roster needed")), \
              patch.object(pm, "fetch", side_effect=AssertionError("no upstream calls")):
-            result = app.get_routes(self.db, "/api/accounts/summary", {"id": [str(foreign["id"])]}, {"id": self.uid})
+            result = app.call_route(self.db, "GET", "/api/accounts/summary", {"id": [str(foreign["id"])]}, {}, {"id": self.uid}, None)
         self.assertEqual(result["accounts"], expected)
         self.assertEqual(result["autopilot_account_id"], auto)
         self.assertEqual(len({account["id"] for account in result["accounts"]}), 3)
@@ -319,7 +319,7 @@ class AccountsSummaryTests(Base):
     def test_activity_rows_have_unique_stable_ids_for_background_updates(self):
         trading.deposit(self.db, self.uid, self.acc["id"], 25)
         trading.deposit(self.db, self.uid, self.acc["id"], 25)
-        result = app.get_routes(self.db, "/api/account/activity", {"id": [str(self.acc["id"])]}, {"id": self.uid})
+        result = app.call_route(self.db, "GET", "/api/account/activity", {"id": [str(self.acc["id"])]}, {}, {"id": self.uid}, None)
         ids = [row["id"] for row in result]
         self.assertGreaterEqual(len(ids), 3)
         self.assertEqual(ids, sorted(set(ids), reverse=True))

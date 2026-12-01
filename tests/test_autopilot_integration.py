@@ -125,10 +125,10 @@ class DecisionHistoryTests(Base):
         self.record(self.uid, wallet, 123)
         self.record(other, wallet, 999)
         self.record(self.uid, "0x" + "56" * 20, 456)
-        rows = app.autopilot_get(self.db, "/api/autopilot/decisions", {"wallet": [wallet]}, self.uid)
+        rows = app.call_route(self.db, "GET", "/api/autopilot/decisions", {"wallet": [wallet]}, {}, {"id": self.uid}, None)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["snapshot"], {"pnl": 123})
-        rows = app.autopilot_get(self.db, "/api/autopilot/decisions", {"limit": ["1"]}, self.uid)
+        rows = app.call_route(self.db, "GET", "/api/autopilot/decisions", {"limit": ["1"]}, {}, {"id": self.uid}, None)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["snapshot"], {"pnl": 456})
 
