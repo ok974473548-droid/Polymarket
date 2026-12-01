@@ -21,6 +21,7 @@ from . import notify
 from . import packs
 from . import polymarket as pm
 from . import scout
+from . import state as apstate
 from . import trading
 
 DAY = 86400
@@ -121,7 +122,7 @@ LOG_KINDS = {"enable", "disable", "bench", "promote", "bootstrap", "pass", "fail
 # ---------------------------------------------------------------- settings and account
 
 def settings(db, uid):
-    raw = json.loads(store.kv_get(db, f"ap:{uid}:settings", "{}") or "{}")
+    raw = json.loads(apstate.ap_get(db, uid, "settings", "{}") or "{}")
     out = {**SETTINGS, **{k: v for k, v in raw.items() if k in SETTINGS}}
     out["enabled"] = bool(raw.get("enabled"))
     return out
@@ -129,7 +130,7 @@ def settings(db, uid):
 
 def _save_settings(db, uid, s):
     s["policy_version"] = policy.VERSION
-    store.kv_set(db, f"ap:{uid}:settings", json.dumps(s))
+    apstate.ap_set(db, uid, settings=json.dumps(s))
 
 
 def update_settings(db, uid, body):
@@ -170,12 +171,12 @@ def update_settings(db, uid, body):
     if changed:
         log(db, uid, "settings", "", "Настройки изменены" if changed != ["reset"] else "Настройки сброшены по умолчанию")
         policy.record_decision(db, uid, "settings", "Изменены параметры политики", {"changed": changed, "settings": s}, now=time.time())
-        store.kv_set(db, f"ap:{uid}:review_now", "1")
+        apstate.ap_set(db, uid, review_now=1)
     return s
 
 
 def account_id(db, uid):
-    v = store.kv_get(db, f"ap:{uid}:account", "")
+    v = apstate.ap_get(db, uid, "account_id")
     if not v:
         return None
     row = db.execute("SELECT id FROM accounts WHERE id=? AND user_id=?", (int(v), uid)).fetchone()
@@ -189,13 +190,13 @@ def ensure_account(db, uid):
     with store.tx(db):
         cur = db.execute("INSERT INTO accounts(user_id, kind, name, balance, paused, created) VALUES(?,?,?,0,1,?)",
                          (uid, "copy", "Автопилот", time.time()))
-    store.kv_set(db, f"ap:{uid}:account", str(cur.lastrowid))
+    apstate.ap_set(db, uid, account_id=cur.lastrowid)
     return cur.lastrowid
 
 
 def enable(db, uid, on, budget=None):
     aid = ensure_account(db, uid)
-    store.kv_set(db, "scout:wanted", "1")
+    apstate.put(db, "scout:wanted", "1")
     if budget:
         trading.transfer_from_main(db, uid, aid, budget)
     s = settings(db, uid)
@@ -203,7 +204,7 @@ def enable(db, uid, on, budget=None):
     _save_settings(db, uid, s)
     db.execute("UPDATE accounts SET paused=? WHERE id=?", (0 if on else 1, aid))
     log(db, uid, "enable" if on else "disable", "", "Автопилот включён" if on else "Автопилот выключен: новые копии не делаются")
-    store.kv_set(db, f"ap:{uid}:review_now", "1")
+    apstate.ap_set(db, uid, review_now=1)
     return overview(db, uid)
 
 
@@ -265,11 +266,11 @@ def player_share(db, uid, s, total):
 
 
 def _portfolio_key(uid):
-    return f"ap:{uid}:risk:portfolio"
+    return ("portfolio", uid)
 
 
 def _player_key(uid, wallet):
-    return f"ap:{uid}:risk:player:{wallet}"
+    return ("player", uid, wallet)
 
 
 def _risk_display_state(state):
@@ -293,9 +294,7 @@ def _valuation_complete(db, aid, now):
 def _trial_budget(db, uid, aid, total, s):
     # Episodes remain trial allocations after a player leaves the roster; their open exposure
     # must not disappear from the shared cap when another candidate replaces them.
-    ids = [r[0] for r in db.execute("""SELECT c.id FROM copy_trades c JOIN kv k ON k.key=? || c.id
-                                     WHERE c.account_id=? AND c.autopilot=1 AND k.value='1'""",
-                                  (f"ap:{uid}:trial:", aid))]
+    ids = [r[0] for r in db.execute("""SELECT id FROM copy_trades WHERE account_id=? AND autopilot=1 AND ap_trial=1""", (aid,))]
     used = 0.0
     if ids:
         marks = ",".join("?" for _ in ids)
@@ -364,10 +363,8 @@ def _player_risk(db, uid, p, s, total, now, reset=False):
                                     "settings": s, "analysis": m.get("analysis"), "verdict": verdict},
                                    wallet=p["wallet"], copy_trade_id=p.get("copy_trade_id"), now=now)
     if p.get("copy_trade_id"):
-        trial_key = f"ap:{uid}:trial:{p['copy_trade_id']}"
-        trial_value = "1" if state["trial"] else "0"
-        if store.kv_get(db, trial_key, "") != trial_value:
-            store.kv_set(db, trial_key, trial_value)
+        db.execute("UPDATE copy_trades SET ap_trial=? WHERE id=? AND ap_trial IS NOT ?",
+                   (int(bool(state["trial"])), p["copy_trade_id"], int(bool(state["trial"]))))
     return state
 
 
@@ -380,11 +377,11 @@ def check_risk(db, uid, now=None):
     lock = trading.account_lock(aid) if hasattr(trading, "account_lock") else nullcontext()
     visible_change = False
     with lock, (nullcontext() if db.in_transaction else store.tx(db)):
-        raw = json.loads(store.kv_get(db, f"ap:{uid}:settings", "{}") or "{}")
+        raw = json.loads(apstate.ap_get(db, uid, "settings", "{}") or "{}")
         if raw.get("policy_version", 0) < policy.VERSION:
             _save_settings(db, uid, s)
-        if not store.kv_get(db, f"ap:{uid}:policy_started", ""):
-            store.kv_set(db, f"ap:{uid}:policy_started", str(now))
+        if not apstate.ap_get(db, uid, "policy_started"):
+            apstate.ap_set(db, uid, policy_started=now)
         eq = _equity(db, aid)
         old = policy.load(db, _portfolio_key(uid))
         state = policy.portfolio(old, equity=eq["total"], net_flows=_net_flows(db, aid),
@@ -415,9 +412,9 @@ def check_risk(db, uid, now=None):
         if trial["used"] > trial["budget"] + EPS:
             # A lower balance or a new cap can make old reservations too large. Existing
             # positions stay; withdraw waiting trial buys so they cannot exceed the new cap.
-            for order in store.rows(db.execute("""SELECT o.* FROM orders o JOIN kv k ON k.key=? || o.copy_trade_id
-                                                   WHERE o.account_id=? AND o.side='buy' AND o.status='open' AND k.value='1'""",
-                                                (f"ap:{uid}:trial:", aid))):
+            for order in store.rows(db.execute("""SELECT o.* FROM orders o JOIN copy_trades c ON c.id=o.copy_trade_id
+                                                   WHERE o.account_id=? AND o.side='buy' AND o.status='open' AND c.ap_trial=1""",
+                                                (aid,))):
                 trading._release(db, order, "Общий бюджет испытания занят", "cancelled")
         result = risk_snapshot(db, uid)
     # Every production caller observes before entering an execution transaction. Never publish
@@ -831,7 +828,7 @@ def copy_stats(db, uid, wallet, since=None, copy_trade_id=None):
         key = b["event_slug"] or b["condition_id"] or b["token_id"]
         events.setdefault(key, []).append(b)
     completed = sum(1 for rows in events.values() if all(b["status"] == "closed" for b in rows))
-    observed_since = float(store.kv_get(db, f"ap:{uid}:policy_started", "0") or 0)
+    observed_since = float(apstate.ap_get(db, uid, "policy_started", 0) or 0)
     legacy = any(not b["copy_trade_id"] or not observed_since or b["opened"] < observed_since for b in bets)
     return {"closed": len(closed), "wins": wins, "losses": len(closed) - wins, "wr": wins / len(closed) if closed else None,
             "streak": streak, "recent_n": len(last), "recent_wr": (sum(1 for b in last if b["pnl"] > 0) / len(last)) if last else None,
@@ -1014,7 +1011,7 @@ def _promote(db, uid, aid, wallet, kind, text, early=False):
                   early=?, copy_trade_id=?, reason=''""",
                (uid, wallet, now, now, int(early), ctid, now, int(early), ctid))
     log(db, uid, kind, wallet, text)
-    store.kv_set(db, f"ap:{uid}:trial:{ctid}", "1")
+    db.execute("UPDATE copy_trades SET ap_trial=1 WHERE id=?", (ctid,))
     policy.record_decision(db, uid, "promote", text, {"early": early, **_decision_context(db, uid, wallet, settings(db, uid))},
                            wallet=wallet, copy_trade_id=ctid, now=now)
 
@@ -1075,7 +1072,7 @@ def review(db, uid, now=None):
             db.execute("DELETE FROM ap_players WHERE user_id=? AND wallet=?", (uid, p["wallet"]))
     if not s["enabled"]:
         _finish_exits(db, uid, aid)
-        store.kv_set(db, f"ap:{uid}:reviewed", str(now))
+        apstate.ap_set(db, uid, reviewed=now)
         return
     eq = _equity(db, aid)
     share = player_share(db, uid, s, eq["total"])
@@ -1172,8 +1169,8 @@ def review(db, uid, now=None):
     free = s["active_count"] - len(active)
     # Until the roster has been full once, places go straight to players who pass selection:
     # suitable players are rare and are found gradually while the pool is being checked.
-    filled_at = store.kv_get(db, f"ap:{uid}:bootstrapped", "")
-    first_time = not filled_at or (filled_at.isdigit() and int(filled_at) < s["active_count"])
+    filled_at = apstate.ap_get(db, uid, "bootstrapped")
+    first_time = filled_at is None or int(filled_at) < s["active_count"]
     if free > 0 and first_time and s["bootstrap"]:
         picks = _pool(db, uid, s)[:free]
         for c in picks:
@@ -1228,9 +1225,8 @@ def review(db, uid, now=None):
     if len(_players(db, uid, "active")) >= s["active_count"]:
         # the size it was full at: a bigger roster later fills its new places the same way (until 1.10.0 a flag,
         # and places added after the first full roster waited a week or two for the bench)
-        store.kv_set(db, f"ap:{uid}:bootstrapped", str(s["active_count"]))
-    store.kv_set(db, f"ap:{uid}:reviewed", str(now))
-    store.kv_set(db, f"ap:{uid}:review_now", "")
+        apstate.ap_set(db, uid, bootstrapped=s["active_count"])
+    apstate.ap_set(db, uid, reviewed=now, review_now=0)
 
 
 # ---------------------------------------------------------------- manual actions
@@ -1242,7 +1238,7 @@ def action(db, uid, wallet, what):
     who = _who(db, wallet)
     if what == "bench":
         scout.add_wallet(db, wallet)
-        store.kv_set(db, "scout:wanted", "1")
+        apstate.put(db, "scout:wanted", "1")
         if p and p["state"] in ("active", "bench"):
             raise ValueError("Игрок уже в автопилоте")
         now = time.time()
@@ -1301,7 +1297,7 @@ def action(db, uid, wallet, what):
             f"{who} {'снова может быть выбран' if what == 'unban' else 'снова может быть выбран автопилотом'}")
     else:
         raise ValueError("Неизвестное действие")
-    store.kv_set(db, f"ap:{uid}:review_now", "1")
+    apstate.ap_set(db, uid, review_now=1)
     return player(db, uid, wallet)
 
 
@@ -1373,7 +1369,7 @@ def overview(db, uid):
                       "expected_wr": sum(expected) / len(expected) if expected else None,
                       "expected_roi": roster_return(returns)},
             "players": cards, "swaps_today": _swaps_today(db, uid),
-            "reviewed": float(store.kv_get(db, f"ap:{uid}:reviewed", "0") or 0) or None, "scout": scout.status(db)}
+            "reviewed": float(apstate.ap_get(db, uid, "reviewed", 0) or 0) or None, "scout": scout.status(db)}
 
 
 def expected_return(profile):
@@ -1482,7 +1478,7 @@ def first_steps(db, uid):
         "bet": one("SELECT 1 FROM orders o JOIN accounts a ON a.id=o.account_id WHERE a.user_id=? AND o.source='manual' LIMIT 1"),
         "watch": one("SELECT 1 FROM watchlist WHERE user_id=? LIMIT 1"),
         "copy": one("""SELECT 1 FROM copy_trades c JOIN accounts a ON a.id=c.account_id WHERE a.user_id=?
-                       AND a.id IS NOT (SELECT CAST(value AS INTEGER) FROM kv WHERE key='ap:' || a.user_id || ':account') LIMIT 1"""),
+                       AND a.id IS NOT (SELECT account_id FROM ap_state WHERE user_id=a.user_id) LIMIT 1"""),
         "autopilot": bool(settings(db, uid)["enabled"]),
     }
 
@@ -1632,27 +1628,25 @@ def log_rows(db, uid, limit=300):
 
 
 def backtest_result(db, uid):
-    raw = store.kv_get(db, f"ap:{uid}:backtest", "")
+    raw = apstate.ap_get(db, uid, "backtest")
     return json.loads(raw) if raw else None
 
 
 def run_backtest(db, uid):
     s = settings(db, uid)
     res = scout.backtest(db, s, s["active_count"])
-    store.kv_set(db, f"ap:{uid}:backtest", json.dumps(res))
-    store.kv_set(db, f"ap:{uid}:backtest_req", "")
+    apstate.ap_set(db, uid, backtest=json.dumps(res), backtest_req=0)
     return res
 
 
 def users(db):
     """Users who have an autopilot account."""
     blocked = {r[0] for r in db.execute("SELECT id FROM users WHERE blocked=1")}
-    return [uid for uid in (int(r[0].split(":")[1]) for r in db.execute("SELECT key FROM kv WHERE key LIKE 'ap:%:account'"))
-            if uid not in blocked]  # a blocked person's autopilot waits until they are unblocked
+    return [uid for uid in apstate.ap_users(db) if uid not in blocked]  # a blocked person's autopilot waits until they are unblocked
 
 
 def is_autopilot_account(db, aid):
-    return db.execute("SELECT 1 FROM kv WHERE key LIKE 'ap:%:account' AND value=?", (str(aid),)).fetchone() is not None
+    return db.execute("SELECT 1 FROM ap_state WHERE account_id=?", (aid,)).fetchone() is not None
 
 
 def day_start():

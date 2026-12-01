@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import app
 from kontur import db as store
+from kontur import state as svc
 from kontur import auth, autopilot, copytrade, net, search, trading
 from kontur import polymarket as pm
 from test_trading import Base, COND, YES
@@ -163,7 +164,7 @@ def source_event(index, **kw):
 
 class CrawlProgressTests(DatabaseTest):
     def state(self):
-        return json.loads(store.kv_get(self.db, "search:crawl", "{}"))
+        return json.loads(svc.get(self.db, "search:crawl", "{}"))
 
     def test_size_reduction_does_not_skip_unread_events(self):
         calls = []
@@ -184,7 +185,7 @@ class CrawlProgressTests(DatabaseTest):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM search_items").fetchone()[0], 24)
 
     def test_failed_source_keeps_cursor_and_backs_off(self):
-        store.kv_set(self.db, "search:crawl", json.dumps({"page": 4}))
+        svc.put(self.db, "search:crawl", json.dumps({"page": 4}))
         with patch.object(pm, "fetch", side_effect=pm.UpstreamError("offline")) as fetch:
             with self.assertRaises(pm.UpstreamError):
                 search.index_events_page(self.db, now=1000)
@@ -230,13 +231,13 @@ class CrawlProgressTests(DatabaseTest):
         self.assertEqual(calls[-1]["include_markets"], ["false"])
 
     def test_invalid_or_closed_rows_still_advance_source_offset(self):
-        store.kv_set(self.db, "search:crawl", json.dumps({"batch_size": 2}))
+        svc.put(self.db, "search:crawl", json.dumps({"batch_size": 2}))
         with patch.object(pm, "fetch", return_value=[source_event(0, closed=True), {"slug": "bad slug"}]):
             self.assertEqual(search.index_events_page(self.db, now=1000), 0)
         self.assertEqual((self.state()["order"], self.state()["offset"]), ("volume24hr", 2))
 
     def test_batch_size_recovers_after_a_large_event_without_skipping_rows(self):
-        store.kv_set(self.db, "search:crawl", json.dumps({"batch_size": 1}))
+        svc.put(self.db, "search:crawl", json.dumps({"batch_size": 1}))
         offsets = []
 
         def fetch(url, **_):
@@ -310,7 +311,7 @@ class AccountsSummaryTests(Base):
     def test_foreign_autopilot_reference_is_not_exposed(self):
         other = auth.create_user(self.db, "other", "password123")
         foreign = autopilot.ensure_account(self.db, other)
-        store.kv_set(self.db, f"ap:{self.uid}:account", str(foreign))
+        svc.ap_set(self.db, self.uid, account_id=foreign)
         result = app.account_summaries(self.db, self.uid)
         self.assertIsNone(result["autopilot_account_id"])
         self.assertNotIn(foreign, {account["id"] for account in result["accounts"]})

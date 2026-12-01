@@ -9,6 +9,7 @@ import hashlib
 import json
 
 from . import db as store
+from . import state as _state
 
 VERSION = 2
 EPS = 1e-6
@@ -21,12 +22,12 @@ def fingerprint(value):
 
 
 def load(db, key):
-    raw = store.kv_get(db, key, "")
-    return json.loads(raw) if raw else None
+    """key: ("portfolio", uid) or ("player", uid, wallet) — see autopilot._portfolio_key / _player_key."""
+    return _state.risk_load(db, key)
 
 
 def save(db, key, state):
-    store.kv_set(db, key, json.dumps(state, separators=(",", ":"), allow_nan=False))
+    _state.risk_save(db, key, state)
 
 
 def record_decision(db, uid, kind, reason, snapshot, *, wallet="", copy_trade_id=None, now):

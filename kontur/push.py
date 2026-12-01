@@ -23,6 +23,7 @@ import time
 from urllib.parse import urlsplit
 
 from . import db as store
+from . import state as svc
 from . import net
 
 LOG = logging.getLogger("kontur.push")
@@ -104,8 +105,8 @@ PUSH_HOSTS = ("fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com
 def keys(db):
     """(private scalar, public point) of the site, made once and kept in kv; every process uses the same pair."""
     if "d" not in _keys:
-        db.execute("INSERT OR IGNORE INTO kv VALUES(?,?)", (KEY, f"{secrets.randbelow(N - 1) + 1:064x}"))
-        d = int(store.kv_get(db, KEY), 16)
+        svc.put_new(db, KEY, f"{secrets.randbelow(N - 1) + 1:064x}")
+        d = int(svc.get(db, KEY), 16)
         _keys.update(d=d, pub=_mul(d))
     return _keys["d"], _keys["pub"]
 

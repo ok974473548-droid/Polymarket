@@ -430,6 +430,47 @@ CREATE TABLE IF NOT EXISTS rum(
   n INTEGER NOT NULL,
   PRIMARY KEY(day, page, metric, device)
 );
+-- 1.38: the numbered migrations applied to this database (see STEPS)
+CREATE TABLE IF NOT EXISTS schema_version(
+  version INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  applied REAL NOT NULL,
+  seconds REAL NOT NULL,
+  info TEXT NOT NULL DEFAULT ''
+);
+-- 1.38: state that used to be text in kv (kontur/state.py)
+CREATE TABLE IF NOT EXISTS ap_state(
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  account_id INTEGER,
+  settings TEXT NOT NULL DEFAULT '{}',
+  policy_started REAL,
+  reviewed REAL,
+  review_now INTEGER NOT NULL DEFAULT 0,
+  bootstrapped INTEGER,
+  backtest TEXT,
+  backtest_req INTEGER NOT NULL DEFAULT 0,
+  risk TEXT
+);
+CREATE TABLE IF NOT EXISTS ap_player_risk(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  wallet TEXT NOT NULL,
+  state TEXT NOT NULL,
+  PRIMARY KEY(user_id, wallet)
+);
+CREATE TABLE IF NOT EXISTS service_state(
+  name TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wallet_categories(
+  wallet TEXT PRIMARY KEY,
+  detail TEXT NOT NULL,
+  at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wallet_category_requests(
+  wallet TEXT PRIMARY KEY,
+  at REAL NOT NULL
+);
 """
 
 # Columns added after 1.0.0: (table, column, definition).
@@ -455,6 +496,8 @@ MIGRATIONS = [
     ("copy_events", "checks", "TEXT"),
     # 1.38: PBKDF2 iterations of each password hash; older ones (240 000) are redone at the next sign-in
     ("users", "pw_iter", "INTEGER NOT NULL DEFAULT 240000"),
+    # 1.38: an autopilot copy episode counted against the shared trial budget (was the kv key ap:<uid>:trial:<id>)
+    ("copy_trades", "ap_trial", "INTEGER"),
 ]
 
 # Indexes for the hot queries (created after the column migrations above).
@@ -511,9 +554,47 @@ def init(path):
             db.execute(sql)
         if packs.migrate(db):        # 1.3.0: bets moved from one row per bet into packed records
             db.execute("VACUUM")     # give the freed space back to the disk
+        migrate(db)
         db.execute("PRAGMA optimize")
     finally:
         db.close()
+
+
+# ---------------------------------------------------------------- numbered migrations (1.38)
+
+def _step_kv(db):
+    from . import state
+    res = state.from_kv(db)
+    return f"перенесено {res['moved']}, оставлено в kv {len(res['skipped'])}"
+
+
+# (version, what it does, function(db) -> short note or None). A step runs once, in one transaction, and is recorded
+# in schema_version. Tables and columns are still created by SCHEMA and MIGRATIONS above (idempotent, so any older
+# database reaches the same shape); steps move or change data. Never edit a released step: add the next one.
+STEPS = [
+    (1, "1.37: исходная схема (таблицы, столбцы и индексы до 1.38)", None),
+    (2, "1.38: состояние автопилота и служб из kv в свои таблицы", _step_kv),
+]
+
+
+def migrate(db, steps=None):
+    done = {r[0] for r in db.execute("SELECT version FROM schema_version")}
+    for version, name, step in steps or STEPS:
+        if version in done:
+            continue
+        started = time.perf_counter()
+        with tx(db):
+            info = step(db) if step else ""
+            db.execute("INSERT INTO schema_version(version, name, applied, seconds, info) VALUES(?,?,?,?,?)",
+                       (version, name, time.time(), round(time.perf_counter() - started, 3), info or ""))
+
+
+def version(db):
+    return db.execute("SELECT COALESCE(MAX(version), 0) FROM schema_version").fetchone()[0]
+
+
+def versions(db):
+    return rows(db.execute("SELECT * FROM schema_version ORDER BY version"))
 
 
 def _allow_waiting_copies(db):

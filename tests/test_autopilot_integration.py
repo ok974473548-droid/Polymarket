@@ -7,6 +7,7 @@ from unittest.mock import patch
 import app
 from kontur import auth, autopilot, copytrade, trading
 from kontur import db as store
+from kontur import state as svc
 from test_trading import Base, COND, YES, book
 
 
@@ -90,7 +91,7 @@ class CopyExecutionGuards(Base):
         self.assertAlmostEqual(lots[0]["proceeds"], net * .6, places=5)
         self.assertAlmostEqual(lots[1]["proceeds"], net * .4, places=5)
         self.assertAlmostEqual(sum(lot["shares"] for lot in lots), bought["filled"] - sold["filled"], places=5)
-        store.kv_set(self.db, f"ap:{self.uid}:account", self.aid)
+        svc.ap_set(self.db, self.uid, account_id=self.aid)
         autopilot.sync_bets(self.db, self.uid)
         self.assertAlmostEqual(self.db.execute("SELECT SUM(proceeds) FROM ap_bets").fetchone()[0], net, places=5)
 

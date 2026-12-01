@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from kontur import autopilot, autopilot_policy as policy, copytrade, packs, scout, trading
 from kontur import db as store
+from kontur import state as svc
 from kontur import polymarket as pm
 from test_autopilot import NOW, bets_events, wallet
 from test_trading import Base, COND, YES, book
@@ -351,7 +352,8 @@ class ProfitPolicyTests(Base):
         self.assertNotEqual(self.risk()["state"], "paused")
 
     def test_player_baseline_waits_for_complete_fresh_portfolio(self):
-        self.db.execute("DELETE FROM kv WHERE key IN (?,?)", (autopilot._portfolio_key(self.uid), autopilot._player_key(self.uid, self.w)))
+        svc.risk_save(self.db, autopilot._portfolio_key(self.uid), None)
+        svc.risk_save(self.db, autopilot._player_key(self.uid, self.w), None)
         self.db.execute("""INSERT INTO positions(account_id,token_id,condition_id,shares,cost,bought,last_price,price_at,status,updated)
                            VALUES(?,?,?,1000,500,1000,0.5,?,'open',?)""",
                         (self.aid, YES, COND, self.now - 181, self.now - 181))

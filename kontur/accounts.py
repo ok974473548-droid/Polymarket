@@ -137,6 +137,6 @@ def delete_user(db, uid, target):
     """Delete a person with everything they have: accounts, orders, copies, autopilot, watchlist, notifications."""
     row = _target(db, uid, target)
     with store.tx(db):
-        db.execute("DELETE FROM kv WHERE key LIKE ?", (f"ap:{row['id']}:%",))
+        db.execute("DELETE FROM kv WHERE key LIKE ?", (f"ap:{row['id']}:%",))   # the pre-1.38 copy of the state
         db.execute("DELETE FROM users WHERE id=?", (row["id"],))  # the rest goes with it (ON DELETE CASCADE)
     return {"ok": True}

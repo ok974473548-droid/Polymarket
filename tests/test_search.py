@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from kontur import notify, query, search
 from kontur import db as store
+from kontur import state as svc
 from kontur import polymarket as pm
 from test_trading import Base
 
@@ -73,7 +74,7 @@ class IndexTests(Base):
         self.db.execute("INSERT INTO board VALUES('overall:all', 40, ?, 'trumpfan', '', 1e4, 5e4, ?)", (self.small, now))
         self.db.execute("INSERT INTO wallets(wallet, name, win_rate, networth, active, positions, pnl) VALUES(?, 'trumpfan', 52, 2e4, 0, 80, 1e4)",
                         (self.small,))
-        store.kv_set(self.db, "tags", json.dumps({"rows": [{"slug": "politics", "label": "Politics", "count": 900}]}))
+        svc.put(self.db, "tags", json.dumps({"rows": [{"slug": "politics", "label": "Politics", "count": 900}]}))
         search.index_people(self.db)
 
     def titles(self, res):

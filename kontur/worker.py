@@ -18,6 +18,7 @@ from . import db as store
 from . import polymarket as pm
 from . import scout
 from . import search
+from . import state as svc
 from . import stream
 from . import traders
 from . import trading
@@ -172,11 +173,11 @@ def job_wallet(db):
 
 
 def job_categories(db):
-    row = db.execute("SELECT key FROM kv WHERE key LIKE 'catreq:%' LIMIT 1").fetchone()
+    row = db.execute("SELECT wallet FROM wallet_category_requests ORDER BY at LIMIT 1").fetchone()
     if not row:
         return
-    wallet = row[0].split(":", 1)[1]
-    db.execute("DELETE FROM kv WHERE key=?", (row[0],))
+    wallet = row[0]
+    db.execute("DELETE FROM wallet_category_requests WHERE wallet=?", (wallet,))
     traders.compute_categories(db, wallet)
 
 
@@ -207,7 +208,7 @@ def job_census(db):
 
 def job_tags(db):
     """Count tags over the top 2,000 active events by 24h volume (one page of 100 per run, daily)."""
-    state = json.loads(store.kv_get(db, "tagscan", "{}"))
+    state = json.loads(svc.get(db, "tagscan", "{}"))
     if not state.get("running"):
         if state.get("finished") and time.time() - state["finished"] < 86400:
             return
@@ -232,9 +233,9 @@ def job_tags(db):
     if not state["cursor"] or state["pages"] >= 20 or not events:
         rows = sorted(({"slug": k, "label": state["labels"].get(k, k), "count": v} for k, v in state["counts"].items()),
                       key=lambda r: -r["count"])
-        store.kv_set(db, "tags", json.dumps({"rows": rows, "events": state["pages"] * 100, "at": time.time()}))
+        svc.put(db, "tags", json.dumps({"rows": rows, "events": state["pages"] * 100, "at": time.time()}))
         state = {"running": False, "finished": time.time()}
-    store.kv_set(db, "tagscan", json.dumps(state))
+    svc.put(db, "tagscan", json.dumps(state))
 
 
 def job_autopilot(db):
@@ -244,8 +245,8 @@ def job_autopilot(db):
         if not aid:
             continue
         with trading.account_lock(aid):
-            due = store.kv_get(db, f"ap:{uid}:review_now", "") == "1"
-            last = float(store.kv_get(db, f"ap:{uid}:reviewed", "0") or 0)
+            due = svc.ap_get(db, uid, "review_now", 0) == 1
+            last = float(svc.ap_get(db, uid, "reviewed", 0) or 0)
             if due or time.time() - last >= autopilot.REVIEW_EVERY:
                 autopilot.review(db, uid)
             else:
@@ -254,7 +255,7 @@ def job_autopilot(db):
 
 
 def _scouting(db):
-    return store.kv_get(db, "scout:wanted", "") == "1"
+    return svc.get(db, "scout:wanted", "") == "1"
 
 
 def job_discover(db):
@@ -265,10 +266,10 @@ def job_discover(db):
 def job_rescore(db):
     """Profiles stored by an older version are recomputed from the bets kept (no network), 200 at a time.
     Once nothing is left to recompute, the job stops looking until the metrics version changes again."""
-    if not _scouting(db) or store.kv_get(db, "scout:rescored", "") == str(scout.METRICS_VERSION):
+    if not _scouting(db) or svc.get(db, "scout:rescored", "") == str(scout.METRICS_VERSION):
         return
     if not scout.refresh_metrics(db, limit=200):
-        store.kv_set(db, "scout:rescored", str(scout.METRICS_VERSION))
+        svc.put(db, "scout:rescored", str(scout.METRICS_VERSION))
 
 
 def job_scout(db, skip=()):
@@ -378,7 +379,7 @@ def job_backtest(db):
     """History check for each autopilot user: on request, otherwise twice a day once enough players are profiled."""
     for uid in autopilot.users(db):
         res = autopilot.backtest_result(db, uid)
-        asked = store.kv_get(db, f"ap:{uid}:backtest_req", "") == "1"
+        asked = svc.ap_get(db, uid, "backtest_req", 0) == 1
         enough = db.execute("SELECT COUNT(*) FROM scout_wallets WHERE metrics IS NOT NULL").fetchone()[0] >= 20
         if asked or (enough and (not res or time.time() - res["now"] > 12 * 3600)):
             autopilot.run_backtest(db, uid)

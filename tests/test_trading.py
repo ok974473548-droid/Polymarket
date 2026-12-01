@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from kontur import auth, copytrade, trading, worker
 from kontur import db as store
+from kontur import state as svc
 from kontur import polymarket as pm
 
 COND = "0x" + "ab" * 32
@@ -419,12 +420,12 @@ class AccountsTests(unittest.TestCase):
         _, _, user = self.join()
         uid = user["id"]
         copytrade.create_profile(self.db, uid, "P")
-        store.kv_set(self.db, f"ap:{uid}:settings", "{}")
+        svc.ap_set(self.db, uid, settings="{}")
         self.accounts.delete_user(self.db, self.admin, uid)
         for table in ("users", "accounts", "sessions"):
             col = "id" if table == "users" else "user_id"
             self.assertEqual(self.db.execute(f"SELECT COUNT(*) FROM {table} WHERE {col}=?", (uid,)).fetchone()[0], 0)
-        self.assertIsNone(store.kv_get(self.db, f"ap:{uid}:settings"))
+        self.assertEqual(svc.ap(self.db, uid), {})
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM ledger").fetchone()[0], 1)  # only the owner's start deposit
 
 

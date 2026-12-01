@@ -16,6 +16,7 @@ from . import bus, metrics
 from . import db as store
 from . import notify
 from . import polymarket as pm
+from . import state as svc
 from . import trading
 
 MIN_COPY = 1.0
@@ -30,7 +31,7 @@ def _day_start():
 # ---------------------------------------------------------------- profiles
 
 def _autopilot_ids(db):
-    return {int(r[0]) for r in db.execute("SELECT value FROM kv WHERE key LIKE 'ap:%:account'")}
+    return svc.ap_accounts(db)
 
 
 def profiles(db, uid):

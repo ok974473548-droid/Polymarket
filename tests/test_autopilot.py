@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from kontur import categories, autopilot, copytrade, packs, scout, trading
 from kontur import db as store
+from kontur import state as svc
 from kontur import polymarket as pm
 from test_trading import COND, YES, Base, book
 
@@ -576,12 +577,12 @@ class LiveSlipTests(Base):
         self.assertEqual(scout.refresh_metrics(self.db), 0)
         # the minute job stops looking once nothing is left to recompute
         from kontur import worker
-        store.kv_set(self.db, "scout:wanted", "1")
+        svc.put(self.db, "scout:wanted", "1")
         self.db.execute("UPDATE scout_wallets SET metrics=? WHERE wallet=?", (json.dumps(old), w))
         worker.job_rescore(self.db)
-        self.assertEqual(store.kv_get(self.db, "scout:rescored", ""), "")
+        self.assertEqual(svc.get(self.db, "scout:rescored", ""), "")
         worker.job_rescore(self.db)
-        self.assertEqual(store.kv_get(self.db, "scout:rescored", ""), str(scout.METRICS_VERSION))
+        self.assertEqual(svc.get(self.db, "scout:rescored", ""), str(scout.METRICS_VERSION))
 
 
 class CopyJournalMigrationTests(unittest.TestCase):
@@ -720,7 +721,7 @@ class NewAutopilotTests(AutopilotTests):
         n_bench = len(self.players("bench"))
         autopilot.review(self.db, self.uid)
         self.assertLessEqual(len(self.players("active")), 7)
-        self.assertEqual(self.db.execute("SELECT value FROM kv WHERE key=?", (f"ap:{self.uid}:bootstrapped",)).fetchone()[0], "7")
+        self.assertEqual(svc.ap_get(self.db, self.uid, "bootstrapped"), 7)
         self.assertLessEqual(len(self.players("bench")), n_bench + 1)
 
     def idle(self, wallet):
@@ -919,7 +920,7 @@ class FastScoutingTests(Base):
         from kontur import worker
         for i in range(1, 25):
             self._add(i, ["overall:all"])
-        store.kv_set(self.db, "scout:wanted", "1")
+        svc.put(self.db, "scout:wanted", "1")
         seen, lock, running, peak = [], threading.Lock(), [0], [0]
 
         def fake_profile(db, w, now=None):
@@ -948,7 +949,7 @@ class FastScoutingTests(Base):
     def test_pool_records_upstream_errors(self):
         from kontur import worker
         self._add(1, ["overall:all"])
-        store.kv_set(self.db, "scout:wanted", "1")
+        svc.put(self.db, "scout:wanted", "1")
         with patch.object(scout, "profile_wallet", side_effect=pm.UpstreamError("Источник ответил HTTP 500")):
             self.assertEqual(worker.job_scout(self.db), wallet(1))
         row = self.db.execute("SELECT error, profiled FROM scout_wallets WHERE wallet=?", (wallet(1),)).fetchone()

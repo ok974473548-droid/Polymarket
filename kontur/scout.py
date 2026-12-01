@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 
 from . import categories
 from . import db as store
+from . import state as svc
 from . import packs
 from . import polymarket as pm
 
@@ -131,14 +132,14 @@ def refresh_calibration(db, now=None):
             except (ValueError, OSError):
                 continue
     rows = calibration(every_bet())
-    store.kv_set(db, CALIB_KEY, json.dumps({"at": now or time.time(), "bins": rows,
+    svc.put(db, CALIB_KEY, json.dumps({"at": now or time.time(), "bins": rows,
                                             "n": sum(r["n"] for r in rows)}, separators=(",", ":")))
     return rows
 
 
 def calibration_of(db):
     """The stored price accuracy, or None before the first count."""
-    raw = store.kv_get(db, CALIB_KEY)
+    raw = svc.get(db, CALIB_KEY)
     try:
         return json.loads(raw) if raw else None
     except ValueError:
@@ -902,7 +903,7 @@ def discover(db):
     Copies of most profitable traders win only 40–55% of the time, and about 3% reach 70%, so the
     pool has to be wide: top 200 of every category for the week, the month and all time.
     """
-    last = float(store.kv_get(db, "scout:discovered", "0") or 0)
+    last = float(svc.get(db, "scout:discovered", "0") or 0)
     if time.time() - last < DISCOVER_EVERY:
         return 0
     added = 0
@@ -922,7 +923,7 @@ def discover(db):
                     db.execute("INSERT INTO scout_wallets(wallet, name, image, sources, added) VALUES(?,?,?,?,?)",
                                (r["wallet"], r["name"], r["image"], json.dumps(sorted(sources)), time.time()))
                     added += 1
-    store.kv_set(db, "scout:discovered", str(time.time()))
+    svc.put(db, "scout:discovered", str(time.time()))
     return added
 
 
@@ -1105,7 +1106,7 @@ def candidates(db, settings):
 def status(db):
     total = db.execute("SELECT COUNT(*) FROM scout_wallets").fetchone()[0]
     done = db.execute("SELECT COUNT(*) FROM scout_wallets WHERE profiled IS NOT NULL").fetchone()[0]
-    return {"total": total, "profiled": done, "discovered": float(store.kv_get(db, "scout:discovered", "0") or 0) or None}
+    return {"total": total, "profiled": done, "discovered": float(svc.get(db, "scout:discovered", "0") or 0) or None}
 
 
 # ---------------------------------------------------------------- history check (walk-forward)

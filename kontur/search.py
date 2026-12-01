@@ -12,6 +12,7 @@ from datetime import datetime
 
 from . import categories
 from . import db as store
+from . import state as svc
 from . import notify
 from . import polymarket as pm
 from . import query as qparse
@@ -112,7 +113,7 @@ def note_events(db, events):
 def index_events_page(db, gap=0.35, now=None):
     """One bounded crawl batch, with an exact cursor and backoff instead of retrying a huge page forever."""
     now = time.time() if now is None else now
-    state = json.loads(store.kv_get(db, "search:crawl", "{}") or "{}")
+    state = json.loads(svc.get(db, "search:crawl", "{}") or "{}")
     if now < state.get("retry_at", 0):
         return 0
     legacy_page = state.get("page", 0)
@@ -149,7 +150,7 @@ def index_events_page(db, gap=0.35, now=None):
         failures = min(int(state.get("failures", 0)) + 1, 10)
         state.update(order=order, offset=offset, batch_size=size, failures=failures,
                      retry_at=now + min(900, 20 * 2 ** (failures - 1)), error=str(exc)[:200])
-        store.kv_set(db, "search:crawl", json.dumps(state))
+        svc.put(db, "search:crawl", json.dumps(state))
         raise
     count = 0
     incomplete = state.get("incomplete_events") or {}
@@ -188,7 +189,7 @@ def index_events_page(db, gap=0.35, now=None):
                  failures=0, retry_at=0, error=None, updated=now,
                  page=(0 if order == "volume24hr" else EVENT_PAGES) + offset // EVENT_PAGE,
                  incomplete_events={k: v for k, v in incomplete.items() if now - v < STALE})
-    store.kv_set(db, "search:crawl", json.dumps(state))
+    svc.put(db, "search:crawl", json.dumps(state))
     return count
 
 
@@ -236,19 +237,19 @@ def index_people(db):
             if key not in seen:
                 db.execute("DELETE FROM search_fts WHERE rowid=?", (rid,))
                 db.execute("DELETE FROM search_items WHERE id=?", (rid,))
-        tags = json.loads(store.kv_get(db, "tags", "{}") or "{}").get("rows") or []
+        tags = json.loads(svc.get(db, "tags", "{}") or "{}").get("rows") or []
         for t in tags:
             if t.get("slug") and t.get("label"):
                 _upsert(db, "tag", t["slug"], t["label"], t["slug"].replace("-", " "), "", t.get("count") or 0,
                         {"slug": t["slug"], "count": t.get("count")})
-    store.kv_set(db, "search:people", str(time.time()))
+    svc.put(db, "search:people", str(time.time()))
     _vocab["at"] = 0
     return len(seen)
 
 
 def status(db):
     counts = dict(db.execute("SELECT kind, COUNT(*) FROM search_items GROUP BY kind").fetchall())
-    crawl = json.loads(store.kv_get(db, "search:crawl", "{}") or "{}")
+    crawl = json.loads(svc.get(db, "search:crawl", "{}") or "{}")
     return {"events": counts.get("event", 0), "traders": counts.get("trader", 0), "tags": counts.get("tag", 0),
             "cycle": crawl.get("cycle"),
             "crawl": {key: crawl.get(key) for key in ("order", "offset", "batch_size", "updated", "error", "retry_at", "failures")},

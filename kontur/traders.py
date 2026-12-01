@@ -458,7 +458,7 @@ def categories(db, wallet):
             row = None
         if row and (row.get("volume") or 0) > 0:
             out.append({"category": cat, **row})
-    cached = db.execute("SELECT value FROM kv WHERE key=?", ("cats:" + wallet,)).fetchone()
+    cached = db.execute("SELECT detail FROM wallet_categories WHERE wallet=?", (wallet,)).fetchone()
     detail = json.loads(cached[0]) if cached else {}
     for r in out:
         r.update(detail.get(r["category"], {}))
@@ -492,5 +492,5 @@ def compute_categories(db, wallet, limit_events=150):
                   "win_rate": g["wins"] / g["positions"] * 100 if g["positions"] else None,
                   "gains": g["gains"], "losses": g["losses"]} for k, g in groups.items()}
     detail["_at"] = time.time()
-    store.kv_set(db, "cats:" + wallet, json.dumps(detail))
+    db.execute("INSERT OR REPLACE INTO wallet_categories(wallet, detail, at) VALUES(?,?,?)", (wallet, json.dumps(detail), detail["_at"]))
     return detail

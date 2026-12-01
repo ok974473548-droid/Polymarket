@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from kontur import VERSION, accounts, audit, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
 from kontur import db as store
+from kontur import state as svc
 from kontur import polymarket as pm
 from kontur.worker import FAST, SLOW, ScoutPool, WalletPool, Worker, HEALTH_SILENT, stream_silence
 
@@ -276,7 +277,7 @@ def get_routes(db, path, query, user):
     if path.startswith("/api/search"):
         return search_get(db, path, query, user)
     if path == "/api/tags":
-        data = json.loads(store.kv_get(db, "tags", '{"rows": [], "events": 0, "at": null}'))
+        data = json.loads(svc.get(db, "tags", '{"rows": [], "events": 0, "at": null}'))
         phrase = q1(query, "q").strip().lower()
         rows = [r for r in data["rows"] if not phrase or phrase in r["label"].lower() or phrase in r["slug"]]
         if phrase and len(rows) < 5:
@@ -309,7 +310,7 @@ def get_routes(db, path, query, user):
         wallet = pm.address(q1(query, "wallet"))
         data = traders.categories(db, wallet)
         if not data["detail_ready"] or time.time() - (data["detail_at"] or 0) > 86400:
-            store.kv_set(db, "catreq:" + wallet, "1")
+            db.execute("INSERT OR IGNORE INTO wallet_category_requests(wallet, at) VALUES(?,?)", (wallet, time.time()))
         return data
     if path == "/api/status":
         return {"version": VERSION,
@@ -376,7 +377,7 @@ def user_message(exc):
 
 def autopilot_get(db, path, query, uid):
     if path == "/api/autopilot":
-        store.kv_set(db, "scout:wanted", "1")
+        svc.put(db, "scout:wanted", "1")
         return autopilot.overview(db, uid)
     if path == "/api/autopilot/candidates":
         s = autopilot.settings(db, uid)
@@ -517,7 +518,7 @@ def post_routes(db, path, body, user, handler):
     if path == "/api/autopilot/backtest":
         return {"result": autopilot.run_backtest(db, uid)}
     if path == "/api/autopilot/review":
-        store.kv_set(db, f"ap:{uid}:review_now", "1")
+        svc.ap_set(db, uid, review_now=1)
         return {"ok": True}
     if path == "/api/watchlist":
         return watchlist.toggle(db, uid, body)
