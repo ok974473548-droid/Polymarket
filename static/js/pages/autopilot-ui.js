@@ -1,9 +1,9 @@
 // Autopilot 2 (1.29.0): the pieces of the redesigned section. The bridge sits above every tab and answers
 // "how much, what now, is it safe"; the overview draws the capital curve with the autopilot's decisions on it,
 // the last day in four lines, the funnel of signals and each player's share of the result.
-import { api, avatar, cents, dateTime, esc, icon, num, short, signedUsd, thumb, usd, withQuery, yesNo } from "../core.js";
+import { api, avatar, cents, dateTime, esc, icon, nameOf, num, signedUsd, thumb, usd, withQuery, yesNo } from "../core.js";
 
-const playerName = (p) => p.name || short(p.wallet);
+const playerName = (p) => nameOf(p.name, p.wallet);
 const DAY = 86400;
 const money = (v) => usd(v, Math.abs(v) >= 1000 ? 0 : 2);
 const signed = (v) => (v >= 0 ? "+" : "−") + money(Math.abs(v));
@@ -167,6 +167,8 @@ const untilText = (end, now) => {
   const d = (end - now) / DAY;
   return d < 0 ? "решается" : d < 1 ? "сегодня" : d < 2 ? "завтра" : d < 60 ? `${Math.round(d)} дн.` : `${Math.round(d / 30)} мес.`;
 };
+// The same on one phone line: «итог через 3 дн.», «итог сегодня», «решается» (not «итог через решается»).
+const untilPhrase = (u) => (u === "—" ? "" : u === "решается" ? "решается" : u === "сегодня" || u === "завтра" ? `итог ${u}` : `итог через ${u}`);
 export const HINTS = {
   total: "Итог — закрытые копии плюс открытые по цене рынка, комиссии уже вычтены. Пополнения, выводы и переводы не входят. Процент — к внесённым деньгам (за всё время) или к капиталу на начало периода.",
   wins: "Доля решённых копий, закрытых в плюс, за выбранный период. Открытые не считаются, пока цена не зафиксирована.",
@@ -220,7 +222,7 @@ export function overviewTop(d, sum, per, hint) {
 export function attentionRows(sum) {
   if (!sum.attention?.length) return "";
   return `<div class="apo-attn">${sum.attention.map((x) => x.kind === "leader_out"
-    ? `<a class="r" href="/event/${encodeURIComponent(x.event_slug)}">${icon("info", 15)}<span><b>${esc(x.player || short(x.wallet))} вышел</b> из «${esc(x.title)}» — наша копия открыта${x.result != null ? `: ${signedUsd(x.result)}` : ""}</span>${icon("right", 13)}</a>`
+    ? `<a class="r" href="/event/${encodeURIComponent(x.event_slug)}">${icon("info", 15)}<span><b>${esc(nameOf(x.player, x.wallet))} вышел</b> из «${esc(x.title)}» — наша копия открыта${x.result != null ? `: ${signedUsd(x.result)}` : ""}</span>${icon("right", 13)}</a>`
     : `<a href="/event/${encodeURIComponent(x.event_slug)}">${icon("clock", 15)}<span><b>Сегодня решится</b> «${esc(x.title)}» — при выигрыше ${usd(x.payout, 0)}</span>${icon("right", 13)}</a>`).join("")}</div>`;
 }
 
@@ -234,13 +236,13 @@ export function openBets(sum, hint, { limit = 8, all = "" } = {}) {
       const until = untilText(b.end, now), soon = b.end && b.end - now < DAY;
       return `<div class="apo-bet" role="row" data-key="${esc(b.token_id)}">
       <a class="apo-m" href="/event/${encodeURIComponent(b.event_slug)}">${thumb(b.image, 34)}
-        <span><b>${esc(b.title)}</b><small><span class="apo-oc ${/^(no|нет)$/i.test(b.outcome) ? "no" : "yes"}">${esc(yesNo(b.outcome))}</span>${esc(b.player || short(b.wallet))}${b.leader_out ? '<span class="apo-flag">игрок вышел</span>' : ""}</small></span></a>
+        <span><b>${esc(b.title)}</b><small><span class="apo-oc ${/^(no|нет)$/i.test(b.outcome) ? "no" : "yes"}">${esc(yesNo(b.outcome))}</span><span class="apo-pl">${esc(nameOf(b.player, b.wallet))}</span>${b.leader_out ? '<span class="apo-flag">игрок вышел</span>' : ""}</small></span></a>
       <span class="apo-pr">${cent(b.entry)} → ${cent(b.price)}<span class="apo-trk"><em style="left:${(lo * 100).toFixed(1)}%;width:${((hi - lo) * 100).toFixed(1)}%" class="${up ? "u" : "d"}"></em></span></span>
       <span class="n apo-stake">${usd(b.cost)}</span>
       <span class="n"><b>${b.value == null ? "—" : usd(b.value)}</b><small class="${tone(b.result || 0)}">${b.result == null ? "" : signedUsd(b.result)}</small></span>
       <span class="n apo-pay">${usd(b.shares)}</span>
       <span class="n apo-until ${soon ? "soon" : ""}">${until}</span>
-      <span class="apo-mob"><span>выплата ${usd(b.shares)}</span><span class="${soon ? "soon" : ""}">итог через ${until}</span></span></div>`;
+      <span class="apo-mob"><span>выплата ${usd(b.shares)}</span><span class="${soon ? "soon" : ""}">${untilPhrase(until)}</span></span></div>`;
     }).join("")}${sum.open.length > limit ? `<a class="apo-more" href="${all}">Все ставки · ${num(sum.open.length)} ${icon("right", 12)}</a>` : ""}</div>`;
 }
 

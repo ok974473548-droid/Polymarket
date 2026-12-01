@@ -1,8 +1,8 @@
 // Traders (1.28.0): who is worth copying. A pulse of three short lists (in form, best Nebula score, biggest in play),
 // one row of views (rating, in form, for copying, whales) and one row of categories, then the rating as rows:
 // result with a won/lost bar, the last 15 days, a win ring, money in play and the Nebula score.
-import { $, agoHtml, api, avatar, CATEGORY_NAMES, compact, compactFull, errorBox, esc, go, hint, icon, num, pager, route,
-  short, starBtn, TAG_NAMES, withQuery, pageScope, replaceQuery } from "../core.js";
+import { $, agoHtml, api, avatar, CATEGORY_NAMES, compact, compactFull, errorBox, esc, go, hint, icon, nameOf, num, pager, route,
+  starBtn, TAG_NAMES, withQuery, pageScope, replaceQuery } from "../core.js";
 import { patchHTML } from "../dom-update.js";
 
 // A view is a ready ordering of the same rating.
@@ -26,10 +26,7 @@ const CATS = ["overall", "politics", "sports", "crypto", "esports", "finance", "
 const RANGES = [["pnl", "Результат, $"], ["networth", "Сейчас в игре, $"], ["win", "Доля выигрышей, %"], ["positions", "Всего ставок"],
   ["active", "Открытых ставок"], ["gains", "Выиграно, $"], ["losses", "Проиграно, $"]];
 
-const traderName = (r) => {
-  const n = r.name || "";
-  return /^0x[0-9a-f]{16,}/i.test(n) || !n ? short(r.wallet) : n;
-};
+const traderName = (r) => nameOf(r.name, r.wallet);
 
 // ---- small custom elements -----------------------------------------------------------------------------------
 // A ring that fills with a share (0..1); the number sits inside.

@@ -84,6 +84,9 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* 1.34.1: one word wider than the screen made Chrome on Android widen the whole layout, so the fixed bottom bar and
+   the sheets went past the right and bottom edges. The page itself never scrolls sideways. */
+html, body { overflow-x: clip; }
 body { margin: 0; color: var(--text); background:
     radial-gradient(900px 680px at 4% -10%, rgba(159, 122, 234, .2), transparent 64%),
     radial-gradient(820px 620px at 96% 2%, rgba(236, 72, 153, .13), transparent 62%),

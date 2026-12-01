@@ -1,5 +1,5 @@
 // Autopilot: auto-selected roster copied from one budget, bench with probation, automatic replacement.
-import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, num, route,
+import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, nameOf, num, route,
   short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
 import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
 import { header, needLogin } from "../layout.js";
@@ -26,7 +26,7 @@ const refreshPage = (main) => {
 const p100 = (v, d = 0) => (v == null || !isFinite(v) ? "—" : (v * 100).toFixed(d).replace(".", ",") + "%");
 const sp100 = (v, d = 1) => (v == null || !isFinite(v) ? "—" : (v > 0 ? "+" : "") + (v * 100).toFixed(d).replace(".", ",") + "%");
 const days = (ts) => (ts ? Math.max(0, Math.floor((Date.now() / 1000 - ts) / 86400)) : 0);
-const playerName = (p) => p.name || short(p.wallet);
+const playerName = (p) => nameOf(p.name, p.wallet);
 const tone = (v, good, bad) => (v == null ? "" : v >= good ? "up" : v < bad ? "down" : "");
 const GATE_ROLES = { hard: "Обязательный", ranking: "Влияет на оценку", warning: "Предупреждение", diagnostic: "Для наблюдения" };
 const autopilotSnapshots = new WeakMap();

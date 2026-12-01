@@ -89,6 +89,9 @@ export function ago(ts) {
 // 1.30: «12 с назад» that keeps itself fresh (ui-lab.js updates [data-ago] every 15 s); the exact time is in the tip
 export const agoHtml = (ts) => (ts ? `<time data-ago="${ts}" data-tip="${dateTime(ts)}">${ago(ts)}</time>` : "");
 export const short = (w) => (w ? w.slice(0, 6) + "…" + w.slice(-4) : "");
+// 1.34.1: Polymarket's default name is the wallet address plus a number («0x4bfb…982e-1717171717»): one long word
+// that pushed the phone layout wider than the screen. Such names are shown as the short address.
+export const nameOf = (name, wallet) => (!name || /^0x[0-9a-f]{16,}/i.test(name) ? short(wallet || name) : name);
 export const yesNo = (s) => ({ yes: "Да", no: "Нет" })[String(s || "").toLowerCase()] || s;
 
 export function img(url) {

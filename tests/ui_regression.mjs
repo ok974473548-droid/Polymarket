@@ -104,8 +104,9 @@ async function exercise(name, browserType, viewport, mobile) {
         return { profit: 100, equity: 2000, at: now, periods: { all: period(100, 20, 12), "30d": period(60, 10, 6), "7d": period(20, 4, 3), "1d": period(5, 1, 1) },
           curve: Array.from({ length: 48 }, (_, i) => [now - (47 - i) * 3600, i * 2]), daily: Array.from({ length: 7 }, (_, i) => [now - (6 - i) * 86400, i % 3 ? 4 : -2]),
           open: Array.from({ length: 3 }, (_, i) => ({ token_id: "fixture-" + i, condition_id: "c" + i, title: `Копия на тестовый рынок ${i + 1}`, outcome: "Yes",
-            event_slug: "fixture-" + i, image: "", wallet: wallet(i + 1), player: `Игрок ${i + 1}`, cost: 10, bought: 20, shares: 20, entry: .5, price: .6,
-            value: 12, result: 2, end: now + (i + 1) * 43200, leader_out: i === 2 })),
+            event_slug: "fixture-" + i, image: "", wallet: wallet(i + 1), cost: 10, bought: 20, shares: 20, entry: .5, price: .6, value: 12, result: 2, leader_out: i === 2,
+            // the second player has Polymarket's default name: one 53-character word (1.34.1 widened the phone layout)
+            player: i === 1 ? "0x4bfb41d5b3570defd03c39a9a4d8de6bd8b8982e-1717171717" : `Игрок ${i + 1}`, end: i === 1 ? now - 3600 : now + (i + 1) * 43200 })),
           attention: [{ kind: "soon", title: "Копия на тестовый рынок 1", event_slug: "fixture-0", payout: 20, end: now + 43200 }] };
       }
       case "/api/autopilot/log": return Array.from({ length: 6 }, (_, i) => ({ kind: "review", text: `Проверка команды ${i + 1}`, at: now - i * 60 }));
@@ -417,6 +418,30 @@ async function exercise(name, browserType, viewport, mobile) {
     await refresh();
     assert.ok(Math.abs(await page.evaluate(() => scrollY) - deepLinkY) < 2, "quiet refresh moved the deep-linked page");
 
+    // A long one-word player name must not widen the page: Chrome on Android then widens the layout viewport, and the
+    // fixed bottom bar and sheets slide past the right and bottom edges (1.34.1). A settled bet reads «решается».
+    if (mobile) {
+      await page.setViewportSize({ width: 360, height: 780 });
+      await navigate("/autopilot");
+      const wide = await page.evaluate(() => {
+        const bar = document.querySelector(".mobilebar").getBoundingClientRect();
+        return { page: document.documentElement.scrollWidth, width: innerWidth, layout: document.documentElement.clientWidth, barRight: bar.right, barBottom: bar.bottom, height: innerHeight,
+          mob: [...document.querySelectorAll(".apo-mob")].map((n) => n.textContent.trim()), names: [...document.querySelectorAll(".apo-pl")].map((n) => n.textContent) };
+      });
+      diagnostics.longName = wide;
+      assert.ok(wide.page <= 361 && wide.width <= 361 && wide.barRight <= 361 && wide.barBottom <= wide.height + 1, `a long player name widened the phone layout: ${JSON.stringify(wide)}`);
+      assert.ok(wide.names.includes("0x0000…0002") && !wide.names.some((n) => n.includes("-1717")), `default Polymarket names are shown as the short address: ${JSON.stringify(wide.names)}`);
+      assert.ok(wide.mob.some((t) => t.endsWith("решается")) && !wide.mob.some((t) => /итог через (решается|сегодня|завтра)/.test(t)), `settlement phrase: ${JSON.stringify(wide.mob)}`);
+      const fabGap = await page.evaluate(() => {
+        const fab = document.querySelector(".nb-fab"), main = fab?.querySelector(".fab-main");
+        if (!fab || fab.hidden || !main) return null;
+        const r = main.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top - 40);
+        return hit ? !hit.closest(".nb-fab") : true;
+      });
+      assert.notEqual(fabGap, false, "the closed quick-action menu swallows taps above the «+» button");
+      await page.setViewportSize(viewport);
+    }
+
     // Short viewports retain a scrollable editor and reachable Save/Close controls.
     for (const size of [{ width: 844, height: 390 }, { width: 390, height: 500 }]) {
       await page.setViewportSize(size);
@@ -537,8 +562,8 @@ async function exercise(name, browserType, viewport, mobile) {
     assert.deepEqual(unknown, [], "all fixture endpoints must be declared");
     assert.deepEqual(errors, [], "browser errors");
     await context.tracing.stop();
-    results.push({ browser: name, viewport, checks: 21, status: "passed" });
-    console.log(`${name}: 21 UI regression scenarios passed`);
+    results.push({ browser: name, viewport, checks: 22, status: "passed" });
+    console.log(`${name}: 22 UI regression scenarios passed`);
   } catch (error) {
     diagnostics.failure = await scrollSnapshot().catch((snapshotError) => ({ error: snapshotError.message }));
     await mkdir(path.join(root, "test-results"), { recursive: true });
