@@ -88,7 +88,15 @@ import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.launch
 import kotlin.math.min
 
-private enum class SheetDetent { Expanded, Half, Closed }
+internal enum class SheetDetent { Expanded, Half, Peek, Closed }
+
+internal fun ticketSheetRelease(position: Float, velocity: Float, expanded: Float, half: Float,
+                                peek: Float, closed: Float, fling: Float): SheetDetent {
+    if (velocity > fling) return SheetDetent.Closed
+    if (velocity < -fling) return SheetDetent.Expanded
+    return listOf(SheetDetent.Expanded to expanded, SheetDetent.Half to half,
+        SheetDetent.Peek to peek, SheetDetent.Closed to closed).minBy { kotlin.math.abs(position - it.second) }.first
+}
 
 private val sheetSpring = CubicBezierEasing(.34f, 1.08f, .64f, 1f)
 
@@ -116,6 +124,7 @@ internal fun NbSheet(
     bodyScrollState: ScrollState = rememberScrollState(),
     bodySpacing: Dp = 12.dp,
     enterFromBottom: Boolean = true,
+    ticketDetents: Boolean = false,
     onDismissRequest: (() -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -125,7 +134,7 @@ internal fun NbSheet(
     val layer: @Composable () -> Unit = {
         SheetLayer(title, onClose, tall, fullScreen, scrollBody, canDismiss, hideHeader, startExpanded,
             modifier, containerColor, headerColor, fillHeight, bodyPadding, titleSize, bodyScrollState, bodySpacing,
-            enterFromBottom, onDismissRequest, dismiss, footer, content)
+            enterFromBottom, ticketDetents, onDismissRequest, dismiss, footer, content)
     }
     // Paparazzi captures a single window; use the same layer in its snapshot frame.
     if (still) {
@@ -175,6 +184,7 @@ private fun SheetLayer(
     bodyScroll: ScrollState,
     bodySpacing: Dp,
     enterFromBottom: Boolean,
+    ticketDetents: Boolean,
     onDismissRequest: (() -> Unit)?,
     dismissAction: SheetDismiss,
     footer: (@Composable () -> Unit)?,
@@ -213,17 +223,25 @@ private fun SheetLayer(
             .pointerInput(Unit) { detectTapGestures(onTap = { dismissAction.run?.invoke() }) })
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             val viewport = with(density) { maxHeight.toPx() }
-            val expanded = viewport * if (fullScreen) 0f else .08f
+            val expanded = viewport * when { fullScreen -> 0f; ticketDetents -> .06f; else -> .08f }
             val half = viewport * .38f
+            val peek = (viewport - with(density) { 160.dp.toPx() }).coerceIn(half, viewport)
+            val hasPeek = ticketDetents && tall && peek > half && peek < viewport
             SideEffect {
                 state.updateAnchors(DraggableAnchors {
                     SheetDetent.Expanded at expanded
                     if (tall) SheetDetent.Half at half
+                    if (hasPeek) SheetDetent.Peek at peek
                     SheetDetent.Closed at viewport
                 }, newTarget = if (closing) SheetDetent.Closed else atDetent)
             }
 
-            fun origin(): Float = if (atDetent == SheetDetent.Half) half else expanded
+            fun origin(): Float = when (atDetent) {
+                SheetDetent.Half -> half
+                SheetDetent.Peek -> peek
+                SheetDetent.Closed -> viewport
+                SheetDetent.Expanded -> expanded
+            }
             fun position(): Float = state.offset.takeUnless(Float::isNaN) ?: origin()
 
             fun moveTo(detent: SheetDetent, duration: Int, curve: CubicBezierEasing, afterClose: (() -> Unit)? = null) {
@@ -259,7 +277,7 @@ private fun SheetLayer(
                 val start = origin()
                 val current = position()
                 val target = if (head && tall) current + delta else (current + delta).coerceAtLeast(start)
-                dragOrigin = if (target > start) start else Float.NaN
+                dragOrigin = if (target > start && !(head && hasPeek)) start else Float.NaN
                 return state.dispatchRawDelta(target - current)
             }
 
@@ -269,6 +287,13 @@ private fun SheetLayer(
                 val threshold = min(with(density) { 140.dp.toPx() }, sheetHeight * .25f)
                 val fast = with(density) { (if (head) 700.dp else 600.dp).toPx() }
                 val moved = with(density) { (if (head) 12.dp else 24.dp).toPx() }
+                if (head && hasPeek && kotlin.math.abs(delta) > with(density) { 5.dp.toPx() }) {
+                    val target = ticketSheetRelease(position(), velocity, expanded, half, peek, viewport, with(density) { 800.dp.toPx() })
+                    if (target == SheetDetent.Closed) {
+                        if (!dismiss(210)) moveTo(atDetent, 340, sheetSpring)
+                    } else moveTo(target, 340, siteEnter)
+                    return
+                }
                 if (delta > 0f && (delta > threshold || (velocity > fast && delta > moved)) && dismiss(210)) return
                 if (head && tall && atDetent == SheetDetent.Half && delta < with(density) { -30.dp.toPx() }) {
                     moveTo(SheetDetent.Expanded, 340, siteEnter)
@@ -338,7 +363,7 @@ private fun SheetLayer(
                     val headerDrag = rememberDraggableState { dragLatest(it, true) }
                     val tapModifier = if (tall) Modifier.clickable(indication = null, interactionSource = null) {
                         if (!closing) {
-                            val next = if (atDetent == SheetDetent.Half) SheetDetent.Expanded else SheetDetent.Half
+                            val next = if (atDetent == SheetDetent.Expanded) SheetDetent.Half else SheetDetent.Expanded
                             moveTo(next, 340, siteEnter)
                         }
                     } else Modifier

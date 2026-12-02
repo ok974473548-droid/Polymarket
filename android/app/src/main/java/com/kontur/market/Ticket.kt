@@ -583,6 +583,7 @@ internal fun TicketBody(
             sheetClose,
             tall = true,
             startExpanded = expanded,
+            ticketDetents = true,
             canDismiss = { !sending },
             bodyScrollState = rememberScrollState(scrollPosition),
             footer = {
