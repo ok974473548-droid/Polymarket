@@ -1,0 +1,68 @@
+{
+  "environment": {
+    "device": "Dedicated headless AOSP x86_64 emulator",
+    "api_level": 28,
+    "build_fingerprint": "Android/sdk_phone_x86_64/generic_x86_64:9/PSR1.180720.012/4923214:userdebug/test-keys",
+    "package": "com.kontur.market",
+    "source": "Local HTTP account fixture on loopback via adb reverse"
+  },
+  "installation": {
+    "prior_apk_sha256": "76b576355ac52d938f7561749fe090d17a55de33e0db19d06f871116c05809be",
+    "installed_apk_sha256": "d287ba2c14006636e37df179742bf5d8881f83945c1c70c481ad447569924de4",
+    "version": [
+      "versionCode=20600 minSdk=26 targetSdk=35",
+      "    versionName=2.6.0"
+    ],
+    "launcher_activity": "com.kontur.market/.MainActivity",
+    "installed_with": "adb shell pm install /data/local/tmp/pwa-prev.apk",
+    "updated_with": "adb shell pm install -r /data/local/tmp/pwa-current.apk",
+    "preserved_preferences": {
+      "server": "http://127.0.0.1:18642",
+      "denseLists": "true"
+    },
+    "preference_file_before_and_after_sha256": "44114986618ac0cb6f25760f540cddb17bbd34e64aa186b7aea47ef51ee9aac0",
+    "checked_current_package_bytes": "adb shell pm path com.kontur.market, then adb shell sha256sum of resolved base.apk"
+  },
+  "notification_scenarios": {
+    "channel_created": 4,
+    "seed": {
+      "seen_id": 1,
+      "notification_posted": false
+    },
+    "channel_disabled": 0,
+    "channel_restored": 3,
+    "worker_posted": {
+      "package": "com.kontur.market",
+      "channel": "kontur",
+      "android_notification_id": 50,
+      "site_id": "2",
+      "periodic_work_forced_by_job_scheduler": true,
+      "seen_ids_after_delivery": [
+        "1",
+        "2"
+      ],
+      "clock_adjustment_minutes_on_disposable_avd": 17,
+      "observed_notification_record": "pkg=com.kontur.market id=50 importance=3 channel=kontur"
+    },
+    "notification_tap": {
+      "title": "Nebula PWA 2",
+      "route": "/search?q=PwaProof",
+      "foreground_activity": "com.kontur.market/.MainActivity",
+      "request": "/api/search/full?q=PwaProof&offset=0&record=1",
+      "interaction": "Tap notification title in Android system shade"
+    },
+    "channel_settings_activity": "com.android.settings/.Settings$ChannelNotificationSettingsActivity"
+  },
+  "reproduction": [
+    "Use a disposable API 28 AVD with an HTTP fixture at a forwarded loopback port. Install the prior signed APK and seed the two shared preferences shown above via run-as before launching.",
+    "Push the newer signed APK, run pm install -r, and compare shared_prefs/kontur.xml byte-for-byte. Resolve ACTION_MAIN with CATEGORY_LAUNCHER and launch it.",
+    "Return a JSON object with rows at /api/notifications. Start with ID 1; after the first successful worker run add ID 2 with title Nebula PWA 2 and link /search?q=PwaProof. Use an authenticated local /api/session and leave the app in the background.",
+    "Read the WorkManager SystemJobService ID from dumpsys jobscheduler com.kontur.market. After the initial run, wait 15 minutes or advance wall time on the disposable emulator by 17 minutes with automatic time disabled. Run adb shell cmd jobscheduler run -f com.kontur.market JOB_ID using its current ID.",
+    "Open android.settings.CHANNEL_NOTIFICATION_SETTINGS with extras android.provider.extra.APP_PACKAGE=com.kontur.market and android.provider.extra.CHANNEL_ID=kontur. Tap the channel switch in Settings twice, recording the channel importance after each change.",
+    "Check the notification record under com.kontur.market in dumpsys notification --noredact, expand the notification shade, tap the fixture title, and observe the resolved screen through its HTTP request."
+  ],
+  "limits": [
+    "Android native package installation and notification channel on AOSP 28. Android 13 introduced the separate POST_NOTIFICATIONS runtime permission.",
+    "The device uses polling via the native WorkManager entry point and locally served fixture data. The observed actions do not measure remote push delivery."
+  ]
+}

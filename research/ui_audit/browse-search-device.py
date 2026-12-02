@@ -347,8 +347,13 @@ def execute(device, fixture, apk, output, scenarios, watch_action_dex, undo_hint
         def geometry(nodes):
             targets = {}
             for label in labels:
-                action = next(node for node in reversed(nodes) if node.get("clickable") == "true"
-                              and any(label in (child.get("content-desc"), child.get("text")) for child in node.iter("node")))
+                # Android marks the current tab as selected and exposes clicks for the other tabs.
+                action = next((node for node in reversed(nodes)
+                               if (node.get("clickable") == "true" or node.get("selected") == "true")
+                               and any(label in (child.get("content-desc"), child.get("text"))
+                                       for child in node.iter("node"))), None)
+                if action is None:
+                    raise AssertionError(f"Missing navigation target: {label}")
                 targets[label] = [int(v) for v in re.findall(r"-?\d+", action.get("bounds"))]
             return targets
 

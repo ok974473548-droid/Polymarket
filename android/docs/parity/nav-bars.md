@@ -13,7 +13,7 @@
 
 Динамический сценарий Chromium с профилем Pixel 7 проверил раскрытие дока нажатием без перехода, прокрутку в обоих направлениях, «Назад», круглый поиск под открытой шторкой, пункты меню и гостевой режим. [Сценарий](../../../research/ui_audit/browse-search-parity.cjs) · [Результат](browse-search-dom.json)
 
-[Проверки Android](../../app/src/test/java/com/kontur/market/SiteDockParityTest.kt) покрывают навигацию оболочки. [Сценарий для эмулятора](../../../research/ui_audit/browse-search-device.py) сравнивает координаты кнопок до и после прокрутки.
+На Android API 28 при ширине 320 dp свайп переместил верх карточки «Рынок 0» с 504 до 143 px. Все шесть зон нажатия сохранили положение и размер 48–49 × 48 dp. Функциональные тесты также проверили открытие поиска из шапки у гостя и у вошедшего пользователя. [Журнал эмулятора](navigation-dock-device.json) · [Сценарий для эмулятора](../../../research/ui_audit/browse-search-device.py) · [Проверки Android](../../app/src/test/java/com/kontur/market/SiteDockParityTest.kt)
 
 ## Проверка порогов и панелей
 

@@ -1,0 +1,35 @@
+{
+  "desktop": {
+    "installability_errors": [],
+    "installed_launched_and_uninstalled": true,
+    "launch_path": "/?source=app",
+    "standalone_media_query": false,
+    "service_worker": "/sw.js",
+    "browser_subscribed_and_unsubscribed": true,
+    "provider_host": "jmt17.google.com",
+    "default_server_subscription_status": 400,
+    "fixture_policy_override": true,
+    "browser_still_reports_enabled_after_server_rejection": true,
+    "site_api": [
+      "GET /api/push/key",
+      "POST /api/push/subscribe",
+      "POST /api/push/unsubscribe"
+    ],
+    "notification": {
+      "source": "CDP push event in the real Service Worker",
+      "desktop_transport": "private D-Bus",
+      "default_action_reused_existing_tab": true,
+      "default_action_opened_missing_tab": true,
+      "link": "/settings?from=fixture-notification"
+    }
+  },
+  "mobile_install": {
+    "engine": "Chromium with iPhone user agent",
+    "install_and_push_open_safari_instructions": true
+  },
+  "standard_fcm_endpoint_with_default_server_policy": {
+    "anonymous_subscribe": 401,
+    "authenticated_subscribe": 200,
+    "authenticated_unsubscribe": 200
+  }
+}
