@@ -103,11 +103,18 @@ try:
         tablet.evaluate("async url => (await import(url)).hotStrip()", module)
         assert pin.locator("b").inner_text() == "20¢"
         assert "hs-down" in pin.get_attribute("class").split()
+        pin.hover()
+        tooltip = tablet.locator("#nb-tip.on")
+        tooltip.wait_for()
+        assert tooltip.inner_text() == "Решение по ставке в июне"
+        tablet.mouse.move(2, 2)
+        tooltip.wait_for(state="hidden")
         tablet.set_viewport_size({"width": 760, "height": 820})
         assert not pin.is_visible()
         (OUT / "market-pins.json").write_text(json.dumps({"browser": "Chromium", "wide_css_px": 980,
             "hidden_at_css_px": 760, "initial": "51¢", "after_61_seconds": "20¢", "direction": "down",
-            "destination": "/event/rates%20June", "requests": requests}, ensure_ascii=False, indent=2) + "\n")
+            "destination": "/event/rates%20June", "tooltip_on_hover": True, "tooltip_closed_on_mouseout": True,
+            "requests": requests}, ensure_ascii=False, indent=2) + "\n")
         browser.close()
 finally:
     proc.terminate()

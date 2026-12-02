@@ -152,6 +152,14 @@ def browser(fixture):
         page.reload()
         expect(page.locator("#pk-box")).to_contain_text(KEY)
         expect(page.locator("#rum-box")).to_contain_text("1,1 с")
+        expect(page.locator("#pk-box button#pk-add")).to_have_text("Добавить ещё одно устройство")
+        page.locator("#mobile [data-mobile-menu]").click()
+        mobile_menu = page.get_by_role("dialog", name="Меню")
+        expect(mobile_menu.get_by_role("link", name="Настройки")).to_be_visible()
+        expect(mobile_menu.locator("[data-passkeys]")).to_have_count(0)
+        expect(page.get_by_role("dialog", name="Ключи доступа")).to_have_count(0)
+        expect(page.get_by_role("button", name="Добавить ключ этого устройства")).to_have_count(0)
+        mobile_menu.get_by_role("button", name="Закрыть").click()
         for selector, indicator in (("privacy", "[data-privacy-state]"), ("haptics", "[data-haptics-state]"), ("density", ".acc-on")):
             button = page.locator(f"#main button[data-{selector}]")
             label = button.locator(indicator)
@@ -169,6 +177,12 @@ def browser(fixture):
                                      storage_state=mobile.storage_state())
         page = setup(desktop)
         page.goto(origin + "/settings")
+        account_menu = page.get_by_role("button", name="Меню аккаунта")
+        account_menu.click()
+        expect(page.locator("#top-account-links").get_by_role("link", name="Настройки")).to_be_visible()
+        expect(page.locator("[data-passkeys]")).to_have_count(0)
+        expect(page.get_by_role("dialog", name="Ключи доступа")).to_have_count(0)
+        account_menu.click()
         amount = page.locator(".pf-chip b")
         expect(amount).to_have_css("filter", "blur(8px)")
         amount.dispatch_event("pointerdown", {"pointerType": "mouse"})
@@ -187,7 +201,8 @@ def browser(fixture):
         engine.close()
     return {"read_errors": "no retry within the panels; reopened successfully", "preferences_reloaded": True,
             "amount_blurred_and_revealed_while_pressed": True, "hover_and_leave": True,
-            "manual_money_check": {"run": "1", "requests": 1}}
+            "manual_money_check": {"run": "1", "requests": 1},
+            "passkey_entry": {"settings_add_button": True, "legacy_menu_hooks": 0, "legacy_dialogs": 0}}
 
 
 def android(fixture, adb, serial, dex, pointer_dex, output, selected):

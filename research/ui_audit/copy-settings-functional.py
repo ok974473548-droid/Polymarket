@@ -169,5 +169,41 @@ with sync_playwright() as runtime:
     }""")
     assert states == ['off','on','on','off','denied'], states
     assert [path for path,_ in writes if path.startswith('/api/push/')] == ['/api/push/subscribe','/api/push/unsubscribe']
+    offer = page.evaluate("""async () => {
+        const pwa = await import('/static/js/pwa.js');
+        const event = new Event('beforeinstallprompt', { cancelable: true });
+        window.installPrompts = 0;
+        event.prompt = () => { window.installPrompts++; };
+        event.userChoice = Promise.resolve({ outcome: 'accepted' });
+        dispatchEvent(event);
+        (await import('/static/js/core.js')).render();
+        return { queued: pwa.canInstall(), prevented: event.defaultPrevented, prompts: window.installPrompts };
+    }""")
+    assert offer == {'queued':True,'prevented':True,'prompts':0}, offer
+    page.locator('#main [data-install]').click()
+    expect(page.get_by_text('Устанавливаем Nebula…', exact=True)).to_be_visible()
+    assert page.evaluate("window.installPrompts") == 1
+    assert not page.evaluate("async () => (await import('/static/js/pwa.js')).canInstall()")
+
+    safari = browser.new_context(
+        viewport={'width':390,'height':844}, is_mobile=True, has_touch=True, service_workers='block',
+        user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1',
+    )
+    safari.add_init_script('window.EventSource = class extends EventTarget { close() {} }; localStorage.setItem("nb:lock", "off");')
+    safari.route('**/*', route)
+    iphone = safari.new_page()
+    iphone.goto(origin+'/settings')
+    expect(iphone.locator('#main [data-push-state]')).to_have_text('из приложения')
+    iphone.locator('#main [data-install]').click()
+    instruction = iphone.get_by_role('dialog', name='Nebula на главный экран')
+    expect(instruction).to_contain_text('На экран „Домой“')
+    expect(instruction).to_contain_text('так приходят и пуш-уведомления')
+    assert iphone.evaluate("""async () => {
+        const pwa = await import('/static/js/pwa.js');
+        Object.defineProperty(navigator, 'standalone', { value: true });
+        return pwa.standalone() && !pwa.canInstall();
+    }""")
+    assert [path for path,_ in writes if path.startswith('/api/push/')] == ['/api/push/subscribe','/api/push/unsubscribe']
+    safari.close()
     browser.close()
-    print('Chromium fixtures passed for Copy, Settings, Trades, and PWA.')
+    print('Chromium fixtures passed for Copy, Settings, Trades, and PWA install and push.')

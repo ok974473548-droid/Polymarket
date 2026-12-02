@@ -223,11 +223,45 @@ async function run() {
       console.log(`PASS event compact figure: current ${current}, hover ${hovered}, stationary capsule ${stationary}`);
       return;
     }
+    if (process.argv.includes("--sheet-swipe")) {
+      await fresh();
+      await page.locator('[data-pick="'+event.contracts[0].condition+'"][data-o="0"]').first().tap();
+      const sheet = page.locator(".ticket.sheet-open");
+      await sheet.waitFor();
+      const box = await sheet.boundingBox();
+      const start = {x:box.x + 24, y:box.y + 85};
+      assert(await page.evaluate(({x,y}) => !!document.elementFromPoint(x,y)?.closest(".ticket.sheet-open"), start));
+      const cdp = await ctx.newCDPSession(page);
+      const touch = (type, point) => cdp.send("Input.dispatchTouchEvent", {type, touchPoints:point ? [point] : []});
+      async function pull(expectDrag) {
+        await touch("touchStart", start);
+        for (let i=1; i<=6; i++) await touch("touchMove", {x:start.x,y:start.y+30*i});
+        assert.equal(await sheet.evaluate(el => el.classList.contains("dragging")), expectDrag);
+        await touch("touchEnd");
+      }
+      assert(await sheet.evaluate(el => { el.scrollTop = 100; return el.scrollTop; }) > 0);
+      await pull(false);
+      assert.equal(await sheet.count(), 1);
+      await sheet.evaluate(el => { el.scrollTop = 0; });
+      await pull(true);
+      await sheet.waitFor({state:"detached"});
+      console.log("PASS ticket stays open from scrolled content, closes on downward pull from the top");
+      return;
+    }
     if (process.argv.includes("--tooltips")) {
       await fresh("", "hints");
       const thin = page.locator(".ev-head .thin-badge");
       assert.equal(await thin.innerText(), "мало сделок");
       assert.match(await thin.getAttribute("data-tip"), /За сутки сделок на/);
+      const bubble = page.locator("#nb-tip");
+      await thin.hover();
+      await bubble.waitFor();
+      assert.equal(await bubble.textContent(), await thin.getAttribute("data-tip"));
+      await page.setViewportSize({width:1000,height:839});
+      const news = page.locator(".news-strip a[data-tip]").first();
+      await news.hover();
+      await page.waitForFunction(text => document.querySelector("#nb-tip")?.textContent === text, await news.getAttribute("data-tip"));
+      await page.setViewportSize({width:412,height:839});
       await page.locator('[data-pick="' + event.contracts[0].condition + '"][data-o="0"]').first().click();
       const calibration = page.locator(".sheet-open .tk-cal");
       assert.match(await calibration.innerText(), /0–100¢ сбывались в 46% случаев/);
@@ -238,7 +272,7 @@ async function run() {
       assert.match(help + tip, /По 12[\s\u00a0\u202f]345 решённым ставкам/);
       assert.equal(await calibration.locator(".tk-cal-bar i").evaluate(el => el.style.left), "50%");
       assert.equal(await calibration.locator(".tk-cal-bar b").evaluate(el => el.style.left), "46%");
-      console.log("PASS low volume explanation, calibration 50% and 46%, explanation based on 12 345 bets");
+      console.log("PASS event thin market and news hover, calibration 50% and 46%, explanation based on 12 345 bets");
       return;
     }
     const shot=async(name,sel,wait=280)=>{

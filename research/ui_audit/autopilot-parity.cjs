@@ -1,5 +1,6 @@
 // Reproduce the local mobile web references for Android Autopilot parity.
 const { createServer } = require("node:http");
+const assert = require("node:assert/strict");
 const { mkdir, readFile } = require("node:fs/promises");
 const { join, extname, resolve, sep } = require("node:path");
 const { chromium, devices } = require("playwright");
@@ -200,6 +201,59 @@ async function main() {
     await page.locator('dialog[open][data-detent="full"]').waitFor();
   };
   try {
+    if (process.argv.includes("--bridge-scroll")) {
+      await page.setViewportSize({ width: 1100, height: 800 });
+      await fresh("", "", ".ap-bridge");
+      const rows = [];
+      for (const y of [0, 40, 80, 140, 160, 0]) {
+        await page.evaluate(y => scrollTo({ top: y, behavior: "instant" }), y);
+        await page.waitForTimeout(450);
+        rows.push(await page.evaluate(() => {
+          const style = selector => getComputedStyle(document.querySelector(selector));
+          return { y: scrollY, size: parseFloat(style(".ap-bridge h1").fontSize),
+            padding: parseFloat(style(".ap-bridge").paddingTop), status: Number(style(".apb-state").opacity),
+            orb: document.querySelector(".apb-orb").getBoundingClientRect().width };
+        }));
+      }
+      console.log(JSON.stringify(rows));
+      for (const r of rows) {
+        const k = Math.min(r.y / 160, 1);
+        assert.ok(Math.abs(r.size - (20 - 2 * k)) < .06);
+        assert.ok(Math.abs(r.padding - (12 - 4 * k)) < .06);
+        assert.ok(Math.abs(r.status - (1 - Math.max(0, Math.min((r.y - 40) / 100, 1)))) < .02);
+      }
+      assert.ok(rows[0].size > rows[2].size && rows[2].size > rows[4].size);
+      assert.ok(rows[0].status > .99 && rows[4].status < .01);
+      assert.ok(Math.abs(rows[0].orb * .72 - rows[4].orb) < 1);
+      assert.equal(rows[5].size, rows[0].size);
+      return;
+    }
+    if (process.argv.includes("--surface-interactions")) {
+      await fresh("", "", ".ap-tabs");
+      await upper(".ap-tabs", 175);
+      const tabs = css(".ap-tabs");
+      const box = await tabs.boundingBox();
+      await slide({x:box.x + box.width - 25, y:box.y + box.height / 2}, -290, 0);
+      await page.waitForFunction(() => document.querySelector(".ap-tabs").scrollLeft > 40);
+      assert.equal(new URL(page.url()).searchParams.get("tab"), null);
+      await tabs.getByText("Правила", {exact:true}).tap();
+      await page.waitForURL(url => url.searchParams.get("tab") === "settings");
+
+      await fresh("?tab=bets&view=copies", "", "#act .ap-hist i[data-tip]");
+      await upper("#act .ap-hist", 225);
+      const bucket = css("#act .ap-hist i[data-tip]:visible");
+      const expected = await bucket.getAttribute("data-tip");
+      await bucket.hover();
+      await show("#nb-tip.on");
+      assert.equal(await css("#nb-tip.on").textContent(), expected);
+      await page.mouse.move(5, 90);
+      await css("#nb-tip").waitFor({state:"hidden"});
+      await bucket.tap();
+      await show("#nb-tip.on");
+      assert.equal(await css("#nb-tip.on").textContent(), expected);
+      console.log("PASS autopilot tab strip and copy delay tooltip hover, exit and tap");
+      return;
+    }
     await section("overview/loading", async () => {
       await fresh("", "loading", "#main .sk-block");
       await snap("loading", 60);

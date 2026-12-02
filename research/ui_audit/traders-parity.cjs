@@ -33,7 +33,9 @@ async function main() {
   let browser;
   try {
     browser = await chromium.launch({ executablePath: process.env.RATING_CHROMIUM || "/usr/bin/chromium" });
-    const context = await browser.newContext({ ...devices["Pixel 7"], timezoneId: "UTC", serviceWorkers: "block" });
+    const desktopDisclosures = process.argv.includes("--disclosures");
+    const device = desktopDisclosures ? { viewport: { width: 1100, height: 860 } } : devices["Pixel 7"];
+    const context = await browser.newContext({ ...device, timezoneId: "UTC", serviceWorkers: "block" });
     await context.addInitScript(() => { window.EventSource = class extends EventTarget { close() {} }; });
     const calls = [], writes = [], webErrors = [], unexpectedMutations = [];
     let starred = false, fail = false, slowResponse = null, slowBegan = null;
@@ -87,6 +89,42 @@ async function main() {
       await result.first().waitFor();
     };
     const hasRequests = (predicate) => calls.some(([key, q]) => key === "/api/traders" && predicate(q));
+
+    if (desktopDisclosures) {
+      await load();
+      const trader = result.first().locator('a[href^="/traders/0x"]').first();
+      await trader.hover();
+      await page.locator(".th-card.on").waitFor();
+      const briefCount = () => calls.filter(([key]) => key === "/api/trader/brief").length;
+      assert.equal(briefCount(), 1);
+      await page.keyboard.press("Escape");
+      await page.locator(".th-card.on").waitFor({ state: "hidden" });
+      await page.mouse.move(0, 0);
+      await trader.evaluate(el => {
+        const start = document.createElement("button");
+        start.style.position = "absolute";
+        el.before(start);
+        start.focus({ preventScroll: true });
+      });
+      await page.keyboard.press("Tab");
+      assert.ok(await trader.evaluate(el => el.matches(":focus-visible")));
+      await page.locator(".th-card.on").waitFor();
+      assert.equal(briefCount(), 1);
+      await page.keyboard.press("Escape");
+      const label = page.locator(".tr-pulse-row span").first();
+      await label.evaluate(el => {
+        el.textContent = "Полное название длинной строки рынка, не помещающееся в текущей колонке";
+        Object.assign(el.style, { maxWidth: "85px", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" });
+        el.removeAttribute("title");
+      });
+      await label.hover();
+      await page.waitForFunction(() => document.querySelector(".nb-tip.on")?.textContent.includes("Полное название"));
+      await page.mouse.move(0, 0);
+      await page.locator(".nb-tip.on").waitFor({ state: "hidden" });
+      assert.deepEqual(webErrors, []);
+      console.log("Trader mouse and keyboard brief, Escape, cached response and clipped label passed.");
+      return;
+    }
 
     await load("?tab=whales&period=week&category=crypto&dir=asc&size=10&page=2");
     assert.ok(hasRequests((q) => q.sort === "networth" && q.category === "crypto" && q.period === "week" && q.dir === "asc" && q.size === "10" && q.page === "2"));

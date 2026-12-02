@@ -190,6 +190,30 @@ async function main() {
       assert.ok(rect, "Missing touch target " + selector);
       return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
     };
+    if (process.argv.includes("--pull-refresh")) {
+      await fresh({ ready: "#p-table [data-drawer]" });
+      let reads = 0;
+      page.on("request", (request) => { if (new URL(request.url()).pathname === "/api/accounts/summary") reads++; });
+      await page.evaluate(() => scrollTo(0, 0));
+      const start = { x: 85, y: 145 };
+      const down = (dy) => ({ x: start.x, y: start.y + dy });
+      await slide(start, 0, 40);
+      assert.equal(reads, 0);
+      await touch("touchStart", start);
+      await touch("touchMove", down(80));
+      await touch("touchMove", down(190));
+      await show(".ptr.ready");
+      await touch("touchCancel");
+      assert.equal(reads, 0);
+      await slide(start, 0, 210);
+      await page.waitForFunction(() => document.querySelector(".ptr.spin"));
+      await page.locator(".ptr.spin").waitFor({ state: "hidden" });
+      assert.equal(reads, 1);
+      assert.equal(new URL(page.url()).pathname, "/portfolio");
+      assert.deepEqual(errors, []);
+      console.log("Portfolio: short pull and cancel kept state; release read the page once.");
+      return;
+    }
     await section("summary", async () => {
       await fresh({ scene: "guest", ready: "#main .gate" });
       await shot("guest");

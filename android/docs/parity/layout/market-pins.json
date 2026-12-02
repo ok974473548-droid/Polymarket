@@ -6,7 +6,10 @@
   "after_61_seconds": "20¢",
   "direction": "down",
   "destination": "/event/rates%20June",
+  "tooltip_on_hover": true,
+  "tooltip_closed_on_mouseout": true,
   "requests": [
+    "/api/event?slug=rates%20June",
     "/api/event?slug=rates%20June",
     "/api/event?slug=rates%20June"
   ]

@@ -6,5 +6,10 @@
   "manual_money_check": {
     "run": "1",
     "requests": 1
+  },
+  "passkey_entry": {
+    "settings_add_button": true,
+    "legacy_menu_hooks": 0,
+    "legacy_dialogs": 0
   }
 }

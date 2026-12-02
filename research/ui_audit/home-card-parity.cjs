@@ -32,6 +32,7 @@ async function run() {
   try {
     browser = await chromium.launch({ executablePath: process.env.HOME_CHROMIUM || "/usr/bin/chromium" });
     let authenticated = true, missingFeatured = false, failHome = false, failOrder = false, stars = false;
+    let waitingForHero = null;
     const writes = [], read = [];
     const context = await browser.newContext({ ...devices["Pixel 7"], timezoneId: "UTC", serviceWorkers: "block" });
     await context.addInitScript((time) => {
@@ -51,7 +52,15 @@ async function run() {
         case "/api/home":
           if (failHome) { failHome = false; return send({error:"Нет агрегата"}, 503); }
           return send({featured:wrap(missingFeatured ? [] : events.slice(0, 2)), volume:wrap({total24h:2400,previous24h:2000,chart:prices})});
-        case "/api/event": return send(wrap(events.find(item => item.slug === url.searchParams.get("slug")) || event));
+        case "/api/event": {
+          const slug = url.searchParams.get("slug");
+          if (waitingForHero?.slug === slug) await waitingForHero.ready;
+          return send(wrap(events.find(item => item.slug === slug) || event));
+        }
+        case "/api/event-trades": return send(wrap({ rows: [
+          { title: "Небольшая сделка", event_slug: "fixture-2", size: 200, price: .25, timestamp: now, side: "BUY", outcome: "Да" },
+          { title: "Крупная сделка", event_slug: "fixture-2", size: 1000, price: .50, timestamp: now - 1, side: "SELL", outcome: "Нет" },
+        ], next: null }));
         case "/api/prices": return send(wrap(prices));
         case "/api/markets": return send(wrap(events));
         case "/api/hot": return send(traders.slice(0, 3));
@@ -80,6 +89,55 @@ async function run() {
     const firstHref = await page.locator(".ft-row").last().getAttribute("href");
     assert(firstHref.startsWith("/event/fixture-single?contract=") && firstHref.endsWith("&outcome=1"));
     assert(read.includes("/api/prices"));
+    if (process.argv.includes("--hero-actions")) {
+      const badge = card.locator(".thin-badge");
+      const reason = await badge.getAttribute("data-tip");
+      await badge.hover();
+      const tooltip = page.locator("#nb-tip.on");
+      await tooltip.waitFor();
+      assert.equal(await tooltip.textContent(), reason);
+      const bb = await badge.boundingBox();
+      const tb = await tooltip.boundingBox();
+      assert.ok(Math.abs((bb.y - 8) - (tb.y + tb.height)) < 2 || Math.abs(tb.y - (bb.y + bb.height + 8)) < 2);
+      await page.mouse.move(4, 4);
+      await tooltip.waitFor({ state: "hidden" });
+
+      await page.evaluate(() => {
+        window.heroTransitions = [];
+        const start = document.startViewTransition.bind(document);
+        document.startViewTransition = callback => {
+          const record = { source: document.querySelector('.mcard .thumb[style*="view-transition-name"]')?.tagName };
+          window.heroTransitions.push(record);
+          return start(() => {
+            callback();
+            record.destination = document.querySelector("#main .ev-img")?.style.viewTransitionName;
+          });
+        };
+      });
+      const link = page.locator('.mcard .mc-head a[href="/event/fixture-2"]').first();
+      await link.scrollIntoViewIfNeeded();
+      const sourceScroll = await page.evaluate(() => scrollY);
+      let release;
+      waitingForHero = { slug: "fixture-2", ready: new Promise(ok => { release = ok; }) };
+      await link.click();
+      await page.locator(".leaving .mcard").first().waitFor({state:"attached"});
+      await page.waitForTimeout(350);
+      assert.deepEqual(await page.evaluate(() => window.heroTransitions), []);
+      release();
+      await page.waitForFunction(() => window.heroTransitions[0]?.destination === "nb-hero");
+      assert.ok(await page.evaluate(() => Boolean(window.heroTransitions[0].source)));
+      await page.goBack();
+      await link.waitFor();
+      await page.waitForFunction(y => Math.abs(scrollY - y) < 3, sourceScroll);
+      assert.equal(await page.evaluate(() => window.heroTransitions.length), 1);
+
+      await page.goto(origin + "/event/fixture-2?tab=trades");
+      const chart = page.locator("#t-table .val-cell .mb i");
+      await chart.first().waitFor({state:"attached"});
+      assert.deepEqual(await chart.evaluateAll(bars => bars.map(bar => bar.style.width)), ["10%", "25%", "20%", "100%", "50%", "100%"]);
+      console.log("Market card tooltip placement, deferred forward thumbnail, Back scroll restore, and three trade minibar scales passed.");
+      return;
+    }
     await page.locator(".ft-row").last().click();
     await page.waitForURL(origin + firstHref);
     assert.equal(writes.length, 0);
