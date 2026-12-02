@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from kontur import VERSION, accounts, audit, compress, jobs, procs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
+from kontur import VERSION, accounts, assets, audit, compress, jobs, procs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
 from kontur import db as store
 from kontur import state as svc
 from kontur import polymarket as pm
@@ -962,6 +962,18 @@ def static_file(file, transform=None):
     return entry
 
 
+_bundle_packed = {}
+
+
+def index_page(raw):
+    """index.html: version in the asset links; 1.41 — one stylesheet bundle instead of nine links."""
+    html = raw.replace(b"{{VERSION}}", VERSION.encode()) if not assets.enabled() else raw
+    if assets.enabled():
+        _, digest, _ = assets.bundle(STATIC)
+        html = assets.page_with_bundle(raw.decode(), digest).encode().replace(b"{{VERSION}}", VERSION.encode())
+    return html
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "Kontur/" + VERSION
     protocol_version = "HTTP/1.1"     # keep-alive: the browser reuses one connection for many requests
@@ -1062,6 +1074,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(405, {"error": "Метод не поддерживается"})
         if path == "/img":
             return self.image(parse_qs(url.query))
+        if path == "/static/css/bundle.css" and assets.enabled():
+            return self.css_bundle()
         if path.startswith("/static/"):
             file = (STATIC / path.removeprefix("/static/")).resolve()
             if not file.is_relative_to(STATIC) or not file.is_file():
@@ -1076,7 +1090,27 @@ class Handler(BaseHTTPRequestHandler):
             return self.static(STATIC / "manifest.webmanifest", "max-age=3600")
         if path == "/sw.js":
             return self.static(STATIC / "sw.js", "no-cache", lambda b: b.replace(b"{{VERSION}}", VERSION.encode()))
-        return self.static(STATIC / "index.html", "no-cache", lambda b: b.replace(b"{{VERSION}}", VERSION.encode()))
+        return self.static(STATIC / "index.html", "no-cache", index_page)
+
+    def css_bundle(self):
+        """1.41 (П20): the nine stylesheets as one, minified, from memory."""
+        body, digest, _ = assets.bundle(STATIC)
+        packed = _bundle_packed.get(digest)
+        if packed is None:
+            packed = {"gzip": gzip.compress(body, 9), "zstd": compress.pack(body, 19) if compress.available() else None}
+            _bundle_packed.clear()
+            _bundle_packed[digest] = packed
+        etag = f'"css-{digest}"'
+        extra = [("Cache-Control", "public, max-age=31536000, immutable"), ("ETag", etag)]
+        if etag in (self.headers.get("If-None-Match") or ""):
+            self.status_sent = 304
+            self.send_response(304)
+            for k, v in extra:
+                self.send_header(k, v)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
+        return self.send(200, body, "text/css; charset=utf-8", extra, packed=packed)
 
     def static(self, file, cache, transform=None):
         """Static file from memory; a repeat visit gets 304 Not Modified instead of the whole file."""
