@@ -4,7 +4,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -14,8 +16,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,4 +57,36 @@ internal fun SiteSegment(labels: List<String>, selected: Int, modifier: Modifier
 @Composable
 internal fun SiteOptions(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, select: (String) -> Unit) {
     SiteSegment(options.map { it.second }, options.indexOfFirst { it.first == selected }, modifier) { select(options[it].first) }
+}
+
+/** Web `.seg`: individual labels size their buttons, with a shared sliding highlight and horizontal overflow. */
+@Composable
+internal fun SiteScrollableSegment(options: List<Pair<String, String>>, selected: String, select: (String) -> Unit) {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val style = TextStyle(fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+    val widths = with(density) { options.map { (_, label) -> textMeasurer.measure(label, style).size.width.toDp() + 26.dp } }
+    val index = options.indexOfFirst { it.first == selected }
+    val distance = 2.dp
+    val target = if (index >= 0) widths.take(index).fold(0.dp) { total, width -> total + width + distance } else 0.dp
+    val duration = if (LocalStill.current) 0 else 340
+    val offset by animateDpAsState(target, tween(duration, easing = siteEnter), label = "segment offset")
+    val width by animateDpAsState(widths.getOrElse(index) { 0.dp }, tween(duration, easing = siteEnter), label = "segment width")
+    Box(Modifier.clip(CircleShape).background(Color(0xB30C0A10)).border(1.dp, Nb.line, CircleShape)
+        .padding(3.dp).horizontalScroll(rememberScrollState())) {
+        if (index >= 0) Box(Modifier.offset(x = offset).width(width).height(40.dp).clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Nb.brand.copy(alpha = .44f), Nb.brand2.copy(alpha = .26f))))
+            .border(1.dp, Color(0x57C4A5FF), CircleShape))
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(distance)) {
+            options.forEachIndexed { i, (key, label) ->
+                Box(Modifier.width(widths[i]).height(40.dp).clip(CircleShape).selectable(i == index, role = Role.Tab) {
+                    if (DisplayPrefs.vibration && i != index) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    select(key)
+                }, contentAlignment = Alignment.Center) {
+                    Text(label, style = style, color = if (i == index) Nb.text else Nb.muted, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
 }

@@ -1,0 +1,43 @@
+{
+  "result": {
+    "days": 60,
+    "as_of": 1791026050,
+    "now": 1796209990,
+    "point_in_time": true,
+    "eligible": 13,
+    "roster": {
+      "bets": 38,
+      "wr": 0.6,
+      "roi": 0.12,
+      "open": 6,
+      "open_roi": 0.05
+    },
+    "baseline": {
+      "bets": 68,
+      "wr": 0.55,
+      "roi": 0.08,
+      "open": 10,
+      "open_roi": 0.03
+    },
+    "players": [
+      {
+        "wallet": "0x2b3d1e9bdf941d435dc91a8b974b86f7064c8db7",
+        "name": "crckr",
+        "image": "",
+        "score": 98.1,
+        "before": {
+          "n": 120,
+          "wr": 0.6
+        },
+        "after": {
+          "bets": 12,
+          "wr": 0.56,
+          "roi": 0.07
+        }
+      }
+    ],
+    "limitations": [
+      "Набор кошельков взят из сегодняшних рейтингов."
+    ]
+  }
+}

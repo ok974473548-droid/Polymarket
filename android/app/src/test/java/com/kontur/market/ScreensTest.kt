@@ -43,8 +43,8 @@ class ScreensTest {
 
     @Test
     fun autopilot() = paparazzi.snapshot {
-        val summary = JSONObject(text("ap_summary.json"))
-        Frame { AutopilotBody(Pilot(summary, JSONObject(text("ap_state.json"))), null, false, {}, {}) }
+        val summary = JSONObject(text("ap_parity_summary.json"))
+        Frame { AutopilotBody(Pilot(summary, JSONObject(text("ap_parity_state.json"))), null, false, {}, {}) }
     }
 
     @Test
@@ -115,10 +115,7 @@ class ScreensTest {
     }
 
     @Test
-    fun team() = paparazzi.snapshot { Frame { TeamBody(Team(JSONObject(text("ap_team.json"))), null, false, {}, {}) { _, _ -> } } }
-
-    @Test
-    fun journal() = paparazzi.snapshot { Frame { JournalBody(JSONArray(text("ap_log.json")).list(), null, {}, {}) } }
+    fun journal() = paparazzi.snapshot { Frame { PilotJournalBody(JSONArray(text("ap_parity_journal.json")).list(), null, "", {}, now = JSONObject(text("ap_parity_summary.json")).optLong("at")) } }
 
     @Test
     fun round() = paparazzi.snapshot {
@@ -142,12 +139,14 @@ class ScreensTest {
 
     private fun fixtureApi(): Api = object : Api(paparazzi.context) {
         override suspend fun get(path: String): Any = when (path.substringBefore('?')) {
-            "/api/autopilot" -> JSONObject(text("ap_team.json")).put("risk", JSONObject().put("updated", 1796000000).put("buy_paused", false))
-            "/api/autopilot/bets" -> JSONObject(text("ap_summary.json")).getJSONArray("open")
-            "/api/autopilot/candidates" -> JSONObject().put("rows", JSONObject(text("ap_team.json")).getJSONObject("players").getJSONArray("active"))
-            "/api/autopilot/player" -> JSONObject().put("in_roster", true).put("name", "Thee4").put("kind_label", "Направленный").put("card", JSONObject(text("ap_team.json")).getJSONObject("players").getJSONArray("active").getJSONObject(0))
-            "/api/autopilot/decisions", "/api/copy/events" -> JSONArray()
-            "/api/autopilot/backtest" -> JSONObject().put("result", JSONObject.NULL)
+            "/api/autopilot" -> JSONObject(text("ap_parity_state.json"))
+            "/api/autopilot/summary" -> JSONObject(text("ap_parity_summary.json"))
+            "/api/autopilot/bets" -> JSONArray(text("ap_parity_bets.json"))
+            "/api/autopilot/candidates" -> JSONObject(text("ap_parity_candidates.json"))
+            "/api/autopilot/player" -> JSONObject(text("ap_parity_player.json"))
+            "/api/autopilot/decisions" -> JSONArray(text("ap_parity_decisions.json"))
+            "/api/autopilot/backtest" -> JSONObject(text("ap_parity_backtest.json"))
+            "/api/copy/events" -> JSONArray()
             "/api/copy/profiles" -> JSONArray(text("copy_profiles.json"))
             "/api/copy/trades" -> JSONArray(text("copy_trades.json"))
             "/api/admin/users", "/api/admin/invites", "/api/watchlist" -> JSONArray()
@@ -179,12 +178,11 @@ class ScreensTest {
     @Test fun bets() = paparazzi.snapshot { Frame { PilotSections(fixtureApi(), "/autopilot?tab=bets", {}, {}, {}) } }
     @Test fun candidates() = paparazzi.snapshot { Frame { PilotSections(fixtureApi(), "/autopilot?tab=team&view=candidates", {}, {}, {}) } }
     @Test fun policy() = paparazzi.snapshot { Frame { PilotSections(fixtureApi(), "/autopilot?tab=settings", {}, {}, {}) } }
-    @Test fun player() = paparazzi.snapshot { Frame { PilotPlayer(fixtureApi(), "fixture", {}, {}) } }
+    @Test fun player() = paparazzi.snapshot { Frame { PilotPlayer(fixtureApi(), "fixture", {}, {}, {}) } }
     @Test fun searchHome() = paparazzi.snapshot { Frame { SearchScreen(fixtureApi(), {}, {}, "/search") } }
     @Test fun notifications() = paparazzi.snapshot { Frame { NotificationsScreen(fixtureApi(), {}, {}) } }
     @Test fun tags() = paparazzi.snapshot { Frame { TagsScreen(fixtureApi(), {}, {}) } }
-    @Test fun overviewTiles() = paparazzi.snapshot { Frame { PilotOverviewTiles(JSONObject(text("ap_summary.json")),
-        JSONObject().put("account", JSONObject(text("accounts.json")).getJSONArray("accounts").getJSONObject(1)), "7d", {}) } }
+    @Test fun overviewTiles() = paparazzi.snapshot { Frame { OverviewTiles(JSONObject(text("ap_parity_summary.json")), JSONObject(text("ap_parity_state.json")), "7d", {}) } }
 
     @Test fun serviceGuide() = paparazzi.snapshot { Frame { ApiGuide(fixtureApi(), {}) } }
     @Test fun admin() = paparazzi.snapshot { Frame { AdminScreen(fixtureApi(), {}) } }

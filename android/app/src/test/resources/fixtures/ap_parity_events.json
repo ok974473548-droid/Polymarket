@@ -1,0 +1,240 @@
+[
+  {
+    "id": 1,
+    "at": 1796210050,
+    "leader": "0x2b3d1e9bdf941d435dc91a8b974b86f7064c8db7",
+    "side": "buy",
+    "outcome": "Kings",
+    "status": "filled",
+    "amount": 1.55,
+    "shares": 6.2,
+    "price": 0.24,
+    "fee": 0.062,
+    "leader_size": 48,
+    "leader_price": 0.235,
+    "leader_ts": 1796210048,
+    "detected": 1796210049,
+    "source": "stream",
+    "event_slug": "nba-sac-phx-2026-12-02",
+    "title": "Kings vs. Suns",
+    "copy_trade_id": 7,
+    "image": "",
+    "reason": "",
+    "checks": [
+      [
+        "Минимальная сумма",
+        "$11.28 ≥ $5.00",
+        true
+      ],
+      [
+        "Допуск по цене",
+        "0,5¢",
+        true
+      ]
+    ]
+  },
+  {
+    "id": 2,
+    "at": 1796209870,
+    "leader": "0x2b3d1e9bdf941d435dc91a8b974b86f7064c8db7",
+    "side": "buy",
+    "outcome": "Kings",
+    "status": "skipped",
+    "amount": null,
+    "shares": null,
+    "price": null,
+    "fee": null,
+    "leader_size": 48,
+    "leader_price": 0.235,
+    "leader_ts": 1796209867,
+    "detected": 1796209869,
+    "source": "stream",
+    "event_slug": "nba-sac-phx-2026-12-02",
+    "title": "Kings vs. Suns",
+    "copy_trade_id": 7,
+    "image": "",
+    "reason": "Цена ушла за допуск",
+    "checks": [
+      [
+        "Минимальная сумма",
+        "$11.28 ≥ $5.00",
+        true
+      ],
+      [
+        "Допуск по цене",
+        "0,5¢",
+        false
+      ]
+    ]
+  },
+  {
+    "id": 3,
+    "at": 1796209690,
+    "leader": "0x2b3d1e9bdf941d435dc91a8b974b86f7064c8db7",
+    "side": "buy",
+    "outcome": "Kings",
+    "status": "skipped",
+    "amount": null,
+    "shares": null,
+    "price": null,
+    "fee": null,
+    "leader_size": 48,
+    "leader_price": 0.235,
+    "leader_ts": 1796209686,
+    "detected": 1796209689,
+    "source": "stream",
+    "event_slug": "nba-sac-phx-2026-12-02",
+    "title": "Kings vs. Suns",
+    "copy_trade_id": 7,
+    "image": "",
+    "reason": "Цена ушла за допуск",
+    "checks": [
+      [
+        "Минимальная сумма",
+        "$11.28 ≥ $5.00",
+        true
+      ],
+      [
+        "Допуск по цене",
+        "0,5¢",
+        false
+      ]
+    ]
+  },
+  {
+    "id": 4,
+    "at": 1796209510,
+    "leader": "0xc1b5f266564e6d4907cf84bdf5a8f91621ef5d85",
+    "side": "buy",
+    "outcome": "No",
+    "status": "waiting",
+    "amount": null,
+    "shares": null,
+    "price": null,
+    "fee": null,
+    "leader_size": 48,
+    "leader_price": 0.235,
+    "leader_ts": 1796209505,
+    "detected": 1796209509,
+    "source": "stream",
+    "event_slug": "which-company-has-1-ai-model-end-of-december-2026-style-control-on",
+    "title": "Will Google have the #1 AI model at the end of December 2026?",
+    "copy_trade_id": 6,
+    "image": "",
+    "reason": "Ждёт цену игрока",
+    "checks": [
+      [
+        "Минимальная сумма",
+        "$11.28 ≥ $5.00",
+        true
+      ],
+      [
+        "Допуск по цене",
+        "0,5¢",
+        true
+      ]
+    ]
+  },
+  {
+    "id": 5,
+    "at": 1796209330,
+    "leader": "0xc1b5f266564e6d4907cf84bdf5a8f91621ef5d85",
+    "side": "buy",
+    "outcome": "Kings",
+    "status": "failed",
+    "amount": null,
+    "shares": null,
+    "price": null,
+    "fee": null,
+    "leader_size": 48,
+    "leader_price": 0.235,
+    "leader_ts": 1796209324,
+    "detected": 1796209329,
+    "source": "stream",
+    "event_slug": "nba-sac-phx-2026-12-02",
+    "title": "Kings vs. Suns",
+    "copy_trade_id": 7,
+    "image": "",
+    "reason": "Нет свежего стакана",
+    "checks": [
+      [
+        "Минимальная сумма",
+        "$11.28 ≥ $5.00",
+        true
+      ],
+      [
+        "Допуск по цене",
+        "0,5¢",
+        true
+      ]
+    ]
+  },
+  {
+    "id": 6,
+    "at": 1796209150,
+    "leader": "0xc1b5f266564e6d4907cf84bdf5a8f91621ef5d85",
+    "side": "sell",
+    "outcome": "No",
+    "status": "filled",
+    "amount": 1.55,
+    "shares": 6.2,
+    "price": 0.24,
+    "fee": 0.062,
+    "leader_size": 48,
+    "leader_price": 0.235,
+    "leader_ts": 1796209143,
+    "detected": 1796209149,
+    "source": "stream",
+    "event_slug": "which-company-has-1-ai-model-end-of-december-2026-style-control-on",
+    "title": "Will Google have the #1 AI model at the end of December 2026?",
+    "copy_trade_id": 6,
+    "image": "",
+    "reason": "",
+    "checks": [
+      [
+        "Минимальная сумма",
+        "$11.28 ≥ $5.00",
+        true
+      ],
+      [
+        "Допуск по цене",
+        "0,5¢",
+        true
+      ]
+    ]
+  },
+  {
+    "id": 7,
+    "at": 1796208970,
+    "leader": "0xc1b5f266564e6d4907cf84bdf5a8f91621ef5d85",
+    "side": "buy",
+    "outcome": "Kings",
+    "status": "filled",
+    "amount": 1.55,
+    "shares": 6.2,
+    "price": 0.24,
+    "fee": 0.062,
+    "leader_size": 48,
+    "leader_price": 0.235,
+    "leader_ts": 1796208962,
+    "detected": 1796208969,
+    "source": "stream",
+    "event_slug": "nba-sac-phx-2026-12-02",
+    "title": "Kings vs. Suns",
+    "copy_trade_id": 7,
+    "image": "",
+    "reason": "",
+    "checks": [
+      [
+        "Минимальная сумма",
+        "$11.28 ≥ $5.00",
+        true
+      ],
+      [
+        "Допуск по цене",
+        "0,5¢",
+        true
+      ]
+    ]
+  }
+]

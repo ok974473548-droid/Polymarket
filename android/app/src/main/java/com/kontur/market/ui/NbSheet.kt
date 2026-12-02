@@ -1,0 +1,404 @@
+package com.kontur.market
+
+import android.os.Build
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import kotlinx.coroutines.launch
+import kotlin.math.min
+
+private enum class SheetDetent { Expanded, Half, Closed }
+
+private val sheetSpring = CubicBezierEasing(.34f, 1.08f, .64f, 1f)
+
+private class SheetDismiss { var run: (() -> Unit)? = null }
+
+internal val LocalNbSheetDismiss = staticCompositionLocalOf<((() -> Unit)?) -> Unit> { { } }
+
+/** The mobile Nebula dialog: scrollable body, grab handle, and dismissal from the top of the body. */
+@Composable
+internal fun NbSheet(
+    title: String,
+    onClose: () -> Unit,
+    tall: Boolean = false,
+    fullScreen: Boolean = false,
+    scrollBody: Boolean = true,
+    canDismiss: () -> Boolean = { true },
+    hideHeader: Boolean = false,
+    startExpanded: Boolean = false,
+    modifier: Modifier = Modifier,
+    containerColor: Color = if (fullScreen) Color(0xFF1A1226) else Color(0xF01A1621),
+    headerColor: Color = Color.White.copy(alpha = .018f),
+    fillHeight: Boolean = false,
+    bodyPadding: PaddingValues = if (scrollBody) PaddingValues(16.dp) else PaddingValues(0.dp),
+    titleSize: TextUnit = 17.sp,
+    bodyScrollState: ScrollState = rememberScrollState(),
+    bodySpacing: Dp = 12.dp,
+    enterFromBottom: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val still = LocalStill.current
+    val dismiss = remember { SheetDismiss() }
+    val layer: @Composable () -> Unit = {
+        SheetLayer(title, onClose, tall, fullScreen, scrollBody, canDismiss, hideHeader, startExpanded,
+            modifier, containerColor, headerColor, fillHeight, bodyPadding, titleSize, bodyScrollState, bodySpacing, enterFromBottom, dismiss, content)
+    }
+    // Paparazzi captures a single window; use the same layer in its snapshot frame.
+    if (still) {
+        BackHandler { dismiss.run?.invoke() }
+        layer()
+    } else Dialog(
+        onDismissRequest = { dismiss.run?.invoke() },
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        val view = LocalView.current
+        val blurRadius = with(LocalDensity.current) { 7.dp.toPx().toInt() }
+        SideEffect {
+            (view.parent as? DialogWindowProvider)?.window?.let { window ->
+                window.setDimAmount(0f)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.attributes = window.attributes.apply { blurBehindRadius = blurRadius }
+                }
+            }
+        }
+        layer()
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SheetLayer(
+    title: String,
+    onClose: () -> Unit,
+    tall: Boolean,
+    fullScreen: Boolean,
+    scrollBody: Boolean,
+    canDismiss: () -> Boolean,
+    hideHeader: Boolean,
+    startExpanded: Boolean,
+    modifier: Modifier,
+    containerColor: Color,
+    headerColor: Color,
+    fillHeight: Boolean,
+    bodyPadding: PaddingValues,
+    titleSize: TextUnit,
+    bodyScroll: ScrollState,
+    bodySpacing: Dp,
+    enterFromBottom: Boolean,
+    dismissAction: SheetDismiss,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val still = LocalStill.current
+    val latestClose by rememberUpdatedState(onClose)
+    val latestCanDismiss by rememberUpdatedState(canDismiss)
+    val initial = if (tall && !startExpanded) SheetDetent.Half else SheetDetent.Expanded
+    val state = remember(initial) {
+        AnchoredDraggableState(
+            initialValue = initial,
+            positionalThreshold = { it * .25f },
+            velocityThreshold = { with(density) { 700.dp.toPx() } },
+            snapAnimationSpec = tween(340, easing = siteEnter),
+            decayAnimationSpec = exponentialDecay(),
+        )
+    }
+    val entrance = remember { Animatable(if (still) 0f else 1f) }
+    LaunchedEffect(entrance) { entrance.animateTo(0f, tween(if (still) 0 else 500, easing = siteEnter)) }
+    var sheetHeight by remember { mutableFloatStateOf(0f) }
+    var dragOrigin by remember { mutableFloatStateOf(Float.NaN) }
+    var closing by remember { mutableStateOf(false) }
+    var atDetent by remember { mutableStateOf(initial) }
+    val startsAtTop = remember { mutableStateOf(true) }
+
+    Box(Modifier.fillMaxSize()) {
+        val closedPosition = state.anchors.positionOf(SheetDetent.Closed)
+        val shade = (1f - entrance.value) * if (closing && closedPosition.isFinite() && dragOrigin.isFinite()) {
+            1f - ((state.offset - dragOrigin) / (closedPosition - dragOrigin).coerceAtLeast(1f)).coerceIn(0f, 1f)
+        } else 1f
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = shade }.background(Color(0xBD050409))
+            .pointerInput(Unit) { detectTapGestures(onTap = { dismissAction.run?.invoke() }) })
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+            val viewport = with(density) { maxHeight.toPx() }
+            val expanded = viewport * if (fullScreen) 0f else .08f
+            val half = viewport * .38f
+            SideEffect {
+                state.updateAnchors(DraggableAnchors {
+                    SheetDetent.Expanded at expanded
+                    if (tall) SheetDetent.Half at half
+                    SheetDetent.Closed at viewport
+                }, newTarget = if (closing) SheetDetent.Closed else atDetent)
+            }
+
+            fun origin(): Float = if (atDetent == SheetDetent.Half) half else expanded
+            fun position(): Float = state.offset.takeUnless(Float::isNaN) ?: origin()
+
+            fun moveTo(detent: SheetDetent, duration: Int, curve: CubicBezierEasing, afterClose: (() -> Unit)? = null) {
+                scope.launch {
+                    state.anchoredDrag(targetValue = detent) { anchors, target ->
+                        val end = anchors.positionOf(target)
+                        if (end.isFinite()) {
+                            animate(position(), end, animationSpec = tween(if (still) 0 else duration, easing = curve)) { value, velocity ->
+                                dragTo(value, velocity)
+                            }
+                        }
+                    }
+                    if (detent == SheetDetent.Closed) {
+                        latestClose()
+                        afterClose?.invoke()
+                    } else {
+                        atDetent = detent
+                        dragOrigin = Float.NaN
+                    }
+                }
+            }
+
+            fun dismiss(duration: Int = 340, afterClose: (() -> Unit)? = null): Boolean {
+                if (closing || !latestCanDismiss()) return false
+                closing = true
+                if (dragOrigin.isNaN()) dragOrigin = position()
+                moveTo(SheetDetent.Closed, duration, siteExit, afterClose)
+                return true
+            }
+
+            fun drag(delta: Float, head: Boolean): Float {
+                if (closing || state.offset.isNaN()) return 0f
+                val start = origin()
+                val current = position()
+                val target = if (head && tall) current + delta else (current + delta).coerceAtLeast(start)
+                dragOrigin = if (target > start) start else Float.NaN
+                return state.dispatchRawDelta(target - current)
+            }
+
+            fun finish(velocity: Float, head: Boolean) {
+                if (closing) return
+                val delta = position() - origin()
+                val threshold = min(with(density) { 140.dp.toPx() }, sheetHeight * .25f)
+                val fast = with(density) { (if (head) 700.dp else 600.dp).toPx() }
+                val moved = with(density) { (if (head) 12.dp else 24.dp).toPx() }
+                if (delta > 0f && (delta > threshold || (velocity > fast && delta > moved)) && dismiss(210)) return
+                if (head && tall && atDetent == SheetDetent.Half && delta < with(density) { -30.dp.toPx() }) {
+                    moveTo(SheetDetent.Expanded, 340, siteEnter)
+                } else {
+                    moveTo(atDetent, 340, sheetSpring)
+                }
+            }
+
+            val dragLatest by rememberUpdatedState<(Float, Boolean) -> Float>(::drag)
+            val finishLatest by rememberUpdatedState<(Float, Boolean) -> Unit>(::finish)
+            val connection = remember(state) {
+                object : NestedScrollConnection {
+                    private var pulling = false
+
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        if (!pulling || source != NestedScrollSource.UserInput) return Offset.Zero
+                        return Offset(0f, dragLatest(available.y, false))
+                    }
+
+                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                        if (source != NestedScrollSource.UserInput || available.y <= 0f || !startsAtTop.value) return Offset.Zero
+                        val delta = dragLatest(available.y, false)
+                        if (delta > 0f) pulling = true
+                        return Offset(0f, delta)
+                    }
+
+                    override suspend fun onPreFling(available: Velocity): Velocity {
+                        if (!pulling) return Velocity.Zero
+                        pulling = false
+                        finishLatest(available.y, false)
+                        return Velocity(0f, available.y)
+                    }
+                }
+            }
+
+            SideEffect { dismissAction.run = { dismiss(); Unit } }
+            val y = position().coerceIn(expanded, viewport)
+            val visibleY = if (dragOrigin.isNaN()) y else dragOrigin.coerceIn(expanded, viewport)
+            val translation = (y - visibleY).coerceAtLeast(0f)
+            val maxSheetHeight = with(density) { (viewport - visibleY).toDp() }
+            val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+            val edgeToEdge = fullScreen && visibleY == 0f
+            val sheetShape = if (edgeToEdge) RoundedCornerShape(0.dp) else shape
+            val heightModifier = if (fillHeight || fullScreen) Modifier.height(maxSheetHeight)
+                else Modifier.heightIn(max = maxSheetHeight)
+            Column(
+                modifier.align(Alignment.BottomCenter).fillMaxWidth().then(heightModifier)
+                    .onSizeChanged { sheetHeight = it.height.toFloat() }
+                    .graphicsLayer { translationY = translation + if (enterFromBottom) entrance.value * sheetHeight else 0f }
+                    .clip(sheetShape).background(containerColor).then(if (edgeToEdge) Modifier else Modifier.sheetEdge())
+                    .nestedScroll(connection)
+                    .pointerInput(scrollBody, bodyScroll) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            startsAtTop.value = !scrollBody || bodyScroll.value == 0
+                        }
+                    }
+                    .pointerInput(Unit) { detectTapGestures() },
+            ) {
+                if (!hideHeader) {
+                    val headerDrag = rememberDraggableState { dragLatest(it, true) }
+                    val tapModifier = if (tall) Modifier.clickable(indication = null, interactionSource = null) {
+                        if (!closing) {
+                            val next = if (atDetent == SheetDetent.Half) SheetDetent.Expanded else SheetDetent.Half
+                            moveTo(next, 340, siteEnter)
+                        }
+                    } else Modifier
+                    Box(Modifier.fillMaxWidth().background(headerColor)
+                        .draggable(headerDrag, Orientation.Vertical, onDragStopped = { finishLatest(it, true) })
+                        .then(tapModifier)) {
+                        Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(42.dp, 4.dp)
+                            .clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = .24f)))
+                        Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 20.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(title, Modifier.weight(1f).semantics { heading() }, color = Nb.text, fontSize = titleSize,
+                                lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { dismiss() }
+                                .semantics { contentDescription = "Закрыть" }, contentAlignment = Alignment.Center) {
+                                Canvas(Modifier.size(18.dp)) {
+                                    val start = size.width / 4f
+                                    val end = size.width * .75f
+                                    drawLine(Nb.muted, Offset(start, start), Offset(end, end), 1.35.dp.toPx(), StrokeCap.Round)
+                                    drawLine(Nb.muted, Offset(start, end), Offset(end, start), 1.35.dp.toPx(), StrokeCap.Round)
+                                }
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
+                }
+                val scroll = if (scrollBody) Modifier.verticalScroll(bodyScroll) else Modifier
+                val closeFromContent: ((() -> Unit)?) -> Unit = { dismiss(afterClose = it); Unit }
+                Column(Modifier.fillMaxWidth().weight(1f, fill = fillHeight || fullScreen).then(scroll).padding(bodyPadding),
+                    verticalArrangement = Arrangement.spacedBy(bodySpacing)) {
+                    CompositionLocalProvider(LocalNbSheetDismiss provides closeFromContent) { content() }
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.sheetEdge(): Modifier = drawWithContent {
+    drawContent()
+    val stroke = 1.dp.toPx()
+    val inset = stroke / 2
+    val right = size.width - inset
+    val radius = 22.dp.toPx()
+    val path = Path().apply {
+        moveTo(inset, size.height)
+        lineTo(inset, radius)
+        quadraticTo(inset, inset, radius, inset)
+        lineTo(right - radius, inset)
+        quadraticTo(right, inset, right, radius)
+        lineTo(right, size.height)
+    }
+    drawPath(path, Color(0x26E5E0FF), style = Stroke(stroke))
+}
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+internal fun NbConfirmSheet(
+    title: String,
+    message: String,
+    onClose: () -> Unit,
+    confirmText: String = "Подтвердить",
+    danger: Boolean = false,
+    hold: Boolean = false,
+    enabled: Boolean = true,
+    onConfirm: () -> Unit,
+) = NbSheet(title, onClose, canDismiss = { enabled }) {
+    val dismiss = LocalNbSheetDismiss.current
+    Text(message, color = Nb.muted, fontSize = 14.sp, lineHeight = 21.sp)
+    FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NbSheetButton("Отмена", Modifier.weight(1f), enabled = enabled, primary = false) { dismiss(null) }
+        if (hold) HoldButton("Удерживайте: ${confirmText.lowercase()}", Modifier.weight(1f), enabled = enabled, durationMs = 800,
+            danger = danger, vibrate = false, onConfirm = onConfirm)
+        else NbSheetButton(confirmText, Modifier.weight(1f), enabled = enabled, danger = danger, onClick = onConfirm)
+    }
+}

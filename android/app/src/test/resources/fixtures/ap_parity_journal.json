@@ -1,0 +1,136 @@
+[
+  {
+    "id": 30,
+    "at": 1796209930,
+    "kind": "promote",
+    "wallet": "0x2b3d1e9bdf941d435dc91a8b974b86f7064c8db7",
+    "text": "crckr: взят в состав по истории, оценка 98.1."
+  },
+  {
+    "id": 29,
+    "at": 1796209810,
+    "kind": "settings",
+    "wallet": "",
+    "text": "Настройки автопилота обновлены."
+  },
+  {
+    "id": 18,
+    "user_id": 1,
+    "at": 1796198780.986268,
+    "kind": "enable",
+    "wallet": "",
+    "text": "Автопилот включён",
+    "name": null,
+    "image": null
+  },
+  {
+    "id": 17,
+    "user_id": 1,
+    "at": 1796198778.9736707,
+    "kind": "disable",
+    "wallet": "",
+    "text": "Пауза до 02.12 09:06 UTC: новые копии не делаются, потом включится сам",
+    "name": null,
+    "image": null
+  },
+  {
+    "id": 16,
+    "user_id": 1,
+    "at": 1796198719.872239,
+    "kind": "enable",
+    "wallet": "",
+    "text": "Автопилот включён",
+    "name": null,
+    "image": null
+  },
+  {
+    "id": 15,
+    "user_id": 1,
+    "at": 1796198717.862216,
+    "kind": "disable",
+    "wallet": "",
+    "text": "Пауза до 02.12 09:05 UTC: новые копии не делаются, потом включится сам",
+    "name": null,
+    "image": null
+  },
+  {
+    "id": 14,
+    "user_id": 1,
+    "at": 1796175947.4588225,
+    "kind": "bench",
+    "wallet": "0x2e3ecedec4b004c61670f0dcda382ec0da1f0f92",
+    "text": "hello.67 на скамейке: начато испытание (балл 88)",
+    "name": "hello.67",
+    "image": ""
+  },
+  {
+    "id": 13,
+    "user_id": 1,
+    "at": 1796175947.4588027,
+    "kind": "bench",
+    "wallet": "0x4f1d5ae26fc31472966e951af3183308736d8de2",
+    "text": "e46m3 на скамейке: начато испытание (балл 88)",
+    "name": "e46m3",
+    "image": ""
+  },
+  {
+    "id": 12,
+    "user_id": 1,
+    "at": 1796175947.4587805,
+    "kind": "bench",
+    "wallet": "0x5fc6fe2721bef3cdd69466f343f301c842a99561",
+    "text": "palochka на скамейке: начато испытание (балл 89)",
+    "name": "palochka",
+    "image": "https://polymarket-upload.s3.us-east-2.amazonaws.com/profile-image-3453467-c7edb94c-a97e-4d28-bdc9-2b1272fa463c.png"
+  },
+  {
+    "id": 11,
+    "user_id": 1,
+    "at": 1796175947.4587343,
+    "kind": "bench",
+    "wallet": "0xc7d02944a76b9f83b199e9090ecc92c82d241f8a",
+    "text": "0xc7D02944A76B9F83B199e9090ECC92C82d241F8a-1776944395495 на скамейке: начато испытание (балл 90)",
+    "name": "0xc7D02944A76B9F83B199e9090ECC92C82d241F8a-1776944395495",
+    "image": ""
+  },
+  {
+    "id": 10,
+    "user_id": 1,
+    "at": 1796175946.9951096,
+    "kind": "bootstrap",
+    "wallet": "0x3da80ca893666957475095ac1504094df93dbe26",
+    "text": "carelia — в стартовом составе по истории (балл 91)",
+    "name": "carelia",
+    "image": ""
+  },
+  {
+    "id": 9,
+    "user_id": 1,
+    "at": 1796175946.8353603,
+    "kind": "bootstrap",
+    "wallet": "0x5a218c7ad04135830a45c41aaed7294df7809318",
+    "text": "balthazar — в стартовом составе по истории (балл 91)",
+    "name": "balthazar",
+    "image": "https://polymarket-upload.s3.us-east-2.amazonaws.com/profile-image-1873784-90701920-ed3d-4d2c-bfee-9129b7f735a0.gif"
+  },
+  {
+    "id": 8,
+    "user_id": 1,
+    "at": 1796175946.6858299,
+    "kind": "bootstrap",
+    "wallet": "0xdd5ef115f801999575b03d78d0115ad8b2d59040",
+    "text": "Forecastication2 — в стартовом составе по истории (балл 91)",
+    "name": "Forecastication2",
+    "image": ""
+  },
+  {
+    "id": 7,
+    "user_id": 1,
+    "at": 1796175946.513825,
+    "kind": "bootstrap",
+    "wallet": "0xc1b5f266564e6d4907cf84bdf5a8f91621ef5d85",
+    "text": "kaxel78 — в стартовом составе по истории (балл 93)",
+    "name": "kaxel78",
+    "image": ""
+  }
+]

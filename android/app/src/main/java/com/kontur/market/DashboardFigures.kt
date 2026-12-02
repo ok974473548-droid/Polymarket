@@ -32,41 +32,6 @@ internal fun RatioRing(ratio: Double?, color: Color, size: Int = 32) {
 }
 
 @Composable
-internal fun PilotOverviewTiles(summary: JSONObject, state: JSONObject, period: String, open: (String) -> Unit) {
-    val periods = summary.optJSONObject("periods")
-    val p = periods?.optJSONObject(period) ?: JSONObject()
-    val day = periods?.optJSONObject("1d")
-    val bets = summary.optJSONArray("open").list()
-    val payout = bets.sumOf { it.optDouble("shares", 0.0) }
-    val value = bets.sumOf { it.optDouble("value").takeIf(Double::isFinite) ?: (it.optDouble("cost", 0.0) * it.optDouble("shares", 0.0) / (it.optDouble("bought", 1.0).takeIf { n -> n > 0 } ?: 1.0)) }
-    val wins = p.optDouble("wr").takeIf(Double::isFinite)
-    var flipped by rememberSaveable { mutableStateOf(false) }
-    val recent = summary.optJSONArray("day_bets").list()
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NbCard(Modifier.weight(1f)) { Text("Победы", color = Nb.muted); Row(verticalAlignment = Alignment.CenterVertically) {
-                RatioRing(wins, Nb.green); Spacer(Modifier.width(6.dp)); Text(wins?.let { Math.round(it * 100).toString() + "%" } ?: "—")
-            }; Text(if (p.optInt("closed") > 0) "${p.optInt("wins")} из ${p.optInt("closed")} решённых" else "решённых копий нет", color = Nb.muted, fontSize = 12.sp) }
-            NbCard(Modifier.weight(1f), onClick = if (recent.isEmpty()) null else ({ flipped = !flipped })) {
-                AnimatedContent(flipped, label = "day") { back -> Column {
-                    if (back) {
-                        Text("Закрыто за сутки"); recent.take(4).forEach { row -> TextButton({ open("/event/" + row.optString("event_slug")) }) { Text(row.optString("title") + " " + row.amount("pnl", Fmt::signedUsd)) } }
-                    } else {
-                        val change = state.optJSONObject("account")?.optDouble("day_change")?.takeIf(Double::isFinite)
-                        Figure("За сутки", change?.let(Fmt::signedUsd) ?: "—", color = change?.let(Nb::sign) ?: Nb.text)
-                        Text(if (day?.optInt("closed") ?: 0 > 0) "Закрыто ${day?.optInt("closed")}, в плюс ${day?.optInt("wins")}" else "Копии не закрывались", color = Nb.muted, fontSize = 12.sp)
-                    }
-                } }
-            }
-        }
-        NbCard { Text("В игре", color = Nb.muted); Row(verticalAlignment = Alignment.CenterVertically) {
-            RatioRing(if (payout > 0) value / payout else null, Nb.brand2); Spacer(Modifier.width(8.dp))
-            Figure("Стоимость открытых ставок", Fmt.usd(value))
-        }; Text("Можно получить " + Fmt.usd(payout), color = Nb.text2) }
-    }
-}
-
-@Composable
 internal fun TraderRanges(filters: String, histogram: JSONArray?, set: (String) -> Unit) {
     var show by rememberSaveable { mutableStateOf(false) }
     if (!show) { TextButton({ show = true }) { Text("Фильтры") }; return }

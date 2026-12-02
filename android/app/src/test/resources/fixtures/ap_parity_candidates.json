@@ -1,0 +1,159 @@
+{
+  "total": 13,
+  "rows": [
+    {
+      "wallet": "0x00000000000000000000000000000000000000c7",
+      "name": "Тестовый игрок",
+      "image": "",
+      "kind_label": "Направленный",
+      "score": 80,
+      "n": 120,
+      "wr": 0.6,
+      "lb": 0.53,
+      "roi": 0.12,
+      "new_14d": 10,
+      "slip": 0.01,
+      "skill_edge": 0.06,
+      "skill_excess": 0.06,
+      "analysis": {
+        "requested": "auto",
+        "selected_days": 90,
+        "reason": "За 90 дней достаточно завершённых событий",
+        "events": 32,
+        "sufficient": true,
+        "pending": false,
+        "cohort_basis": "opened_at",
+        "cohort_label": "По дате открытия позиции",
+        "partial": false,
+        "as_of": 1796210050,
+        "model_costs": {
+          "approximate": true,
+          "fee_rate": 0.05,
+          "label": "Историческая модель: оценочные комиссии и исполнение"
+        },
+        "windows": [
+          {
+            "days": 7,
+            "available": true,
+            "bets": 6,
+            "events": 4,
+            "roi": -0.05,
+            "skill_edge": 0.06,
+            "wr": 0.6,
+            "sufficient": false
+          },
+          {
+            "days": 30,
+            "available": true,
+            "bets": 18,
+            "events": 14,
+            "roi": 0.06,
+            "skill_edge": 0.06,
+            "wr": 0.6,
+            "sufficient": false
+          },
+          {
+            "days": 90,
+            "available": true,
+            "bets": 120,
+            "events": 32,
+            "roi": 0.12,
+            "skill_edge": 0.06,
+            "wr": 0.6,
+            "sufficient": true
+          },
+          {
+            "days": 180,
+            "available": true,
+            "bets": 200,
+            "events": 48,
+            "roi": 0.1,
+            "skill_edge": 0.06,
+            "wr": 0.6,
+            "sufficient": true
+          }
+        ]
+      },
+      "passed": true,
+      "failed": [],
+      "state": null
+    },
+    {
+      "wallet": "0x00000000000000000000000000000000000000c8",
+      "name": "Игрок отбора",
+      "image": "",
+      "kind_label": "Направленный",
+      "score": 76,
+      "n": 120,
+      "wr": 0.6,
+      "lb": 0.53,
+      "roi": 0.12,
+      "new_14d": 10,
+      "slip": 0.01,
+      "skill_edge": 0.06,
+      "skill_excess": 0.06,
+      "analysis": {
+        "requested": "auto",
+        "selected_days": 90,
+        "reason": "За 90 дней достаточно завершённых событий",
+        "events": 32,
+        "sufficient": true,
+        "pending": false,
+        "cohort_basis": "opened_at",
+        "cohort_label": "По дате открытия позиции",
+        "partial": false,
+        "as_of": 1796210050,
+        "model_costs": {
+          "approximate": true,
+          "fee_rate": 0.05,
+          "label": "Историческая модель: оценочные комиссии и исполнение"
+        }
+      },
+      "passed": true,
+      "failed": [],
+      "state": null
+    },
+    {
+      "wallet": "0x00000000000000000000000000000000000000c9",
+      "name": "Кандидат на скамейку",
+      "image": "",
+      "kind_label": "Направленный",
+      "score": 72,
+      "n": 120,
+      "wr": 0.6,
+      "lb": 0.53,
+      "roi": 0.12,
+      "new_14d": 10,
+      "slip": 0.01,
+      "skill_edge": 0.06,
+      "skill_excess": 0.06,
+      "analysis": {
+        "requested": "auto",
+        "selected_days": 90,
+        "reason": "За 90 дней достаточно завершённых событий",
+        "events": 32,
+        "sufficient": true,
+        "pending": false,
+        "cohort_basis": "opened_at",
+        "cohort_label": "По дате открытия позиции",
+        "partial": false,
+        "as_of": 1796210050,
+        "model_costs": {
+          "approximate": true,
+          "fee_rate": 0.05,
+          "label": "Историческая модель: оценочные комиссии и исполнение"
+        }
+      },
+      "passed": false,
+      "failed": [
+        "Мало новых ставок"
+      ],
+      "state": null
+    }
+  ],
+  "scout": {
+    "profiled": 126,
+    "total": 148,
+    "passed": 13
+  }
+}

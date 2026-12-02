@@ -1,5 +1,7 @@
 package com.kontur.market
 
+import androidx.compose.ui.draw.drawBehind
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -205,9 +207,15 @@ fun Placeholder(height: Int) {
 }
 
 @Composable
-fun Empty(text: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        androidx.compose.foundation.Canvas(Modifier.size(72.dp, 48.dp)) {
+fun Empty(text: String, note: String? = null) {
+    val frame = if (note == null) Modifier.padding(vertical = 12.dp)
+    else Modifier.clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Nb.cardTop, Nb.bg2)))
+        .then(Modifier.dashedEmptyBorder())
+        .padding(start = 20.dp, end = 20.dp, top = 36.dp, bottom = 34.dp)
+    Column(Modifier.fillMaxWidth().then(frame), horizontalAlignment = Alignment.CenterHorizontally) {
+        val width = if (note == null) 72.dp else 116.dp
+        val height = if (note == null) 48.dp else 84.dp
+        androidx.compose.foundation.Canvas(Modifier.size(width, height)) {
             val center = this.center
             drawCircle(Brush.radialGradient(listOf(Color(0xFFF5D0FE), Nb.brand.copy(alpha = .65f), Color.Transparent), center, size.height * .32f),
                 size.height * .32f, center)
@@ -217,8 +225,21 @@ fun Empty(text: String) {
             }
             for ((x, y) in listOf(.89f to .41f, .12f to .57f, .2f to .16f, .82f to .83f)) drawCircle(Nb.brand3, 1.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width*x, size.height*y))
         }
-        Text(text, color = Nb.muted, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (note != null) Gap(12)
+        Text(text, color = if (note == null) Nb.muted else Nb.text, fontSize = if (note == null) 14.sp else 16.sp,
+            fontWeight = if (note == null) FontWeight.Normal else FontWeight.SemiBold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (note != null) {
+            Gap(8)
+            Text(note, color = Nb.muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
     }
+}
+
+private fun Modifier.dashedEmptyBorder() = drawBehind {
+    drawRoundRect(Nb.line, cornerRadius = androidx.compose.ui.geometry.CornerRadius(22.dp.toPx()),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))))
 }
 
 /** Screens drawn still, without entrance animations (screenshot tests). */

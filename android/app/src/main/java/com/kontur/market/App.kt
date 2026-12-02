@@ -3,6 +3,7 @@ package com.kontur.market
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import android.widget.Toast
+import org.json.JSONObject
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -49,6 +50,7 @@ enum class Stage { CHECKING, OFFLINE, LOGIN, PASSKEY, MAIN }
 class AppState {
     var stage by mutableStateOf(Stage.CHECKING)
     var admin by mutableStateOf(false)
+    var account by mutableStateOf<JSONObject?>(null)
     var user by mutableStateOf("")
     var offline by mutableStateOf("")
     var locked by mutableStateOf(false)
@@ -66,6 +68,7 @@ fun NebulaApp(activity: FragmentActivity, st: AppState, link: String?) {
         try {
             val s = api.obj("/api/session")
             val u = s.optJSONObject("user")
+            st.account = s.optJSONObject("account")
             if (u == null) st.stage = Stage.LOGIN else { st.user = u.optString("username"); st.admin = u.optBoolean("is_admin"); st.stage = Stage.MAIN }
         } catch (e: Exception) {
             st.offline = e.message ?: "Нет связи"
@@ -88,6 +91,8 @@ fun NebulaApp(activity: FragmentActivity, st: AppState, link: String?) {
                     Gap()
                     androidx.compose.material3.TextButton({ st.stage = Stage.LOGIN }) { Text("Сменить сервер", color = Nb.text2) }
                 }
+                st.stage == Stage.LOGIN && st.overlay?.substringBefore('?') == "/autopilot" ->
+                    AutopilotGuest(api, onSignedIn = { scope.launch { check() } }, onPasskey = { st.stage = Stage.PASSKEY }, onOtherRoute = { st.overlay = null })
                 st.stage == Stage.LOGIN -> LoginScreen(api, onSignedIn = { scope.launch { check() } }, onPasskey = { st.stage = Stage.PASSKEY })
                 st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = { scope.launch { check() } })
                 else -> Main(activity, api, st, signedOut)
@@ -111,6 +116,10 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
     var compact by remember(tab, st.overlay) { mutableStateOf(false) }
     var portfolioRoute by rememberSaveable { mutableStateOf("/portfolio") }
     var pilotRoute by rememberSaveable { mutableStateOf("/autopilot") }
+    var pilotRevision by remember { mutableStateOf(0) }
+    var pilotSnapshot by remember { mutableStateOf<JSONObject?>(null) }
+    val pilotSheet = st.overlay?.takeIf { it.substringBefore('?') == "/ap/rules" || it.startsWith("/ap/player/") }
+    val pageOverlay = st.overlay.takeUnless { it == pilotSheet }
     var homeTraders by rememberSaveable { mutableStateOf(false) }
     var ticket by remember { mutableStateOf<TicketFor?>(null) }
     val scope = rememberCoroutineScope()
@@ -141,7 +150,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                 val source = android.net.Uri.parse(key)
                 val uri = android.net.Uri.parse("/autopilot").buildUpon().appendQueryParameter("tab", section)
                 for (param in source.queryParameterNames - "tab") uri.appendQueryParameter(param, source.getQueryParameter(param))
-                if (alias in setOf("candidates", "activity", "decisions") && "view" !in source.queryParameterNames) uri.appendQueryParameter("view", alias)
+                if (alias in setOf("bench", "candidates", "activity", "decisions") && "view" !in source.queryParameterNames) uri.appendQueryParameter("view", alias)
                 pilotRoute = uri.toString()
                 tab = Tab.AUTOPILOT
                 st.overlay = null
@@ -164,7 +173,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
     Scaffold(
         containerColor = Nb.bg,
         topBar = {
-            if (st.overlay == null) Row(Modifier.fillMaxWidth().background(Nb.bg2).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (pageOverlay == null) Row(Modifier.fillMaxWidth().background(Nb.bg2).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.nebula_mark), null, Modifier.height(32.dp))
                 Text("Nebula", color = Nb.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
                 androidx.compose.material3.OutlinedButton({ open("/search") }, Modifier.weight(1f)) { Icon(Ic.Search, null, Modifier.height(15.dp)); Text("Поиск") }
@@ -173,7 +182,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
             }
         },
         bottomBar = {
-            if (st.overlay != "/ap/rules") SiteDock(tab, compact, { compact = false }, { tab = it; st.overlay = null; trail = arrayListOf(); compact = false },
+            SiteDock(tab, compact, { compact = false }, { tab = it; st.overlay = null; trail = arrayListOf(); compact = false },
                 menu = { menu = true }, search = { open("/search") })
         },
     ) { pad ->
@@ -193,7 +202,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
         Box(Modifier.fillMaxSize().padding(pad).nestedScroll(scroll)) {
             // a page over the tabs rises from below; the tabs cross-fade (fade + 8 dp, as the site's page change)
             AnimatedContent(
-                targetState = st.overlay ?: "tab:" + tab.name,
+                targetState = pageOverlay ?: "tab:" + tab.name,
                 transitionSpec = {
                     if (targetState.startsWith("tab:") && initialState.startsWith("tab:")) fadeIn(tween(340, easing = siteEnter)) togetherWith fadeOut(tween(210, easing = siteExit))
                     else if (!targetState.startsWith("tab:")) (slideInVertically(tween(340)) { it / 12 } + fadeIn(tween(340, easing = siteEnter))) togetherWith fadeOut(tween(210, easing = siteExit))
@@ -219,14 +228,12 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                             path.startsWith("/event/") -> "Событие"
                             else -> "Nebula"
                         }
-                        if (key != "/ap/rules") TopBar(heading, ::back)
-                        if (key == "/ap/rules") Box(Modifier.weight(1f)) { RulesScreen(api, signedOut, ::back) }
-                        else if (path == "/api") ApiGuide(api, signedOut)
+                        TopBar(heading, ::back)
+                        if (path == "/api") ApiGuide(api, signedOut)
                         else if (path == "/admin") { if (st.admin) AdminScreen(api, signedOut) else Empty("Только для администратора.") }
                         else if (path == "/copy-trading/new") CopyLink(api, uri, signedOut, ::back)
                         else if (path == "/copy-trading" && uri.getQueryParameter("profile")?.toIntOrNull() != null)
                             CopyProfileScreen(api, uri.getQueryParameter("profile")!!.toInt(), signedOut, open)
-                        else if (key.startsWith("/ap/player/")) Box(Modifier.weight(1f)) { PilotPlayer(api, key.substringAfterLast('/'), signedOut, open) }
                         else if (key.substringBefore('?') == "/tags") Box(Modifier.weight(1f)) { TagsScreen(api, signedOut, open) }
                         else if (key.startsWith("/tags/")) Box(Modifier.weight(1f)) {
                             val slug = key.removePrefix("/tags/").substringBefore('?')
@@ -245,12 +252,22 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                     }
                 } else when (Tab.valueOf(key.removePrefix("tab:"))) {
                     Tab.PORTFOLIO -> PortfolioScreen(api, signedOut, open, portfolioRoute)
-                    Tab.AUTOPILOT -> PilotSections(api, pilotRoute, { pilotRoute = it }, open, signedOut)
+                    Tab.AUTOPILOT -> PilotSections(api, pilotRoute, { pilotRoute = it }, open, signedOut, st.account, pilotRevision) { pilotSnapshot = it }
                     Tab.MARKETS -> MarketsScreen(api, signedOut, { slug -> open("/event/$slug") }, buy, openSearch = { open("/search") })
                     Tab.TRADERS -> TradersScreen(api, signedOut) { w -> open("/traders/$w") }
                     Tab.HOME -> HomeScreen(api, signedOut, open, buy, homeTraders, { homeTraders = it })
                 }
             }
+        }
+    }
+    pilotSheet?.let { sheet ->
+        val uri = android.net.Uri.parse(sheet)
+        if (uri.path == "/ap/rules") {
+            RulesScreen(api, signedOut, ::back, initialGroup = uri.getQueryParameter("group")?.toIntOrNull() ?: 0,
+                onChanged = { pilotRevision++ })
+        } else {
+            PilotPlayer(api, uri.lastPathSegment.orEmpty(), signedOut,
+                open = open, onClose = ::back, state = pilotSnapshot, onDone = { pilotRevision++ })
         }
     }
     if (menu) SiteMenu(st.admin, { menu = false }, open) {

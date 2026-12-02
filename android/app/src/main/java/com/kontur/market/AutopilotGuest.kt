@@ -1,0 +1,127 @@
+package com.kontur.market
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+@Composable
+internal fun AutopilotGuest(
+    api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, onOtherRoute: () -> Unit, startLogin: Boolean = false,
+) {
+    var show by remember { mutableStateOf(startLogin) }
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
+        Row(Modifier.fillMaxWidth().background(Nb.bg).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Image(painterResource(R.drawable.nebula_mark), null, Modifier.size(35.dp))
+            Text("Nebula", color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Nb.bg2)
+                .border(1.dp, Nb.line, RoundedCornerShape(10.dp)).padding(9.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(Ic.Search, null, Modifier.size(15.dp), Nb.muted)
+                Text("Поиск рынков и трейдеров", color = Nb.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            PilotButton("Войти", primary = true) { show = true }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+            NbCard(Modifier.padding(horizontal = 14.dp, vertical = 52.dp)) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(Nb.brandSoft), contentAlignment = Alignment.Center) {
+                        Icon(Ic.People, null, Modifier.size(22.dp), Nb.brand)
+                    }
+                    Gap()
+                    Text("Автопилот", color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Gap()
+                    Text("Войдите, чтобы автопилот подбирал игроков и копировал их ставки на виртуальный счёт.", color = Nb.muted,
+                        fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+                    Gap()
+                    PilotButton("Войти", primary = true) { show = true }
+                }
+            }
+        }
+        SiteDock(Tab.AUTOPILOT, false, {}, { if (it != Tab.AUTOPILOT) onOtherRoute() }, onOtherRoute, onOtherRoute)
+    }
+    if (show) PilotLoginSheet(api, { show = false }, onSignedIn, onPasskey)
+}
+
+@Composable
+private fun PilotLoginSheet(api: Api, onClose: () -> Unit, onSignedIn: () -> Unit, onPasskey: () -> Unit) {
+    var login by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun submit() {
+        if (sending || login.isBlank() || password.isEmpty()) return
+        sending = true
+        error = null
+        scope.launch {
+            try {
+                api.post("/api/auth/login", JSONObject().put("username", login.trim()).put("password", password))
+                onSignedIn()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message
+            } finally {
+                sending = false
+            }
+        }
+    }
+
+    NbSheet("Вход в Nebula", onClose, canDismiss = { !sending }, bodySpacing = 0.dp) {
+        PilotLoginField("Логин", login, { login = it }, false, !sending, ::submit)
+        Gap()
+        PilotLoginField("Пароль", password, { password = it }, true, !sending, ::submit)
+        error?.let { Gap(); Text(it, color = Nb.red, fontSize = 13.sp) }
+        Gap()
+        NbSheetButton("Войти", Modifier.fillMaxWidth(), enabled = !sending, onClick = ::submit)
+        Gap(8)
+        NbSheetButton("Войти по отпечатку или лицу", Modifier.fillMaxWidth(), enabled = !sending, primary = false, onClick = onPasskey)
+        Gap()
+        Text("Нет аккаунта? Попросите у администратора ссылку-приглашение.", color = Nb.muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun PilotLoginField(label: String, value: String, change: (String) -> Unit, password: Boolean, enabled: Boolean, submit: () -> Unit) {
+    Text(label, color = Nb.text2, fontSize = 13.sp)
+    Gap(6)
+    val shape = RoundedCornerShape(12.dp)
+    BasicTextField(value, change, Modifier.fillMaxWidth().clip(shape).background(Color(0xFF110E17))
+        .border(1.dp, Nb.line, shape).padding(12.dp), enabled = enabled, singleLine = true,
+        textStyle = TextStyle(color = Nb.text, fontSize = 16.sp), cursorBrush = SolidColor(Nb.brand),
+        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text,
+            imeAction = if (password) ImeAction.Done else ImeAction.Next),
+        keyboardActions = KeyboardActions(onDone = { submit() }),
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None)
+}

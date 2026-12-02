@@ -7,13 +7,14 @@ const read = path => readFileSync(new URL(path, root), 'utf8');
 const dialog = read('static/js/pages/autopilot-settings-dialog.js');
 const model = await import('data:text/javascript;base64,' + Buffer.from(read('static/js/autopilot-settings-model.js')).toString('base64'));
 function literal(name) {
-  const match = dialog.match(new RegExp('const ' + name + ' = ([\\s\\S]+?\\n[\\]\\}]);'));
+  const match = dialog.match(new RegExp('const ' + name + ' = ([\\s\\S]+?\\n\\s*[\\]\\}]);'));
   if (!match) throw Error('Missing catalogue declaration ' + name);
   return runInNewContext('(' + match[1] + ')', {}, {timeout: 100});
 }
-const choices = literal('CHOICES'), sections = literal('GROUP_META');
+const choices = literal('CHOICES'), sections = literal('GROUP_META'), descriptions = literal('groupDescription');
 const groups = literal('GROUPS').map(([title, rows], i) => ({
-  title, label: sections[i][1], fields: rows.map(([key, label, unit, step, mode]) => ({
+  title, icon: sections[i][0], label: sections[i][1], note: sections[i][2], description: descriptions[i],
+  fields: rows.map(([key, label, unit, step, mode]) => ({
     key, label, unit, hint: model.SETTING_GUIDES[key], primary: model.PRIMARY_SETTINGS.has(key),
     dependency: mode || ({early_days:'early', cat_min_events:'category', rotation_margin:'rotation', min_tenure_days:'rotation'})[key] || '',
     ...(step ? {step, range: model.SETTING_RANGES[key], integer: model.INTEGER_SETTINGS.has(key)} : {}),

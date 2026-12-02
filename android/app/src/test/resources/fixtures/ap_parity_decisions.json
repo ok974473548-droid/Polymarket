@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1,
+    "at": 1796210050,
+    "kind": "reduced",
+    "wallet": "0x2b3d1e9bdf941d435dc91a8b974b86f7064c8db7",
+    "policy_version": 2,
+    "reason": "Возврат прибыли 20%: новые вложения сокращены",
+    "snapshot": {}
+  }
+]

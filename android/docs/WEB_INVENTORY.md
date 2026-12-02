@@ -7,7 +7,12 @@
 
 Как отмечать: `[x]` — сделано и проверено снимком; рядом — файл приложения, где это сделано.
 
+
+Сверка текущего этапа описана в [отчёте об автопилоте](parity/autopilot.md). В строках с отметкой указаны исходник Android и пара видимых состояний. Снимки чтения API получены на фикстурах. Проверка записи и жестов вынесена в пояснения к открытым пунктам.
+
 ## `static/js/pages/admin.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -49,6 +54,8 @@
 
 ## `static/js/pages/api.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Кнопки (подписи)**
 
 - [ ] «Попробовать»
@@ -57,224 +64,226 @@
 
 **Механизмы интерфейса**
 
-- [ ] таблица движения денег — `activityTable()`
-- [ ] таблица ставок — `betsTable()`
-- [ ] пустое состояние с рисунком — `emptyBox()`
-- [ ] ошибка с «Повторить» — `errorBox()`
+- [x] таблица движения денег — `activityTable()` — [`AutopilotHistory.kt`](../app/src/main/java/com/kontur/market/AutopilotHistory.kt), [сайт](parity/autopilot/web-copies.png) и [Android](parity/autopilot/app-copies.png).
+- [x] таблица ставок — `betsTable()` — [`AutopilotHistory.kt`](../app/src/main/java/com/kontur/market/AutopilotHistory.kt), [сайт](parity/autopilot/web-bets-open.png) и [Android](parity/autopilot/app-bets-open.png).
+- [x] пустое состояние с рисунком — `emptyBox()` — [`AutopilotHistory.kt`](../app/src/main/java/com/kontur/market/AutopilotHistory.kt), [сайт](parity/autopilot/web-bets-empty.png) и [Android](parity/autopilot/app-bets-empty.png).
+- [x] ошибка с «Повторить» — `errorBox()` — [`AutopilotHistory.kt`](../app/src/main/java/com/kontur/market/AutopilotHistory.kt), [сайт](parity/autopilot/web-bets-error.png) и [Android](parity/autopilot/app-bets-error.png). Вложенный вызов сайта передаёт false, поэтому выводится ошибка без кнопки «Повторить».
 
 **Кнопки (подписи)**
 
-- [ ] «Изменить в настройках»
-- [ ] «Пересчитать»
+- [x] «Изменить в настройках» — [`AutopilotHistory.kt`](../app/src/main/java/com/kontur/market/AutopilotHistory.kt), [сайт](parity/autopilot/web-copies-skipped-details.png) и [Android](parity/autopilot/app-copies-skipped-details.png).
+- [x] «Пересчитать» — [`AutopilotHistory.kt`](../app/src/main/java/com/kontur/market/AutopilotHistory.kt), [сайт](parity/autopilot/web-rules-backtest.png) и [Android](parity/autopilot/app-rules-backtest.png).
 
 **Данные с сервера**
 
-- [ ] `/api/autopilot/backtest`
-- [ ] `/api/autopilot/bets`
-- [ ] `/api/autopilot/events`
+- [x] `/api/autopilot/backtest` — [`AutopilotHistory.kt`](../app/src/main/java/com/kontur/market/AutopilotHistory.kt), [сайт](parity/autopilot/web-rules-backtest.png) и [Android](parity/autopilot/app-rules-backtest.png). В кадре показан результат GET. POST пересчёта остаётся на проверке на устройстве.
+- [x] `/api/autopilot/bets` — [`AutopilotHistory.kt`](../app/src/main/java/com/kontur/market/AutopilotHistory.kt), [сайт](parity/autopilot/web-bets-open.png) и [Android](parity/autopilot/app-bets-open.png).
+- [x] `/api/autopilot/events` — [`AutopilotHistory.kt`](../app/src/main/java/com/kontur/market/AutopilotHistory.kt), [сайт](parity/autopilot/web-copies.png) и [Android](parity/autopilot/app-copies.png).
 
 ## `static/js/pages/autopilot-player.js`
 
 **Механизмы интерфейса**
 
-- [ ] окно подтверждения — `confirmBox()`
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] защита от двойной отправки — `guardSubmit()`
-- [ ] подтверждение удержанием — `holdConfirm()`
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
+- [x] окно подтверждения — `confirmBox()` — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-retired-restore.png) и [Android](parity/autopilot/app-team-retired-restore.png).
+- [x] ошибка с «Повторить» — `errorBox()` — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-error.png) и [Android](parity/autopilot/app-team-player-error.png). Шторка оценки использует вариант ошибки без повтора.
+- [ ] защита от двойной отправки — `guardSubmit()` — Защита есть в обработчиках. Повторное нажатие во время POST и ответ проверяются на тестовом счёте.
+- [x] подтверждение удержанием — `holdConfirm()` — [`AutopilotMoney.kt`](../app/src/main/java/com/kontur/market/AutopilotMoney.kt), [сайт](parity/autopilot/web-money-withdraw-hold.png) и [Android](parity/autopilot/app-money-withdraw-hold.png).
+- [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-half.png) и [Android](parity/autopilot/app-team-player-half.png).
 
 **Живые элементы разметки**
 
-- [ ] подробности под строкой — `data-detail`
+- [x] подробности под строкой — `data-detail` — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-half.png) и [Android](parity/autopilot/app-team-player-half.png).
 
 **Элементы ввода**
 
-- [ ] выпадающий список
-- [ ] переключатели
+- [ ] выпадающий список — Выбор числа игроков реализован. Кадр открытого списка в Android отсутствует.
+- [x] переключатели — [`AutopilotMoney.kt`](../app/src/main/java/com/kontur/market/AutopilotMoney.kt), [сайт](parity/autopilot/web-money-deposit.png) и [Android](parity/autopilot/app-money-deposit.png).
 
 **Окна и шторки**
 
-- [ ] «Включить автопилот»
-- [ ] «Деньги автопилота»
-- [ ] «Оценка игрока»
+- [x] «Включить автопилот» — [`AutopilotMoney.kt`](../app/src/main/java/com/kontur/market/AutopilotMoney.kt), [сайт](parity/autopilot/web-enable.png) и [Android](parity/autopilot/app-enable.png).
+- [x] «Деньги автопилота» — [`AutopilotMoney.kt`](../app/src/main/java/com/kontur/market/AutopilotMoney.kt), [сайт](parity/autopilot/web-money-transfer.png) и [Android](parity/autopilot/app-money-transfer.png).
+- [x] «Оценка игрока» — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-half.png) и [Android](parity/autopilot/app-team-player-half.png).
 
 **Кнопки (подписи)**
 
-- [ ] «Вернуть в состав»
-- [ ] «Включить»
-- [ ] «Включить автопилот»
-- [ ] «Вывести»
-- [ ] «Закрыть»
-- [ ] «На скамейку»
-- [ ] «Пересмотреть базу риска игрока»
-- [ ] «Пополнить»
+- [x] «Вернуть в состав» — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-retired-restore.png) и [Android](parity/autopilot/app-team-retired-restore.png).
+- [x] «Включить» — [`AutopilotMoney.kt`](../app/src/main/java/com/kontur/market/AutopilotMoney.kt), [сайт](parity/autopilot/web-enable.png) и [Android](parity/autopilot/app-enable.png).
+- [x] «Включить автопилот» — [`AutopilotMoney.kt`](../app/src/main/java/com/kontur/market/AutopilotMoney.kt), [сайт](parity/autopilot/web-intro.png) и [Android](parity/autopilot/app-intro.png).
+- [x] «Вывести» — [`AutopilotMoney.kt`](../app/src/main/java/com/kontur/market/AutopilotMoney.kt), [сайт](parity/autopilot/web-money-withdraw.png) и [Android](parity/autopilot/app-money-withdraw.png).
+- [x] «Закрыть» — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-full.png) и [Android](parity/autopilot/app-team-player-full.png).
+- [x] «На скамейку» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-candidates-near.png) и [Android](parity/autopilot/app-team-candidates-near.png).
+- [x] «Пересмотреть базу риска игрока» — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-risk-reset.png) и [Android](parity/autopilot/app-team-player-risk-reset.png).
+- [x] «Пополнить» — [`AutopilotMoney.kt`](../app/src/main/java/com/kontur/market/AutopilotMoney.kt), [сайт](parity/autopilot/web-money-transfer.png) и [Android](parity/autopilot/app-money-transfer.png).
 
 **Данные с сервера**
 
-- [ ] `/api/account/deposit`
-- [ ] `/api/account/transfer`
-- [ ] `/api/account/withdraw`
-- [ ] `/api/autopilot/action`
-- [ ] `/api/autopilot/decisions`
-- [ ] `/api/autopilot/enable`
-- [ ] `/api/autopilot/player`
-- [ ] `/api/autopilot/settings`
+- [ ] `/api/account/deposit` — Кадр формы есть. POST пополнения и обновление суммы после ответа на устройстве не проверены.
+- [ ] `/api/account/transfer` — Кадр перевода есть. POST и обновление основного счёта на устройстве не проверены.
+- [ ] `/api/account/withdraw` — Кадр удержания есть. POST вывода и обновление баланса на устройстве не проверены.
+- [ ] `/api/autopilot/action` — Кадры действий есть. Их POST и ответы на устройстве не проверены.
+- [x] `/api/autopilot/decisions` — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-history.png) и [Android](parity/autopilot/app-team-player-history.png).
+- [ ] `/api/autopilot/enable` — Запрос включения реализован. Android-кадра успешного первого включения после POST нет.
+- [x] `/api/autopilot/player` — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-full.png) и [Android](parity/autopilot/app-team-player-full.png).
+- [ ] `/api/autopilot/settings` — Выбор состава реализован. POST при первом включении и смена состояния на устройстве не проверены.
 
 ## `static/js/pages/autopilot-settings-dialog.js`
 
 **Механизмы интерфейса**
 
-- [ ] окно подтверждения — `confirmBox()`
-- [ ] подсказка «?» — `hint()`
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
+- [x] окно подтверждения — `confirmBox()` — [`RuleEditor.kt`](../app/src/main/java/com/kontur/market/RuleEditor.kt), [сайт](parity/autopilot/web-settings-discard.png) и [Android](parity/autopilot/app-settings-discard.png).
+- [ ] подсказка «?» — `hint()` — В JS это неиспользуемый импорт. Другие пояснения видны в редакторе.
+- [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — [`RuleEditor.kt`](../app/src/main/java/com/kontur/market/RuleEditor.kt), [сайт](parity/autopilot/web-settings-half.png) и [Android](parity/autopilot/app-settings-half.png).
 
 **Живые элементы разметки**
 
-- [ ] ползунок — `data-slider-for`
+- [x] ползунок — `data-slider-for` — [`RuleFields.kt`](../app/src/main/java/com/kontur/market/RuleFields.kt), [сайт](parity/autopilot/web-settings-group-capital.png) и [Android](parity/autopilot/app-settings-group-capital.png).
 
 **Элементы ввода**
 
-- [ ] ползунок (range)
-- [ ] выпадающий список
-- [ ] переключатели
+- [x] ползунок (range) — [`RuleFields.kt`](../app/src/main/java/com/kontur/market/RuleFields.kt), [сайт](parity/autopilot/web-settings-group-capital.png) и [Android](parity/autopilot/app-settings-group-capital.png).
+- [ ] выпадающий список — Выбор реализован в RuleFields.kt. Кадра открытого меню Android нет.
+- [ ] переключатели — Переключатели реализованы в RuleFields.kt. Кадров Android после переключения нет.
 
 **Окна и шторки**
 
-- [ ] «Закрыть без сохранения?»
-- [ ] «Настройки автопилота»
+- [x] «Закрыть без сохранения?» — [`RuleEditor.kt`](../app/src/main/java/com/kontur/market/RuleEditor.kt), [сайт](parity/autopilot/web-settings-discard.png) и [Android](parity/autopilot/app-settings-discard.png).
+- [x] «Настройки автопилота» — [`RuleEditor.kt`](../app/src/main/java/com/kontur/market/RuleEditor.kt), [сайт](parity/autopilot/web-settings-full.png) и [Android](parity/autopilot/app-settings-full.png).
 
 **Кнопки (подписи)**
 
-- [ ] «Все параметры»
-- [ ] «Основные»
-- [ ] «Отмена»
-- [ ] «По умолчанию»
-- [ ] «Сохранить»
+- [x] «Все параметры» — [`RuleEditor.kt`](../app/src/main/java/com/kontur/market/RuleEditor.kt), [сайт](parity/autopilot/web-settings-all.png) и [Android](parity/autopilot/app-settings-all.png).
+- [x] «Основные» — [`RuleEditor.kt`](../app/src/main/java/com/kontur/market/RuleEditor.kt), [сайт](parity/autopilot/web-settings-half.png) и [Android](parity/autopilot/app-settings-half.png).
+- [x] «Отмена» — [`RuleEditor.kt`](../app/src/main/java/com/kontur/market/RuleEditor.kt), [сайт](parity/autopilot/web-settings-discard.png) и [Android](parity/autopilot/app-settings-discard.png).
+- [x] «По умолчанию» — [`RuleEditor.kt`](../app/src/main/java/com/kontur/market/RuleEditor.kt), [сайт](parity/autopilot/web-settings-full.png) и [Android](parity/autopilot/app-settings-full.png).
+- [x] «Сохранить» — [`RuleEditor.kt`](../app/src/main/java/com/kontur/market/RuleEditor.kt), [сайт](parity/autopilot/web-settings-full.png) и [Android](parity/autopilot/app-settings-full.png).
 
 **Данные с сервера**
 
-- [ ] `/api/autopilot/settings`
+- [ ] `/api/autopilot/settings` — Загрузка формы проверена на фикстуре. Сохранение изменённых полей и ответ на устройстве не проверены.
 
 ## `static/js/pages/autopilot-team.js`
 
 **Механизмы интерфейса**
 
-- [ ] пустое состояние с рисунком — `emptyBox()`
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] защита от двойной отправки — `guardSubmit()`
-- [ ] свайп строки с действием — `swipeRows()`
+- [x] пустое состояние с рисунком — `emptyBox()` — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-roster-empty.png) и [Android](parity/autopilot/app-team-roster-empty.png).
+- [x] ошибка с «Повторить» — `errorBox()` — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-candidates-error.png) и [Android](parity/autopilot/app-team-candidates-error.png). Вкладка кандидатов использует вариант ошибки без повтора.
+- [ ] защита от двойной отправки — `guardSubmit()` — Защита запроса есть. Для подтверждения требуется проверка двойной отправки.
+- [x] свайп строки с действием — `swipeRows()` — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-roster-swipe-left.png) и [Android](parity/autopilot/app-team-roster-swipe-left.png).
 
 **Живые элементы разметки**
 
-- [ ] подробности под строкой — `data-detail`
-- [ ] подсказка при наведении — `data-tip`
+- [x] подробности под строкой — `data-detail` — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-player-half.png) и [Android](parity/autopilot/app-team-player-half.png).
+- [ ] подсказка при наведении — `data-tip` — Подсказка реализована. Кадра открытой подсказки Android нет.
 
 **Элементы ввода**
 
-- [ ] раскрывающийся блок (details)
-- [ ] переключатели
+- [x] раскрывающийся блок (details) — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-roster-expanded.png) и [Android](parity/autopilot/app-team-roster-expanded.png).
+- [x] переключатели — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-candidates-unfiltered.png) и [Android](parity/autopilot/app-team-candidates-unfiltered.png).
 
 **Кнопки (подписи)**
 
-- [ ] «База риска»
-- [ ] «В состав»
-- [ ] «В состав сейчас»
-- [ ] «Вернуть»
-- [ ] «Заменить»
-- [ ] «Исключить»
-- [ ] «На скамейку»
-- [ ] «Подробнее»
-- [ ] «Почему выбран»
-- [ ] «Снять запрет»
-- [ ] «Убрать»
+- [x] «База риска» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-roster-risk-expanded.png) и [Android](parity/autopilot/app-team-roster-risk-expanded.png).
+- [x] «В состав» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-roster-swipe-left.png) и [Android](parity/autopilot/app-team-roster-swipe-left.png).
+- [x] «В состав сейчас» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-bench-promote.png) и [Android](parity/autopilot/app-team-bench-promote.png).
+- [x] «Вернуть» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-retired-restore.png) и [Android](parity/autopilot/app-team-retired-restore.png).
+- [x] «Заменить» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-roster-replace.png) и [Android](parity/autopilot/app-team-roster-replace.png).
+- [x] «Исключить» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-roster-ban.png) и [Android](parity/autopilot/app-team-roster-ban.png).
+- [x] «На скамейку» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-candidates-near.png) и [Android](parity/autopilot/app-team-candidates-near.png).
+- [x] «Подробнее» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-roster-expanded.png) и [Android](parity/autopilot/app-team-roster-expanded.png).
+- [x] «Почему выбран» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-roster-expanded.png) и [Android](parity/autopilot/app-team-roster-expanded.png).
+- [x] «Снять запрет» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-banned.png) и [Android](parity/autopilot/app-team-banned.png).
+- [x] «Убрать» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-bench-remove.png) и [Android](parity/autopilot/app-team-bench-remove.png).
 
 **Данные с сервера**
 
-- [ ] `/api/autopilot/action`
-- [ ] `/api/autopilot/candidates`
+- [ ] `/api/autopilot/action` — Кадры подтверждений есть. POST, перетаскивание и обновление состояния на устройстве не проверены.
+- [x] `/api/autopilot/candidates` — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-candidates-search.png) и [Android](parity/autopilot/app-team-candidates-search.png).
 
 ## `static/js/pages/autopilot-ui.js`
 
 **Механизмы интерфейса**
 
-- [ ] подсказка «?» — `hint()`
-- [ ] «назад» закрывает слой — `pushLayer()`
-- [ ] шторка закрывается свайпом вниз — `sheetSwipe()`
+- [ ] подсказка «?» — `hint()` — Подсказка есть в AutopilotScreen.kt. Кадра открытой подсказки Android нет.
+- [ ] «назад» закрывает слой — `pushLayer()` — Закрытие верхних слоёв реализовано. Системный «Назад» и порядок нескольких слоёв требуют проверки на устройстве.
+- [ ] шторка закрывается свайпом вниз — `sheetSwipe()` — Закрытие жестом есть в ui/NbSheet.kt. Порог и возврат к билету после свайпа требуют проверки на устройстве.
 
 **Живые элементы разметки**
 
-- [ ] живая капсула — `data-cap`
-- [ ] подробности под строкой — `data-detail`
-- [ ] сжатая шапка с суммой — `data-head-figure`
-- [ ] цифры-барабаны — `data-roll`
-- [ ] скраббер — `data-scrub`
-- [ ] подсказка при наведении — `data-tip`
+- [x] живая капсула — `data-cap` — [`AutopilotCapsule.kt`](../app/src/main/java/com/kontur/market/AutopilotCapsule.kt), [сайт](parity/autopilot/web-overview-capsule.png) и [Android](parity/autopilot/app-overview-capsule.png).
+- [x] подробности под строкой — `data-detail` — [`AutopilotJournal.kt`](../app/src/main/java/com/kontur/market/AutopilotJournal.kt), [сайт](parity/autopilot/web-journal-expanded.png) и [Android](parity/autopilot/app-journal-expanded.png).
+- [ ] сжатая шапка с суммой — `data-head-figure` — Шапка сжимается. Порог и положение в процессе прокрутки отличаются от сайта, кадры процесса отсутствуют.
+- [ ] цифры-барабаны — `data-roll` — Цифры-барабаны реализованы. Paparazzi показывает цифры в покое. Кинематика не проверена.
+- [ ] скраббер — `data-scrub` — Переключение периодов снято. Перетягивание по полосе требует проверки на устройстве.
+- [ ] подсказка при наведении — `data-tip` — Подсказки перенесены частично. Для гистограммы и графика нет пары открытых подсказок.
 
 **Элементы ввода**
 
-- [ ] раскрывающийся блок (details)
-- [ ] переключатели
+- [x] раскрывающийся блок (details) — [`AutopilotJournal.kt`](../app/src/main/java/com/kontur/market/AutopilotJournal.kt), [сайт](parity/autopilot/web-journal-expanded.png) и [Android](parity/autopilot/app-journal-expanded.png).
+- [x] переключатели — [`AutopilotPage.kt`](../app/src/main/java/com/kontur/market/AutopilotPage.kt), [сайт](parity/autopilot/web-overview.png) и [Android](parity/autopilot/app-overview.png).
 
 **Кнопки (подписи)**
 
-- [ ] «На скамейку»
-- [ ] «Почему так»
-- [ ] «Свернуть стопку»
+- [x] «На скамейку» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-candidates-near.png) и [Android](parity/autopilot/app-team-candidates-near.png).
+- [x] «Почему так» — [`AutopilotJournal.kt`](../app/src/main/java/com/kontur/market/AutopilotJournal.kt), [сайт](parity/autopilot/web-journal-expanded.png) и [Android](parity/autopilot/app-journal-expanded.png).
+- [x] «Свернуть стопку» — [`AutopilotScreen.kt`](../app/src/main/java/com/kontur/market/AutopilotScreen.kt), [сайт](parity/autopilot/web-overview-bet-fan.png) и [Android](parity/autopilot/app-overview-bet-fan.png).
 
 **Данные с сервера**
 
-- [ ] `/api/autopilot/candidates`
-- [ ] `/api/prices`
+- [x] `/api/autopilot/candidates` — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-candidates-near.png) и [Android](parity/autopilot/app-team-candidates-near.png).
+- [x] `/api/prices` — [`AutopilotTicket.kt`](../app/src/main/java/com/kontur/market/AutopilotTicket.kt), [сайт](parity/autopilot/web-overview-bet-sheet.png) и [Android](parity/autopilot/app-overview-bet-sheet.png).
 
 ## `static/js/pages/autopilot.js`
 
 **Механизмы интерфейса**
 
-- [ ] окно подтверждения — `confirmBox()`
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] подсказка «?» — `hint()`
-- [ ] удержание кнопки — `holdTo()`
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
-- [ ] панель действий над доком — `toolbar()`
+- [x] окно подтверждения — `confirmBox()` — [`AutopilotPage.kt`](../app/src/main/java/com/kontur/market/AutopilotPage.kt), [сайт](parity/autopilot/web-risk-reset.png) и [Android](parity/autopilot/app-risk-reset.png).
+- [x] ошибка с «Повторить» — `errorBox()` — [`AutopilotPage.kt`](../app/src/main/java/com/kontur/market/AutopilotPage.kt), [сайт](parity/autopilot/web-error.png) и [Android](parity/autopilot/app-error.png).
+- [ ] подсказка «?» — `hint()` — Кнопки «?» видны. Кадра открытой нативной подсказки нет.
+- [ ] удержание кнопки — `holdTo()` — Пауза открывает шторку. Порог длинного нажатия на панели и на переключателе не проверен на устройстве.
+- [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — [`AutopilotPage.kt`](../app/src/main/java/com/kontur/market/AutopilotPage.kt), [сайт](parity/autopilot/web-pause.png) и [Android](parity/autopilot/app-pause.png).
+- [ ] панель действий над доком — `toolbar()` — Панель есть в макете. Шапка и док в части снимков сняты отдельным компонентом, кадр панели в общем маршруте требует сверки.
 
 **Живые элементы разметки**
 
-- [ ] свайп вкладок — `data-swipe-pane`
-- [ ] свайп вкладок — `data-swipe-tabs`
+- [ ] свайп вкладок — `data-swipe-pane` — HorizontalPager подключён. Переход жестом и блокировка в дочерних элементах на устройстве не проверены.
+- [ ] свайп вкладок — `data-swipe-tabs` — Плашка вкладки и горизонтальная прокрутка реализованы. Жест не подтверждён снимком Android.
 
 **Элементы ввода**
 
-- [ ] раскрывающийся блок (details)
-- [ ] переключатели
+- [x] раскрывающийся блок (details) — [`AutopilotJournal.kt`](../app/src/main/java/com/kontur/market/AutopilotJournal.kt), [сайт](parity/autopilot/web-journal-expanded.png) и [Android](parity/autopilot/app-journal-expanded.png).
+- [x] переключатели — [`AutopilotPage.kt`](../app/src/main/java/com/kontur/market/AutopilotPage.kt), [сайт](parity/autopilot/web-overview.png) и [Android](parity/autopilot/app-overview.png).
 
 **Окна и шторки**
 
-- [ ] «Начать отсчёт риска заново?»
-- [ ] «Пауза автопилота»
+- [x] «Начать отсчёт риска заново?» — [`AutopilotPage.kt`](../app/src/main/java/com/kontur/market/AutopilotPage.kt), [сайт](parity/autopilot/web-risk-reset.png) и [Android](parity/autopilot/app-risk-reset.png).
+- [x] «Пауза автопилота» — [`AutopilotPage.kt`](../app/src/main/java/com/kontur/market/AutopilotPage.kt), [сайт](parity/autopilot/web-pause.png) и [Android](parity/autopilot/app-pause.png).
 
 **Кнопки (подписи)**
 
-- [ ] «Все настройки»
-- [ ] «Вывести»
-- [ ] «Перевести с основного»
-- [ ] «Пересмотреть базу риска»
-- [ ] «Пересмотреть состав»
-- [ ] «Пополнить»
+- [x] «Все настройки» — [`AutopilotHistory.kt`](../app/src/main/java/com/kontur/market/AutopilotHistory.kt), [сайт](parity/autopilot/web-rules.png) и [Android](parity/autopilot/app-rules.png).
+- [ ] «Вывести» — В Android открывается предвыбранная вкладка «Вывести» в общей шторке вместо отдельного окна счёта.
+- [x] «Перевести с основного» — [`AutopilotMoney.kt`](../app/src/main/java/com/kontur/market/AutopilotMoney.kt), [сайт](parity/autopilot/web-money-transfer.png) и [Android](parity/autopilot/app-money-transfer.png).
+- [x] «Пересмотреть базу риска» — [`AutopilotPage.kt`](../app/src/main/java/com/kontur/market/AutopilotPage.kt), [сайт](parity/autopilot/web-risk-latched.png) и [Android](parity/autopilot/app-risk-latched.png).
+- [x] «Пересмотреть состав» — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-roster.png) и [Android](parity/autopilot/app-team-roster.png).
+- [ ] «Пополнить» — В Android открывается источник «Новые виртуальные» в общей шторке вместо отдельного окна счёта.
 
 **Данные с сервера**
 
-- [ ] `/api/autopilot`
-- [ ] `/api/autopilot/action`
-- [ ] `/api/autopilot/backtest`
-- [ ] `/api/autopilot/candidates`
-- [ ] `/api/autopilot/enable`
-- [ ] `/api/autopilot/log`
-- [ ] `/api/autopilot/player`
-- [ ] `/api/autopilot/review`
-- [ ] `/api/autopilot/risk/reset`
-- [ ] `/api/autopilot/summary`
+- [x] `/api/autopilot` — [`AutopilotPage.kt`](../app/src/main/java/com/kontur/market/AutopilotPage.kt), [сайт](parity/autopilot/web-overview.png) и [Android](parity/autopilot/app-overview.png).
+- [ ] `/api/autopilot/action` — Действия реализованы. Результат POST на устройстве не проверен.
+- [x] `/api/autopilot/backtest` — [`AutopilotHistory.kt`](../app/src/main/java/com/kontur/market/AutopilotHistory.kt), [сайт](parity/autopilot/web-rules-backtest.png) и [Android](parity/autopilot/app-rules-backtest.png). В кадре показан результат GET. POST пересчёта остаётся на проверке на устройстве.
+- [x] `/api/autopilot/candidates` — [`AutopilotTeam.kt`](../app/src/main/java/com/kontur/market/AutopilotTeam.kt), [сайт](parity/autopilot/web-team-candidates.png) и [Android](parity/autopilot/app-team-candidates.png).
+- [ ] `/api/autopilot/enable` — Реализовано переключение и отмена. Снимка подтверждённой операции Android нет.
+- [x] `/api/autopilot/log` — [`AutopilotJournal.kt`](../app/src/main/java/com/kontur/market/AutopilotJournal.kt), [сайт](parity/autopilot/web-journal.png) и [Android](parity/autopilot/app-journal.png).
+- [x] `/api/autopilot/player` — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-full.png) и [Android](parity/autopilot/app-team-player-full.png).
+- [ ] `/api/autopilot/review` — Кнопка есть. POST пересмотра и появление решения в журнале на устройстве не проверены.
+- [ ] `/api/autopilot/risk/reset` — Снимок подтверждения есть. Результат POST смены базы на устройстве не проверен.
+- [x] `/api/autopilot/summary` — [`AutopilotScreen.kt`](../app/src/main/java/com/kontur/market/AutopilotScreen.kt), [сайт](parity/autopilot/web-overview-7d.png) и [Android](parity/autopilot/app-overview-7d.png).
 
 ## `static/js/pages/browse.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -300,6 +309,8 @@
 - [ ] `/api/trader`
 
 ## `static/js/pages/copy.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -359,6 +370,8 @@
 - [ ] `/api/traders`
 
 ## `static/js/pages/event.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -420,6 +433,8 @@
 
 ## `static/js/pages/home.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] ошибка с «Повторить» — `errorBox()`
@@ -439,6 +454,8 @@
 - [ ] `/api/traders`
 
 ## `static/js/pages/portfolio.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -495,6 +512,8 @@
 
 ## `static/js/pages/search.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] пустое состояние с рисунком — `emptyBox()`
@@ -533,6 +552,8 @@
 
 ## `static/js/pages/settings.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] ошибка с «Повторить» — `errorBox()`
@@ -561,6 +582,8 @@
 - [ ] `/api/passkeys`
 
 ## `static/js/pages/trader.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -612,6 +635,8 @@
 
 ## `static/js/pages/traders.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] ошибка с «Повторить» — `errorBox()`
@@ -644,6 +669,8 @@
 
 ## `static/js/cards.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] отсчёт времени — `countdown()`
@@ -668,6 +695,8 @@
 - [ ] `/api/order`
 
 ## `static/js/core.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -706,6 +735,8 @@
 - [ ] `/api/watchlist`
 
 ## `static/js/layout.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -760,6 +791,8 @@
 
 ## `static/js/livechart.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Элементы ввода**
 
 - [ ] переключатели
@@ -774,6 +807,8 @@
 - [ ] `/api/crypto-round`
 
 ## `static/js/palette.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -810,6 +845,8 @@
 
 ## `static/js/passkey.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
@@ -836,6 +873,8 @@
 
 ## `static/js/pwa.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
@@ -860,6 +899,8 @@
 
 ## `static/js/trades.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] таблица движения денег — `activityTable()`
@@ -875,6 +916,8 @@
 - [ ] `/api/quote`
 
 ## `static/js/ui-lab.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -903,6 +946,8 @@
 
 ## `static/js/ui-motion.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] перетекающая подложка переключателя — `glide()`
@@ -916,6 +961,8 @@
 - [ ] ползунок (range)
 
 ## `static/js/ui-nav.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -942,6 +989,8 @@
 
 ## `static/js/ui-shell.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] живая капсула — `capPulse()`
@@ -959,6 +1008,8 @@
 - [ ] переключатели
 
 ## `static/js/nav/bars.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -981,6 +1032,8 @@
 
 ## `static/js/nav/gestures.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] шторка с тремя высотами — `detents()`
@@ -1001,6 +1054,8 @@
 - [ ] переключатели
 
 ## `static/js/nav/money.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 
@@ -1024,6 +1079,8 @@
 
 ## `static/js/nav/reveal.js`
 
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+
 **Механизмы интерфейса**
 
 - [ ] «показать ещё N строк» — `clampMore()`
@@ -1045,6 +1102,8 @@
 - [ ] переключатели
 
 ## `static/js/nav/shared.js`
+
+_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
 
 **Механизмы интерфейса**
 

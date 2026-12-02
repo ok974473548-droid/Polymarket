@@ -1,0 +1,162 @@
+package com.kontur.market
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+import java.util.Calendar
+
+private val journalFilters = listOf("" to "Все", "team" to "Состав", "rules" to "Настройки", "risk" to "Вкл. и риск")
+
+@Composable
+internal fun PilotJournal(api: Api, signedOut: () -> Unit, uri: Uri, open: (String) -> Unit, revision: JSONObject) {
+    val rows = rememberLoad(api.base, onSignedOut = signedOut) { api.arr("/api/autopilot/log").list() }
+    LaunchedEffect(revision) { if (rows.data != null) rows.refresh() }
+    PilotJournalBody(rows.data, rows.error, uri.getQueryParameter("kind").orEmpty(), open) { wallet ->
+        rememberLoad(api.base, wallet, onSignedOut = signedOut) {
+            api.obj("/api/autopilot/player?wallet=" + Uri.encode(wallet))
+        }
+    }
+}
+
+@Composable
+internal fun PilotJournalBody(
+    rows: List<JSONObject>?, error: String?, initialFilter: String, open: (String) -> Unit,
+    initialExpanded: List<String> = emptyList(), now: Long = System.currentTimeMillis() / 1000,
+    loadVerdict: (@Composable (String) -> Loaded<JSONObject>)? = null,
+) {
+    var filter by rememberSaveable(initialFilter) {
+        mutableStateOf(initialFilter.takeIf { key -> journalFilters.any { it.first == key } }.orEmpty())
+    }
+    var expanded by rememberSaveable { mutableStateOf(initialExpanded) }
+    BackHandler(expanded.isNotEmpty()) { expanded = expanded.dropLast(1) }
+    val groups = rows.orEmpty().filter { row ->
+        filter.isEmpty() || filter == when (row.optString("kind")) {
+            "enable", "disable" -> "risk"
+            "settings" -> "rules"
+            else -> "team"
+        }
+    }.groupBy { journalDay(it.optLong("at"), now) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            SiteOptions(journalFilters, filter) { filter = it }
+            Gap(8)
+            PilotInline("Что и почему сделал автопилот. Нажмите на запись — подробности.")
+        }
+        when {
+            rows == null -> item { if (error == null) Placeholder(225) else PilotLoadError(error) }
+            groups.isEmpty() -> item { PilotInline("Решений этого вида пока нет.") }
+            else -> groups.forEach { (day, entries) ->
+                item { Text(day, color = Nb.brand, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp)) }
+                entries.forEach { row ->
+                    val id = row.optString("id").ifBlank { row.optString("at") + ":" + row.optString("kind") }
+                    item(key = id) {
+                        val shown = id in expanded
+                        val wallet = row.optString("wallet")
+                        val at = row.optLong("at")
+                        val shape = RoundedCornerShape(13.dp)
+                        val (glyph, color) = journalIcon(row.optString("kind"))
+                        Column(Modifier.fillMaxWidth().clip(shape).background(if (shown) Nb.card else Color.Transparent).animateContentSize()) {
+                            Row(Modifier.fillMaxWidth()
+                                .clickable { expanded = if (shown) expanded - id else expanded + id }.padding(9.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = .14f)),
+                                    contentAlignment = Alignment.Center) { Text(glyph, color = color, fontSize = 13.sp) }
+                                Text(journalText(row.optString("text")), Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp, lineHeight = 16.sp)
+                                PilotInline(pilotDate(at, "HH:mm"))
+                            }
+                            if (shown) {
+                                if (wallet.isNotBlank() && loadVerdict != null) {
+                                    val detail = loadVerdict(wallet)
+                                    Column(Modifier.padding(start = 40.dp, end = 9.dp, bottom = 6.dp)) {
+                                        val check = detail.data?.optJSONObject("verdict")
+                                        when {
+                                            detail.error != null -> PilotInline(detail.error!!)
+                                            detail.data == null -> Placeholder(16)
+                                            check == null -> PilotInline("Оценка игрока ещё считается.")
+                                            else -> JournalVerdict(check)
+                                        }
+                                    }
+                                }
+                                Column(Modifier.padding(start = 40.dp, end = 9.dp, bottom = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    PilotInline(pilotDate(at, "d MMM, HH:mm"))
+                                    if (wallet.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        JournalLink("Профиль игрока") { open("/traders/$wallet") }
+                                        JournalLink("Почему так") { open("/ap/player/$wallet") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun JournalVerdict(verdict: JSONObject) {
+    val passed = verdict.optBoolean("passed")
+    val failed = verdict.optJSONArray("failed")
+    val reasons = if (failed == null) "" else (0 until failed.length()).joinToString(", ") { failed.optString(it).lowercase(pilotLocale) }
+    val score = verdict.optDouble("score")
+    Text((if (passed) "✓ Проходит отбор" else "× Не проходит: $reasons") +
+        (if (score.isFinite()) " · оценка ${Math.round(score)}" else ""), color = if (passed) Nb.green else Nb.red, fontSize = 12.sp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        verdict.optJSONArray("checks").list().take(6).forEach { check ->
+            val ok = check.optBoolean("ok")
+            Pill((if (ok) "✓ " else "× ") + check.optString("label").ifBlank { check.optString("name") },
+                if (ok) Nb.green else Nb.red)
+        }
+    }
+}
+
+@Composable
+private fun JournalLink(title: String, open: () -> Unit) {
+    Text(title, Modifier.clickable(onClick = open).padding(vertical = 5.dp), color = Nb.brand, fontSize = 12.sp)
+}
+
+private fun journalDay(ts: Long, now: Long): String {
+    val date = Calendar.getInstance().apply { timeInMillis = ts * 1000 }
+    val today = Calendar.getInstance().apply { timeInMillis = now * 1000 }
+    if (date.get(Calendar.YEAR) == today.get(Calendar.YEAR) && date.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)) return "Сегодня"
+    today.add(Calendar.DATE, -1)
+    if (date.get(Calendar.YEAR) == today.get(Calendar.YEAR) && date.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)) return "Вчера"
+    return pilotDate(ts, "d MMMM")
+}
+
+private fun journalText(text: String) = Regex("0x([0-9a-f]{4})[0-9a-f]{32}([0-9a-f]{4})(-\\d+)?", RegexOption.IGNORE_CASE)
+    .replace(text, "0x$1…$2")
+    .replace(Regex(" — в стартовом составе по истории \\(балл (\\d+)\\)"), ": взят в состав по истории, оценка $1")
+    .replace(Regex(": начато испытание \\(балл (\\d+)\\)"), ": начато испытание, оценка $1")
+    .replace(Regex("\\(балл (\\d+)\\)"), "(оценка $1)")
+
+private fun journalIcon(kind: String): Pair<String, Color> = when (kind) {
+    "enable" -> "▷" to Nb.green
+    "disable" -> "Ⅱ" to Nb.muted
+    "bench" -> "♙" to Nb.brand3
+    "promote", "bootstrap" -> "↗" to Nb.brand
+    "pass", "unban" -> "✓" to Nb.green
+    "fail", "ban", "retire" -> "×" to Nb.red
+    "replace", "rotate" -> "⇄" to PilotGold
+    "pin", "unpin" -> "⌖" to Nb.muted
+    "settings" -> "≡" to Nb.muted
+    "manual" -> "+" to Nb.muted
+    else -> "ⓘ" to Nb.muted
+}

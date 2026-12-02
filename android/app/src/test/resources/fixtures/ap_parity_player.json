@@ -1,0 +1,348 @@
+{
+  "wallet": "0x2b3d1e9bdf941d435dc91a8b974b86f7064c8db7",
+  "name": "crckr",
+  "image": "",
+  "kind_label": "Направленный",
+  "profiled": 1796209750,
+  "card": {
+    "wallet": "0x2b3d1e9bdf941d435dc91a8b974b86f7064c8db7",
+    "name": "crckr",
+    "image": "",
+    "state": "active",
+    "pinned": false,
+    "frozen": false,
+    "kind_label": "Направленный",
+    "score": 98.1,
+    "reason": "",
+    "profile": {
+      "wr": 0.7136258660508084
+    },
+    "analysis": {
+      "requested": "auto",
+      "selected_days": 90,
+      "reason": "За 90 дней достаточно завершённых событий",
+      "events": 32,
+      "sufficient": true,
+      "pending": false,
+      "cohort_basis": "opened_at",
+      "cohort_label": "По дате открытия позиции",
+      "partial": false,
+      "as_of": 1796210050,
+      "model_costs": {
+        "approximate": true,
+        "fee_rate": 0.05,
+        "label": "Историческая модель: оценочные комиссии и исполнение"
+      },
+      "windows": [
+        {
+          "days": 7,
+          "available": true,
+          "bets": 6,
+          "events": 4,
+          "roi": -0.05,
+          "skill_edge": 0.06,
+          "wr": 0.6,
+          "sufficient": false
+        },
+        {
+          "days": 30,
+          "available": true,
+          "bets": 18,
+          "events": 14,
+          "roi": 0.06,
+          "skill_edge": 0.06,
+          "wr": 0.6,
+          "sufficient": false
+        },
+        {
+          "days": 90,
+          "available": true,
+          "bets": 120,
+          "events": 32,
+          "roi": 0.12,
+          "skill_edge": 0.06,
+          "wr": 0.6,
+          "sufficient": true
+        },
+        {
+          "days": 180,
+          "available": true,
+          "bets": 200,
+          "events": 48,
+          "roi": 0.1,
+          "skill_edge": 0.06,
+          "wr": 0.6,
+          "sufficient": true
+        }
+      ]
+    },
+    "profiled": 1796209750,
+    "since": 1795950850,
+    "active_since": 1795950850,
+    "share": 24.97,
+    "used": 2.5,
+    "copies_lifetime": {
+      "closed": 5,
+      "wins": 3,
+      "losses": 2,
+      "wr": 0.6,
+      "pnl": 2.5,
+      "realized": 2.3,
+      "open_cost": 2.5,
+      "open_value": 2.7,
+      "valuation_complete": true,
+      "unvalued_positions": 0,
+      "stale_positions": 0
+    },
+    "copies": {
+      "closed": 5,
+      "wins": 3,
+      "losses": 2,
+      "wr": 0.6,
+      "pnl": 2.5,
+      "realized": 2.3,
+      "open_cost": 2.5,
+      "open_value": 2.7,
+      "valuation_complete": true,
+      "unvalued_positions": 0,
+      "stale_positions": 0
+    },
+    "copies_episode": {
+      "closed": 2,
+      "wins": 1,
+      "losses": 1,
+      "wr": 0.5,
+      "pnl": 1.25,
+      "realized": 1.05,
+      "valuation_complete": true
+    },
+    "risk": {
+      "version": 2,
+      "state": "reduced",
+      "multiplier": 0.5,
+      "reason": "Возврат прибыли 20%: новые вложения сокращены",
+      "baseline": 24.97,
+      "profit_peak": 3.125,
+      "profit_protected": true,
+      "giveback_pct": 20,
+      "trial": false,
+      "trial_events": 0,
+      "trial_need_events": 5,
+      "updated": 1796210050,
+      "data_paused": false,
+      "pause_latched": false
+    }
+  },
+  "metrics": {
+    "wr": 0.6,
+    "wins": 72,
+    "n": 120,
+    "lb": 0.53,
+    "roi": 0.12,
+    "avg_entry": 0.4,
+    "edge": 0.06,
+    "pf": 1.44,
+    "max_dd": 1.5,
+    "recent_n": 20,
+    "recent_wr": 0.65,
+    "streak": 2,
+    "hold_days": 4.2,
+    "new_14d": 10,
+    "new_30d": 20,
+    "slip_measured": 0.01,
+    "slip_samples": 31,
+    "open_n": 3,
+    "open_r": 0.02,
+    "monthly": [
+      {
+        "month": "2026-11",
+        "n": 25,
+        "wr": 0.61
+      },
+      {
+        "month": "2026-12",
+        "n": 4,
+        "wr": 0.75
+      }
+    ]
+  },
+  "analysis": {
+    "requested": "auto",
+    "selected_days": 90,
+    "reason": "За 90 дней достаточно завершённых событий",
+    "events": 32,
+    "sufficient": true,
+    "pending": false,
+    "cohort_basis": "opened_at",
+    "cohort_label": "По дате открытия позиции",
+    "partial": false,
+    "as_of": 1796210050,
+    "model_costs": {
+      "approximate": true,
+      "fee_rate": 0.05,
+      "label": "Историческая модель: оценочные комиссии и исполнение"
+    },
+    "windows": [
+      {
+        "days": 7,
+        "available": true,
+        "bets": 6,
+        "events": 4,
+        "roi": -0.05,
+        "skill_edge": 0.06,
+        "wr": 0.6,
+        "sufficient": false
+      },
+      {
+        "days": 30,
+        "available": true,
+        "bets": 18,
+        "events": 14,
+        "roi": 0.06,
+        "skill_edge": 0.06,
+        "wr": 0.6,
+        "sufficient": false
+      },
+      {
+        "days": 90,
+        "available": true,
+        "bets": 120,
+        "events": 32,
+        "roi": 0.12,
+        "skill_edge": 0.06,
+        "wr": 0.6,
+        "sufficient": true
+      },
+      {
+        "days": 180,
+        "available": true,
+        "bets": 200,
+        "events": 48,
+        "roi": 0.1,
+        "skill_edge": 0.06,
+        "wr": 0.6,
+        "sufficient": true
+      }
+    ]
+  },
+  "verdict": {
+    "score": 98.1,
+    "passed": true,
+    "failed": [],
+    "analysis": {
+      "requested": "auto",
+      "selected_days": 90,
+      "reason": "За 90 дней достаточно завершённых событий",
+      "events": 32,
+      "sufficient": true,
+      "pending": false,
+      "cohort_basis": "opened_at",
+      "cohort_label": "По дате открытия позиции",
+      "partial": false,
+      "as_of": 1796210050,
+      "model_costs": {
+        "approximate": true,
+        "fee_rate": 0.05,
+        "label": "Историческая модель: оценочные комиссии и исполнение"
+      },
+      "windows": [
+        {
+          "days": 7,
+          "available": true,
+          "bets": 6,
+          "events": 4,
+          "roi": -0.05,
+          "skill_edge": 0.06,
+          "wr": 0.6,
+          "sufficient": false
+        },
+        {
+          "days": 30,
+          "available": true,
+          "bets": 18,
+          "events": 14,
+          "roi": 0.06,
+          "skill_edge": 0.06,
+          "wr": 0.6,
+          "sufficient": false
+        },
+        {
+          "days": 90,
+          "available": true,
+          "bets": 120,
+          "events": 32,
+          "roi": 0.12,
+          "skill_edge": 0.06,
+          "wr": 0.6,
+          "sufficient": true
+        },
+        {
+          "days": 180,
+          "available": true,
+          "bets": 200,
+          "events": 48,
+          "roi": 0.1,
+          "skill_edge": 0.06,
+          "wr": 0.6,
+          "sufficient": true
+        }
+      ]
+    },
+    "checks": [
+      {
+        "key": "events",
+        "label": "Завершённые события",
+        "role": "hard",
+        "ok": true,
+        "value": 32,
+        "need": "≥ 15"
+      },
+      {
+        "key": "wr",
+        "label": "Доля выигрышей",
+        "role": "diagnostic",
+        "ok": false,
+        "value": 60,
+        "need": "Диагностика",
+        "reason": "Не исключает прибыльного игрока"
+      }
+    ]
+  },
+  "facts": {
+    "bets_total": 120,
+    "short_share": 0.08,
+    "both_sides": 0.01,
+    "sniper_share": 0.02,
+    "trades_day": 3,
+    "sell_share": 0.17
+  },
+  "categories": [
+    {
+      "name": "Спорт",
+      "bets": 60,
+      "events": 20,
+      "edge": 0.07,
+      "verdict": "strong",
+      "copied": true
+    },
+    {
+      "name": "Политика",
+      "bets": 18,
+      "events": 8,
+      "edge": -0.01,
+      "verdict": "neutral",
+      "copied": false
+    }
+  ],
+  "recent_bets": [
+    {
+      "title": "Kings vs. Suns",
+      "event_slug": "nba-sac-phx-2026-12-02",
+      "outcome": "Kings",
+      "opened": 1796202850,
+      "entry": 0.24,
+      "size": 10,
+      "end": 1
+    }
+  ]
+}
