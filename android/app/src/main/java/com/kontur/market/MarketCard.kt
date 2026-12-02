@@ -1,5 +1,6 @@
 package com.kontur.market
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -72,9 +73,35 @@ private class CardWatchUndo(val restore: () -> Unit)
 
 private val LocalCardWatches = staticCompositionLocalOf<CardWatches?> { null }
 
+private data class MarketPressRequest(
+    val slide: NbPressSlideState,
+    val title: String,
+    val image: String,
+    val subtitle: String,
+    val actions: State<List<NbPressMenuAction>>,
+)
+
+private class MarketPressHost {
+    var active by mutableStateOf<MarketPressRequest?>(null)
+
+    fun dismiss(slide: NbPressSlideState) {
+        if (active?.slide === slide) active = null
+    }
+}
+
+private val LocalMarketPressHost = staticCompositionLocalOf<MarketPressHost?> { null }
+
+internal fun marketCardPressActions(watch: Watch, open: () -> Unit, share: () -> Unit) = listOf(
+    NbPressMenuAction("open", "Открыть рынок", Ic.Next, open),
+    NbPressMenuAction("star", if (watch.on) "Убрать из избранного" else "В избранное", Ic.Star, watch.toggle),
+    NbPressMenuAction("share", "Поделиться", Ic.Arrow, share),
+)
+
 @Composable
 internal fun MarketCardHost(api: Api?, guest: Boolean, onSignedOut: () -> Unit, content: @Composable () -> Unit) {
     val existing = LocalCardWatches.current
+    val existingPressHost = LocalMarketPressHost.current
+    val pressHost = remember(existingPressHost) { existingPressHost ?: MarketPressHost() }
     val tooltip = LocalNbTooltip.current
     val cardTip = remember { NbTooltipState() }
     val scope = rememberCoroutineScope()
@@ -132,9 +159,26 @@ internal fun MarketCardHost(api: Api?, guest: Boolean, onSignedOut: () -> Unit, 
             }
         }
     }
-    CompositionLocalProvider(LocalCardWatches provides if (guest) null else existing ?: watch.takeIf { api != null }) {
+    CompositionLocalProvider(
+        LocalCardWatches provides (if (guest) null else existing ?: watch.takeIf { api != null }),
+        LocalMarketPressHost provides pressHost,
+    ) {
         Box(Modifier.fillMaxSize()) {
             if (tooltip == null) NbTooltipHost(cardTip, Modifier.fillMaxSize(), content) else content()
+            if (existingPressHost == null) pressHost.active?.let { request ->
+                NbPressSlideMenu(request.slide, request.title, request.actions.value, { pressHost.dismiss(request.slide) }) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        if (request.image.isNotBlank() && request.image != "null") RemoteImage(request.image, 40.dp, 12.dp)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(request.title, color = Nb.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                            Text(request.subtitle, Modifier.peekAmount(), color = Nb.muted, fontSize = 12.sp)
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
+                }
+            }
             if (existing == null && watch.removed.isNotEmpty()) {
                 Column(Modifier.align(Alignment.BottomCenter).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     watch.removed.forEach { notice ->
@@ -183,6 +227,25 @@ internal fun MarketCard(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val star = marketWatch("event", slug, title, image, onLogin, onSessionChanged)
+    val pressHost = LocalMarketPressHost.current
+    val tooltip = LocalNbTooltip.current
+    val slide = remember(slug) { NbPressSlideState() }
+    val volume = "${event.optDouble("volume").takeIf(Double::isFinite)?.let(::eventCompact) ?: "—"} объём"
+    fun go(contract: JSONObject? = null, outcome: Int = 0) = open(marketRoute(slug, contract?.optString("condition"), outcome))
+    val pressActions = rememberUpdatedState(marketCardPressActions(star, { go() }) {
+        val base = api?.base ?: Prefs.server(context) ?: Prefs.DEFAULT_SERVER
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, title)
+            .putExtra(Intent.EXTRA_TEXT, base.trimEnd('/') + marketRoute(slug))
+        context.startActivity(Intent.createChooser(intent, null))
+    })
+    val press: @Composable (Modifier) -> Modifier = { target ->
+        if (pressHost == null || slug.isBlank()) target else target.pressSlideMenu(slide, "Действия с рынком") {
+            tooltip?.close()
+            pressHost.active = MarketPressRequest(slide, title, image, volume, pressActions)
+        }
+    }
+    DisposableEffect(pressHost, slide) { onDispose { pressHost?.dismiss(slide) } }
     LaunchedEffect(api, token, requestedBook) {
         if (!requestedBook || api == null || token.isBlank()) return@LaunchedEffect
         try {
@@ -197,7 +260,6 @@ internal fun MarketCard(
         if (back) requestedBook = true
         flipped = back
     }
-    fun go(contract: JSONObject? = null, outcome: Int = 0) = open(marketRoute(slug, contract?.optString("condition"), outcome))
     fun buy(contract: JSONObject, outcome: JSONObject, index: Int) {
         if (api != null && marketOpensInline(guest, outcome.optString("token"))) ticket = ticket.select(index) else go(contract, index)
     }
@@ -231,18 +293,17 @@ internal fun MarketCard(
         }
     }
     val front: @Composable (() -> Unit) -> Unit = { toggle ->
-        MarketSurface(modifier, title, token.isNotBlank(), false, toggle) {
-            MarketCardHead(event) { go() }
+        MarketSurface(modifier, title, token.isNotBlank(), false, toggle, press) {
+            MarketCardHead(event, press(Modifier)) { go() }
             if (contractSet.single && first != null) {
                 MarketSingle(first, ticket, hoverSide, { hoverSide = it }, { outcome, index -> buy(first, outcome, index) },
                     { ticket = ticket.choose(it) }, ::submit, { go(first, it) })
-            } else if (first != null) MarketMultiple(event, contractSet.open, ::go)
+            } else if (first != null) MarketMultiple(event, contractSet.open, press, ::go)
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("${event.optDouble("volume").takeIf(Double::isFinite)?.let(::eventCompact) ?: "—"} объём",
-                    Modifier.weight(1f).peekAmount(), color = Nb.muted, fontSize = 12.sp)
+                Text(volume, Modifier.weight(1f).peekAmount(), color = Nb.muted, fontSize = 12.sp)
                 marketThinReason(event)?.let { reason ->
-                    MarketTip("market:$slug:thin", reason) { Text("мало сделок", color = PilotGold, fontSize = 11.sp) }
+                    MarketTip("market:$slug:thin", reason, press(Modifier)) { Text("мало сделок", color = PilotGold, fontSize = 11.sp) }
                 }
                 MarketStar(star)
             }
@@ -250,8 +311,8 @@ internal fun MarketCard(
     }
     if (token.isBlank()) front({})
     else FlipCard(flipped, ::turn, front) { toggle ->
-        MarketSurface(modifier, title, true, true, toggle) {
-            MarketCardHead(event) { go() }
+        MarketSurface(modifier, title, true, true, toggle, press) {
+            MarketCardHead(event, press(Modifier)) { go() }
             when {
                 bookError != null -> Text(bookError.orEmpty(), color = Nb.muted, fontSize = 12.sp)
                 book == null -> { Placeholder(12); Placeholder(12) }
@@ -264,11 +325,14 @@ internal fun MarketCard(
 }
 
 @Composable
-private fun MarketSurface(modifier: Modifier, title: String, turnable: Boolean, back: Boolean, turn: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun MarketSurface(
+    modifier: Modifier, title: String, turnable: Boolean, back: Boolean, turn: () -> Unit,
+    press: @Composable (Modifier) -> Modifier, content: @Composable ColumnScope.() -> Unit,
+) {
     val shape = RoundedCornerShape(15.dp)
     var pointer by remember { mutableStateOf<Offset?>(null) }
     val fill = Color(0xBF13101D)
-    Column(modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xD1261E36), fill)))
+    Box(modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xD1261E36), fill)))
         .then(if (pointer != null) Modifier.background(Brush.radialGradient(listOf(Nb.brand.copy(alpha = .12f), Color.Transparent),
             center = pointer!!, radius = 380f)) else Modifier)
         .border(1.dp, if (pointer == null) Nb.line else Nb.brand.copy(alpha = .31f), shape)
@@ -281,14 +345,17 @@ private fun MarketSurface(modifier: Modifier, title: String, turnable: Boolean, 
                 }
             }
         }.then(if (!turnable) Modifier else Modifier.clickable(role = Role.Button, onClick = turn)
-            .semantics { contentDescription = title; stateDescription = if (back) "Стакан открыт" else "Нажмите, чтобы увидеть стакан" })
-        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp), content = content)
+            .semantics { contentDescription = title; stateDescription = if (back) "Стакан открыт" else "Нажмите, чтобы увидеть стакан" })) {
+        // Outcome, ticket and star controls have their own hit targets above the holding surface.
+        Box(press(Modifier.matchParentSize()))
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp), content = content)
+    }
 }
 
 @Composable
-private fun MarketCardHead(event: JSONObject, go: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun MarketCardHead(event: JSONObject, modifier: Modifier, go: () -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.marketHero(event.optString("slug")).clickable(role = Role.Button, onClick = go)) {
             RemoteImage(event.optString("image"), 36.dp, 9.dp)
         }
@@ -448,7 +515,7 @@ private fun MarketInlineTicket(outcome: JSONObject, side: Int, ticket: CardTicke
 }
 
 @Composable
-private fun MarketMultiple(event: JSONObject, contracts: List<JSONObject>, go: (JSONObject, Int) -> Unit) {
+private fun MarketMultiple(event: JSONObject, contracts: List<JSONObject>, press: @Composable (Modifier) -> Modifier, go: (JSONObject, Int) -> Unit) {
     if (event.optBoolean("neg_risk") && contracts.size > 1) {
         val top = contracts.sortedByDescending { yesPrice(it) }.take(4)
         val colors = listOf(Nb.brand, Nb.brand2, Nb.brand3, PilotGold)
@@ -457,9 +524,9 @@ private fun MarketMultiple(event: JSONObject, contracts: List<JSONObject>, go: (
             top.forEachIndexed { index, c ->
                 val share = yesPrice(c)
                 if (share > 0) MarketTip("market:${event.optString("slug")}:share:$index", "${marketContractName(event, c)} · ${eventPercent(share)}",
-                    Modifier.weight(share.toFloat())) { Box(Modifier.fillMaxSize().background(colors[index])) }
+                    press(Modifier.weight(share.toFloat()))) { Box(Modifier.fillMaxSize().background(colors[index])) }
             }
-            if (other > .01) MarketTip("market:${event.optString("slug")}:other", "Остальные · ${eventPercent(other)}", Modifier.weight(other.toFloat())) {
+            if (other > .01) MarketTip("market:${event.optString("slug")}:other", "Остальные · ${eventPercent(other)}", press(Modifier.weight(other.toFloat()))) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF3A3448)))
             }
         }
