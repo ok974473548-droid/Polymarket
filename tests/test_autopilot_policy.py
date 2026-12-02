@@ -210,7 +210,7 @@ class ProfitPolicyTests(Base):
             cand, verdict = original(db, address, s, relaxed)
             return cand, {**verdict, "score": 100 if address == candidate else 0}
 
-        with patch.object(autopilot, "_probation", side_effect=self.probation_ready), patch.object(autopilot, "_verdict", side_effect=stronger):
+        with patch.object(autopilot.evaluation, "_probation", side_effect=self.probation_ready), patch.object(autopilot.evaluation, "_verdict", side_effect=stronger):
             autopilot.review(self.db, self.uid)
         selected = {r[0] for r in self.db.execute("SELECT wallet FROM ap_players WHERE user_id=? AND state='active'", (self.uid,))}
         self.assertEqual(selected, {ct["leader"] for ct in active})
@@ -223,7 +223,7 @@ class ProfitPolicyTests(Base):
         candidate = self.ready_bench()
         for _ in range(3):
             self.result(-12)
-        with patch.object(autopilot, "_probation", side_effect=self.probation_ready):
+        with patch.object(autopilot.evaluation, "_probation", side_effect=self.probation_ready):
             autopilot.review(self.db, self.uid)
         self.assertEqual(self.db.execute("SELECT state FROM ap_players WHERE user_id=? AND wallet=?", (self.uid, self.w)).fetchone()[0], "retired")
         self.assertEqual(self.db.execute("SELECT state FROM ap_players WHERE user_id=? AND wallet=?", (self.uid, candidate)).fetchone()[0], "active")

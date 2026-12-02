@@ -298,7 +298,7 @@ class AccountsSummaryTests(Base):
         foreign = copytrade.create_profile(self.db, other, "Private")
         expected = [trading.summary(self.db, self.uid, aid) for aid in (self.acc["id"], profile["id"], auto)]
         before = self.db.total_changes
-        with patch.object(autopilot, "overview", side_effect=AssertionError("no roster needed")), \
+        with patch.object(autopilot.views, "overview", side_effect=AssertionError("no roster needed")), \
              patch.object(pm, "fetch", side_effect=AssertionError("no upstream calls")):
             result = app.call_route(self.db, "GET", "/api/accounts/summary", {"id": [str(foreign["id"])]}, {}, {"id": self.uid}, None)
         self.assertEqual(result["accounts"], expected)
