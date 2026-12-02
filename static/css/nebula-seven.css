@@ -2,19 +2,19 @@
 
 /* R1: плавные «ящики» — до height:auto (interpolate-size + ::details-content); выпадающие списки не трогаем */
 :root { interpolate-size: allow-keywords; }
-details:not(.range-pick):not(.crumb-sib)::details-content { block-size: 0; overflow: clip; transition: block-size .32s cubic-bezier(.2, .8, .2, 1), content-visibility .32s allow-discrete; }
+details:not(.range-pick):not(.crumb-sib)::details-content { block-size: 0; overflow: clip; transition: block-size var(--dur-3) var(--ease-out), content-visibility var(--dur-3) allow-discrete; }
 details:not(.range-pick):not(.crumb-sib)[open]::details-content { block-size: auto; }
-details > summary { transition: color .2s ease; }
+details > summary { transition: color var(--dur-1) var(--ease); }
 
 /* R2: картинка карточки перетекает в событие */
-::view-transition-group(nb-hero) { animation-duration: .42s; animation-timing-function: cubic-bezier(.2, .85, .2, 1); z-index: 50; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
+::view-transition-group(nb-hero) { animation-duration: var(--dur-3); animation-timing-function: var(--ease-out); z-index: 50; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-2); }
 
 /* R3: строка позиции раскрывается в ящик */
-.pd-tg { width: 34px; height: 34px; margin-left: 6px; vertical-align: middle; transition: transform .25s ease; }
+.pd-tg { width: 34px; height: 34px; margin-left: 6px; vertical-align: middle; transition: transform var(--dur-2) var(--ease); }
 .pd-tg[aria-expanded="true"] { transform: rotate(180deg); }
 tr.pos-drawer > td { padding: 0 !important; border-top: 0 !important; background: rgba(29, 21, 48, .6); }
-.pd-in { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px 14px; animation: pd-open .3s cubic-bezier(.2, .8, .2, 1); }
+.pd-in { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px 14px; animation: pd-open var(--dur-2) var(--ease-out); }
 .pd-chart { display: grid; gap: 4px; min-height: 64px; }
 .pd-chart svg { width: 100%; height: 64px; display: block; }
 .pd-acts { display: flex; flex-direction: column; gap: 6px; }
@@ -55,7 +55,7 @@ tr.pos-drawer > td { padding: 0 !important; border-top: 0 !important; background
   html.scrolled-head .ap-bridge h1 { font-size: 18px; }
   html.scrolled-head .ap-bridge .apb-state { opacity: 0; height: 0; overflow: hidden; }
   html.scrolled-head .ap-bridge .apb-orb { transform: scale(.72); }
-  .ap-bridge, .ap-bridge h1, .ap-bridge .apb-orb, .ap-bridge .apb-state { transition: padding .25s ease, font-size .25s ease, opacity .2s ease, transform .25s ease; }
+  .ap-bridge, .ap-bridge h1, .ap-bridge .apb-orb, .ap-bridge .apb-state { transition: padding var(--dur-2) var(--ease), font-size var(--dur-2) var(--ease), opacity var(--dur-1) var(--ease), transform var(--dur-2) var(--ease); }
 }
 @keyframes apb-shrink { to { padding-block: 8px; box-shadow: 0 14px 30px -18px #000; } }
 @keyframes apb-h1 { to { font-size: 18px; } }
@@ -69,7 +69,7 @@ tr.pos-drawer > td { padding: 0 !important; border-top: 0 !important; background
 .hu-btn.hu-on { transform: scale(.985); }
 .hu-btn.hu-arm { box-shadow: 0 0 0 3px rgba(94, 231, 160, .55); }
 .hu-card { position: fixed; z-index: 1300; padding: 12px 14px; border-radius: 16px; background: #241a38; border: 1px solid var(--border-strong); box-shadow: 0 24px 50px -20px #000;
-  animation: hu-in .22s cubic-bezier(.2, 1.1, .3, 1); font-size: 14px; }
+  animation: hu-in var(--dur-2) var(--ease-spring); font-size: 14px; }
 .hu-card.arm { border-color: #5ee7a0; box-shadow: 0 0 0 3px rgba(94, 231, 160, .25), 0 24px 50px -20px #000; }
 .hu-kv { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 2px 14px; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
 .hu-kv dt { color: var(--muted); } .hu-kv dd { margin: 0; text-align: right; font-weight: 650; }
@@ -79,7 +79,7 @@ tr.pos-drawer > td { padding: 0 !important; border-top: 0 !important; background
 
 /* H2: скрыть суммы */
 html.privacy :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-cap b, .nb-aggregate-grid strong, .account-card strong, .apo-bento b, .account-table td.num .cell-value, .bell-digest b, [data-money], .pf-big, .pf-cash b, .nb-acc-pill b, .nb-money-breakdown :is(b, strong), .apo-v, .ch-fig, .pl-copy-result strong, .apo-bet :is(b, strong), .tk-summary dd) {
-  filter: blur(8px); transition: filter .2s ease; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  filter: blur(8px); transition: filter var(--dur-1) var(--ease); cursor: pointer; user-select: none; -webkit-user-select: none; }
 html.privacy.peek-money :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-cap b, .nb-aggregate-grid strong, .account-card strong, .apo-bento b, .account-table td.num .cell-value, .bell-digest b, [data-money], .pf-big, .pf-cash b, .nb-acc-pill b, .nb-money-breakdown :is(b, strong), .apo-v, .ch-fig, .pl-copy-result strong, .apo-bet :is(b, strong), .tk-summary dd) { filter: none; }
 
 /* H4: −/+ у суммы в тикете */
@@ -103,7 +103,7 @@ html.privacy.peek-money :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-c
 /* S5: точки и стрелки под лентой карточек */
 .rail-dots { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 2px; }
 .rd-dots { display: flex; gap: 6px; align-items: center; }
-.rd-dots button { width: 8px; height: 8px; border-radius: 4px; border: 0; padding: 0; background: #4a3a6a; cursor: pointer; transition: width .25s ease, background .25s ease; }
+.rd-dots button { width: 8px; height: 8px; border-radius: 4px; border: 0; padding: 0; background: #4a3a6a; cursor: pointer; transition: width var(--dur-2) var(--ease), background var(--dur-2) var(--ease); }
 .rd-dots button.on { width: 22px; background: var(--brand, #a78bfa); }
 .rd-arr { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border); background: var(--well); color: var(--text); display: grid; place-items: center; cursor: pointer; }
 .rd-arr[data-d="-1"] .ic { transform: rotate(180deg); }
@@ -111,7 +111,7 @@ html.privacy.peek-money :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-c
 
 /* O6: карточка трейдера при наведении */
 .th-card { position: fixed; z-index: 1250; width: 260px; padding: 12px; border-radius: 16px; background: #241a38; border: 1px solid var(--border-strong);
-  box-shadow: 0 20px 44px -18px #000; font-size: 13px; opacity: 0; transform: translateY(4px); transition: opacity .18s ease, transform .18s ease; pointer-events: none; }
+  box-shadow: 0 20px 44px -18px #000; font-size: 13px; opacity: 0; transform: translateY(4px); transition: opacity var(--dur-1) var(--ease), transform var(--dur-1) var(--ease); pointer-events: none; }
 .th-card.on { opacity: 1; transform: none; pointer-events: auto; }
 .th-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .th-head img, .th-av { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none; }
@@ -132,7 +132,7 @@ html.privacy.peek-money :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-c
 .pal-close:hover { color: var(--text); background: var(--hover, rgba(167, 139, 250, .1)); }
 .pal-close .pc-t { display: none; font-size: 15px; font-weight: 600; color: var(--brand, #a78bfa); }
 @media (pointer: coarse), (max-width: 760px) { .pal-close .pc-x { display: none; } .pal-close .pc-t { display: inline; } }
-.pal-load { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; opacity: 0; transition: opacity .2s ease; pointer-events: none; }
+.pal-load { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; opacity: 0; transition: opacity var(--dur-1) var(--ease); pointer-events: none; }
 .pal-load::before { content: ""; position: absolute; inset: 0; width: 40%; background: var(--brand-grad, linear-gradient(90deg, #9f7aea, #ec4899, #67e8f9)); animation: pal-run 1s ease-in-out infinite; }
 .pal-in.loading .pal-load { opacity: 1; }
 @keyframes pal-run { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
@@ -180,7 +180,7 @@ html.privacy.peek-money :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-c
 .svc-doc { display: block; color: var(--muted); font-size: 12px; white-space: normal; max-width: 280px; }
 .svc-sub { margin: 14px 0 4px; font-size: 14px; color: var(--text2); }
 /* 1.44: a control under a holding finger sinks a little — something is about to happen */
-.hold-press { transition: transform .45s ease, filter .45s ease; transform: scale(.95); filter: brightness(1.15); }
+.hold-press { transition: transform var(--dur-3) var(--ease), filter var(--dur-3) var(--ease); transform: scale(.95); filter: brightness(1.15); }
 @media (prefers-reduced-motion: reduce) { .hold-press { transition: none; } }
 .seg a.comparing { outline: 1px dashed #b3a6c6; outline-offset: -3px; }
 /* 1.44 (Р5): trades of an event by outcome */
@@ -190,7 +190,7 @@ html.privacy.peek-money :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-c
 .t-groups button.cur { border-color: var(--brand-line, #9f7aea); color: var(--text); background: var(--brand-soft, rgba(159, 122, 234, .18)); }
 /* 1.44: a card with two sides (П2–П4): both sides share one grid cell, so the card keeps the taller one's height */
 .flip-card { perspective: 1000px; }
-.flip-card > .flip-in { display: grid; transition: transform .4s cubic-bezier(.2, .8, .2, 1); transform-style: preserve-3d; height: 100%; }
+.flip-card > .flip-in { display: grid; transition: transform var(--dur-3) var(--ease-out); transform-style: preserve-3d; height: 100%; }
 .flip-card > .flip-in > * { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; min-width: 0; }
 .flip-card > .flip-in > .flip-back { transform: rotateY(180deg); }
 .flip-card.flipped > .flip-in { transform: rotateY(180deg); }

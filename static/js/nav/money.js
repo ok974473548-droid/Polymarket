@@ -24,7 +24,7 @@ export function slideConfirm(btn, label) {
   let x0 = 0, x = 0, on = false;
   const pos = (v, anim) => {
     x = Math.max(0, Math.min(max(), v));
-    th.style.transition = fill.style.transition = anim ? "transform .3s cubic-bezier(.3, 1.3, .5, 1), width .3s cubic-bezier(.3, 1.3, .5, 1)" : "none";
+    th.style.transition = fill.style.transition = anim ? "transform var(--dur-2) var(--ease-spring), width var(--dur-2) var(--ease-spring)" : "none";
     th.style.transform = `translateX(${x}px)`;
     fill.style.width = x + th.offsetWidth / 2 + 4 + "px";
   };

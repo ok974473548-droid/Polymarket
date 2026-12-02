@@ -44,7 +44,7 @@ export function clampMore(root) {
       const h0 = box.clientHeight, open = box.classList.contains("clamped");
       box.classList.toggle("clamped");
       const h1 = box.clientHeight;
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) box.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) box.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 380, easing: "cubic-bezier(.05, .7, .1, 1)" });
       btn.textContent = open ? "Свернуть" : `Показать ещё ${n} ${word(n)}`;
       btn.setAttribute("aria-expanded", String(open));
     };

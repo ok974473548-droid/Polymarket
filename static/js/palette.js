@@ -198,7 +198,7 @@ function forget(row) {
   const body = it.kind === "query" ? { kind: "query", value: it.title } : { kind: "open", value: it.histKey };
   api("/api/search/recent/forget", body).catch(() => {});
   homeData = null;
-  row.style.transition = "opacity .2s ease, max-height .25s ease";
+  row.style.transition = "opacity var(--dur-1) var(--ease), max-height var(--dur-2) var(--ease)";
   row.style.maxHeight = row.offsetHeight + "px";
   requestAnimationFrame(() => { row.style.opacity = "0"; row.style.maxHeight = "0px"; });
   setTimeout(() => row.remove(), 260);

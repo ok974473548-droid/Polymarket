@@ -33,7 +33,7 @@ export function swipeRows(host, sel, onCommit, { part = null, label = "", right 
     Object.assign(lab.style, { top: r.top + "px", height: r.height + "px", left: (x > 0 ? r.left : r.right + x) + "px", width: Math.abs(x) + "px" });
     if (tappable) lab.onclick = () => { const o = open; shut(true); side(o.x).onCommit(o.row); haptic([12]); };
   };
-  const put = (row, x, anim) => parts(row).forEach((el) => { el.style.transition = anim ? "transform .32s cubic-bezier(.3, 1.2, .5, 1)" : "none"; el.style.transform = x ? `translateX(${x}px)` : ""; });
+  const put = (row, x, anim) => parts(row).forEach((el) => { el.style.transition = anim ? "transform var(--dur-2) var(--ease-spring)" : "none"; el.style.transform = x ? `translateX(${x}px)` : ""; });
   const shut = (anim = true) => {
     if (!open) return;
     const { row } = open;
@@ -303,7 +303,7 @@ export function pullToRefresh() {
   let t = null, busy = false;
   const TRIGGER = 72;
   const set = (pull, anim) => {
-    el.style.transition = anim ? "transform .35s cubic-bezier(.2, 1.1, .3, 1), opacity .25s ease" : "none";
+    el.style.transition = anim ? "transform var(--dur-2) var(--ease-spring), opacity var(--dur-1) var(--ease)" : "none";
     el.style.transform = `translate(-50%, ${pull - 56}px) rotate(${pull * 2.2}deg)`;
     el.style.opacity = pull > 6 ? "1" : "0";
     el.style.setProperty("--p", Math.min(100, (pull / TRIGGER) * 100).toFixed(0));

@@ -49,7 +49,15 @@ export function patchHTML(host, html, { preserve = [] } = {}) {
       let current = key ? keyed.get(key) : cursor;
       if (key) keyed.delete(key);
       if (!compatible(current, next)) {
+        const wasPlaceholder = !!current && placeholder(current) && next.nodeType === 1 && !placeholder(next);
         current = next.cloneNode(true);
+        // 1.48 (Д7): content that takes a loading placeholder's place fades in instead of popping
+        if (wasPlaceholder) {
+          const el = current;
+          el.classList.add("nb-appear");
+          const off = (e) => { if (e.target !== el) return; el.classList.remove("nb-appear"); el.removeEventListener("animationend", off); };
+          el.addEventListener("animationend", off);
+        }
         parent.insertBefore(current, cursor);
       } else {
         if (current !== cursor) parent.insertBefore(current, cursor);

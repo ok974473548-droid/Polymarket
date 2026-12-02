@@ -82,11 +82,21 @@ def quantile(edges, counts, q=0.75):
     return None
 
 
+def _window(db, days, ago=0):
+    now = time.time() - ago * 86400
+    lo = time.strftime("%Y-%m-%d", time.gmtime(now - days * 86400))
+    hi = time.strftime("%Y-%m-%d", time.gmtime(now))
+    op = "<=" if not ago else "<"
+    return db.execute(f"SELECT page, metric, device, counts FROM rum WHERE day >= ? AND day {op} ?", (lo, hi))
+
+
 def summary(db, days=7):
-    """p75 of each metric over the last days, overall and per page, for phones and computers."""
-    cut = time.strftime("%Y-%m-%d", time.gmtime(time.time() - days * 86400))
+    """p75 of each metric over the last days, overall and per page, for phones and computers.
+
+    1.48: `before` — the overall p75 of the same number of days just before, to see whether a change (the smoother
+    motion of 1.48, for one) made long frames or taps better or worse."""
     acc = {}
-    for page, m, device, counts in db.execute("SELECT page, metric, device, counts FROM rum WHERE day >= ?", (cut,)):
+    for page, m, device, counts in _window(db, days):
         c = json.loads(counts)
         for key in ((m, device, "*"), (m, device, page)):
             have = acc.setdefault(key, [0] * len(c))
@@ -99,4 +109,12 @@ def summary(db, days=7):
         row = {"metric": m, "device": device, "page": page, "n": sum(counts), "p75": p75,
                "over": p75 is None, "good": p75 is not None and p75 <= GOOD[m]}
         (out["overall"] if page == "*" else out["pages"]).append(row)
+    prev = {}
+    for page, m, device, counts in _window(db, days, ago=days):
+        c = json.loads(counts)
+        have = prev.setdefault((m, device), [0] * len(c))
+        for i, v in enumerate(c[:len(have)]):
+            have[i] += v
+    out["before"] = [{"metric": m, "device": device, "n": sum(c), "p75": quantile(METRICS[m], c),
+                      "over": quantile(METRICS[m], c) is None} for (m, device), c in sorted(prev.items()) if sum(c)]
     return out

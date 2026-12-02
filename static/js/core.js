@@ -489,7 +489,7 @@ export function sheetDrag(sheet, handle, close, canStart = () => true) {
     if (y0 == null) return;
     y0 = null;
     sheet.classList.remove("dragging");
-    sheet.style.transition = "translate .3s cubic-bezier(.2, 1.15, .4, 1)";
+    sheet.style.transition = "translate var(--dur-2) var(--ease-spring)";
     const [t0, ya] = trail[0], [t1, yb] = trail[trail.length - 1], v = (yb - ya) / Math.max(1, t1 - t0);
     // 1.44 (Ш3): a sheet with two heights — a tap on the grab or a pull up opens it fully, a tap again folds it back
     if (sheet.dataset.detent && (Math.abs(raw0) < 6 || raw0 < -30)) {
@@ -501,7 +501,7 @@ export function sheetDrag(sheet, handle, close, canStart = () => true) {
     }
     raw0 = 0;
     if (dy > Math.min(140, sheet.offsetHeight * 0.25) || (v > 0.7 && dy > 12)) {
-      sheet.style.transition = "translate .2s ease-in";
+      sheet.style.transition = "translate var(--dur-1) var(--ease-in)";
       sheet.style.translate = "0 100%";
       setTimeout(() => { close(); sheet.style.translate = ""; sheet.style.transition = ""; }, 200);
     } else {
@@ -555,11 +555,11 @@ export function sheetSwipe(sheet, close, { phoneOnly = true, skip = null } = {})
     sheet.classList.remove("dragging");
     const [t0, ya] = trail[0], [t1, yb] = trail[trail.length - 1], v = (yb - ya) / Math.max(1, t1 - t0);
     if (dy > Math.min(140, sheet.offsetHeight * 0.25) || (v > 0.6 && dy > 24)) {
-      sheet.style.transition = "translate .2s ease-in";
+      sheet.style.transition = "translate var(--dur-1) var(--ease-in)";
       sheet.style.translate = "0 100%";
       setTimeout(() => { close(); sheet.style.translate = ""; sheet.style.transition = ""; }, 200);
     } else {
-      sheet.style.transition = "translate .3s cubic-bezier(.2, 1.15, .4, 1)";
+      sheet.style.transition = "translate var(--dur-2) var(--ease-spring)";
       sheet.style.translate = "";
       setTimeout(() => { sheet.style.transition = ""; }, 320);
     }
@@ -588,8 +588,26 @@ export function modal(title, html, { wide = false, onClose, tall = false } = {})
     }
   });
   fitDialogViewport(d);
-  sheetDrag(d, $(".modal-head", d), () => d.close());
-  sheetSwipe(d, () => d.close());
+  // 1.48 (Д4): a dialog leaves as it came, only faster and accelerating; a swipe that already took it away closes at once
+  const nativeClose = d.close;
+  const closeNow = (value) => nativeClose?.call(d, value);
+  d.closeNow = closeNow;
+  d.close = (value) => {
+    if (!d.open || d.classList.contains("closing")) return;
+    if (!globalThis.window || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || !d.addEventListener) return closeNow(value);
+    d.classList.add("closing");
+    const done = (e) => {
+      if (e?.target && e.target !== d) return;   // a child's animation ending bubbles up here too
+      d.removeEventListener("animationend", done);
+      clearTimeout(timer);
+      if (d.open) closeNow(value);
+    };
+    d.addEventListener("animationend", done);
+    const timer = setTimeout(done, 450);   // whatever happens to the animation, the dialog closes
+  };
+  d.addEventListener("cancel", (e) => { e.preventDefault(); d.close(); });   // Escape: the same way out
+  sheetDrag(d, $(".modal-head", d), () => d.closeNow());
+  sheetSwipe(d, () => d.closeNow());
   d.addEventListener("close", pushLayer(() => d.close()), { once: true });   // 1.45: the phone's back closes it
   // 1.44 (Ш3): a long dialog opens on a phone at half the screen with the page still in sight; the grab opens it fully
   if (tall && window.matchMedia?.("(max-width: 760px)").matches) d.dataset.detent = "half";

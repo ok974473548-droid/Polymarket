@@ -55,7 +55,7 @@ export function marketCard(e) {
     const names = first.outcomes.slice(0, 2).map((o) => yesNo(o.name));
     body = `${p != null ? `<div class="mc-gauge"><span class="mc-pct" data-roll="${esc(pct(p))}">${esc(pct(p))}</span>
         <div>${changeBadge(first.change24h)}<small>шанс «${esc(names[0])}»${first.change24h != null && Math.abs(first.change24h) >= 0.005 ? " · за сутки" : ""}</small></div></div>
-      <div class="mc-split" aria-hidden="true"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : ""}
+      <div class="mc-split" aria-hidden="true"><i style="transform:scaleX(${p.toFixed(3)})"></i></div>` : ""}
       <div class="mc-big">${first.outcomes.slice(0, 2).map((o, i) =>
         `<a class="mc-btn ${i ? "no" : "yes"}" style="flex:${Math.max(18, Math.round((o.price ?? 0.5) * 100))}" href="${link(first, i)}" data-pay="${o.price ?? ""}" data-side="${esc(names[i])}"
           data-cond="${esc(first.condition)}" data-token="${esc(o.token || "")}" data-o="${i}"><small>${esc(names[i])}</small><b data-roll="${centsLabel(o.price)}">${centsLabel(o.price)}</b></a>`).join("")}</div>

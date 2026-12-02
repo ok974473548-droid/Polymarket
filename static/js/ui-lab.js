@@ -36,12 +36,12 @@ export function progressStart() {
   if (!bar) { bar = document.createElement("div"); bar.className = "nb-topbar"; bar.setAttribute("aria-hidden", "true"); document.body.append(bar); }
   clearTimeout(barTimer);
   bar.classList.remove("done");
-  bar.style.transition = "none"; bar.style.width = "0"; bar.style.opacity = "1";
-  requestAnimationFrame(() => { bar.style.transition = ""; bar.style.width = "72%"; });
+  bar.style.transition = "none"; bar.style.transform = "scaleX(0)"; bar.style.opacity = "1";
+  requestAnimationFrame(() => { bar.style.transition = ""; bar.style.transform = "scaleX(.72)"; });
 }
 export function progressEnd() {
   if (!bar) return;
-  bar.style.width = "100%";
+  bar.style.transform = "scaleX(1)";
   barTimer = setTimeout(() => { bar.style.opacity = "0"; }, 260);
 }
 

@@ -134,7 +134,7 @@ async function draw(options = {}) {
     // a new section eases in once, at the moment it appears; a tab or a sort inside a page does not animate
     if (!preserve && !first && !morphing) {
       main.classList.add("page-enter");
-      const done = setTimeout(() => main.classList.remove("page-enter"), 700);
+      const done = setTimeout(() => main.classList.remove("page-enter"), 950);
       scope.onDispose(() => clearTimeout(done));
     }
     if (!preserve) scrollTo({ left: 0, top: 0, behavior: "instant" });

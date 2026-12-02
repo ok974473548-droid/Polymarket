@@ -193,14 +193,14 @@ export function swipeTabs() {
     const ind = tabs.querySelector(":scope > .seg-ind");
     ind?.classList.remove("still");
     if (nb && (Math.abs(dx) > innerWidth * 0.28 || (fast && Math.abs(dx) > 40))) {
-      pane.style.transition = "transform .2s ease-out, opacity .2s ease-out";
+      pane.style.transition = "transform var(--dur-1) var(--ease-in), opacity var(--dur-1) var(--ease-in)";
       pane.style.transform = `translateX(${dx < 0 ? -40 : 40}%)`;
       pane.style.opacity = "0";
       document.documentElement.dataset.swipe = dx < 0 ? "next" : "prev";
       setTimeout(() => { nb.click(); setTimeout(() => { delete document.documentElement.dataset.swipe; }, 700); }, reduce() ? 0 : 170);
       return;
     }
-    pane.style.transition = "transform .28s cubic-bezier(.2, .9, .3, 1.2), opacity .2s";
+    pane.style.transition = "transform var(--dur-2) var(--ease-spring), opacity var(--dur-1) var(--ease)";
     pane.style.transform = "";
     pane.style.opacity = "";
     setTimeout(() => { pane.style.transition = ""; }, 300);

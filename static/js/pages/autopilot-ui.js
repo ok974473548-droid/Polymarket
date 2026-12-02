@@ -379,7 +379,7 @@ export function betSheet(b, from, now) {
     if (reduce || !a || typeof inner.animate !== "function") return null;
     const r = inner.getBoundingClientRect();
     const frames = [{ transform: `translate(${a.left - r.left}px, ${a.top - r.top}px) scale(${a.width / r.width}, ${a.height / r.height})`, opacity: .6 }, { transform: "none", opacity: 1 }];
-    return inner.animate(back ? frames.reverse() : frames, { duration: back ? 300 : 420, easing: "cubic-bezier(.2, .85, .2, 1)", fill: "both" });
+    return inner.animate(back ? frames.reverse() : frames, { duration: back ? 260 : 420, easing: back ? "cubic-bezier(.3, 0, .8, .15)" : "cubic-bezier(.05, .7, .1, 1)", fill: "both" });
   };
   const start = from?.getBoundingClientRect();
   requestAnimationFrame(() => box.classList.add("on"));

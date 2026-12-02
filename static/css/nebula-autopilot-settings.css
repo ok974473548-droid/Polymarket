@@ -245,7 +245,7 @@
   color: #f4f2f8;
   font-size: 12px;
   cursor: pointer;
-  transition: border-color .15s ease, background .15s ease;
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .ap-settings-v2 .apf-grid .apf-field[hidden] { display: none !important; }
 .ap-settings-v2 .apf-grid .apf-field:hover { border-color: rgba(151, 123, 190, .32); }
@@ -283,8 +283,8 @@
 .apf-field.apf-inactive input { cursor: not-allowed; }
 .apf-switch { display: flex; align-items: center; gap: 10px; min-height: 38px; position: relative; }
 .apf-switch input { position: absolute; width: 43px; height: 25px; margin: 0; opacity: 0; cursor: pointer; }
-.apf-switch-track { width: 43px; height: 25px; border-radius: 999px; background: #605274; transition: background .15s ease; position: relative; }
-.apf-switch-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%; background: #ede8f4; transition: transform .15s ease; }
+.apf-switch-track { width: 43px; height: 25px; border-radius: 999px; background: #605274; transition: background var(--dur-1) var(--ease); position: relative; }
+.apf-switch-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%; background: #ede8f4; transition: transform var(--dur-1) var(--ease); }
 .apf-switch input:checked + .apf-switch-track { background: #5624ab; }
 .apf-switch input:checked + .apf-switch-track::after { transform: translateX(18px); }
 .apf-switch input:focus-visible + .apf-switch-track { outline: 2px solid #b6f6ff; outline-offset: 3px; }

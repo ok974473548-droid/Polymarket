@@ -288,6 +288,16 @@ class RumTest(unittest.TestCase):
         self.assertEqual(get(out["pages"], "cls", "mobile", "event")["p75"], 0.05)
         self.assertEqual(get(out["pages"], "nav", "mobile", "portfolio")["n"], 1)
 
+    def test_before_is_the_previous_window(self):
+        import time as _t
+        old = _t.strftime("%Y-%m-%d", _t.gmtime(_t.time() - 10 * 86400))
+        self.db.execute("INSERT INTO rum(day, page, metric, device, counts, n) VALUES(?,?,?,?,?,?)",
+                        (old, "home", "loaf", "mobile", json.dumps([0] * 5 + [4] + [0] * 12), 4))
+        rum.record(self.db, {"device": "mobile", "items": [{"m": "loaf", "p": "home", "v": 90}]})
+        out = rum.summary(self.db)
+        self.assertEqual([(r["metric"], r["p75"]) for r in out["overall"]], [("loaf", 100)])
+        self.assertEqual([(r["metric"], r["device"], r["p75"], r["n"]) for r in out["before"]], [("loaf", "mobile", 400, 4)])
+
     def test_bad_items_skipped_and_unknown_pages_folded(self):
         body = {"device": "mobile", "items": [{"m": "inp", "p": "/secret/0xabc", "v": 100}, {"m": "evil", "p": "home", "v": 1},
                                               {"m": "lcp", "p": "home", "v": -5}, {"m": "lcp", "p": "home", "v": True}, "x"]}

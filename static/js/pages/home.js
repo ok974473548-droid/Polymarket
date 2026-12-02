@@ -231,7 +231,7 @@ async function firstSteps(box, scope) {
   if (done === steps.length) return;
   box.innerHTML = `<section class="card first-steps" aria-label="Первые шаги"><header><b>Первые шаги</b><span class="fs-count">${done} из ${steps.length}</span>
       <button type="button" class="icon-btn fs-x" aria-label="Скрыть первые шаги">${icon("x", 15)}</button></header>
-    <div class="fs-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}"><i style="width:${(done / steps.length) * 100}%"></i></div>
+    <div class="fs-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}"><i style="transform:scaleX(${(done / steps.length).toFixed(3)})"></i></div>
     <ol>${steps.map(([k, t, sub, href]) => `<li class="${d[k] ? "done" : ""}"><a href="${href}"><span class="fs-tick" aria-hidden="true">${d[k] ? icon("check", 13) : ""}</span><span><b>${t}</b><small>${sub}</small></span>${d[k] ? '<span class="sr-only">— сделано</span>' : icon("right", 14)}</a></li>`).join("")}</ol></section>`;
   box.querySelector(".fs-x").onclick = () => {
     try { localStorage.setItem(STEPS_KEY, "1"); } catch { /* private mode */ }

@@ -585,7 +585,7 @@ async function exercise(name, browserType, viewport, mobile) {
       host.innerHTML = '<div class="sk-block tall"></div>';
       const placeholder = host.firstElementChild;
       patchHTML(host, '<div class="card">Готово</div>');
-      return host.firstElementChild !== placeholder && host.firstElementChild.className === "card";
+      return host.firstElementChild !== placeholder && host.firstElementChild.classList.contains("card");
     }), true, "patchHTML reused the loading placeholder as content");
     // 1.42: the footer starts below the first screen, so a page that grows while loading does not push it down
     assert.ok(await page.evaluate(() => document.querySelector("#foot").getBoundingClientRect().top + scrollY >= innerHeight - 1), "the footer is on the first screen");

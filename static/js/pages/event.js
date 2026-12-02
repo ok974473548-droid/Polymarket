@@ -337,8 +337,22 @@ function openTicketSheet(root) {
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-label", "Ставка");
   let doneLayer = null;
-  const close = () => {
-    if (!box.classList.contains("sheet-open")) return;
+  // 1.48 (Д4): a tap on the shade, Escape or Back let the sheet slide away (faster than it came); a swipe has already
+  // taken it away, so it closes at once
+  const close = (anim = true) => {
+    if (!box.classList.contains("sheet-open") || box.classList.contains("sheet-closing")) return;
+    if (anim === true && box.isConnected && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      box.classList.add("sheet-closing");
+      shade.classList.add("leaving");
+      let ended = false;
+      const fin = (e) => {
+        if (ended || (e?.target && e.target !== box)) return;   // only the sheet's own slide, not a child's animation
+        ended = true; box.removeEventListener("animationend", fin); box.classList.remove("sheet-closing"); close(false);
+      };
+      box.addEventListener("animationend", fin);
+      setTimeout(fin, 450);
+      return;
+    }
     doneLayer?.();
     box.classList.remove("sheet-open");
     box.removeAttribute("role");
@@ -349,16 +363,16 @@ function openTicketSheet(root) {
     observer.disconnect();
   };
   const onKey = (e) => { if (e.key === "Escape") close(); };
-  shade.addEventListener("click", close);
+  shade.addEventListener("click", () => close());
   addEventListener("keydown", onKey);
   // the page went away: take the shade with it
-  const observer = new MutationObserver(() => { if (!box.isConnected) close(); });
+  const observer = new MutationObserver(() => { if (!box.isConnected) close(false); });
   observer.observe(document.body, { childList: true, subtree: true });
   // 1.35: three heights — peek, half, full (UI Lab 5, N6); a tap on the grab zone switches half ⇄ full
   detents(box, () => box.dispatchEvent(new CustomEvent("sheet-close")));
   // 1.43: pulled down from anywhere on the form (scrolled to its top) the ticket closes too; the grab strip keeps resizing
   sheetSwipe(box, () => box.dispatchEvent(new CustomEvent("sheet-close")), { skip: () => !box.classList.contains("sheet-open") });
-  box.addEventListener("sheet-close", close, { once: true });
+  box.addEventListener("sheet-close", () => close(false), { once: true });
   doneLayer = pushLayer(close);   // 1.45: the phone's back closes the ticket, the page stays
   box.focus?.({ preventScroll: true });
 }

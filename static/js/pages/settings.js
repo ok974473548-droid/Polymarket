@@ -160,6 +160,7 @@ async function loadRum(main) {
     box.innerHTML = `<div class="table-wrap"><table class="table svc-rum"><thead><tr><th></th>${metricsOrder.map((m) => `<th colspan="2">${RUM_NAMES[m]}</th>`).join("")}</tr>
       <tr><th></th>${metricsOrder.map(() => "<th>телефон</th><th>компьютер</th>").join("")}</tr></thead><tbody>
       <tr class="svc-all"><td>Все страницы</td>${metricsOrder.map((m) => cell(r.overall, m, "mobile") + cell(r.overall, m, "desktop")).join("")}</tr>
+      ${r.before?.length ? `<tr class="svc-before"><td>Неделей раньше</td>${metricsOrder.map((m) => cell(r.before, m, "mobile") + cell(r.before, m, "desktop")).join("")}</tr>` : ""}
       ${pages.map((p) => `<tr><td>${RUM_PAGES[p] || esc(p)}</td>${metricsOrder.map((m) => cell(r.pages.filter((x) => x.page === p), m, "mobile") + cell(r.pages.filter((x) => x.page === p), m, "desktop")).join("")}</tr>`).join("")}
       </tbody></table></div>`;
   } catch (e) {
