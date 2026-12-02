@@ -3,6 +3,7 @@ import "./palette.js";
 import { patchHTML } from "./dom-update.js";
 import { haptic, hapticsOn, holdConfirm, privacyOn, setHaptics, setPrivacy, swipeRows } from "./ui-nav.js";
 import { installApp, menuRows, paintPushState, togglePush } from "./pwa.js";
+import { failText, passkeysDialog, passkeysSupported, signInWithPasskey } from "./passkey.js";
 import { $, $$, ago, announce, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
 
 export function brand() {
@@ -68,6 +69,7 @@ export function header() {
             <a href="/autopilot">${icon("pilot", 15)} Автопилот</a>
             ${u.is_admin ? `<a href="/admin">${icon("users", 15)} Пользователи</a>` : ""}
             <button data-password>${icon("key", 15)} Сменить пароль</button>
+            ${passkeysSupported() ? `<button data-passkeys>${icon("key", 15)} Ключи доступа</button>` : ""}
             <button class="danger" data-logout>${icon("logout", 15)} Выйти</button>
           </div>
         </div>`
@@ -444,6 +446,7 @@ document.addEventListener("click", async (e) => {
     go("/");
   }
   if (e.target.closest("[data-password]")) return passwordDialog();
+  if (e.target.closest("[data-passkeys]")) return passkeysDialog();
   const dens = e.target.closest("button[data-density]");
   if (dens) {
     const next = document.documentElement.dataset.density === "dense" ? "comfy" : "dense";
@@ -485,10 +488,25 @@ export function loginDialog(reason = "") {
       <label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
       <p class="form-error" hidden></p>
       <button class="btn btn-primary btn-block">Войти</button>
+      ${passkeysSupported() ? `<button class="btn btn-block" type="button" id="login-passkey">${icon("key", 15)} Войти по ключу доступа</button>` : ""}
       <p class="muted small">Нет аккаунта? Попросите у администратора ссылку-приглашение.</p>
     </form>`);
   const f = $("#login-form", d);
   f.username.focus();
+  const pk = $("#login-passkey", d);
+  if (pk) pk.onclick = async () => {
+    try {
+      await signInWithPasskey();
+      await loadSession();
+      d.close();
+      toast("Добро пожаловать, " + state.user.username);
+      render();
+    } catch (err) {
+      const p = $(".form-error", f);
+      p.textContent = failText(err);
+      p.hidden = false;
+    }
+  };
   f.onsubmit = async (ev) => {
     ev.preventDefault();
     try {

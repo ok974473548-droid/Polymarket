@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from kontur import VERSION, accounts, assets, audit, compress, jobs, procs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
+from kontur import VERSION, accounts, assets, audit, compress, jobs, passkeys, procs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
 from kontur import db as store
 from kontur import state as svc
 from kontur import polymarket as pm
@@ -348,6 +348,44 @@ def _(c):
 def _(c):
     c.handler.new_session = auth.change_password(c.db, c.uid, c.body)
     return {"ok": True}
+
+
+@api("POST", "/api/passkey/register/options", "user", "Начать добавление ключа доступа")
+def _(c):
+    return passkeys.register_options(c.db, need(c.user), c.handler.headers)
+
+
+@api("POST", "/api/passkey/register", "user", "Сохранить ключ доступа этого устройства")
+def _(c):
+    return passkeys.register(c.db, need(c.user), c.body, c.handler.headers)
+
+
+@api("POST", "/api/passkey/login/options", doc="Начать вход по ключу доступа")
+def _(c):
+    return passkeys.login_options(c.db, c.handler.headers)
+
+
+@api("POST", "/api/passkey/login", doc="Войти по ключу доступа")
+def _(c):
+    ip = c.handler.client_address[0]
+    if auth._throttled(c.db, ip):
+        raise PermissionError("Слишком много попыток входа. Подождите 15 минут.")
+    try:
+        c.handler.new_session = passkeys.login(c.db, c.body, c.handler.headers)
+    except (PermissionError, ValueError):
+        c.db.execute("INSERT INTO login_attempts VALUES(?,?)", (ip, time.time()))
+        raise
+    return {"ok": True}
+
+
+@api("GET", "/api/passkeys", "user", "Ключи доступа человека")
+def _(c):
+    return passkeys.listing(c.db, c.uid)
+
+
+@api("POST", "/api/passkey/delete", "user", "Удалить ключ доступа")
+def _(c):
+    return passkeys.remove(c.db, c.uid, c.body.get("id"))
 
 
 @api("POST", "/api/rum", doc="Замеры скорости из браузера (только числа)")

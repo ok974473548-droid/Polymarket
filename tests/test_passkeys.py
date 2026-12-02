@@ -1,0 +1,162 @@
+"""1.41 (П25): passkeys — a software authenticator signs as a phone would; the server accepts its own challenges only."""
+import hashlib
+import json
+import secrets
+import struct
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from kontur import auth, passkeys, push
+from kontur import db as store
+
+ORIGIN, RP = "https://polycontur.example", "polycontur.example"
+HEADERS = {"Origin": ORIGIN, "Host": RP}
+
+
+def cbor(v):
+    def head(major, n):
+        if n < 24:
+            return bytes([major << 5 | n])
+        for info, size in ((24, 1), (25, 2), (26, 4), (27, 8)):
+            if n < 1 << (8 * size):
+                return bytes([major << 5 | info]) + n.to_bytes(size, "big")
+    if isinstance(v, bool) or v is None:
+        return bytes([0xF5 if v is True else 0xF4 if v is False else 0xF6])
+    if isinstance(v, int):
+        return head(0, v) if v >= 0 else head(1, -1 - v)
+    if isinstance(v, bytes):
+        return head(2, len(v)) + v
+    if isinstance(v, str):
+        return head(3, len(v.encode())) + v.encode()
+    if isinstance(v, list):
+        return head(4, len(v)) + b"".join(cbor(x) for x in v)
+    return head(5, len(v)) + b"".join(cbor(k) + cbor(x) for k, x in v.items())
+
+
+def der(raw):
+    def integer(b):
+        b = b.lstrip(b"\x00") or b"\x00"
+        if b[0] & 0x80:
+            b = b"\x00" + b
+        return b"\x02" + bytes([len(b)]) + b
+    body = integer(raw[:32]) + integer(raw[32:])
+    return b"\x30" + bytes([len(body)]) + body
+
+
+class Device:
+    """A software authenticator: one P-256 key, a counter, signs like a phone."""
+
+    def __init__(self, rp=RP):
+        self.d = secrets.randbelow(push.N - 1) + 1
+        self.pub = push._mul(self.d)
+        self.cred = secrets.token_bytes(16)
+        self.count = 0
+        self.rp = rp
+
+    def auth_data(self, attested=False):
+        self.count += 1
+        flags = 0x01 | 0x04 | (0x40 if attested else 0)
+        out = hashlib.sha256(self.rp.encode()).digest() + bytes([flags]) + struct.pack(">I", self.count)
+        if attested:
+            key = {1: 2, 3: -7, -1: 1, -2: self.pub[0].to_bytes(32, "big"), -3: self.pub[1].to_bytes(32, "big")}
+            out += b"\x00" * 16 + struct.pack(">H", len(self.cred)) + self.cred + cbor(key)
+        return out
+
+    def create(self, options, origin=ORIGIN):
+        client = json.dumps({"type": "webauthn.create", "challenge": options["challenge"], "origin": origin}).encode()
+        att = cbor({"fmt": "none", "attStmt": {}, "authData": self.auth_data(attested=True)})
+        return {"clientDataJSON": passkeys.b64u(client), "attestationObject": passkeys.b64u(att), "name": "Тест"}
+
+    def get(self, options, origin=ORIGIN):
+        client = json.dumps({"type": "webauthn.get", "challenge": options["challenge"], "origin": origin}).encode()
+        ad = self.auth_data()
+        sig = der(push.sign(self.d, ad + hashlib.sha256(client).digest()))
+        return {"id": passkeys.b64u(self.cred), "clientDataJSON": passkeys.b64u(client),
+                "authenticatorData": passkeys.b64u(ad), "signature": passkeys.b64u(sig)}
+
+
+class PasskeyTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        path = str(Path(self.dir.name) / "t.sqlite3")
+        store.init(path)
+        self.db = store.connect(path)
+        uid = auth.create_user(self.db, "owner", "password123", admin=True)
+        self.user = {"id": uid, "username": "owner"}
+        self.dev = Device()
+
+    def tearDown(self):
+        self.db.close()
+        self.dir.cleanup()
+
+    def enrol(self):
+        opts = passkeys.register_options(self.db, self.user, HEADERS)
+        self.assertEqual(opts["rp"]["id"], RP)
+        return passkeys.register(self.db, self.user, self.dev.create(opts), HEADERS)
+
+    def test_register_then_sign_in(self):
+        self.assertEqual(len(self.enrol()["keys"]), 1)
+        token = passkeys.login(self.db, self.dev.get(passkeys.login_options(self.db, HEADERS)), HEADERS)
+        self.assertEqual(auth.user_for(self.db, token)["username"], "owner")
+
+    def test_a_challenge_works_once(self):
+        self.enrol()
+        opts = passkeys.login_options(self.db, HEADERS)
+        passkeys.login(self.db, self.dev.get(opts), HEADERS)
+        with self.assertRaises(PermissionError):
+            passkeys.login(self.db, self.dev.get(opts), HEADERS)
+
+    def test_a_made_up_challenge_is_refused(self):
+        self.enrol()
+        with self.assertRaises(PermissionError):
+            passkeys.login(self.db, self.dev.get({"challenge": passkeys.b64u(secrets.token_bytes(32))}), HEADERS)
+
+    def test_another_site_is_refused(self):
+        self.enrol()
+        opts = passkeys.login_options(self.db, HEADERS)
+        with self.assertRaisesRegex(PermissionError, "другого сайта"):
+            passkeys.login(self.db, self.dev.get(opts, origin="https://evil.example"), HEADERS)
+        stranger = Device(rp="evil.example")
+        stranger.cred, stranger.d, stranger.pub = self.dev.cred, self.dev.d, self.dev.pub
+        stranger.count = self.dev.count
+        with self.assertRaisesRegex(PermissionError, "другого сайта"):
+            passkeys.login(self.db, stranger.get(passkeys.login_options(self.db, HEADERS)), HEADERS)
+
+    def test_a_wrong_signature_is_refused(self):
+        self.enrol()
+        other = Device()
+        other.cred = self.dev.cred                     # the same id, another private key
+        with self.assertRaisesRegex(PermissionError, "Подпись"):
+            passkeys.login(self.db, other.get(passkeys.login_options(self.db, HEADERS)), HEADERS)
+
+    def test_a_counter_going_back_means_a_copied_key(self):
+        self.enrol()
+        passkeys.login(self.db, self.dev.get(passkeys.login_options(self.db, HEADERS)), HEADERS)
+        self.dev.count = 0
+        with self.assertRaisesRegex(PermissionError, "Счётчик"):
+            passkeys.login(self.db, self.dev.get(passkeys.login_options(self.db, HEADERS)), HEADERS)
+
+    def test_blocked_person_cannot_sign_in(self):
+        self.enrol()
+        self.db.execute("UPDATE users SET blocked=1 WHERE id=?", (self.user["id"],))
+        with self.assertRaisesRegex(PermissionError, "заблокирована"):
+            passkeys.login(self.db, self.dev.get(passkeys.login_options(self.db, HEADERS)), HEADERS)
+
+    def test_expired_challenge(self):
+        self.enrol()
+        opts = passkeys.login_options(self.db, HEADERS)
+        self.db.execute("UPDATE passkey_challenges SET expires=?", (time.time() - 1,))
+        with self.assertRaises(PermissionError):
+            passkeys.login(self.db, self.dev.get(opts), HEADERS)
+
+    def test_remove_and_list(self):
+        keys = self.enrol()["keys"]
+        self.assertEqual(passkeys.remove(self.db, self.user["id"], keys[0]["id"])["keys"], [])
+        with self.assertRaises(PermissionError):
+            passkeys.login(self.db, self.dev.get(passkeys.login_options(self.db, HEADERS)), HEADERS)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -490,6 +490,23 @@ CREATE TABLE IF NOT EXISTS book_tape(
   data BLOB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS book_tape_token ON book_tape(token, at);
+-- 1.41: passkeys (WebAuthn, kontur/passkeys.py): the public half of each key, and one-time challenges
+CREATE TABLE IF NOT EXISTS passkeys(
+  cred_id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  x TEXT NOT NULL,
+  y TEXT NOT NULL,
+  sign_count INTEGER NOT NULL DEFAULT 0,
+  name TEXT NOT NULL DEFAULT '',
+  created REAL NOT NULL,
+  used REAL
+);
+CREATE TABLE IF NOT EXISTS passkey_challenges(
+  challenge TEXT PRIMARY KEY,
+  purpose TEXT NOT NULL,
+  user_id INTEGER,
+  expires REAL NOT NULL
+);
 -- 1.40: events from the compute process to the main one (kontur/procs.py), kept two minutes
 CREATE TABLE IF NOT EXISTS outbox(
   id INTEGER PRIMARY KEY,
