@@ -90,8 +90,10 @@ internal fun SwipeRow(
             SwipeAnchor.CommitLeft at -width
             SwipeAnchor.OpenLeft at -reveal
             SwipeAnchor.Rest at 0f
-            SwipeAnchor.OpenRight at reveal
-            SwipeAnchor.CommitRight at width
+            if (rightLabel.isNotEmpty()) {
+                SwipeAnchor.OpenRight at reveal
+                SwipeAnchor.CommitRight at width
+            }
         })
     }.pointerInput(enabled, rowWidth) {
         if (!enabled || rowWidth <= 0) return@pointerInput

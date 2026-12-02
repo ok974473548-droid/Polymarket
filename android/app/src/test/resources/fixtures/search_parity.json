@@ -1,0 +1,49 @@
+{
+  "home": {
+    "recent": ["трамп", "киты купили за сутки"],
+    "opened": [{"key": "event:fixture:market", "title": "Trump wins", "url": "/event/fixture-market", "subtitle": "Рынок"}],
+    "saved": [
+      {"id": 12, "name": "Мои рынки", "query": "крипто", "kind": "events", "notify": true, "hits": 2, "params": {"price_max": "0.2", "sort": "hot"}},
+      {"id": 14, "name": "Всё о Трампе", "query": "трамп", "kind": "all", "notify": false, "params": {}}
+    ],
+    "trending": [{"kind": "event", "key": "fixture-market", "title": "Trump wins", "url": "/event/fixture-market"}],
+    "top_traders": [
+      {"kind": "trader", "key": "0x01", "title": "Alpha"},
+      {"kind": "trader", "key": "0x02", "title": "Beta"},
+      {"kind": "trader", "key": "0x03", "title": "Gamma"},
+      {"kind": "trader", "key": "0x04", "title": "Delta"}
+    ],
+    "index": {"events": 400, "traders": 180, "tags": 27}
+  },
+  "result": {
+    "kind": "all",
+    "parsed": {
+      "kind": "traders",
+      "chips": [
+        {"key": "kind", "label": "Трейдеры", "span": [0, 8]},
+        {"key": "category", "label": "Политика", "span": [9, 17]}
+      ],
+      "words": [{"word": "трамп", "en": "trump"}]
+    },
+    "filters": {"category": "politics", "price_max": "0.2"},
+    "notes": ["перевод", "раскладка", "похожие", "ещё"],
+    "groups": {
+      "traders": {
+        "total": 66,
+        "relaxed": true,
+        "rows": [{
+          "kind": "trader", "key": "0x0123456789abcdef", "title": "Alpha",
+          "url": "/traders/0x0123456789abcdef",
+          "data": {"copy_wr": 0.72, "copy_n": 15, "win_rate": 63, "pnl": 4200, "rank": 4}
+        }]
+      },
+      "events": {
+        "rows": [{"kind": "event", "key": "fixture-market", "title": "Trump wins", "url": "/event/fixture-market",
+          "data": {"top": [{"name": "Yes", "price": 0.175}, {"name": "No", "price": 0.825}]}}]
+      },
+      "tags": {"rows": [{"kind": "tag", "key": "politics", "title": "Политика", "url": "/tags/politics", "data": {"count": 20}}]},
+      "mine": {"rows": [{"kind": "position", "key": "fixture-position", "title": "Позиция", "url": "/portfolio?tab=positions"}]}
+    },
+    "trades": true
+  }
+}
