@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
@@ -36,10 +37,11 @@ internal fun NbSelect(
     label: String = "",
     fieldHeight: Dp = 38.dp,
     menuColor: Color = Color(0xFF393640),
+    preferBelow: Boolean = false,
 ) {
     var open by remember { mutableStateOf(initiallyOpen) }
     val shape = RoundedCornerShape(if (open) 6.dp else 10.dp)
-    BoxWithConstraints(modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth().zIndex(if (open && preferBelow) 1f else 0f)) {
         val width = maxWidth
         val selectedLabel = options.firstOrNull { it.first == selected }?.second.orEmpty()
         Row(Modifier.fillMaxWidth().heightIn(min = fieldHeight).clip(shape).background(Color(0xFF110E17))
@@ -61,9 +63,14 @@ internal fun NbSelect(
                 // Layoutlib renders child layouts in the frame. Keep the same menu and its field-relative position.
                 Layout(modifier = Modifier.matchParentSize(), content = menu) { children, constraints ->
                     val placeable = children.single().measure(Constraints(maxWidth = constraints.maxWidth, maxHeight = 260.dp.roundToPx()))
-                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, -placeable.height) }
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        placeable.place(0, if (preferBelow) constraints.maxHeight else -placeable.height)
+                    }
                 }
-            } else Popup(NbSelectPosition, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true), content = menu)
+            } else {
+                val position = remember(preferBelow) { NbSelectPosition(preferBelow) }
+                Popup(position, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true), content = menu)
+            }
         }
     }
 }
@@ -84,10 +91,14 @@ private fun NbSelectRows(options: List<Pair<String, String>>, selected: String, 
     }
 }
 
-private val NbSelectPosition = object : PopupPositionProvider {
+private class NbSelectPosition(private val preferBelow: Boolean) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val freeBelow = windowSize.height - anchorBounds.bottom
-        val y = if (popupContentSize.height <= anchorBounds.top || freeBelow < anchorBounds.top) anchorBounds.top - popupContentSize.height else anchorBounds.bottom
+        val y = when {
+            preferBelow && freeBelow >= popupContentSize.height -> anchorBounds.bottom
+            popupContentSize.height <= anchorBounds.top || freeBelow < anchorBounds.top -> anchorBounds.top - popupContentSize.height
+            else -> anchorBounds.bottom
+        }
         return IntOffset(
             anchorBounds.left.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
             y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),

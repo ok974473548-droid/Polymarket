@@ -8,11 +8,11 @@
 Как отмечать: `[x]` — сделано и проверено снимком; рядом — файл приложения, где это сделано.
 
 
-Сверка текущего этапа описана в [отчёте об автопилоте](parity/autopilot.md). В строках с отметкой указаны исходник Android и пара видимых состояний. Снимки чтения API получены на фикстурах. Проверка записи и жестов вынесена в пояснения к открытым пунктам.
+Сверка текущего этапа описана в отчётах об [автопилоте](parity/autopilot.md) и [портфеле](parity/portfolio.md). В отмеченных строках указаны исходник Android и пара состояний. Чтение и запись проверялись на фикстурах. В пояснениях указано, где дополнительно использован Android-эмулятор.
 
 ## `static/js/pages/admin.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -54,7 +54,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/pages/api.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Кнопки (подписи)**
 
@@ -283,7 +283,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/pages/browse.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -310,7 +310,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/pages/copy.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -371,7 +371,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/pages/event.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -433,7 +433,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/pages/home.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -455,64 +455,64 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/pages/portfolio.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Сверка мобильного «Портфеля» и причины оставшихся расхождений приведены в [отчёте](parity/portfolio.md)._
 
 **Механизмы интерфейса**
 
-- [ ] окно подтверждения — `confirmBox()`
-- [ ] пустое состояние с рисунком — `emptyBox()`
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] защита от двойной отправки — `guardSubmit()`
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
-- [ ] «назад» закрывает слой — `pushLayer()`
-- [ ] картинка итога (поделиться) — `shareCard()`
-- [ ] мини-график (спарклайн) — `spark()`
-- [ ] свайп строки с действием — `swipeRows()`
-- [ ] панель действий над доком — `toolbar()`
+- [x] окно подтверждения — `confirmBox()` — [`PortfolioOrders.kt`](../app/src/main/java/com/kontur/market/PortfolioOrders.kt), [сайт](parity/portfolio/web-order-cancel-confirm.png) и [Android](parity/portfolio/app-order-cancel-confirm.png).
+- [x] пустое состояние с рисунком — `emptyBox()` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-positions-empty.png) и [Android](parity/portfolio/app-positions-empty.png).
+- [x] ошибка с «Повторить» — `errorBox()` — [`PortfolioAccount.kt`](../app/src/main/java/com/kontur/market/PortfolioAccount.kt), [сайт](parity/portfolio/web-error.png) и [Android](parity/portfolio/app-error.png).
+- [x] защита от двойной отправки — `guardSubmit()` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-sale-pending.png) и [Android](parity/portfolio/app-sale-pending.png). Два нажатия на каждое подтверждение дали один запрос продажи и один запрос отмены. [Журнал эмулятора](parity/portfolio/device-actions.json).
+- [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-sale-25.png) и [Android](parity/portfolio/app-sale-25.png).
+- [ ] «назад» закрывает слой — `pushLayer()` — Детали позиции сворачиваются системной кнопкой. Срабатывание в составе нескольких слоёв пока не проверено.
+- [x] картинка итога (поделиться) — `shareCard()` — [`PortfolioWidgets.kt`](../app/src/main/java/com/kontur/market/PortfolioWidgets.kt), [сайт](parity/portfolio/web-result-card.png) и [Android](parity/portfolio/app-result-card.png). Сохранение из системного диалога проверено на AOSP API 28. [Сохранённый PNG](parity/portfolio/device-result-card.png). Путь MediaStore на Android 10 и новее остаётся к проверке.
+- [x] мини-график (спарклайн) — `spark()` — [`PortfolioCapitalChart.kt`](../app/src/main/java/com/kontur/market/PortfolioCapitalChart.kt), [сайт](parity/portfolio/web-selected-account.png) и [Android](parity/portfolio/app-selected-account.png).
+- [x] свайп строки с действием — `swipeRows()` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-position-swipe-left.png) и [Android](parity/portfolio/app-position-swipe-left.png). Эмулятор подтвердил действия после обоих свайпов. [Слева](parity/portfolio/device-position-swipe-left.png) и [справа](parity/portfolio/device-position-swipe-right.png).
+- [x] панель действий над доком — `toolbar()` — [`PortfolioSummary.kt`](../app/src/main/java/com/kontur/market/PortfolioSummary.kt), [сайт](parity/portfolio/web-chart-1w.png) и [Android](parity/portfolio/app-chart-1w.png).
 
 **Живые элементы разметки**
 
-- [ ] сжатая шапка с суммой — `data-head-figure`
-- [ ] цифры-барабаны — `data-roll`
-- [ ] скраббер — `data-scrub`
-- [ ] подсказка при наведении — `data-tip`
+- [x] сжатая шапка с суммой — `data-head-figure` — [`PortfolioCapitalChart.kt`](../app/src/main/java/com/kontur/market/PortfolioCapitalChart.kt), [сайт](parity/portfolio/web-chart-1w.png) и [Android](parity/portfolio/app-chart-1w.png). На паре видна капсула со стоимостью счёта.
+- [ ] цифры-барабаны — `data-roll` — Цифры-барабаны используют общий RollText. Движение цифр Портфеля пока не заснято.
+- [x] скраббер — `data-scrub` — [`PortfolioCapitalChart.kt`](../app/src/main/java/com/kontur/market/PortfolioCapitalChart.kt), [сайт](parity/portfolio/web-chart-ytd.png) и [Android](parity/portfolio/app-chart-ytd.png). Перетягивание с 7Д на YTD проверено на эмуляторе. [Кадр после отпускания](parity/portfolio/device-chart-scrub-release.png).
+- [x] подсказка при наведении — `data-tip` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-position-risk-tooltip.png) и [Android](parity/portfolio/app-position-risk-tooltip.png).
 
 **Элементы ввода**
 
-- [ ] выпадающий список
+- [x] выпадающий список — [`ui/NbSelect.kt`](../app/src/main/java/com/kontur/market/ui/NbSelect.kt), [сайт](parity/portfolio/web-position-status-picker.png) и [Android](parity/portfolio/app-position-status-picker.png).
 
 **Окна и шторки**
 
-- [ ] «Отменить заявку?»
-- [ ] «Продать позицию»
+- [x] «Отменить заявку?» — [`PortfolioOrders.kt`](../app/src/main/java/com/kontur/market/PortfolioOrders.kt), [сайт](parity/portfolio/web-order-cancel-confirm.png) и [Android](parity/portfolio/app-order-cancel-confirm.png).
+- [x] «Продать позицию» — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-sale-25.png) и [Android](parity/portfolio/app-sale-25.png).
 
 **Кнопки (подписи)**
 
-- [ ] «Вывести»
-- [ ] «Изменить»
-- [ ] «Отменить»
-- [ ] «Очистить поиск»
-- [ ] «Поделиться»
-- [ ] «Пополнить»
-- [ ] «Поставить»
-- [ ] «Продать»
-- [ ] «Продать по рынку»
+- [x] «Вывести» — [`AccountMoneyDialog.kt`](../app/src/main/java/com/kontur/market/AccountMoneyDialog.kt), [сайт](parity/portfolio/web-withdraw.png) и [Android](parity/portfolio/app-withdraw.png).
+- [x] «Изменить» — [`PortfolioWidgets.kt`](../app/src/main/java/com/kontur/market/PortfolioWidgets.kt), [сайт](parity/portfolio/web-goal.png) и [Android](parity/portfolio/app-goal.png).
+- [x] «Отменить» — [`PortfolioOrders.kt`](../app/src/main/java/com/kontur/market/PortfolioOrders.kt), [сайт](parity/portfolio/web-orders.png) и [Android](parity/portfolio/app-orders.png).
+- [x] «Очистить поиск» — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-positions-search-empty.png) и [Android](parity/portfolio/app-positions-search-empty.png).
+- [x] «Поделиться» — [`PortfolioCapitalChart.kt`](../app/src/main/java/com/kontur/market/PortfolioCapitalChart.kt), [сайт](parity/portfolio/web-chart-1w.png) и [Android](parity/portfolio/app-chart-1w.png).
+- [x] «Пополнить» — [`AccountMoneyDialog.kt`](../app/src/main/java/com/kontur/market/AccountMoneyDialog.kt), [сайт](parity/portfolio/web-deposit.png) и [Android](parity/portfolio/app-deposit.png).
+- [x] «Поставить» — [`PortfolioWidgets.kt`](../app/src/main/java/com/kontur/market/PortfolioWidgets.kt), [сайт](parity/portfolio/web-allocation.png) и [Android](parity/portfolio/app-allocation.png).
+- [x] «Продать» — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-position-drawer.png) и [Android](parity/portfolio/app-position-drawer.png).
+- [x] «Продать по рынку» — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-sale-25.png) и [Android](parity/portfolio/app-sale-25.png).
 
 **Данные с сервера**
 
-- [ ] `/api/account/activity`
-- [ ] `/api/account/history`
-- [ ] `/api/account/orders`
-- [ ] `/api/account/positions`
-- [ ] `/api/accounts/summary`
-- [ ] `/api/order`
-- [ ] `/api/order/cancel`
-- [ ] `/api/prices`
-- [ ] `/api/quote`
+- [x] `/api/account/activity` — [`PortfolioOrders.kt`](../app/src/main/java/com/kontur/market/PortfolioOrders.kt), [сайт](parity/portfolio/web-ledger.png) и [Android](parity/portfolio/app-ledger.png).
+- [x] `/api/account/history` — [`PortfolioCapitalChart.kt`](../app/src/main/java/com/kontur/market/PortfolioCapitalChart.kt), [сайт](parity/portfolio/web-chart-1w.png) и [Android](parity/portfolio/app-chart-1w.png).
+- [x] `/api/account/orders` — [`PortfolioOrders.kt`](../app/src/main/java/com/kontur/market/PortfolioOrders.kt), [сайт](parity/portfolio/web-orders.png) и [Android](parity/portfolio/app-orders.png).
+- [x] `/api/account/positions` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-positions.png) и [Android](parity/portfolio/app-positions.png).
+- [x] `/api/accounts/summary` — [`PortfolioAccount.kt`](../app/src/main/java/com/kontur/market/PortfolioAccount.kt), [сайт](parity/portfolio/web-main.png) и [Android](parity/portfolio/app-main.png).
+- [x] `/api/order` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-sale-completed.png) и [Android на эмуляторе](parity/portfolio/device-sale-complete.png). Одна отправка для 1 303,50 акции при двойном нажатии. [Журнал](parity/portfolio/device-actions.json).
+- [x] `/api/order/cancel` — [`PortfolioOrders.kt`](../app/src/main/java/com/kontur/market/PortfolioOrders.kt), [сайт](parity/portfolio/web-order-cancel-confirm.png) и [Android](parity/portfolio/app-order-cancel-confirm.png). Два нажатия на эмуляторе дали один POST с `id=5`. [Список после отмены](parity/portfolio/device-orders-after.png).
+- [x] `/api/prices` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-position-drawer.png) и [Android](parity/portfolio/app-position-drawer.png).
+- [x] `/api/quote` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-sale-25.png) и [Android](parity/portfolio/app-sale-25.png). Продажа и цена показаны на одном наборе котировок.
 
 ## `static/js/pages/search.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -552,7 +552,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/pages/settings.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -583,7 +583,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/pages/trader.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -635,7 +635,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/pages/traders.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -669,7 +669,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/cards.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -696,7 +696,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/core.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -736,7 +736,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/layout.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -791,7 +791,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/livechart.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Элементы ввода**
 
@@ -808,7 +808,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/palette.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -845,7 +845,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/passkey.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -873,7 +873,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/pwa.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -899,7 +899,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/trades.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -917,7 +917,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/ui-lab.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -946,7 +946,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/ui-motion.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -962,7 +962,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/ui-nav.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -989,7 +989,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/ui-shell.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -1009,7 +1009,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/nav/bars.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -1032,7 +1032,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/nav/gestures.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -1055,7 +1055,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/nav/money.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -1079,7 +1079,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/nav/reveal.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 
@@ -1103,7 +1103,7 @@ _Статус: этот раздел ещё не прошёл отдельное
 
 ## `static/js/nav/shared.js`
 
-_Статус: этот раздел ещё не прошёл отдельное сравнение Playwright и Paparazzi. Этап текущей сверки охватывает автопилот._
+_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi. Текущие отчёты охватывают автопилот и портфель._
 
 **Механизмы интерфейса**
 

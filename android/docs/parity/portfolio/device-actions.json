@@ -1,0 +1,68 @@
+{
+  "runtime": "AOSP API 28 x86_64 emulator, 824 × 1678 px at 320 dpi",
+  "api": "loopback-only fixture API via adb reverse",
+  "requests": [
+    {
+      "route": "/api/order/cancel",
+      "body": {
+        "id": 5
+      }
+    },
+    {
+      "route": "/api/event",
+      "query": {
+        "slug": [
+          "presidential-election-winner-2028"
+        ]
+      }
+    },
+    {
+      "route": "/api/quote",
+      "body": {
+        "account": 1,
+        "condition": "0x61600d487069f99e775307a0655c1a79f26e4fc6d8d1ba66790c64d78d0beba2",
+        "token": "110102705199530588976777616718115948005824665233400132417374621750887344831757",
+        "side": "sell",
+        "type": "market",
+        "shares": 2607.019044
+      }
+    },
+    {
+      "route": "/api/quote",
+      "body": {
+        "account": 1,
+        "condition": "0x61600d487069f99e775307a0655c1a79f26e4fc6d8d1ba66790c64d78d0beba2",
+        "token": "110102705199530588976777616718115948005824665233400132417374621750887344831757",
+        "side": "sell",
+        "type": "market",
+        "shares": 1303.5
+      }
+    },
+    {
+      "route": "/api/order",
+      "body": {
+        "account": 1,
+        "condition": "0x61600d487069f99e775307a0655c1a79f26e4fc6d8d1ba66790c64d78d0beba2",
+        "token": "110102705199530588976777616718115948005824665233400132417374621750887344831757",
+        "side": "sell",
+        "type": "market",
+        "shares": 1303.5
+      }
+    }
+  ],
+  "order_and_position_tests_apk_sha256": "0b25033b4bacb58a3f29f8c87f4822a7fd6a04b5839525a0a035ec8764e182a1",
+  "chart": {
+    "horizontal_drag": "7Д to YTD",
+    "rendered_period": "YTD",
+    "apk_sha256": "14a129216e96c450c6df8a8afe9bd66dcb3c13421e5e3464d6b321298dd6ad49"
+  },
+  "share": {
+    "file": "nebula-result.png",
+    "format": "PNG",
+    "width": 1200,
+    "height": 630,
+    "sha256": "882cf0d40e62a62437a7e1ee2517b6178f39c00f8bec65a4b47367e1e875848f",
+    "provider": "Android DocumentsUI, Downloads"
+  },
+  "share_test_apk_sha256": "a59cc66d2507068426f4cdf101090afb0f9f7123568948adbaec2be8ee7a9bf9"
+}

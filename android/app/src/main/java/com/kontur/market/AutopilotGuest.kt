@@ -36,8 +36,10 @@ import org.json.JSONObject
 @Composable
 internal fun AutopilotGuest(
     api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, onOtherRoute: () -> Unit, startLogin: Boolean = false,
+    section: Tab = Tab.AUTOPILOT,
 ) {
-    var show by remember { mutableStateOf(startLogin) }
+    var show by remember(section) { mutableStateOf(startLogin) }
+    val portfolio = section == Tab.PORTFOLIO
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
         Row(Modifier.fillMaxWidth().background(Nb.bg).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -55,19 +57,20 @@ internal fun AutopilotGuest(
             NbCard(Modifier.padding(horizontal = 14.dp, vertical = 52.dp)) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(44.dp).clip(CircleShape).background(Nb.brandSoft), contentAlignment = Alignment.Center) {
-                        Icon(Ic.People, null, Modifier.size(22.dp), Nb.brand)
+                        Icon(if (portfolio) portfolioUser else Ic.People, null, Modifier.size(22.dp), Nb.brand)
                     }
                     Gap()
-                    Text("Автопилот", color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(section.label, color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                     Gap()
-                    Text("Войдите, чтобы автопилот подбирал игроков и копировал их ставки на виртуальный счёт.", color = Nb.muted,
+                    Text(if (portfolio) "Войдите, чтобы видеть виртуальный счёт, позиции и заявки."
+                        else "Войдите, чтобы автопилот подбирал игроков и копировал их ставки на виртуальный счёт.", color = Nb.muted,
                         fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
                     Gap()
                     PilotButton("Войти", primary = true) { show = true }
                 }
             }
         }
-        SiteDock(Tab.AUTOPILOT, false, {}, { if (it != Tab.AUTOPILOT) onOtherRoute() }, onOtherRoute, onOtherRoute)
+        SiteDock(section, false, {}, { if (it != section) onOtherRoute() }, onOtherRoute, onOtherRoute)
     }
     if (show) PilotLoginSheet(api, { show = false }, onSignedIn, onPasskey)
 }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
@@ -93,8 +94,10 @@ fun NebulaApp(activity: FragmentActivity, st: AppState, link: String?) {
                     Gap()
                     androidx.compose.material3.TextButton({ st.stage = Stage.LOGIN }) { Text("Сменить сервер", color = Nb.text2) }
                 }
-                st.stage == Stage.LOGIN && st.overlay?.substringBefore('?') == "/autopilot" ->
-                    AutopilotGuest(api, onSignedIn = { scope.launch { check() } }, onPasskey = { st.stage = Stage.PASSKEY }, onOtherRoute = { st.overlay = null })
+                st.stage == Stage.LOGIN && st.overlay?.substringBefore('?') in setOf("/autopilot", "/portfolio") ->
+                    AutopilotGuest(api, onSignedIn = { scope.launch { check() } }, onPasskey = { st.stage = Stage.PASSKEY },
+                        onOtherRoute = { st.overlay = null },
+                        section = if (st.overlay?.substringBefore('?') == "/portfolio") Tab.PORTFOLIO else Tab.AUTOPILOT)
                 st.stage == Stage.LOGIN -> LoginScreen(api, onSignedIn = { scope.launch { check() } }, onPasskey = { st.stage = Stage.PASSKEY })
                 st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = { scope.launch { check() } })
                 else -> Main(activity, api, st, signedOut)
@@ -117,6 +120,10 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
     var menu by rememberSaveable { mutableStateOf(false) }
     var compact by remember(tab, st.overlay) { mutableStateOf(false) }
     var portfolioRoute by rememberSaveable { mutableStateOf("/portfolio") }
+    var portfolioHeader by remember { mutableStateOf<String?>(null) }
+    var portfolioTop by rememberSaveable { mutableStateOf(0) }
+    var portfolioVisit by rememberSaveable { mutableStateOf(0) }
+    val portfolioState = rememberSaveableStateHolder()
     var pilotRoute by rememberSaveable { mutableStateOf("/autopilot") }
     var pilotRevision by remember { mutableStateOf(0) }
     var pilotSnapshot by remember { mutableStateOf<JSONObject?>(null) }
@@ -127,6 +134,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
     var ticket by remember { mutableStateOf<TicketFor?>(null) }
     val pilotModalOpen = pilotSheet != null || menu || ticket != null
     val pilotCapsule = pilotChrome.capsule.takeIf { tab == Tab.AUTOPILOT && pageOverlay == null }
+    val portfolioCapsule = portfolioHeader.takeIf { tab == Tab.PORTFOLIO && pageOverlay == null }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var trail by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -160,7 +168,13 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                 tab = Tab.AUTOPILOT
                 st.overlay = null
             }
-            path == "/portfolio" -> { portfolioRoute = key; tab = Tab.PORTFOLIO; st.overlay = null }
+            path == "/portfolio" -> {
+                portfolioState.removeState(portfolioVisit)
+                portfolioVisit++
+                portfolioRoute = key
+                tab = Tab.PORTFOLIO
+                st.overlay = null
+            }
             path == "/" -> { tab = Tab.HOME; homeTraders = android.net.Uri.parse(key).getQueryParameter("show") == "traders"; st.overlay = null }
             path == "/settings" -> st.overlay = "/app-settings"
             path == "/markets" -> { tab = Tab.MARKETS; st.overlay = null }
@@ -178,9 +192,9 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
     Scaffold(
         containerColor = Nb.bg,
         topBar = {
-            if (pageOverlay == null && tab == Tab.AUTOPILOT) {
+            if (pageOverlay == null && tab in setOf(Tab.AUTOPILOT, Tab.PORTFOLIO)) {
                 Box(Modifier.fillMaxWidth().background(Nb.bg).statusBarsPadding()) {
-                    PilotSiteTop(st.user, pilotCapsule != null, { open("/") }, { open("/search") }, { open("/notify") }, { menu = true })
+                    PilotSiteTop(st.user, pilotCapsule != null || portfolioCapsule != null, { open("/") }, { open("/search") }, { open("/notify") }, { menu = true })
                 }
             } else if (pageOverlay == null) Row(Modifier.fillMaxWidth().background(Nb.bg2).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.nebula_mark), null, Modifier.height(32.dp))
@@ -262,7 +276,10 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                             Empty("Раздел по этой ссылке не найден.")
                     }
                 } else when (Tab.valueOf(key.removePrefix("tab:"))) {
-                    Tab.PORTFOLIO -> PortfolioScreen(api, signedOut, open, portfolioRoute)
+                    Tab.PORTFOLIO -> portfolioState.SaveableStateProvider(portfolioVisit) {
+                        PortfolioScreen(api, signedOut, open, portfolioRoute,
+                            onHeaderAmount = { portfolioHeader = it }, scrollToTopSignal = portfolioTop)
+                    }
                     Tab.AUTOPILOT -> CompositionLocalProvider(LocalPilotChrome provides pilotChrome, LocalPilotModalOpen provides pilotModalOpen) {
                         PilotSections(api, pilotRoute, { pilotRoute = it }, open, signedOut, st.account, pilotRevision) { pilotSnapshot = it }
                     }
@@ -277,6 +294,11 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 5.dp, end = 52.dp)) {
             AutopilotCapsule(pilotCapsule.summary, pilotCapsule.period, pilotCapsule.account, pilotCapsule.expanded,
                 pilotCapsule.copy, { pilotChrome.toggleCapsule() }, { pilotChrome.scrollToTop() })
+        }
+    }
+    if (portfolioCapsule != null) {
+        Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 5.dp, end = 52.dp)) {
+            PortfolioCapsule(portfolioCapsule) { portfolioTop++; compact = false }
         }
     }
     pilotSheet?.let { sheet ->
