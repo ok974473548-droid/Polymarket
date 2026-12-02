@@ -4,6 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -18,15 +22,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -35,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 internal class NbTooltipState(initial: String? = null) {
@@ -44,24 +57,35 @@ internal class NbTooltipState(initial: String? = null) {
         private set
     var message by mutableStateOf("")
         private set
+    var webPlacement by mutableStateOf(false)
+        private set
+    var deadline by mutableLongStateOf(0L)
+        private set
 
     fun update(key: String, bounds: Rect, text: String) {
         if (owner != key) return
+        if (webPlacement && anchor?.let { it.top != bounds.top || it.left != bounds.left } == true) { close(); return }
         anchor = bounds
         message = text
     }
 
     fun toggle(key: String, bounds: Rect, text: String) {
         if (owner == key) close()
-        else {
-            owner = key
-            update(key, bounds, text)
-        }
+        else show(key, bounds, text)
+    }
+
+    fun show(key: String, bounds: Rect, text: String, web: Boolean = false, timed: Boolean = false) {
+        owner = key
+        anchor = bounds
+        message = text
+        webPlacement = web
+        deadline = if (timed) System.currentTimeMillis() + 3500 else 0L
     }
 
     fun close() {
         owner = null
         anchor = null
+        deadline = 0L
     }
 }
 
@@ -72,6 +96,12 @@ internal fun NbTooltipHost(state: NbTooltipState, modifier: Modifier = Modifier,
     var origin by remember { mutableStateOf(Offset.Zero) }
     var bubble by remember { mutableStateOf<Rect?>(null) }
     BackHandler(enabled = state.owner != null) { state.close() }
+    LaunchedEffect(state.deadline) {
+        if (state.deadline != 0L) {
+            delay((state.deadline - System.currentTimeMillis()).coerceAtLeast(0L))
+            state.close()
+        }
+    }
     Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }.pointerInput(state) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -99,7 +129,9 @@ internal fun NbTooltipHost(state: NbTooltipState, modifier: Modifier = Modifier,
             val local = anchor.translate(-origin)
             val x = (local.center.x - tooltip.width / 2f).roundToInt().coerceIn(margin, (width - tooltip.width - margin).coerceAtLeast(margin))
             val below = local.bottom.roundToInt() + gap
-            val y = (if (below + tooltip.height > height - 70.dp.roundToPx()) local.top.roundToInt() - tooltip.height - gap else below)
+            val y = if (state.webPlacement) {
+                siteTipY(local.top.roundToInt(), local.bottom.roundToInt(), tooltip.height, height, gap, 64.dp.roundToPx() - origin.y.roundToInt())
+            } else (if (below + tooltip.height > height - 70.dp.roundToPx()) local.top.roundToInt() - tooltip.height - gap else below)
                 .coerceIn(0, (height - tooltip.height).coerceAtLeast(0))
             layout(width, height) { tooltip.place(x, y) }
         }
@@ -125,4 +157,38 @@ internal fun NbHint(key: String, message: String) {
         Text("?", color = if (expanded) Nb.text else Nb.muted, fontSize = 10.5.sp, lineHeight = 11.sp,
             letterSpacing = 0.sp, fontWeight = FontWeight.ExtraBold)
     }
+}
+
+internal fun siteTipY(top: Int, bottom: Int, tooltipHeight: Int, hostHeight: Int, gap: Int, topEdge: Int): Int {
+    val above = top - tooltipHeight - gap
+    return (if (above < topEdge) bottom + gap else above).coerceIn(0, (hostHeight - tooltipHeight).coerceAtLeast(0))
+}
+
+/** data-tip supports a mouse pause, keyboard focus and optionally a deliberate touch. */
+@Composable
+internal fun Modifier.siteDataTip(key: String, message: String, tap: Boolean = true): Modifier {
+    val tooltip = LocalNbTooltip.current ?: return this
+    if (message.isBlank()) return this
+    val source = remember(key) { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val input = LocalInputModeManager.current
+    var focused by remember(key) { mutableStateOf(false) }
+    val anchor = remember(key) { arrayOfNulls<Rect>(1) }
+    val keyboard = focused && input.inputMode == InputMode.Keyboard
+    LaunchedEffect(key, hovered, keyboard, message) {
+        if (hovered || keyboard) {
+            if (hovered && !keyboard) delay(320)
+            anchor[0]?.let { tooltip.show(key, it, message, web = true) }
+        } else if (tooltip.owner == key && tooltip.deadline == 0L) tooltip.close()
+    }
+    DisposableEffect(key) { onDispose { if (tooltip.owner == key) tooltip.close() } }
+    return hoverable(source).onFocusChanged { focused = it.isFocused }.onGloballyPositioned {
+        val bounds = it.boundsInRoot()
+        anchor[0] = bounds
+        tooltip.update(key, bounds, message)
+    }.onKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && tooltip.owner == key) { tooltip.close(); true } else false
+    }.then(if (tap) Modifier.clickable(role = Role.Button, onClickLabel = "Подсказка") {
+        if (tooltip.owner == key) tooltip.close() else anchor[0]?.let { tooltip.show(key, it, message, web = true, timed = true) }
+    } else Modifier.focusable())
 }

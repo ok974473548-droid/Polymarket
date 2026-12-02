@@ -206,7 +206,7 @@ private fun PortfolioAmount(
     Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = Color(0xFFBBB0CE), fontSize = 11.5.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
         Box(if (formula != null) Modifier.clickable(role = Role.Button) { expanded = !expanded } else Modifier) {
-            if (animated) RollText(value, color, style) else Text(value, Modifier.peekAmount(), color = color, style = style)
+            if (animated) RollText(value, color, style, rollIn = formula != null) else Text(value, Modifier.peekAmount(), color = color, style = style)
         }
         if (expanded && formula != null) {
             val shape = RoundedCornerShape(10.dp)
@@ -265,7 +265,7 @@ internal fun PortfolioCapitalCard(account: JSONObject, pilotId: Int, points: Lis
         Text("Капитал · $selected", color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
         Gap(2)
         RollText(portfolioMoney(account.portfolioValue("total")), Nb.text,
-            LocalTextStyle.current.copy(fontSize = 33.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.65).sp))
+            LocalTextStyle.current.copy(fontSize = 33.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.65).sp), rollIn = true)
         PortfolioCapitalSpark(points.orEmpty())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val change = account.portfolioValue("day_change")

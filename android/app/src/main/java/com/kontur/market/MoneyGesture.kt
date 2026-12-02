@@ -2,6 +2,8 @@ package com.kontur.market
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -10,8 +12,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -41,11 +46,41 @@ internal fun HoldWithdraw(enabled: Boolean, confirm: () -> Unit) {
 }
 
 
-internal fun Modifier.peekAmount(): Modifier = if (!DisplayPrefs.hideMoney) this else pointerInput(Unit) {
-    detectTapGestures(onPress = {
-        coroutineScope {
-            val reveal = launch { delay(450); DisplayPrefs.revealMoney = true }
-            try { tryAwaitRelease() } finally { reveal.cancel(); DisplayPrefs.revealMoney = false }
+@Composable
+internal fun Modifier.peekAmount(): Modifier {
+    val context = LocalContext.current
+    if (!DisplayPrefs.hideMoney) return this
+    return pointerInput(context) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val ownsReveal = !DisplayPrefs.revealMoney
+            if (ownsReveal) {
+                DisplayPrefs.revealMoney = true
+                context.siteHaptic(8)
+            }
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val pressed = event.changes.any { it.id == down.id && it.pressed }
+                } while (pressed)
+            } finally {
+                if (ownsReveal) DisplayPrefs.revealMoney = false
+            }
         }
-    })
+    }
+}
+
+@Composable
+internal fun ResetMoneyPeekOnWindowBlur() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val listener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { focused ->
+            if (!focused) DisplayPrefs.revealMoney = false
+        }
+        view.viewTreeObserver.addOnWindowFocusChangeListener(listener)
+        onDispose {
+            if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnWindowFocusChangeListener(listener)
+            DisplayPrefs.revealMoney = false
+        }
+    }
 }

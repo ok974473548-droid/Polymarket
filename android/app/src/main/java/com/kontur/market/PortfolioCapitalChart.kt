@@ -66,7 +66,7 @@ internal fun PortfolioCapitalChart(
             val profit = account.optDouble("profit")
             Text("Финансовый результат · $accountLabel", color = Nb.muted, fontSize = 11.5.sp, letterSpacing = 0.sp)
             Box(Modifier.clickable(role = Role.Button, onClickLabel = "Как считается") { expanded = !expanded }.padding(vertical = 3.dp)) {
-                RollText(portfolioSigned(profit), Nb.sign(profit), Big.copy(fontSize = 29.sp))
+                RollText(portfolioSigned(profit), Nb.sign(profit), Big.copy(fontSize = 29.sp), rollIn = true)
             }
             if (expanded) PortfolioHowBox(profitExplanation)
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -1,7 +1,5 @@
 package com.kontur.market
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -57,11 +55,9 @@ internal fun NbScrubSegment(
         val hovered = finger?.let(::under)
         val active = hovered ?: options.indexOfFirst { it.first == selected }
         val width = widths.getOrNull(active) ?: 0.dp
-        val duration = if (LocalStill.current || finger != null) 0 else 340
         val left = if (hovered != null) (finger!! - width / 2).coerceIn(0.dp, extent - width)
             else starts.getOrNull(active) ?: 0.dp
-        val offset by animateDpAsState(left, tween(duration, easing = siteEnter), label = "scrubber position")
-        val span by animateDpAsState(width, tween(duration, easing = siteEnter), label = "scrubber width")
+        val (offset, span) = rememberGlide(left, width, animate = finger == null)
         Box(Modifier.clip(CircleShape).background(Color(0xFF111019)).border(1.dp, Nb.line, CircleShape).padding(3.dp)
             .pointerInput(options, widths) {
                 awaitEachGesture {

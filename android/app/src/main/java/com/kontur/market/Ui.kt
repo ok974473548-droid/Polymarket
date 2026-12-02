@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -112,6 +113,7 @@ private val siteTypography = Typography().let { base -> base.copy(
 
 @Composable
 fun NebulaTheme(content: @Composable () -> Unit) {
+    if (!LocalStill.current) ResetMoneyPeekOnWindowBlur()
     MaterialTheme(
         typography = siteTypography,
         colorScheme = darkColorScheme(
@@ -126,7 +128,8 @@ fun NebulaTheme(content: @Composable () -> Unit) {
 
 /** A soft card like the site's: a gradient surface with a thin violet edge. */
 @Composable
-fun NbCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun NbCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, contentPadding: PaddingValues = PaddingValues(16.dp),
+    content: @Composable ColumnScope.() -> Unit) {
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     // 1.48 motion carried over: a pressed card gives a little (97 %), springs back without overshoot
@@ -140,7 +143,7 @@ fun NbCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content
             .background(Brush.linearGradient(listOf(Color(0xD1261E36), Color(0xBF13101D))))
             .border(1.dp, Nb.line, shape)
             .then(if (onClick != null) Modifier.clickable(interactionSource = press, indication = null, onClick = onClick) else Modifier)
-            .padding(16.dp),
+            .padding(contentPadding),
         content = content,
     )
 }

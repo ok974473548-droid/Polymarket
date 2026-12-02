@@ -36,6 +36,7 @@ internal fun RollText(
     text: String,
     color: Color = Nb.text,
     style: TextStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold),
+    rollIn: Boolean = false,
 ) {
     if (LocalStill.current || DisplayPrefs.hideMoney) {
         Text(text, Modifier.peekAmount(), color = color, style = style)
@@ -47,15 +48,15 @@ internal fun RollText(
     Row(Modifier.clipToBounds().clearAndSetSemantics { contentDescription = text }) {
         var place = text.count(Char::isDigit)
         text.forEach { char ->
-            if (char.isDigit()) key(--place) { DrumDigit(char.digitToInt(), style, color, slot) }
+            if (char.isDigit()) key(--place) { DrumDigit(char.digitToInt(), style, color, slot, rollIn) }
             else Text(char.toString(), color = color, style = style)
         }
     }
 }
 
 @Composable
-private fun DrumDigit(digit: Int, style: TextStyle, color: Color, slot: Dp) {
-    val position = remember { Animatable(digit.toFloat()) }
+private fun DrumDigit(digit: Int, style: TextStyle, color: Color, slot: Dp, rollIn: Boolean) {
+    val position = remember { Animatable(if (rollIn) 0f else digit.toFloat()) }
     LaunchedEffect(digit) {
         position.animateTo(nextDrumPosition(position.value, digit).toFloat(), tween(600, easing = drumEasing))
         position.snapTo(digit.toFloat())

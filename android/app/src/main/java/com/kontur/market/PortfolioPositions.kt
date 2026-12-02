@@ -219,7 +219,7 @@ private fun PortfolioSearch(query: String, change: (String) -> Unit, focusReques
 }
 
 @Composable
-private fun PortfolioOpenPosition(
+internal fun PortfolioOpenPosition(
     row: JSONObject,
     api: Api?,
     signedOut: () -> Unit,
@@ -235,7 +235,9 @@ private fun PortfolioOpenPosition(
     val expanded = drawers.isOpen(token)
     Column(Modifier.fillMaxWidth().animateContentSize(tween(if (LocalStill.current) 0 else 340, easing = siteEnter))) {
         SwipeRow("Продать", sell, "На рынок", { open(route) }, initialReveal = initialSwipe) {
-            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val dense = SettingsDensity.enabled
+            Column(Modifier.fillMaxWidth().padding(if (dense) 10.dp else 13.dp),
+                verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else 10.dp)) {
                 PortfolioMarketHeading(row, { open(route) }, accountTotal, now)
                 PortfolioPositionCell("Ср. → текущая") {
                     PortfolioPositionValue("${portfolioPrice(row.portfolioValue("avg"))} → ${portfolioPrice(row.portfolioValue("price"))}")
@@ -274,7 +276,9 @@ private fun PortfolioOpenPosition(
 
 @Composable
 private fun PortfolioClosedPosition(row: JSONObject, open: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val dense = SettingsDensity.enabled
+    Column(Modifier.fillMaxWidth().padding(if (dense) 10.dp else 13.dp),
+        verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else 10.dp)) {
         PortfolioMarketHeading(row, { open(positionMarket(row, includeCondition = false)) })
         PortfolioPositionCell("Итог") {
             val paid = row.optDouble("payout", 0.0) > 0

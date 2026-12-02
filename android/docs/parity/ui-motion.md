@@ -1,0 +1,7 @@
+# Движение элементов
+
+Подложка сегмента растягивается ведущим краем до границы новой кнопки и догоняется вторым краем. Использованы 460 мс, промежуточный кадр 42% и кривая `(.3,.9,.3,1)`. Во время скрабба подложка идёт за пальцем без задержки. Горизонтальный список доводит выбранную кнопку в область видимости. [NbGlide.kt](../../app/src/main/java/com/kontur/market/ui/NbGlide.kt) · [SiteControls.kt](../../app/src/main/java/com/kontur/market/SiteControls.kt) · [NbScrubSegment.kt](../../app/src/main/java/com/kontur/market/ui/NbScrubSegment.kt)
+
+Барабан поворачивает каждое изменившееся число на короткий путь за 600 мс. Для сумм капитала и финансового результата, помеченных на сайте `data-roll-in`, первый поворот начинается с нулей. Знаки, разряды и обозначения валюты остаются отдельными, а значение целиком доступно TalkBack. Анимация ширины нового или удалённого разряда не проверена. [RollText.kt](../../app/src/main/java/com/kontur/market/ui/RollText.kt)
+
+Прогресс одиночного ползунка закрашивается до бегунка, прогресс двойного закрашивается между границами и управляет гистограммой. Геометрия переходов, короткий путь цифр и расчёт двух границ проверяются исполняемыми тестами. [NbSlider.kt](../../app/src/main/java/com/kontur/market/ui/NbSlider.kt) · [SiteMotionParityTest.kt](../../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt) · [TradersParityTest.kt](../../app/src/test/java/com/kontur/market/TradersParityTest.kt) · [Веб-источник](../../../static/js/ui-motion.js)

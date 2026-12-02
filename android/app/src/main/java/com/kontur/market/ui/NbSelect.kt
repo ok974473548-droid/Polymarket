@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -16,11 +17,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
@@ -38,6 +44,7 @@ internal fun NbSelect(
     fieldHeight: Dp = 38.dp,
     menuColor: Color = Color(0xFF393640),
     preferBelow: Boolean = false,
+    searchable: Boolean = false,
 ) {
     var open by remember { mutableStateOf(initiallyOpen) }
     val shape = RoundedCornerShape(if (open) 6.dp else 10.dp)
@@ -54,7 +61,7 @@ internal fun NbSelect(
         }
         if (open && enabled) {
             val menu: @Composable () -> Unit = {
-                NbSelectRows(options, selected, Modifier.width(width), menuColor) { key ->
+                NbSelectRows(options, selected, Modifier.width(width), menuColor, searchable && options.size >= 8) { key ->
                     open = false
                     onSelect(key)
                 }
@@ -76,20 +83,48 @@ internal fun NbSelect(
 }
 
 @Composable
-private fun NbSelectRows(options: List<Pair<String, String>>, selected: String, modifier: Modifier, menuColor: Color, choose: (String) -> Unit) {
-    Column(modifier.heightIn(max = 260.dp).background(menuColor).border(1.dp, Color(0xFF88848D))
-        .verticalScroll(rememberScrollState()).selectableGroup()) {
-        options.forEach { (id, caption) ->
-            val current = id == selected
-            Box(Modifier.fillMaxWidth().height(29.dp)
-                .background(if (current) Color(0xFF9AC9FA) else Color.Transparent)
-                .selectable(current, role = Role.RadioButton) { choose(id) }.padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart) {
-                Text(caption, color = if (current) Color(0xFF1D2532) else Nb.text2, fontSize = 16.sp, letterSpacing = 0.sp)
+private fun NbSelectRows(options: List<Pair<String, String>>, selected: String, modifier: Modifier, menuColor: Color,
+    searchable: Boolean, choose: (String) -> Unit) {
+    var search by remember { mutableStateOf("") }
+    val scroll = rememberScrollState()
+    val query = search.trim()
+    val visible = remember(options, query, searchable) { if (searchable) selectMatches(options, query) else options }
+    LaunchedEffect(query) { scroll.scrollTo(0) }
+    Column(modifier.heightIn(max = 260.dp).background(menuColor).border(1.dp, Color(0xFF88848D))) {
+        if (searchable) BasicTextField(search, { search = it },
+            Modifier.fillMaxWidth().padding(7.dp).heightIn(min = 37.dp).background(Nb.bg, RoundedCornerShape(7.dp))
+                .semantics { contentDescription = "Поиск в списке" }.padding(horizontal = 9.dp),
+            singleLine = true, textStyle = TextStyle(color = Nb.text, fontSize = 14.sp), cursorBrush = SolidColor(Nb.brand3),
+            decorationBox = { field -> Box(contentAlignment = Alignment.CenterStart) {
+                if (search.isEmpty()) Text("Найти в списке…", color = Nb.muted, fontSize = 14.sp)
+                field()
+            } })
+        Column(Modifier.verticalScroll(scroll).selectableGroup()) {
+            if (visible.isEmpty() && searchable) Text("Ничего не нашлось", Modifier.padding(12.dp), color = Nb.muted, fontSize = 14.sp)
+            visible.forEach { (id, caption) ->
+                val current = id == selected
+                val match = if (query.isEmpty()) -1 else caption.indexOf(query, ignoreCase = true)
+                val text = buildAnnotatedString {
+                    if (match < 0) append(caption)
+                    else {
+                        append(caption.substring(0, match))
+                        withStyle(SpanStyle(background = Nb.brandSoft)) { append(caption.substring(match, match + query.length)) }
+                        append(caption.substring(match + query.length))
+                    }
+                }
+                Box(Modifier.fillMaxWidth().heightIn(min = 29.dp)
+                    .background(if (current) Color(0xFF9AC9FA) else Color.Transparent)
+                    .selectable(current, role = Role.RadioButton) { choose(id) }.padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart) {
+                    Text(text, color = if (current) Color(0xFF1D2532) else Nb.text2, fontSize = 16.sp, letterSpacing = 0.sp)
+                }
             }
         }
     }
 }
+
+internal fun selectMatches(options: List<Pair<String, String>>, query: String): List<Pair<String, String>> =
+    options.asSequence().filter { (_, caption) -> caption.contains(query.trim(), ignoreCase = true) }.take(40).toList()
 
 private class NbSelectPosition(private val preferBelow: Boolean) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {

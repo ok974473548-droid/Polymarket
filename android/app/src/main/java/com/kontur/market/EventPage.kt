@@ -1,6 +1,9 @@
 package com.kontur.market
 
 import android.net.Uri
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,7 +107,7 @@ internal fun EventHeader(
 ) {
     val uri = LocalUriHandler.current
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        RemoteImage(e.optString("image"), 48.dp, 12.dp)
+        Box(Modifier.marketHero(e.optString("slug"))) { RemoteImage(e.optString("image"), 48.dp, 12.dp) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val tags = e.optJSONArray("tags").list()
             FlowRow(
@@ -172,6 +177,16 @@ internal fun EventChip(label: String, selected: Boolean = false, action: () -> U
     )
 }
 
+internal fun remainingRulesLabel(lines: Int): String {
+    val word = when {
+        lines % 100 in 11..14 -> "строк"
+        lines % 10 == 1 -> "строку"
+        lines % 10 in 2..4 -> "строки"
+        else -> "строк"
+    }
+    return "Показать ещё $lines $word"
+}
+
 @Composable
 internal fun EventRules(e: JSONObject, expanded: Boolean, toggle: () -> Unit) {
     val rules = e.optString("rules")
@@ -216,19 +231,19 @@ internal fun EventRules(e: JSONObject, expanded: Boolean, toggle: () -> Unit) {
                             androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth),
                     )
                     .lineCount
+            val duration = if (LocalStill.current) 0 else 380
             Column {
-                Text(
-                    rules,
-                    color = Nb.text2,
-                    style = style,
-                    maxLines = if (expanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (count > 3)
-                    EventChip(
-                        if (expanded) "Свернуть" else "Показать ещё ${count-3} строк",
-                        action = toggle,
+                Box(Modifier.animateContentSize(tween(duration, easing = CubicBezierEasing(.05f, .7f, .1f, 1f)))
+                    .semantics { if (count > 3) stateDescription = if (expanded) "Показано полностью" else "Свёрнуто" }) {
+                    Text(
+                        rules,
+                        color = Nb.text2,
+                        style = style,
+                        maxLines = if (expanded) Int.MAX_VALUE else 3,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (count > 3) EventChip(if (expanded) "Свернуть" else remainingRulesLabel(count - 3), action = toggle)
             }
         }
     }

@@ -16,6 +16,17 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+internal data class RepeatStage(val multiplier: Int, val waitMs: Long, val haptic: Boolean)
+
+internal fun repeatStage(count: Int): RepeatStage {
+    val haptic = count % 5 == 0
+    return when {
+        count > 20 -> RepeatStage(25, 70, haptic)
+        count > 8 -> RepeatStage(5, 110, haptic)
+        else -> RepeatStage(1, 170, haptic)
+    }
+}
+
 @Composable
 internal fun RepeatButton(label: String, glyph: String, enabled: Boolean, action: (Int) -> Unit) {
     val tick by rememberUpdatedState(action)
@@ -43,14 +54,14 @@ internal fun RepeatButton(label: String, glyph: String, enabled: Boolean, action
                                 val timer = launch {
                                     delay(380)
                                     while (true) {
-                                        count++
-                                        tick(if (count > 20) 25 else if (count > 8) 5 else 1)
-                                        if (count % 5 == 0) context.siteHaptic(5)
-                                        delay(if (count > 20) 70 else if (count > 8) 110 else 170)
+                                        val stage = repeatStage(++count)
+                                        tick(stage.multiplier)
+                                        if (stage.haptic) context.siteHaptic(5)
+                                        delay(stage.waitMs)
                                     }
                                 }
                                 try {
-                                    if (tryAwaitRelease() && count == 0) tick(1)
+                                    if (tryAwaitRelease()) tick(1)
                                 } finally {
                                     timer.cancel()
                                 }

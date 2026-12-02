@@ -380,6 +380,8 @@ internal fun TicketBody(
                         Modifier.weight(1f),
                         enabled = editable,
                         label = "Исход",
+                        searchable = true,
+                        preferBelow = true,
                     )
                 else
                     Text(
@@ -478,7 +480,7 @@ internal fun TicketBody(
                 Text(field, color = Nb.text2, fontSize = 13.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (dollars)
-                        RepeatButton("Меньше на $1", "−", editable) {
+                        RepeatButton("Меньше на $1 (удерживайте — быстрее)", "−", editable) {
                             setText(portfolioDecimal(((value ?: 0.0) - it).coerceAtLeast(0.0)))
                         }
                     RuleInput(
@@ -499,7 +501,7 @@ internal fun TicketBody(
                         prefix = if (dollars) "$" else null,
                     )
                     if (dollars)
-                        RepeatButton("Больше на $1", "+", editable) {
+                        RepeatButton("Больше на $1 (удерживайте — быстрее)", "+", editable) {
                             setText(portfolioDecimal((value ?: 0.0) + it))
                         }
                 }

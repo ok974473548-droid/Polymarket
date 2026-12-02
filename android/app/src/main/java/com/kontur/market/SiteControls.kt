@@ -1,7 +1,5 @@
 package com.kontur.market
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -12,7 +10,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.first
 
 @Composable
 internal fun SiteSegment(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
@@ -35,10 +35,9 @@ internal fun SiteSegment(labels: List<String>, selected: Int, modifier: Modifier
         .border(1.dp, Nb.line, CircleShape).padding(3.dp)) {
         val width = maxWidth / labels.size
         val target = width * selected.coerceIn(labels.indices)
-        val still = LocalStill.current
-        val offset by animateDpAsState(target, tween(if (still) 0 else 340, easing = siteEnter), label = "segment")
+        val (offset, highlightWidth) = rememberGlide(target, width)
         Box(Modifier.matchParentSize()) {
-            if (selected in labels.indices) Box(Modifier.offset(x = offset).width(width).fillMaxHeight()
+            if (selected in labels.indices) Box(Modifier.offset(x = offset).width(highlightWidth).fillMaxHeight()
                 .clip(CircleShape).background(Nb.brandSoft).border(1.dp, Nb.line, CircleShape))
         }
         Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
@@ -70,11 +69,25 @@ internal fun SiteScrollableSegment(options: List<Pair<String, String>>, selected
     val index = options.indexOfFirst { it.first == selected }
     val distance = 2.dp
     val target = if (index >= 0) widths.take(index).fold(0.dp) { total, width -> total + width + distance } else 0.dp
-    val duration = if (LocalStill.current) 0 else 340
-    val offset by animateDpAsState(target, tween(duration, easing = siteEnter), label = "segment offset")
-    val width by animateDpAsState(widths.getOrElse(index) { 0.dp }, tween(duration, easing = siteEnter), label = "segment width")
+    val activeWidth = widths.getOrElse(index) { 0.dp }
+    val (offset, width) = rememberGlide(target, activeWidth)
+    val scroll = rememberScrollState()
+    val still = LocalStill.current
+    LaunchedEffect(index, target, activeWidth, density) {
+        if (index < 0) return@LaunchedEffect
+        val viewport = snapshotFlow { scroll.viewportSize }.first { it > 0 }
+        val (left, right) = with(density) { target.roundToPx() to (target + activeWidth).roundToPx() }
+        val next = when {
+            left < scroll.value -> left
+            right > scroll.value + viewport -> right - viewport
+            else -> scroll.value
+        }.coerceIn(0, scroll.maxValue)
+        if (next != scroll.value) {
+            if (still) scroll.scrollTo(next) else scroll.animateScrollTo(next)
+        }
+    }
     Box(Modifier.clip(CircleShape).background(Color(0xB30C0A10)).border(1.dp, Nb.line, CircleShape)
-        .padding(3.dp).horizontalScroll(rememberScrollState())) {
+        .padding(3.dp).horizontalScroll(scroll)) {
         if (index >= 0) Box(Modifier.offset(x = offset).width(width).height(40.dp).clip(CircleShape)
             .background(Brush.linearGradient(listOf(Nb.brand.copy(alpha = .44f), Nb.brand2.copy(alpha = .26f))))
             .border(1.dp, Color(0x57C4A5FF), CircleShape))

@@ -261,45 +261,62 @@ internal fun AutopilotScreen(
         chrome?.toggleCapsule = { capsuleOpen = !capsuleOpen }
         chrome?.scrollToTop = ::jumpToTop
     }
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(bottom = 57.dp)) {
-            if (chrome == null && capsule != null) AutopilotCapsule(capsule.summary, period, account, capsuleOpen,
-                capsule.copy, { capsuleOpen = !capsuleOpen }, ::jumpToTop)
-            Column(Modifier.fillMaxWidth().clipToBounds().layout { child, constraints ->
-                val content = child.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-                pageScroll.measurePrefix(content.height)
-                val offset = pageScroll.hiddenPrefix.roundToInt()
-                layout(content.width, (content.height - offset).coerceIn(0, constraints.maxHeight)) {
-                    content.placeRelative(0, -offset)
-                }
-            }.scrollable(prefixDrag, Orientation.Vertical)) {
-                PilotHeader(data, null, sending, { setEnabled(it) }, { money = "in" }, { open("/ap/rules") },
-                    enabledOverride = enabled, pause = { pause = true }, resumeAt = requestedResumeAt ?: data.optLong("resume_at"))
-                undo?.let { on -> PilotUndoNotice(on, undoSeconds, sending) { setEnabled(true) } }
-                PilotTabs(pager.currentPage, count, swipeFraction = pager.currentPageOffsetFraction.takeIf { pager.isScrollInProgress }) {
-                    select(pilotTabs[it].first)
-                }
-                if (risk != null && (risk.optBoolean("buy_paused") || risk.optBoolean("data_paused") ||
-                        risk.optBoolean("drawdown_latched") || pilotTrialFull(data))) {
-                    PilotRisk(data) { riskReset = true }
+    SiteTourHost(SiteTour.Autopilot, !pause && money == null && !riskReset && !externalModalOpen) {
+        val tourAnchors = LocalSiteTour.current
+        SideEffect {
+            tourAnchors?.scrollTo = { _ ->
+                if (pageScroll.hiddenPrefix > 0f) {
+                    val hidden = pageScroll.hiddenPrefix
+                    animate(hidden, 0f, animationSpec = tween(340, easing = siteEnter)) { value, _ ->
+                        pageScroll.hiddenPrefix = value.coerceAtMost(pageScroll.prefixHeight.toFloat())
+                    }
                 }
             }
-            HorizontalPager(pager, modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(nested)) { index ->
-                val page = pilotTabs[index].first
-                if (page == "overview") {
-                    val summary = rememberLoad(api.base, revision, summaryRefresh, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
-                    LaunchedEffect(summary.data) { summary.data?.let { latestSummary = it } }
-                    AutopilotBody(summary.data?.let { Pilot(it, data) }, summary.error, summary.busy,
-                        ::refresh, open, includeHeader = false, initialPeriod = initialPeriod, api = api, signedOut = onSignedOut,
-                        listState = overviewScroll, onPeriodChange = { period = it })
-                } else otherSection(page, data, ::refresh) { money = it }
+        }
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().padding(bottom = 57.dp)) {
+                if (chrome == null && capsule != null) AutopilotCapsule(capsule.summary, period, account, capsuleOpen,
+                    capsule.copy, { capsuleOpen = !capsuleOpen }, ::jumpToTop)
+                Column(Modifier.fillMaxWidth().clipToBounds().layout { child, constraints ->
+                    val content = child.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                    pageScroll.measurePrefix(content.height)
+                    val offset = pageScroll.hiddenPrefix.roundToInt()
+                    layout(content.width, (content.height - offset).coerceIn(0, constraints.maxHeight)) {
+                        content.placeRelative(0, -offset)
+                    }
+                }.scrollable(prefixDrag, Orientation.Vertical)) {
+                    Box(Modifier.fillMaxWidth().siteTourAnchor("bridge")) {
+                        PilotHeader(data, null, sending, { setEnabled(it) }, { money = "in" }, { open("/ap/rules") },
+                            enabledOverride = enabled, pause = { pause = true }, resumeAt = requestedResumeAt ?: data.optLong("resume_at"))
+                    }
+                    undo?.let { on -> PilotUndoNotice(on, undoSeconds, sending) { setEnabled(true) } }
+                    Box(Modifier.fillMaxWidth().siteTourAnchor("tabs")) {
+                        PilotTabs(pager.currentPage, count, swipeFraction = pager.currentPageOffsetFraction.takeIf { pager.isScrollInProgress }) {
+                            select(pilotTabs[it].first)
+                        }
+                    }
+                    if (risk != null && (risk.optBoolean("buy_paused") || risk.optBoolean("data_paused") ||
+                            risk.optBoolean("drawdown_latched") || pilotTrialFull(data))) {
+                        PilotRisk(data) { riskReset = true }
+                    }
+                }
+                HorizontalPager(pager, modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(nested)) { index ->
+                    val page = pilotTabs[index].first
+                    if (page == "overview") {
+                        val summary = rememberLoad(api.base, revision, summaryRefresh, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
+                        LaunchedEffect(summary.data) { summary.data?.let { latestSummary = it } }
+                        AutopilotBody(summary.data?.let { Pilot(it, data) }, summary.error, summary.busy,
+                            ::refresh, open, includeHeader = false, initialPeriod = initialPeriod, api = api, signedOut = onSignedOut,
+                            listState = overviewScroll, onPeriodChange = { period = it })
+                    } else otherSection(page, data, ::refresh) { money = it }
+                }
             }
+            if (!pause && money == null && !riskReset && !externalModalOpen) {
+                PilotToolbar(enabled, sending, { setEnabled(!enabled) }, { pause = true }, { open("/ap/rules") }, { money = "in" },
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
+            }
+            pauseMessage?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)) }
         }
-        if (!pause && money == null && !riskReset && !externalModalOpen) {
-            PilotToolbar(enabled, sending, { setEnabled(!enabled) }, { pause = true }, { open("/ap/rules") }, { money = "in" },
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
-        }
-        pauseMessage?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)) }
     }
     if (pause) PilotPauseSheet(sending, onClose = { pause = false }) { setEnabled(false, it, timed = true) }
     money?.let { mode -> PilotMoneySheet(api, account, sessionAccount, mode, { money = null }, ::refresh, onSignedOut) }
@@ -459,7 +476,7 @@ internal fun PilotHeader(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val switchShape = RoundedCornerShape(10.dp)
-                Box(Modifier.size(68.dp, 44.dp).graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                Box(Modifier.size(68.dp, 44.dp).siteTourAnchor("switch").graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                     .clip(switchShape).background(Color(0x44705D91)).border(1.dp, Nb.line, switchShape)
                     .holdToAction(!switching, Role.Switch, if (enabledOverride) "Работает" else "Выключен", { held = it },
                         { toggle(!enabledOverride) }, pause.takeIf { enabledOverride })
@@ -584,7 +601,7 @@ internal fun PilotRiskReset(api: Api, wallet: String?, onClose: () -> Unit, onDo
         busy = true
         scope.launch {
             try {
-                api.post("/api/autopilot/risk/reset", JSONObject().apply { wallet?.let { put("wallet", it) } })
+                postPilotRiskReset(wallet, api::post)
                 Toast.makeText(ctx, "Новая база риска сохранена. Следующие покупки проверяются по действующим ограничениям.", Toast.LENGTH_LONG).show()
                 onClose()
                 onDone()
