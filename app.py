@@ -1501,7 +1501,7 @@ def main():
     else:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     store.init(args.db)
-    DB_FILES.append(args.db)
+    DB_FILES.extend([args.db, *store.side_paths(args.db).values()])
     if SKIP_AUTH:
         db = store.connect(args.db)
         try:

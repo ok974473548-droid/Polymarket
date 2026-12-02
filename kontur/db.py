@@ -565,13 +565,56 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS ap_bets_episode ON ap_bets(user_id, copy_trade_id, status)",
     "CREATE INDEX IF NOT EXISTS ap_decisions_user ON ap_decisions(user_id, at)",
     "CREATE INDEX IF NOT EXISTS ap_decisions_wallet ON ap_decisions(user_id, wallet, id)",
-    "CREATE INDEX IF NOT EXISTS cache_stamp ON cache(stamp)",
-    "CREATE INDEX IF NOT EXISTS scout_wallets_profiled ON scout_wallets(profiled)",
 ]
 
 
-def connect(path, shared=False):
-    """Autocommit connection. shared=True lets a pool hand it to different threads (one at a time)."""
+# ---------------------------------------------------------------- three files (1.40, wave 3, П16)
+# The money and the people stay in the main file. What can be fetched again from Polymarket (caches, boards, trader
+# statistics, players' positions, the book tape) lives in <name>.market.sqlite3; the search index in
+# <name>.search.sqlite3. Each file has its own write lock, so a background job filling the cache never makes a trade
+# wait, and the two side files can be deleted: they are made again and refilled. Queries do not change: the side
+# files are ATTACHed, and SQLite finds a table by its name in any of them.
+MARKET_TABLES = ("cache", "board", "wallets", "event_tags", "series", "census", "scout_wallets", "wallet_closed",
+                 "scout_packs", "book_tape", "wallet_categories", "wallet_category_requests")
+SEARCH_TABLES = ("search_items", "search_fts", "search_vocab")
+SIDE = {"market": MARKET_TABLES, "search": SEARCH_TABLES}
+
+
+def side_paths(path):
+    """{"market": ..., "search": ...} next to the main file."""
+    p = Path(path)
+    stem = p.name[:-len(p.suffix)] if p.suffix else p.name
+    return {name: str(p.with_name(f"{stem}.{name}{p.suffix or '.sqlite3'}")) for name in SIDE}
+
+
+def _statements(script):
+    body = "\n".join(line for line in script.splitlines() if not line.strip().startswith("--"))
+    return [st.strip() + ";" for st in body.split(";\n") if st.strip()]
+
+
+def _table_of(statement):
+    words = statement.replace("(", " ").split()
+    up = [w.upper() for w in words]
+    if up[:2] == ["CREATE", "INDEX"]:
+        return words[up.index("ON") + 1]
+    if up[:2] == ["INSERT", "OR"] or up[:2] == ["INSERT", "INTO"]:
+        return words[up.index("INTO") + 1]
+    return words[up.index("EXISTS") + 1] if "EXISTS" in up else words[2]
+
+
+def _scripts():
+    out = {"main": [], "market": [], "search": []}
+    for st in _statements(SCHEMA):
+        t = _table_of(st)
+        out["market" if t in MARKET_TABLES else "search" if t in SEARCH_TABLES else "main"].append(st)
+    out["market"] += ["CREATE INDEX IF NOT EXISTS cache_stamp ON cache(stamp);",
+                      "CREATE INDEX IF NOT EXISTS scout_wallets_profiled ON scout_wallets(profiled);"]
+    return {k: "\n".join(v) for k, v in out.items()}
+
+
+def connect(path, shared=False, attach=True):
+    """Autocommit connection. shared=True lets a pool hand it to different threads (one at a time).
+    attach=False: this file alone (used to set up the side files themselves)."""
     db = sqlite3.connect(path, timeout=15, isolation_level=None, check_same_thread=not shared)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
@@ -582,15 +625,27 @@ def connect(path, shared=False):
     db.execute("PRAGMA cache_size=-32000")
     db.execute("PRAGMA temp_store=MEMORY")
     db.execute("PRAGMA mmap_size=268435456")
+    if attach:
+        for name, side in side_paths(path).items():
+            db.execute("ATTACH DATABASE ? AS " + name, (side,))
+            db.execute(f"PRAGMA {name}.synchronous=NORMAL")
     return db
 
 
 def init(path):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
+    scripts = _scripts()
+    for name, side in side_paths(path).items():
+        sdb = connect(side, attach=False)
+        try:
+            sdb.execute("PRAGMA journal_mode=WAL")
+            sdb.executescript(scripts[name])
+        finally:
+            sdb.close()
     db = connect(path)
     try:
         db.execute("PRAGMA journal_mode=WAL")
-        db.executescript(SCHEMA)
+        db.executescript(scripts["main"])
         for table, column, definition in MIGRATIONS:
             have = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
             if column not in have:
@@ -622,6 +677,51 @@ def _step_journal(db):
     return f"открыто счетов: {journal.open_balances(db)}"
 
 
+def _columns(db, schema, table):
+    return {r[1]: r for r in db.execute(f"PRAGMA {schema}.table_info({table})")}
+
+
+def _exists(db, schema, table):
+    return db.execute(f"SELECT 1 FROM {schema}.sqlite_master WHERE name=?", (table,)).fetchone() is not None
+
+
+def _step_side_files(db):
+    """Move the market and search tables out of the main file. Each table: copy (one transaction), then drop from
+    main (another). If the server stops between the two, the next start copies again over the copy — nothing is lost
+    and nothing is doubled. The main file is compacted afterwards."""
+    moved = []
+    for schema, tables in SIDE.items():
+        for table in tables:
+            if table == "search_vocab" or not _exists(db, "main", table):
+                continue
+            with tx(db):
+                if table == "search_fts":
+                    db.execute("DELETE FROM search.search_fts")
+                    db.execute("INSERT INTO search.search_fts(rowid, title, body) SELECT rowid, title, body FROM main.search_fts")
+                else:
+                    src, dst = _columns(db, "main", table), _columns(db, schema, table)
+                    for col, info in src.items():
+                        if col not in dst:      # a column the old file got by a later migration
+                            db.execute(f"ALTER TABLE {schema}.{table} ADD COLUMN {col} {info[2]}")
+                    cols = ", ".join(src)
+                    db.execute(f"DELETE FROM {schema}.{table}")
+                    db.execute(f"INSERT INTO {schema}.{table}({cols}) SELECT {cols} FROM main.{table}")
+                n = db.execute(f"SELECT COUNT(*) FROM {schema}.{table}").fetchone()[0]
+                if n != db.execute(f"SELECT COUNT(*) FROM main.{table}").fetchone()[0]:
+                    raise RuntimeError(f"Перенос таблицы {table} не сошёлся — основной файл не изменён")
+            with tx(db):
+                if table == "search_fts" and _exists(db, "main", "search_vocab"):
+                    db.execute("DROP TABLE main.search_vocab")
+                db.execute(f"DROP TABLE main.{table}")
+            moved.append(f"{table} {n}")
+    if moved:
+        db.execute("VACUUM main")
+    return ("перенесено: " + ", ".join(moved)) if moved else "уже в своих файлах"
+
+
+_step_side_files.own_tx = True
+
+
 # (version, what it does, function(db) -> short note or None). A step runs once, in one transaction, and is recorded
 # in schema_version. Tables and columns are still created by SCHEMA and MIGRATIONS above (idempotent, so any older
 # database reaches the same shape); steps move or change data. Never edit a released step: add the next one.
@@ -629,6 +729,7 @@ STEPS = [
     (1, "1.37: исходная схема (таблицы, столбцы и индексы до 1.38)", None),
     (2, "1.38: состояние автопилота и служб из kv в свои таблицы", _step_kv),
     (3, "1.38: журнал проводок — остатки до журнала", _step_journal),
+    (4, "1.40: данные Polymarket и индекс поиска — в свои файлы", _step_side_files),
 ]
 
 
@@ -638,6 +739,12 @@ def migrate(db, steps=None):
         if version in done:
             continue
         started = time.perf_counter()
+        if getattr(step, "own_tx", False):     # a step that commits in parts itself (and is safe to run again)
+            info = step(db)
+            with tx(db):
+                db.execute("INSERT INTO schema_version(version, name, applied, seconds, info) VALUES(?,?,?,?,?)",
+                           (version, name, time.time(), round(time.perf_counter() - started, 3), info or ""))
+            continue
         with tx(db):
             info = step(db) if step else ""
             db.execute("INSERT INTO schema_version(version, name, applied, seconds, info) VALUES(?,?,?,?,?)",

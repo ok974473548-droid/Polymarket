@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from kontur import autopilot, copytrade
 from kontur import db as store
@@ -132,6 +133,66 @@ class MigrationTest(unittest.TestCase):
             self.assertEqual(store.version(db), store.STEPS[-1][0])
         finally:
             db.close()
+
+    def test_side_files_hold_market_and_search_and_can_be_deleted(self):
+        """1.40 (П16): Polymarket data and the search index are in their own files; deleting them loses no money."""
+        import os
+        self.make_old()
+        db = store.connect(self.old)
+        db.execute("INSERT INTO cache(key, stamp, body) VALUES('k', 1, 'x')")
+        db.execute("INSERT INTO search_items(kind, key, title, updated) VALUES('event', 'e', 'Bitcoin', 1)")
+        db.execute("INSERT INTO search_fts(rowid, title, body) VALUES(last_insert_rowid(), 'Bitcoin', '')")
+        db.close()
+        store.init(self.old)
+        db = store.connect(self.old)
+        try:
+            main_tables = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table'")}
+            self.assertFalse(main_tables & set(store.MARKET_TABLES + store.SEARCH_TABLES))
+            self.assertEqual(db.execute("SELECT body FROM market.cache WHERE key='k'").fetchone()[0], "x")
+            self.assertEqual(db.execute("SELECT rowid FROM search_fts WHERE search_fts MATCH 'bitcoin'").fetchone()[0],
+                             db.execute("SELECT id FROM search.search_items WHERE key='e'").fetchone()[0])
+            self.assertEqual(autopilot.account_id(db, 7), 30)
+        finally:
+            db.close()
+        for side in store.side_paths(self.old).values():
+            for suffix in ("", "-wal", "-shm"):
+                if os.path.exists(side + suffix):
+                    os.remove(side + suffix)
+        store.init(self.old)
+        db = store.connect(self.old)
+        try:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM cache").fetchone()[0], 0)    # made again, empty
+            self.assertEqual(autopilot.account_id(db, 7), 30)                               # the money file is untouched
+        finally:
+            db.close()
+
+    def test_move_survives_a_stop_between_copy_and_drop(self):
+        self.make_old()
+        db = store.connect(self.old)
+        db.execute("INSERT INTO cache(key, stamp, body) VALUES('k', 1, 'x')")
+        db.close()
+        store.init(self.fresh)          # the side files of an unrelated base exist; ours are made by init below
+        real_drop = store._step_side_files
+
+        def copy_only(d):               # copy, then «the server stops» before the drop
+            with store.tx(d):
+                d.execute("DELETE FROM market.cache")
+                d.execute("INSERT INTO market.cache SELECT * FROM main.cache")
+            raise RuntimeError("остановка")
+
+        copy_only.own_tx = True
+        steps = [(v, n, copy_only if v == 4 else f) for v, n, f in store.STEPS]
+        with self.assertRaises(RuntimeError):
+            with patch.object(store, "STEPS", steps):
+                store.init(self.old)
+        store.init(self.old)            # the real step runs again over the copy
+        db = store.connect(self.old)
+        try:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM market.cache").fetchone()[0], 1)
+            self.assertFalse(store._exists(db, "main", "cache"))
+        finally:
+            db.close()
+        self.assertTrue(real_drop.own_tx)
 
     def test_unknown_service_names_are_refused(self):
         store.init(self.fresh)
