@@ -51,9 +51,10 @@ class ScreensTest {
     fun home() = paparazzi.snapshot {
         val featured = JSONObject(text("event.json"))
         Frame {
-            HomeBody(JSONObject(), null, {}, JSONArray(text("traders.json")).list().take(3), JSONObject(), {},
-                featured, null, {}, 3, 0, {}, Loaded<List<Line>>().apply { data = lines() }, false, {},
-                JSONArray(text("markets.json")).list(), null, {}, {}, { _, _, _ -> })
+            HomeBody(Loaded<JSONObject>().apply { data = JSONObject() }, Loaded<JSONObject>().apply { data = featured },
+                lines().map { it.points }, JSONArray(text("traders.json")).list().take(3), JSONObject(), {}, 3, 0, {},
+                false, {}, Loaded<List<JSONObject>>().apply { data = JSONArray(text("markets.json")).list() },
+                null, false, {}, {}, {}, {})
         }
     }
 
@@ -136,7 +137,10 @@ class ScreensTest {
         Frame { AccountPreview(section = "orders") }
     }
 
-    private fun fixtureApi(): Api = object : Api(paparazzi.context) {
+    private val stableApi: Api by lazy { newFixtureApi() }
+    private fun fixtureApi(): Api = stableApi
+
+    private fun newFixtureApi(): Api = object : Api(paparazzi.context) {
         override suspend fun get(path: String): Any = when (path.substringBefore('?')) {
             "/api/autopilot" -> JSONObject(text("ap_parity_state.json"))
             "/api/autopilot/summary" -> JSONObject(text("ap_parity_summary.json"))
@@ -174,16 +178,34 @@ class ScreensTest {
         org.junit.Assert.assertEquals("$139,57", quote.amount("to_win"))
     }
 
-    @Test fun bets() = paparazzi.snapshot { Frame { PilotSections(fixtureApi(), "/autopilot?tab=bets", {}, {}, {}) } }
-    @Test fun candidates() = paparazzi.snapshot { Frame { PilotSections(fixtureApi(), "/autopilot?tab=team&view=candidates", {}, {}, {}) } }
-    @Test fun policy() = paparazzi.snapshot { Frame { PilotSections(fixtureApi(), "/autopilot?tab=settings", {}, {}, {}) } }
-    @Test fun player() = paparazzi.snapshot { Frame { PilotPlayer(fixtureApi(), "fixture", {}, {}, {}) } }
-    @Test fun searchHome() = paparazzi.snapshot { Frame { SearchScreen(fixtureApi(), {}, {}, "/search") } }
-    @Test fun notifications() = paparazzi.snapshot { Frame { NotificationsScreen(fixtureApi(), {}, {}) } }
+    @Test fun bets() = paparazzi.snapshot { Frame { StablePilotScreenFixture("bets", fixtureApi(), ::text) } }
+    @Test fun candidates() = paparazzi.snapshot { Frame { StablePilotScreenFixture("candidates", fixtureApi(), ::text) } }
+    @Test fun policy() = paparazzi.snapshot { Frame { StablePilotScreenFixture("policy", fixtureApi(), ::text) } }
+    @Test fun player() = paparazzi.snapshot { Frame { StablePilotScreenFixture("player", fixtureApi(), ::text) } }
+    @Test fun searchHome() = paparazzi.snapshot {
+        val home = JSONObject(text("search_parity.json")).getJSONObject("home")
+        Frame { SearchScreen(fixtureApi(), {}, {}, "/search", initialHome = home) }
+    }
+    @Test fun notifications() = paparazzi.snapshot {
+        val row = JSONObject().put("id", 1).put("title", "Лимитная заявка исполнена")
+            .put("body", "Виртуальный счёт").put("at", 1796000000)
+        val state = Loaded<JSONObject>().apply { data = JSONObject().put("rows", JSONArray().put(row)) }
+        Frame { NotificationsBody(state, {}, {}, {}, {}, {}, nowMillis = 1796001200000) }
+    }
     @Test fun tags() = paparazzi.snapshot { Frame { TagsScreen(fixtureApi(), {}, {}) } }
     @Test fun overviewTiles() = paparazzi.snapshot { Frame { OverviewTiles(JSONObject(text("ap_parity_summary.json")), JSONObject(text("ap_parity_state.json")), "7d", {}) } }
 
     @Test fun serviceGuide() = paparazzi.snapshot { Frame { ApiGuide(fixtureApi(), "Orion", {}, {}) } }
-    @Test fun admin() = paparazzi.snapshot { Frame { AdminScreen(fixtureApi(), {}) } }
-    @Test fun copyProfile() = paparazzi.snapshot { Frame { CopyProfileScreen(fixtureApi(), JSONArray(text("copy_profiles.json")).getJSONObject(0).getInt("id"), {}, {}) } }
+    @Test fun admin() = paparazzi.snapshot {
+        val fixture = JSONObject(text("admin_parity.json"))
+        Frame {
+            AdminBody(fixture.getJSONArray("invites").list(), fixture.getJSONArray("users").list(),
+                null, null, "Orion", {}, {}, {}, {}, now = fixture.getDouble("now"))
+        }
+    }
+    @Test fun copyProfile() = paparazzi.snapshot {
+        val profiles = JSONArray(text("copy_profiles.json"))
+        val trades = JSONArray(text("copy_trades.json"))
+        Frame { StableCopyProfileFixture(fixtureApi(), profiles, trades) }
+    }
 }

@@ -35,10 +35,12 @@ private const val searchFacetsTip = "Выберите вкладку, чтобы
 internal fun SearchScreen(
     api: Api, signedOut: () -> Unit, open: (String) -> Unit, route: String,
     replace: (String) -> Unit = open, guest: Boolean = false, login: () -> Unit = {}, session: SearchSession? = null,
+    initialHome: JSONObject? = null,
 ) {
     val fallbackSession = rememberSearchSession()
     val history = session ?: fallbackSession
     val request = remember(route) { SearchRoute.from(route) }
+    val providedHome = initialHome?.takeIf { request.home && request.saved == null }
     val context = LocalContext.current
     val wide = LocalConfiguration.current.screenWidthDp > 900
     val focus = LocalFocusManager.current
@@ -67,7 +69,8 @@ internal fun SearchScreen(
             Toast.makeText(context, "${row.optString("title")} — на скамейке автопилота", Toast.LENGTH_SHORT).show()
         }
     }
-    LaunchedEffect(api, request, guest, retry, homeRevision) {
+    LaunchedEffect(api, request, guest, retry, homeRevision, providedHome) {
+        if (providedHome != null) return@LaunchedEffect
         error = null
         try {
             val saved = request.saved
@@ -101,7 +104,7 @@ internal fun SearchScreen(
             else error = failure.message ?: "Не удалось загрузить результаты поиска"
         }
     }
-    MarketCardHost(api, guest, signedOut) {
+    MarketCardHost(api.takeIf { providedHome == null }, guest, signedOut) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (request.saved == null) {
@@ -111,7 +114,7 @@ internal fun SearchScreen(
                     PilotButton("Найти", primary = true, onClick = submit)
                 }
             }
-            val data = response
+            val data = providedHome ?: response
             val failure = error
             when {
                 failure != null -> ErrorCard(failure) { retry++ }

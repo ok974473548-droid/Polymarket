@@ -54,6 +54,16 @@ internal fun bellSince(timestamp: Long, now: Long = System.currentTimeMillis()):
 @Composable
 internal fun NotificationsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit, onRead: () -> Unit = {}) {
     val data = rememberLoad(api, everySec = 60, onSignedOut = onSignedOut) { api.obj("/api/notifications") }
+    NotificationsBody(data, onSignedOut, open, onRead, markRead = { api.post("/api/notifications/read") },
+        hide = { id -> api.post("/api/notifications/hide", JSONObject().put("id", id)) })
+}
+
+@Composable
+internal fun NotificationsBody(
+    data: Loaded<JSONObject>, onSignedOut: () -> Unit, open: (String) -> Unit, onRead: () -> Unit,
+    markRead: suspend () -> Unit, hide: suspend (Long) -> Unit,
+    nowMillis: Long = System.currentTimeMillis(),
+) {
     var filter by rememberSaveable { mutableStateOf<BellGroup?>(null) }
     val expanded = remember { mutableStateMapOf<BellGroup, Boolean>() }
     val hidden = remember { mutableStateMapOf<Long, Boolean>() }
@@ -62,7 +72,7 @@ internal fun NotificationsScreen(api: Api, onSignedOut: () -> Unit, open: (Strin
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(payload) {
         if (payload == null || payload.optInt("unread") == 0) return@LaunchedEffect
-        try { api.post("/api/notifications/read"); onRead() }
+        try { markRead(); onRead() }
         catch (e: CancellationException) { throw e }
         catch (_: SignedOut) { onSignedOut() }
         catch (e: Exception) { error = e.message }
@@ -76,7 +86,7 @@ internal fun NotificationsScreen(api: Api, onSignedOut: () -> Unit, open: (Strin
         error?.let { message -> item { ErrorCard(message) { error = null; data.refresh() } } }
         payload.optJSONObject("digest")?.let { digest -> item {
             NbCard {
-                Text("Пока вас не было · ${bellSince(digest.optLong("since"))}", color = Nb.muted, fontSize = 13.sp)
+                Text("Пока вас не было · ${bellSince(digest.optLong("since"), nowMillis)}", color = Nb.muted, fontSize = 13.sp)
                 val result = digest.optDouble("result")
                 if (result.isFinite() && abs(result) >= 0.01) {
                     Text(Fmt.signedUsd(result), color = Nb.sign(result), fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -111,7 +121,7 @@ internal fun NotificationsScreen(api: Api, onSignedOut: () -> Unit, open: (Strin
                 val id = note.getLong("id")
                 SwipeRow("Скрыть", {
                     if (hidden.put(id, true) == null) scope.launch {
-                        try { api.post("/api/notifications/hide", JSONObject().put("id", id)) }
+                        try { hide(id) }
                         catch (e: CancellationException) { throw e }
                         catch (_: SignedOut) { onSignedOut() }
                         catch (e: Exception) { hidden.remove(id); error = e.message }
@@ -123,7 +133,7 @@ internal fun NotificationsScreen(api: Api, onSignedOut: () -> Unit, open: (Strin
                             fontWeight = if (read) FontWeight.Medium else FontWeight.Bold, fontSize = 14.sp)
                         Text(note.optString("body"), color = Nb.text2, fontSize = 13.sp)
                         val at = note.optDouble("at")
-                        if (at.isFinite() && at > 0) Text(historyAgo(at, System.currentTimeMillis() / 1000.0), color = Nb.muted, fontSize = 12.sp)
+                        if (at.isFinite() && at > 0) Text(historyAgo(at, nowMillis / 1000.0), color = Nb.muted, fontSize = 12.sp)
                     }
                 }
             }

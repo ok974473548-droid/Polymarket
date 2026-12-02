@@ -139,7 +139,6 @@ internal fun ProfileName(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun CopyProfileScreen(
     api: Api,
@@ -150,17 +149,47 @@ internal fun CopyProfileScreen(
     mainCash: Double = 0.0,
     onAccountChanged: () -> Unit = {},
 ) {
-    val context = LocalContext.current
-    val privacy = remember(context) { context.getSharedPreferences("copy_display", 0) }
-    var hidden by remember { mutableStateOf(privacy.getBoolean("hideCopy", false)) }
     val uri = remember(route) { Uri.parse(route) }
     var tab by rememberSaveable(id, route) { mutableStateOf(copyTab(uri.getQueryParameter("tab"))) }
     var status by rememberSaveable(id, route) { mutableStateOf(copyStatusFilter(uri.getQueryParameter("status"))) }
+    val profiles = rememberLoad("copy-profiles", onSignedOut = signedOut) { api.arr("/api/copy/profiles").list() }
+    val profileId = profiles.data?.let { copySelectedProfile(it, id)?.optInt("id") } ?: 0
+    val rows = rememberLoad(profileId, tab, status, onSignedOut = signedOut) {
+        val path = copyTabRequest(profileId, tab, status)
+        if (profileId <= 0 || path == null) emptyList() else api.arr(path).list()
+    }
+    CopyProfileBody(
+        api, id, profiles, rows, tab, status, signedOut, open,
+        selectTab = { tab = it; status = "" },
+        selectStatus = { status = it },
+        mainCash = mainCash,
+        onAccountChanged = onAccountChanged,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+internal fun CopyProfileBody(
+    api: Api,
+    id: Int,
+    profiles: Loaded<List<JSONObject>>,
+    rows: Loaded<List<JSONObject>>,
+    tab: String,
+    status: String,
+    signedOut: () -> Unit,
+    open: (String) -> Unit,
+    selectTab: (String) -> Unit,
+    selectStatus: (String) -> Unit,
+    mainCash: Double = 0.0,
+    onAccountChanged: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val privacy = remember(context) { context.getSharedPreferences("copy_display", 0) }
+    var hidden by remember { mutableStateOf(privacy.getBoolean("hideCopy", false)) }
     var dialog by rememberSaveable(id) { mutableStateOf("") }
     var deleting by rememberSaveable(id) { mutableStateOf<Int?>(null) }
     var sale by remember(id) { mutableStateOf<JSONObject?>(null) }
     val drafts = rememberSaveable(saver = AccountMoneyDrafts.Saver) { AccountMoneyDrafts() }
-    val profiles = rememberLoad("copy-profiles", onSignedOut = signedOut) { api.arr("/api/copy/profiles").list() }
     val data = profiles.data
     val profile = data?.let { copySelectedProfile(it, id) }
     val profileId = profile?.optInt("id") ?: 0
@@ -169,10 +198,6 @@ internal fun CopyProfileScreen(
     val activity = remember(profileId) { mutableStateListOf<String>() }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val rows = rememberLoad(profileId, tab, status, onSignedOut = signedOut) {
-        val path = copyTabRequest(profileId, tab, status)
-        if (profileId <= 0 || path == null) emptyList() else api.arr(path).list()
-    }
     fun refresh() { profiles.refresh(); rows.refresh() }
     fun accountChanged() { refresh(); onAccountChanged() }
     fun mutate(write: CopyWrite, message: String, done: () -> Unit = ::refresh) {
@@ -235,7 +260,7 @@ internal fun CopyProfileScreen(
                         if (it) "Копирование профиля на паузе" else "Копирование возобновлено")
                 }
             }
-            item("copy-tabs") { SiteScrollableSegment(copyTabs, tab) { tab = it; status = "" } }
+            item("copy-tabs") { SiteScrollableSegment(copyTabs, tab, selectTab) }
             error?.let { message -> item("copy-write-error") { Text(message, color = Nb.red) } }
             if (tab == "settings") {
                 item("copy-settings") {
@@ -246,7 +271,7 @@ internal fun CopyProfileScreen(
                 }
                 return@LazyColumn
             }
-            if (tab == "activity") item("copy-status") { SiteScrollableSegment(copyStatuses, status) { status = it } }
+            if (tab == "activity") item("copy-status") { SiteScrollableSegment(copyStatuses, status, selectStatus) }
             val shown = rows.data
             when {
                 shown == null -> item("copy-loading") {
