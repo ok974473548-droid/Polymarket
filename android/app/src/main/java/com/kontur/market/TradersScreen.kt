@@ -1,167 +1,445 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.kontur.market
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import org.json.JSONObject
-import java.net.URLEncoder
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
-/** The rating's ready orderings (`VIEWS` in pages/traders.js). */
 internal val VIEWS = listOf("pnl" to "Рейтинг", "roi" to "Доходность", "score" to "Для копирования", "networth" to "Киты")
 internal val PERIODS_T = listOf("day" to "День", "week" to "Неделя", "month" to "Месяц", "all" to "Всё время")
 internal val CATEGORIES = listOf(
     "overall" to "Все рынки", "politics" to "Политика", "sports" to "Спорт", "crypto" to "Крипто", "esports" to "Киберспорт",
     "finance" to "Финансы", "economy" to "Экономика", "tech" to "Технологии", "culture" to "Культура", "weather" to "Погода", "mentions" to "Упоминания",
 )
+private val viewNotes = mapOf(
+    "pnl" to "Больше всех заработали за выбранный период", "roi" to "Больше всего прибыли на каждый вложенный доллар",
+    "score" to "Лучшая оценка Nebula: умение, стабильность, копируемость", "networth" to "Больше всех денег в открытых ставках",
+)
+private val periodNotes = mapOf("day" to "за день", "week" to "за неделю", "month" to "за месяц", "all" to "за всё время")
+private val sortHints = mapOf(
+    "pnl" to "Прибыль — сколько трейдер заработал или потерял за период, по данным рейтинга Polymarket.",
+    "roi" to "ROI — прибыль ставок, решённых за период, к деньгам, вложенным в эти ставки. За всё время учитываются и открытые ставки по цене рынка.",
+    "pwin" to "Победы — доля решённых ставок, закрытых в плюс. Открытые не считаются.",
+    "volume" to "Объём — сумма покупок и продаж за период.", "last" to "Последняя — когда трейдер в последний раз покупал или продавал.",
+)
 
-/**
- * 2.2: native «Трейдеры» — the site's rating (/api/traders): view (profit, return, for copying, whales), period,
- * category and a search by name or address. A row opens the trader's native profile.
- */
 @Composable
-fun TradersScreen(api: Api, onSignedOut: () -> Unit, openTrader: (String) -> Unit) {
-    var view by rememberSaveable { mutableStateOf("pnl") }
-    var period by rememberSaveable { mutableStateOf("all") }
-    var cat by rememberSaveable { mutableStateOf("overall") }
-    var search by rememberSaveable { mutableStateOf("") }
-    var query by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(search) { delay(400); query = search.trim() }
-    var page by rememberSaveable(view, cat, query, period) { mutableStateOf(1) }
-    var dir by rememberSaveable { mutableStateOf("desc") }
-    var filters by rememberSaveable { mutableStateOf("{}") }
-    val st = rememberLoad(view, period, cat, query, page, filters, dir, everySec = 120, onSignedOut = onSignedOut) {
-        val uri = android.net.Uri.parse("/api/traders").buildUpon().appendQueryParameter("sort", view).appendQueryParameter("dir", dir)
-            .appendQueryParameter("period", period).appendQueryParameter("category", cat).appendQueryParameter("size", "25")
-            .appendQueryParameter("search", query).appendQueryParameter("page", page.toString())
-        val params = JSONObject(filters)
-        params.keys().forEach { uri.appendQueryParameter(it, params.getString(it)) }
-        api.obj(uri.toString())
-    }
-    TradersBody(st.data?.optJSONArray("rows")?.list(), st.error, st.busy, st::refresh, view, { view = it; dir = "desc"; page = 1 }, period, { period = it }, cat, { cat = it }, search, { search = it }, openTrader,
-        controls = {
-            val sorts = listOf("pnl" to "Прибыль", "roi" to "ROI", "pwin" to "Победы", "volume" to "Объём", "last" to "Последняя")
-            Chips(sorts.map { it.first to (it.second + if (it.first == view) if (dir == "desc") " ↓" else " ↑" else "") }, view) { next ->
-                dir = if (view == next && dir == "desc") "asc" else "desc"; view = next; page = 1
-            }
-            TraderRanges(filters, st.data?.optJSONObject("hist")?.optJSONArray("win")) { filters = it; page = 1 }
-        }, pager = {
-            if ((st.data?.optInt("total") ?: 0) > 25) Row {
-                androidx.compose.material3.TextButton({ page-- }, enabled = page > 1) { Text("Назад") }
-                Text("Страница $page")
-                androidx.compose.material3.TextButton({ page++ }, enabled = page * 25 < (st.data?.optInt("total") ?: 0)) { Text("Далее") }
-            }
-        }, first = (page - 1) * 25)
+fun TradersScreen(api: Api, onSignedOut: () -> Unit, openTrader: (String) -> Unit) =
+    TradersScreen(api, onSignedOut, { if (it.startsWith("/traders/")) openTrader(it.substringAfterLast('/')) }, route = "/traders")
 
+@Composable
+fun TradersScreen(
+    api: Api, onSignedOut: () -> Unit, open: (String) -> Unit, route: String,
+    onRouteChange: (String) -> Unit = {}, guest: Boolean = false, onLogin: () -> Unit = onSignedOut,
+) {
+    var stateRoute by rememberSaveable(api.base) { mutableStateOf(route) }
+    val query = remember(stateRoute) { TraderQuery.fromRoute(stateRoute) }
+    var search by rememberSaveable(api.base) { mutableStateOf(query.search) }
+    var board by remember(api.base) { mutableStateOf<TraderBoard?>(null) }
+    var error by remember(api.base) { mutableStateOf<String?>(null) }
+    var busy by remember(api.base) { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val requests = remember { TraderRequestGate() }
+    var editFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var actionRow by remember { mutableStateOf<JSONObject?>(null) }
+    var hover by remember { mutableStateOf<Pair<String, Rect>?>(null) }
+    BackHandler(hover != null) { hover = null }
+    var compareWallet by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun openTrader(wallet: String) { if (wallet.isNotBlank()) open("/traders/${traderEncode(wallet)}") }
+    fun copy(wallet: String) {
+        if (guest) onLogin() else if (wallet.isNotBlank()) open("/copy-trading/new?leader=${traderEncode(wallet)}")
+    }
+    fun invalidate(keepResults: Boolean) {
+        requests.invalidate()
+        error = null
+        busy = false
+        if (!keepResults) board = null
+    }
+    fun apply(next: TraderQuery, keepResults: Boolean = false, syncSearch: Boolean = true) {
+        val url = next.route()
+        if (url == stateRoute) return
+        invalidate(keepResults)
+        stateRoute = url
+        if (syncSearch) search = next.search
+        onRouteChange(url)
+    }
+    LaunchedEffect(route) {
+        val incoming = TraderQuery.fromRoute(route)
+        if (incoming != query) {
+            invalidate(false)
+            stateRoute = route
+            search = incoming.search
+        }
+    }
+    val freshestQuery by rememberUpdatedState(query)
+    val latestApply by rememberUpdatedState<(TraderQuery) -> Unit>({ apply(it, keepResults = true, syncSearch = false) })
+    LaunchedEffect(search) {
+        val phrase = search.trim()
+        if (phrase != freshestQuery.search) {
+            delay(350)
+            latestApply(freshestQuery.copy(search = phrase, page = 1))
+        }
+    }
+    LaunchedEffect(api.base, query, search.trim(), refresh) {
+        if (search.trim() != query.search) return@LaunchedEffect
+        var first = true
+        while (true) {
+            val request = requests.next()
+            val quiet = board?.query == query && (!first || refresh == 0)
+            busy = !quiet
+            try {
+                val result = loadTraderBoard(query, api::obj)
+                if (requests.isCurrent(request)) { board = result; error = null }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: SignedOut) {
+                if (requests.isCurrent(request)) onSignedOut()
+                return@LaunchedEffect
+            } catch (failure: Exception) {
+                if (requests.isCurrent(request) && board?.query != query) {
+                    board = null
+                    error = failure.message ?: "Ошибка"
+                }
+            } finally {
+                if (requests.isCurrent(request)) busy = false
+            }
+            first = false
+            delay(if (board == null && error != null) 15000 else 30000)
+        }
+    }
+    val pulse = rememberLoad(api.base, query.category, refresh, onSignedOut = onSignedOut) { fetchTraderPulse(query.category, api::obj) }
+    val now by produceState(System.currentTimeMillis() / 1000L) {
+        while (true) { delay(15000); value = System.currentTimeMillis() / 1000L }
+    }
+    val briefCache = remember(api.base) { mutableStateMapOf<String, JSONObject>() }
+    MarketCardHost(api, guest, onSignedOut) {
+        val rows = board?.rows
+        val topProfit = rows.orEmpty().maxOfOrNull { abs(traderValue(it, "pnl") ?: 0.0) } ?: 1.0
+        val shown = board?.query ?: query
+        SiteTourHost(SiteTour.Traders, !pulse.busy && editFilter == null && actionRow == null && compareWallet == null) {
+            TradersBody(rows, error, busy, { refresh++ }, query.sort, { apply(query.copy(sort = it, direction = "desc", page = 1)) },
+                query.period, { apply(query.copy(period = it, page = 1)) }, query.category, { apply(query.copy(category = it, page = 1)) },
+                search, { input ->
+                    if (input.trim() != search.trim()) { requests.invalidate(); busy = false }
+                    search = input
+                }, ::openTrader,
+                hotStrip = { SiteHotStrip(api, open) },
+                controls = { TradersActiveFilters(query, { editFilter = it }, { apply(query.removeFilter(it)) }) },
+                pager = { board?.let { TraderBoardPager(it, { p -> apply(query.copy(page = p), keepResults = true) }, { size -> apply(query.copy(size = size, page = 1), keepResults = true) }) } },
+                first = (((board?.page ?: query.page).toLong() - 1) * (board?.size ?: query.size)).coerceAtMost(Int.MAX_VALUE - 100L).toInt(),
+                pulse = { TraderPulseBody(pulse.data, { kind ->
+                    if (kind == "week") apply(query.copy(sort = "pnl", period = "week", direction = "desc", page = 1))
+                    else apply(query.copy(sort = kind, direction = "desc", page = 1))
+                }, ::openTrader, ::copy) },
+                filterButton = {
+                    val count = query.filters.size
+                    RatingAction("Фильтры${if (count > 0) " $count" else ""}") { if (board != null) editFilter = "" }
+                },
+                sorts = { TradersSortChips(query) { apply(query.sorted(it)) } },
+                boardNote = { board?.takeIf { it.complete < it.total }?.let { state ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Ic.Clock, null, Modifier.size(14.dp), Nb.muted)
+                        Text("Статистика готова для ${ratingNumber(state.complete.toDouble())} из ${ratingNumber(state.total.toDouble())} трейдеров, остальные досчитываются.",
+                            color = Nb.muted, fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
+                    }
+                } },
+                customRow = { row, rank ->
+                    val wallet = row.optString("wallet")
+                    val watch = marketWatch("trader", wallet, ratingText(row, "name"), ratingText(row, "image"), onLogin)
+                    TraderRow(row, rank, shown.sort, topProfit, shown.search, watch.on, watch.toggle, { copy(wallet) }, { actionRow = row }, now,
+                        onHover = { anchor ->
+                            if (anchor != null) hover = wallet to anchor
+                            else if (hover?.first == wallet) hover = null
+                        }) { openTrader(wallet) }
+                },
+            )
+        }
+        editFilter?.let { field -> TradersFilterSheet(query, board, field, { editFilter = null }) { filters ->
+            editFilter = null
+            apply(query.copy(filters = filters, page = 1))
+        } }
+        hover?.let { (wallet, anchor) -> TraderHoverPopup(api, wallet, anchor, briefCache, onSignedOut) }
+        actionRow?.let { row ->
+            val wallet = row.optString("wallet")
+            val watch = marketWatch("trader", wallet, ratingText(row, "name"), ratingText(row, "image"), onLogin)
+            TraderActionSheet(api.base, row, watch, now, { actionRow = null },
+                { actionRow = null; openTrader(wallet) }, { actionRow = null; copy(wallet) },
+                { actionRow = null; compareWallet = wallet })
+        }
+        compareWallet?.let { wallet -> TraderCompareFromRating(api, wallet, onSignedOut) { compareWallet = null } }
+    }
 }
 
-/** The rating drawn from data — also used by the screenshot tests. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TradersBody(
     rows: List<JSONObject>?, error: String?, busy: Boolean, refresh: () -> Unit,
     view: String, setView: (String) -> Unit, period: String, setPeriod: (String) -> Unit, cat: String, setCat: (String) -> Unit,
-    search: String, setSearch: (String) -> Unit, openTrader: (String) -> Unit, controls: @Composable () -> Unit = {}, pager: @Composable () -> Unit = {}, first: Int = 0, initialPeriodDrag: Float? = null,
+    search: String, setSearch: (String) -> Unit, openTrader: (String) -> Unit, controls: @Composable () -> Unit = {}, pager: @Composable () -> Unit = {},
+    first: Int = 0, initialPeriodDrag: Float? = null, pulse: (@Composable () -> Unit)? = null,
+    filterButton: @Composable () -> Unit = {}, sorts: @Composable () -> Unit = {}, boardNote: @Composable () -> Unit = {},
+    hotStrip: (@Composable () -> Unit)? = null,
+    customRow: (@Composable (JSONObject, Int) -> Unit)? = null,
 ) {
+    val topProfit = rows.orEmpty().maxOfOrNull { abs(traderValue(it, "pnl") ?: 0.0) } ?: 1.0
+    val list = rememberLazyListState()
+    TrackSiteCapsule(list, "Трейдеры Polymarket", firstItemHeight = 103)
+    val tour = LocalSiteTour.current
+    SideEffect {
+        tour?.scrollTo = { id ->
+            if (id == "views") {
+                val halfViewport = (list.layoutInfo.viewportEndOffset - list.layoutInfo.viewportStartOffset) / 2
+                list.animateScrollToItem((if (pulse == null) 2 else 3) + (if (hotStrip == null) 0 else 1), -halfViewport)
+            }
+        }
+    }
     PullToRefreshBox(isRefreshing = busy && rows != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
-            item { Eyebrow("Трейдеры"); Gap(6) }
-            item {
-                OutlinedTextField(
-                    search, setSearch, Modifier.fillMaxWidth(), placeholder = { Text("Имя или адрес") }, singleLine = true,
-                    shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                )
-            }
-            item { Chips(VIEWS, view, setView) }
-            item {
-                NbScrubSegment(PERIODS_T, period, setPeriod, initialPeriodDrag, fillWidth = true)
-            }
-            item { Chips(CATEGORIES, cat, setCat) }
-            item { controls() }
-            if (rows == null) {
-                item { if (error != null) ErrorCard(error, refresh) else Placeholder(80) }
-                if (error == null) items(5) { Placeholder(80) }
-                return@LazyColumn
-            }
-            if (rows.isEmpty()) item { Empty(if (search.isNotBlank()) "Никого не нашли по «$search»." else "Рейтинг ещё собирается — загляните через минуту.") }
-            itemsIndexed(rows, key = { _, r -> "t" + r.optString("wallet") }) { i, r -> TraderRow(r, first + i + 1, view) { openTrader(r.optString("wallet")) } }
-            item { pager(); Gap(24) }
-        }
-    }
-}
-
-@Composable
-private fun Chips(options: List<Pair<String, String>>, value: String, set: (String) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(options) { (k, l) ->
-            FilterChip(
-                selected = value == k, onClick = { set(k) }, label = { Text(l) }, shape = RoundedCornerShape(999.dp),
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Nb.brandSoft, selectedLabelColor = Nb.text, labelColor = Nb.text2),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun TraderRow(r: JSONObject, place: Int, view: String, onClick: () -> Unit) {
-    val pnl = r.optDouble("pnl", 0.0)
-    NbCard(onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${r.optInt("rank", place).takeIf { it > 0 } ?: place}", color = Nb.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(30.dp))
-            RemoteImage(r.optString("image"), 38.dp, 19.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(Fmt.nameOf(r.optString("name"), r.optString("wallet")), color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    listOfNotNull(
-                        r.optString("kind_label").takeIf { it.isNotBlank() },
-                        if (!r.isNull("pwin") && r.has("pwin")) "побед ${Math.round(r.optDouble("pwin"))} %" else null,
-                        if (view == "score" && r.optDouble("score", 0.0) > 0) "оценка ${Math.round(r.optDouble("score"))}" else null,
-                    ).joinToString(" · "),
-                    color = Nb.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                when (view) {
-                    "networth" -> { Text(Fmt.compact(r.optDouble("networth", 0.0)), color = Nb.text, fontWeight = FontWeight.SemiBold); Text("в игре", color = Nb.muted, fontSize = 11.sp) }
-                    "roi" -> {
-                        val roi = r.optDouble("roi", 0.0)
-                        Text(Fmt.signedPct(roi), color = Nb.sign(roi), fontWeight = FontWeight.SemiBold); Text(Fmt.compact(pnl), color = Nb.muted, fontSize = 11.sp)
-                    }
-                    else -> { Text((if (pnl >= 0) "+" else "") + Fmt.compact(pnl), color = Nb.sign(pnl), fontWeight = FontWeight.SemiBold); Text("прибыль", color = Nb.muted, fontSize = 11.sp) }
+        LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF23152F), Color.Transparent), endY = 440f)),
+            state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 42.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            if (hotStrip != null) item("hot") { hotStrip() }
+            item("head") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("NEBULA / ТРЕЙДЕРЫ", color = Color(0xFF97D8E6), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+                    Text("Трейдеры Polymarket", color = Nb.text, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-.7).sp)
+                    Text("Прибыль, доходность и победы трейдеров Polymarket за выбранный период.", color = Nb.text2, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
                 }
             }
+            if (pulse != null) item("pulse") { Box(Modifier.fillMaxWidth().siteTourAnchor("pulse")) { pulse() } }
+            item("period") { NbScrubSegment(PERIODS_T, period, setPeriod, initialPeriodDrag, fillWidth = true) }
+            item("views") { Box(Modifier.fillMaxWidth().siteTourAnchor("views")) { SiteScrollableSegment(VIEWS, view, setView) } }
+            item("search") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RatingSearch(search, setSearch, Modifier.weight(1f))
+                    filterButton()
+                }
+            }
+            item("categories") { SiteScrollableSegment(CATEGORIES, cat, setCat) }
+            item("filters") { controls() }
+            item("sort") { sorts() }
+            viewNotes[view]?.let { text -> item("view-note") {
+                val category = CATEGORIES.firstOrNull { it.first == cat }?.second.orEmpty()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Ic.Alert, null, Modifier.size(14.dp), Nb.muted)
+                    Text(text + (if (cat == "overall") "" else " · $category") + ".", color = Nb.muted, fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
+                }
+            } }
+            item("board-note") { boardNote() }
+            if (rows == null) {
+                item("board-state") { if (error != null) RatingError(error, refresh) else Placeholder(320) }
+                return@LazyColumn
+            }
+            if (rows.isEmpty()) item("board-empty") {
+                Text("По этим условиям трейдеров нет.", Modifier.padding(14.dp), color = Nb.muted, fontSize = 14.sp)
+            }
+            itemsIndexed(rows, key = { index, row -> "rating:${row.optString("wallet")}:$index" }) { index, row ->
+                if (customRow == null) TraderRow(row, first + index + 1, view, topProfit, search) { openTrader(row.optString("wallet")) }
+                else customRow(row, first + index + 1)
+            }
+            if (rows.isNotEmpty()) item("source-note") {
+                val per = periodNotes[period].orEmpty()
+                Text("Прибыль и объём — $per, по рейтингу Polymarket; ROI и победы — по ставкам, решённым $per.",
+                    color = Nb.muted, fontSize = 11.5.sp, lineHeight = 16.sp, letterSpacing = 0.sp)
+            }
+            item("pager") { pager() }
         }
     }
 }
 
+@Composable
+private fun RatingSearch(value: String, change: (String) -> Unit, modifier: Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    BasicTextField(value, change, modifier.height(42.dp).clip(shape).background(Nb.bg2).border(1.dp, Nb.line, shape)
+        .semantics { contentDescription = "Поиск трейдера" }, textStyle = LocalTextStyle.current.copy(color = Nb.text, fontSize = 14.sp, letterSpacing = 0.sp),
+        singleLine = true, cursorBrush = SolidColor(Nb.brand), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        decorationBox = { field -> Row(Modifier.fillMaxSize().padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Ic.Search, null, Modifier.size(14.dp), Nb.muted)
+            Box(Modifier.weight(1f)) {
+                if (value.isEmpty()) Text("Имя или адрес", color = Nb.muted, fontSize = 14.sp, letterSpacing = 0.sp)
+                field()
+            }
+            if (value.isNotEmpty()) Text("×", Modifier.clickable(role = Role.Button, onClickLabel = "Очистить поиск") { change("") }
+                .padding(horizontal = 3.dp), color = Nb.muted, fontSize = 18.sp)
+        } })
+}
+
+@Composable
+private fun TradersSortChips(query: TraderQuery, select: (String) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        traderSorts.forEach { (key, text) ->
+            val selected = key == query.sort
+            val caption = text + if (!selected) "" else if (query.direction == "asc") " ↑" else " ↓"
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                RatingAction(caption, selected = selected) { select(key) }
+                if (selected) NbHint("rating-sort-$key", sortHints.getValue(key))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TradersActiveFilters(query: TraderQuery, edit: (String) -> Unit, clear: (Set<String>) -> Unit) {
+    val chips = query.filterChips()
+    if (chips.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        chips.forEach { chip ->
+            Row(Modifier.clip(CircleShape).background(Nb.brandSoft).border(1.dp, Nb.line, CircleShape), verticalAlignment = Alignment.CenterVertically) {
+                Text(chip.label, Modifier.clickable(role = Role.Button) { edit(chip.edit) }.padding(vertical = 6.dp, horizontal = 8.dp), color = Nb.text2, fontSize = 12.sp)
+                Text("✕", Modifier.clickable(role = Role.Button, onClickLabel = "Убрать фильтр") { clear(chip.keys) }.padding(6.dp), color = Nb.muted, fontSize = 12.sp)
+            }
+        }
+        Text("Сбросить всё", Modifier.clickable(role = Role.Button) { clear(chips.flatMap { it.keys }.toSet()) }.padding(6.dp), color = Nb.muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun TraderBoardPager(board: TraderBoard, pageClick: (Int) -> Unit, sizeClick: (Int) -> Unit) {
+    val pages = ratingPageCount(board.total, board.size)
+    val last = minOf(board.total.toLong(), board.page.toLong() * board.size).toInt()
+    val from = (board.page.toLong() - 1) * board.size + 1
+    val count = ratingNumber(board.total.toDouble())
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val range = if (pages == 1) count else "${ratingNumber(from.toDouble())}–${ratingNumber(last.toDouble())}"
+                Text("Показано $range из $count", color = Nb.muted, fontSize = 12.sp, letterSpacing = 0.sp)
+                if (pages > 1) Box(Modifier.width(120.dp).height(3.dp).clip(CircleShape).background(Nb.line)) {
+                    Box(Modifier.fillMaxWidth((last.toFloat() / board.total).coerceIn(0f, 1f)).fillMaxHeight().background(Nb.brand))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Строк", color = Nb.muted, fontSize = 12.sp)
+                NbSelect(traderPageSizes.map { it.toString() to it.toString() }, board.size.toString(), { sizeClick(it.toInt()) },
+                    Modifier.width(68.dp), label = "Строк", fieldHeight = 35.dp)
+            }
+        }
+        if (pages > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (board.page > 1) RatingAction("‹", Modifier.semantics { contentDescription = "Назад" }) { pageClick(board.page - 1) }
+            for (page in traderPageLinks(board.page, pages)) {
+                if (page == null) Text("…", Modifier.padding(7.dp), color = Nb.muted, fontSize = 12.sp)
+                else RatingAction(page.toString(), selected = page == board.page) { pageClick(page) }
+            }
+            if (board.page < pages) RatingAction("›", Modifier.semantics { contentDescription = "Вперёд" }) { pageClick(board.page + 1) }
+        }
+    }
+}
+
+@Composable
+private fun RatingError(error: String, retry: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(Modifier.fillMaxWidth().clip(shape).background(Nb.red.copy(alpha = .11f)).border(1.dp, Nb.red.copy(alpha = .34f), shape).padding(13.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Ic.Alert, null, Modifier.size(16.dp), Nb.red)
+        Column(Modifier.weight(1f)) {
+            Text("Не удалось загрузить данные", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(error, color = Nb.text2, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
+        }
+        RatingAction("Повторить", click = retry)
+    }
+}
+
+@Composable
+private fun TraderActionSheet(base: String, row: JSONObject, watch: Watch, now: Long,
+    close: () -> Unit, profile: () -> Unit, copy: () -> Unit, compare: () -> Unit) {
+    val context = LocalContext.current
+    val name = ratingName(row)
+    val pnl = traderValue(row, "pnl") ?: 0.0
+    val ready = !row.isNull("stats_at")
+    val volume = traderValue(row, "volume")?.takeIf { it != 0.0 }
+    val facts = listOfNotNull(
+        if (ready) "ROI" to ratingRoi(traderValue(row, "roi")) else null,
+        if (ready) "Победы" to (traderValue(row, "pwin")?.let { "${it.roundToInt()}%" } ?: "нет решённых") else null,
+        "Объём" to (volume?.let { ratingCompact(it) } ?: "—"),
+        if (ready) "Последняя" to (traderValue(row, "last")?.let { ratingAge(it.toLong(), now) } ?: "—") else null,
+    )
+    NbSheet(name, close, bodySpacing = 8.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RatingAvatar(row, 40.dp)
+            Text(if (abs(pnl) < 1e4) ratingFull(pnl) else ratingCompact(pnl, true), Modifier.peekAmount(),
+                color = Nb.sign(pnl), fontWeight = FontWeight.Bold)
+        }
+        for ((label, value) in facts) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = Nb.muted, fontSize = 13.sp)
+            Text(value, color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        RatingAction("Открыть профиль", Modifier.fillMaxWidth(), click = profile)
+        RatingAction(if (watch.on) "Убрать из избранного" else "В избранное", Modifier.fillMaxWidth()) { close(); watch.toggle() }
+        RatingAction("Копировать сделки", Modifier.fillMaxWidth(), click = copy)
+        RatingAction("Поделиться", Modifier.fillMaxWidth()) {
+            close()
+            val share = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, name)
+                .putExtra(Intent.EXTRA_TEXT, base.trimEnd('/') + "/traders/" + traderEncode(row.optString("wallet")))
+            context.startActivity(Intent.createChooser(share, null))
+        }
+        RatingAction("Сравнить", Modifier.fillMaxWidth(), click = compare)
+    }
+}
+
+@Composable
+private fun TraderCompareFromRating(api: Api, wallet: String, onSignedOut: () -> Unit, close: () -> Unit) {
+    val profile = rememberLoad(api.base, wallet, everySec = Int.MAX_VALUE, onSignedOut = onSignedOut) {
+        api.obj("/api/trader?wallet=${traderEncode(wallet)}")
+    }
+    val trader = profile.data
+    if (trader == null) NbSheet("Сравнить игроков", close) {
+        if (profile.error != null) RatingError(profile.error.orEmpty(), profile::refresh) else Placeholder(120)
+    } else TraderCompare(api, trader, onSignedOut, close)
+}
+
+internal suspend fun fetchTraderPulse(category: String, load: suspend (String) -> JSONObject): TraderPulse = coroutineScope {
+    suspend fun pick(sort: String, period: String): List<JSONObject> = try {
+        load("/api/traders?sort=$sort&size=10&category=$category&period=$period").optJSONArray("rows").list()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyList()
+    }
+    val week = async { pick("pnl", "week") }
+    val best = async { pick("score", "all") }
+    val whales = async { pick("networth", "all") }
+    TraderPulse(week.await().filter { it.optDouble("pnl", 0.0) > 0 }.take(8),
+        best.await().filter { it.optDouble("score", 0.0) > 0 }.take(3),
+        whales.await().filter { it.optDouble("networth", 0.0) > 0 }.take(3))
+}
