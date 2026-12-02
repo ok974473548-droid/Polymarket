@@ -1,6 +1,18 @@
 package com.kontur.market
 
+import android.view.View.MeasureSpec
+import android.widget.FrameLayout
 import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.platform.ComposeView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -86,7 +98,7 @@ class TraderPageParityTest {
                 prices,
                 if (name == "error") "Нет связи с сервером" else null,
             )
-        paparazzi.snapshot {
+        val content: @Composable () -> Unit = {
             CompositionLocalProvider(LocalStill provides true) {
                 NebulaTheme {
                     Box(Modifier.fillMaxSize()) {
@@ -141,6 +153,40 @@ class TraderPageParityTest {
                     }
                 }
             }
+        }
+        if (name == "hint") snapshotAfterPlacement(content) else paparazzi.snapshot(composable = content)
+    }
+
+    /** The popup is composed after its target reports bounds. Advance layout and composition before capturing it. */
+    private fun snapshotAfterPlacement(content: @Composable () -> Unit) {
+        val clock = BroadcastFrameClock()
+        val scope = CoroutineScope(Dispatchers.Unconfined + clock)
+        val recomposer = Recomposer(scope.coroutineContext)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
+        val child = ComposeView(paparazzi.context).apply {
+            setParentCompositionContext(recomposer)
+            setContent(content)
+        }
+        val container = object : FrameLayout(paparazzi.context) {
+            private var frame = 0L
+            override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                super.onLayout(changed, left, top, right, bottom)
+                repeat(3) {
+                    Snapshot.sendApplyNotifications()
+                    clock.sendFrame(++frame * 16_666_667L)
+                    child.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+                    child.layout(0, 0, width, height)
+                }
+            }
+        }
+        container.addView(child)
+        try {
+            paparazzi.snapshot(container)
+        } finally {
+            child.disposeComposition()
+            recomposer.cancel()
+            scope.cancel()
         }
     }
 

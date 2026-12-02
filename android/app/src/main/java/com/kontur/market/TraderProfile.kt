@@ -336,7 +336,9 @@ internal fun TraderProfileBody(
     val hints = remember { NbTooltipState(initialHint) }
     val scope = rememberCoroutineScope()
     val heading = remember(h?.optString("wallet")) { PageHeadingBounds() }
-    val compact = h != null && pageCapsuleShown(list, heading, 1)
+    // On restored scroll the offscreen profile card has no measured bounds yet.
+    // Its avatar and two action rows already exceed the 120 dp collapse threshold.
+    val compact = h != null && (pageCapsuleShown(list, heading, 1) || list.firstVisibleItemIndex > 1)
     var crumbs by rememberSaveable { mutableStateOf(initialCrumbs) }
     fun changeTab(next: String) {
         if (next == q.tab) return
