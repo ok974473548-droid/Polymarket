@@ -530,3 +530,11 @@ tr.swiping td { background: var(--surface, #1b1429); }
 /* 1.45.1: the slide to buy is opaque — the rows of the form passing under it (sticky in the ticket sheet) never show through */
 .slide-go { background: #221a32; }
 .ticket.sheet-open > .slide-go { background: #221a32; box-shadow: 0 -14px 18px 4px #1a1525, 0 10px 0 6px #1a1525, inset 0 0 0 1px var(--border-strong); }
+
+/* 2.0: inside the native Android app its own bottom navigation is used — the page's dock and search button hide */
+html.in-app .mobilebar, html.in-app .dock-search { display: none !important; }
+@media (max-width: 760px) {
+  html.in-app .nb-toolbar { bottom: calc(10px + env(safe-area-inset-bottom)) !important; }
+  html.in-app .toasts { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  html.in-app .footer { padding-bottom: 24px; }
+}

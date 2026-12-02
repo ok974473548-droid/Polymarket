@@ -66,7 +66,9 @@ export { failText };
 const LOCK_KEY = "nb:lock", LOCK_AFTER = 5 * 60 * 1000;
 export const lockOn = () => { try { return localStorage.getItem(LOCK_KEY) === "on"; } catch { return false; } };
 export function setLock(on) { try { localStorage.setItem(LOCK_KEY, on ? "on" : "off"); } catch { /* private mode */ } }
-export const lockNeeded = () => !!state.user && lockOn() && passkeysSupported();
+// 2.0 (native Android app): the app locks itself with the phone's own fingerprint prompt — the page inside does not
+export const inNativeApp = () => /NebulaNative\//.test(navigator.userAgent);
+export const lockNeeded = () => !!state.user && lockOn() && passkeysSupported() && !inNativeApp();
 /** First start after 1.46 on a device where the person already has keys: the lock comes on by itself (they asked for
  *  the fingerprint). A choice made in «Настройки» — on or off — is kept. */
 export async function lockFirstRun() {

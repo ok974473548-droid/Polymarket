@@ -1,6 +1,6 @@
 // Page modules load on demand. A navigation owns one mounted main element and scope.
 import { $, announce, errorBox, loadSession, onRoute, pageScope, render, route, state, toast } from "./core.js";
-import { footer, header, hotStrip, mobileBar, setupPage } from "./layout.js";
+import { footer, header, hotStrip, loginDialog, mobileBar, setupPage } from "./layout.js";
 import { lockFirstRun, lockNeeded, lockScreen, watchLock } from "./passkey.js";
 import { startMotion } from "./ui-motion.js";
 import { startShell } from "./ui-shell.js";
@@ -270,11 +270,15 @@ mobileBar();
   main.innerHTML = '<div class="sk-block tall" aria-label="Загрузка страницы"></div>';
 }
 function boot() {
+  // 2.0: inside the native Android app the app's own bottom navigation replaces the page's
+  if (/NebulaNative\//.test(navigator.userAgent)) document.documentElement.classList.add("in-app");
   loadSession({ watch: location.pathname === "/watchlist" }).then(async () => {
     // 1.46: with the fingerprint lock on, nothing of the account is drawn before the device confirms the person
     await lockFirstRun();
     if (lockNeeded()) { await lockScreen(); await loadSession({ watch: false }).catch(() => {}); }
     draw();
+    // 2.0: the native app's «Войти по отпечатку» opens the site's sign-in (with its passkey button) at /?login=1
+    if (!state.user && new URLSearchParams(location.search).has("login")) loginDialog();
   }, (e) => {
     if (state.sessionKnown) return draw();
     const main = $("#main");

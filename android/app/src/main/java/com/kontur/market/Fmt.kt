@@ -1,0 +1,45 @@
+package com.kontur.market
+
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.util.Locale
+import kotlin.math.abs
+
+/** Numbers as the site writes them: $1 234,56, +2,4 %, −$3,10. */
+object Fmt {
+    private val sym = DecimalFormatSymbols(Locale("ru")).apply { groupingSeparator = ' '; decimalSeparator = ',' }
+    private val money = DecimalFormat("#,##0.00", sym)
+    private val pct = DecimalFormat("0.0", sym)
+    private val num = DecimalFormat("#,##0.##", sym)
+    private const val MINUS = "−"
+
+    fun usd(v: Double): String = (if (v < 0) MINUS else "") + "$" + money.format(abs(v))
+    fun signedUsd(v: Double): String = (if (v > 0.004) "+" else if (v < -0.004) MINUS else "") + "$" + money.format(abs(v))
+    /** A share (0.024) as percent: +2,4 % */
+    fun signedPct(share: Double): String = (if (share > 0.0004) "+" else if (share < -0.0004) MINUS else "") + pct.format(abs(share * 100)) + " %"
+    fun pctPlain(share: Double): String = pct.format(share * 100) + " %"
+    fun cents(price: Double): String = DecimalFormat("0.#", sym).format(price * 100) + " ¢"
+    fun shares(v: Double): String = num.format(v)
+
+    /** Polymarket's default name (the address with a number, one word of 53 characters) shows as a short address. */
+    fun nameOf(name: String?, wallet: String?): String {
+        val w = wallet ?: ""
+        val short = if (w.length > 10) w.take(6) + "…" + w.takeLast(4) else w
+        val n = name?.trim().orEmpty()
+        if (n.isEmpty()) return short
+        if (n.length >= 50 && n.startsWith("0x") && !n.contains(' ')) return short
+        return n
+    }
+
+    /** «через 3 ч», «через 2 дн», «вчера» — how far a moment is from now. */
+    fun until(ts: Double): String {
+        val s = ts - System.currentTimeMillis() / 1000.0
+        if (s <= 0) return "решается"
+        val m = (s / 60).toInt()
+        return when {
+            m < 60 -> "через $m мин"
+            m < 60 * 24 -> "через ${m / 60} ч"
+            else -> "через ${m / 60 / 24} дн"
+        }
+    }
+}

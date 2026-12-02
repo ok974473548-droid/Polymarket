@@ -34,6 +34,13 @@ object Prefs {
         return s
     }
 
+    /** 2.0: the app opens only after the phone's fingerprint (or screen lock) confirms the person. */
+    fun lockOn(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("lock", false)
+
+    fun setLock(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("lock", on).apply()
+    }
+
     fun seen(ctx: Context): MutableList<String> =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(SEEN, "")!!
             .split('\n').filter { it.isNotEmpty() }.toMutableList()
