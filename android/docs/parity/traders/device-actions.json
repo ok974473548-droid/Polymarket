@@ -27,5 +27,20 @@
         "title": ""
       }
     }
+  },
+  "unverified": {
+    "reason": "Android ANR · Input dispatching timed out",
+    "rating": [
+      "rail selection",
+      "filter dismiss",
+      "favorite",
+      "row swipes",
+      "tooltip"
+    ],
+    "profile": [
+      "histogram tooltip",
+      "swipe to categories",
+      "compact trades"
+    ]
   }
 }

@@ -1,0 +1,30 @@
+{
+  "runtime": "Android AOSP API 28, emulator-5556, 412×838 px at 160 dpi",
+  "apk_sha256": "c6c172d5965bf2e2243ff3ea3cf2e28fc68fcc0cc7de1b42dcab7b1683a3c563",
+  "scenarios": {
+    "topup": {
+      "capital": [
+        500,
+        600
+      ],
+      "double_tap_posts": [
+        {
+          "id": 37,
+          "amount": 100
+        }
+      ]
+    },
+    "withdraw-header": {
+      "opened_sheet": "Вывести с виртуального счёта",
+      "close_posts": 0
+    },
+    "sheet": {
+      "dismissed_with_touch": true,
+      "transfer_writes": 0
+    },
+    "profile-retry": {
+      "profile_retry": "recovered",
+      "profile_reads": 2
+    }
+  }
+}
