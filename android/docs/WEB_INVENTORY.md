@@ -322,10 +322,10 @@
 **Механизмы интерфейса**
 
 - [x] таблица движения денег — `activityTable()` — события, чеки и задержка в `CopyParityTest`.
-- [ ] окно подтверждения — `confirmBox()` — шторки реализованы, нажатия в Compose не проверялись.
-- [ ] пустое состояние с рисунком — `emptyBox()` — есть отдельные пустые состояния, оформление не сравнивалось.
-- [x] ошибка с «Повторить» — `errorBox()` — на Android нажатие после HTTP 503 загрузило профиль вторым запросом. Встроенная ошибка чтения копий без кнопки повтора воспроизведена в Chromium. [Android](parity/copy-device-actions.json) · [Chromium](parity/copy-browser-actions.json).
-- [x] защита от двойной отправки — `guardSubmit()` — два вызова Android-обработчика мастера дают один POST, повтор после отказа отправляет прежнее тело. [JUnit](../app/src/test/java/com/kontur/market/CopyWizardInteractionTest.kt) · [Chromium](parity/copy-browser-actions.json).
+- [x] окно подтверждения — `confirmBox()` — на Android отмена удаления копии оставила список без изменений, после подтверждения ушёл один POST. [Android](parity/copy-device-actions.json) · [Chromium](parity/copy-browser-actions.json).
+- [ ] пустое состояние с рисунком — `emptyBox()` — Chromium показал «Нет копий», Android после удаления обновил список и показал пустой список профилей. Графика Android статична, на сайте две звезды движутся по орбите. [Сверка](parity/copy.md).
+- [x] ошибка с «Повторить» — `errorBox()` — на Android нажатие после HTTP 503 загрузило профиль вторым запросом. Встроенная ошибка чтения копий без кнопки повтора подтверждена на обеих платформах. [Android](parity/copy-device-actions.json) · [Chromium](parity/copy-browser-actions.json).
+- [x] защита от двойной отправки — `guardSubmit()` — два нажатия в мастере Android дали один POST. Повтор после отказа отправил то же тело и открыл профиль. [Android](parity/copy-device-actions.json) · [JUnit](../app/src/test/java/com/kontur/market/CopyWizardInteractionTest.kt) · [Chromium](parity/copy-browser-actions.json).
 - [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — на Android свайп вниз закрыл шторку перевода без POST. [Android](parity/copy-device-actions.json).
 
 **Живые элементы разметки**
@@ -341,22 +341,22 @@
 
 - [x] «Новый профиль копирования» — ветка создания и повтор после ошибки перевода в `CopyParityTest`.
 - [x] «Перевод с основного счёта» — проценты, центы и тело в `CopyParityTest`.
-- [ ] «Удалить копию?» — шторка реализована, подтверждение отдельно не прогонялось.
-- [ ] «Удалить профиль?» — шторка реализована, подтверждение отдельно не прогонялось.
+- [x] «Удалить копию?» — открыта на Android, подтверждение отправило `id:9`; реальный HTTP-обработчик сохраняет позиции. [Android](parity/copy-device-actions.json) · [HTTP](../../tests/test_copy_commands.py).
+- [x] «Удалить профиль?» — в Android отмена оставила профиль, подтверждение отправило `id:37` и открыло экран создания профиля. [Android](parity/copy-device-actions.json) · [Chromium](parity/copy-browser-actions.json).
 
 **Кнопки (подписи)**
 
 - [x] «Вывести» — на Android открывает шторку профиля, закрытие без подтверждения оставляет баланс без изменений. [Android](parity/copy-device-actions.json).
-- [ ] «Вывести на основной счёт» — общий запрос вывода с ID выбранного профиля в `CopyAccountRequestsTest`, открытие шторки отдельно не прогонялось.
-- [x] «Назад» — переходы общего обработчика Android 3 → 2 → 1 и начало на втором шаге при редактировании проверены в JUnit. [JUnit](../app/src/test/java/com/kontur/market/CopyWizardInteractionTest.kt) · [Chromium](parity/copy-browser-actions.json).
+- [x] «Вывести на основной счёт» — Android открыл шторку из настроек. Короткое касание не отправило запрос, удержание один раз вывело фактически введённые $7 из профиля 37 и обновило доступный остаток с $400 до $393. [Android](parity/copy-device-actions.json) · [HTTP](../../tests/test_copy_commands.py).
+- [x] «Назад» — Android прошёл 3 → 2 → 1 и сохранил $25. Отсутствие нижней кнопки на втором шаге редактирования проверено через общий обработчик в JUnit. [Android](parity/copy-device-actions.json) · [JUnit](../app/src/test/java/com/kontur/market/CopyWizardInteractionTest.kt) · [Chromium](parity/copy-browser-actions.json).
 - [x] «Новый профиль» — создание и повтор после отказа перевода покрыты тестом.
 - [x] «Перевести с основного» — подсчёт суммы и контракт запроса покрыты тестом.
 - [x] «Пополнить» — на Android две попытки отправить $100 породили один POST выбранного профиля, капитал вырос с $500 до $600. [Android](parity/copy-device-actions.json).
 - [x] «Свой» — ручные границы и их валидация в `CopyParityTest`.
 - [x] «Создать профиль» — вызов и тело проверены на фикстуре.
 - [x] «Сохранить» — тело изменения копии в `CopyParityTest`.
-- [ ] «Удалить» — выбор действия реализован, нажатие отдельно не прогонялось.
-- [ ] «Удалить профиль» — переход к подтверждению реализован, отдельно не прогонялся.
+- [x] «Удалить» — в карточке Android открывает подтверждение; отмена не отправляет запрос, подтверждение отправляет один POST удаления. [Android](parity/copy-device-actions.json).
+- [x] «Удалить профиль» — на Android кнопка настроек открывает подтверждение. Удаление сверено с реальным HTTP-обработчиком, который возвращает остаток и отклоняет запрос при открытых позициях. [Android](parity/copy-device-actions.json) · [HTTP](../../tests/test_copy_commands.py).
 
 **Данные с сервера**
 

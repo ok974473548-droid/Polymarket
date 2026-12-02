@@ -25,6 +25,59 @@
     "profile-retry": {
       "profile_retry": "recovered",
       "profile_reads": 2
+    },
+    "wizard": {
+      "wizard_back": [
+        3,
+        2,
+        1
+      ],
+      "amount_preserved": 25,
+      "double_tap_posts": 1,
+      "retry": "opened profile"
+    }
+  },
+  "follow_up": {
+    "apk_sha256": "67c07e7a8865cce00248df8181feb75d31e176e165677787e799724249e925ac",
+    "scenarios": {
+      "delete-copy": {
+        "cancel_writes": 0,
+        "deletion_posts": [
+          {
+            "id": 9
+          }
+        ],
+        "copied_list_refreshed": true
+      },
+      "delete-profile": {
+        "cancel_writes": 0,
+        "deletion": {
+          "id": 37
+        },
+        "empty_state": "Создайте профиль копирования"
+      },
+      "withdraw-settings": {
+        "opened_sheet": "Вывести с виртуального счёта",
+        "short_tap_posts": 0,
+        "hold_posts": [
+          {
+            "id": 37,
+            "amount": 7
+          }
+        ],
+        "available_cash": [
+          400,
+          393
+        ],
+        "requested_preset_observed": false
+      },
+      "trades-error": {
+        "trades_error": "shown inline without retry"
+      }
+    },
+    "unverified": {
+      "empty-copy-message": "Accessibility scrolling passed the expected message after the list refreshed.",
+      "withdraw-100-preset": "The amount submitted was $7. The planned $100 preset was not observed in this run."
     }
   }
 }
