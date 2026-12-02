@@ -126,6 +126,37 @@ class SiteRevealParityTest {
         assertEquals(1, navigated)
     }
 
+    @Test fun backClosesTheCopyTradeDetailsBeforeTheEarlierCard() {
+        val event = JSONArray(javaClass.getResource("/fixtures/ap_parity_events.json")!!.readText()).getJSONObject(0)
+        val id = event.getInt("id").toString()
+        var navigated = 0
+        val dispatcher = object : OnBackPressedDispatcherOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val onBackPressedDispatcher = OnBackPressedDispatcher(Runnable { navigated++ })
+        }
+        interact(dispatcher,
+            { it.tap("Карточка") },
+            { it.has("Оборот") && it.tap("Подробности") },
+            { if (!it.has("СДЕЛКА ТРЕЙДЕРА")) false else { dispatcher.onBackPressedDispatcher.onBackPressed(); true } },
+            { if (it.has("СДЕЛКА ТРЕЙДЕРА")) false else {
+                assertTrue(it.has("Оборот"))
+                assertEquals(0, navigated)
+                dispatcher.onBackPressedDispatcher.onBackPressed()
+                true
+            } },
+            { if (!it.has("Карточка")) false else { dispatcher.onBackPressedDispatcher.onBackPressed(); true } },
+            content = {
+                var open by remember { mutableStateOf(emptyList<String>()) }
+                SiteRevealRows(open) { open = open - it }
+                Column {
+                    Card("Карточка", "Оборот")
+                    TraderCopyActivityRow(event, id in open, { open = if (id in open) open - id else open + id }, {})
+                }
+            },
+        )
+        assertEquals(1, navigated)
+    }
+
     @Test fun explicitAndDisposedLayersLeaveNoEmptyBackStep() {
         val layers = SiteRevealLayers()
         val earlier = Any()

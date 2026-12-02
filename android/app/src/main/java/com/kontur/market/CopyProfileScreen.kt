@@ -2,7 +2,6 @@ package com.kontur.market
 
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -223,9 +222,7 @@ internal fun CopyProfileBody(
     }
     val profileVisible = dialog.isEmpty() && deleting == null && sale == null
     if (profileVisible && tab == "positions") drawers.BackLayers()
-    BackHandler(enabled = profileVisible && tab == "activity" && activity.isNotEmpty()) {
-        activity.removeAt(activity.lastIndex)
-    }
+    if (profileVisible && tab == "activity") SiteRevealRows(activity) { activity.remove(it) }
     PullToRefreshBox(isRefreshing = data != null && (profiles.busy || rows.busy), onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
             if (profile == null) {

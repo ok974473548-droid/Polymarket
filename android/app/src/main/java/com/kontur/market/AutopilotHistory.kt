@@ -5,7 +5,6 @@ package com.kontur.market
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
@@ -124,13 +123,6 @@ internal fun PilotBets(
         else api.arr("/api/autopilot/bets?status=$status" + if (wallet == null) "" else "&wallet=${Uri.encode(wallet)}").list()
     }
 
-    val lastOpen = expanded.lastOrNull { key ->
-        st.data.orEmpty().withIndex().any { (index, row) ->
-            historyRowKey(index, row, activity) == key && matchesHistoryReason(row, reason, activity)
-        }
-    }
-    BackHandler(lastOpen != null) { expanded = expanded - lastOpen.orEmpty() }
-
     PilotBetsBody(
         st.data, st.error, settings, activity, status, reason, expanded, exitQuotes.previews,
         onView = { copies ->
@@ -178,6 +170,8 @@ internal fun PilotBetsBody(
     val visible = remember(rows, activity, reason) {
         if (!activity) rows.orEmpty() else mergeSkipped(rows.orEmpty().filter { matchesHistoryReason(it, reason, activity) })
     }
+    val visibleRowIds = remember(visible, activity) { visible.mapIndexed { index, row -> historyRowKey(index, row, activity) }.toSet() }
+    SiteRevealRows(expanded.filter { it in visibleRowIds }, onExpand)
     val slip = when {
         settings.text("copy_mode") == "limit" -> "лимитная заявка по цене игрока, ждёт ${settings.text("limit_wait_min")} мин"
         settings.number("copy_slip") != null -> "до ${historyPrice(settings.number("copy_slip"))} и до ${historyNumber(settings.number("copy_slip_pct"))}% цены игрока"

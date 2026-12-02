@@ -78,9 +78,7 @@ internal class PortfolioPositionDrawers {
     val prices = mutableStateMapOf<String, List<Pair<Long, Double>>>()
     @Composable
     fun BackLayers() {
-        for (token in expanded) key(token) {
-            rememberSiteRevealLayer(true) { expanded.remove(token) }
-        }
+        SiteRevealRows(expanded) { expanded.remove(it) }
     }
 
     fun isOpen(token: String) = token in expanded

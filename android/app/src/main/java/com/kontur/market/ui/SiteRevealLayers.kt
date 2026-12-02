@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -56,4 +57,12 @@ internal fun rememberSiteRevealLayer(open: Boolean, onBack: () -> Unit): (Boolea
         if (stack == null) close.value() else stack.closeTop()
     }
     return track
+}
+
+/** Keeps open rows on the Back stack even when a lazy list recycles their views. */
+@Composable
+internal fun SiteRevealRows(expanded: List<String>, close: (String) -> Unit) {
+    for (id in expanded) key(id) {
+        rememberSiteRevealLayer(true) { close(id) }
+    }
 }
