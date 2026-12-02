@@ -8,6 +8,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -178,49 +180,53 @@ internal fun TraderBetSummary(rows: List<JSONObject>, open: Boolean, more: Boole
     }
 }
 
-@Composable
-internal fun TraderEntryHistogram(rows: List<JSONObject>) {
+internal data class TraderPriceBin(val index: Int, val count: Int) {
+    val band get() = "${index * 10}–${index * 10 + 10}¢"
+    val detail get() = "$band: $count"
+}
+
+internal fun traderEntryBins(rows: List<JSONObject>): List<TraderPriceBin> {
     val bins = IntArray(10)
     rows.forEach { r ->
-        r.portfolioValue("avg_price")?.let { bins[(it * 10).toInt().coerceIn(0, 9)]++ }
+        val price = r.portfolioValue("avg_price")?.takeIf { it >= 0 } ?: return@forEach
+        bins[(price * 10).toInt().coerceAtMost(9)]++
     }
-    val count = bins.sum()
+    return bins.mapIndexed(::TraderPriceBin)
+}
+
+@Composable
+internal fun TraderEntryHistogram(rows: List<JSONObject>) {
+    val bins = traderEntryBins(rows)
+    val count = bins.sumOf { it.count }
     if (count < 5) return
     val label =
         when {
-            bins.drop(7).sum() > .55 * count -> "чаще берёт фаворитов 70–99¢"
-            bins.take(3).sum() > .45 * count -> "часто ставит на аутсайдеров до 30¢"
+            bins.drop(7).sumOf { it.count } > .55 * count -> "чаще берёт фаворитов 70–99¢"
+            bins.take(3).sumOf { it.count } > .45 * count -> "часто ставит на аутсайдеров до 30¢"
             else -> "входит по разным ценам"
         }
-    var selected by remember { mutableStateOf<Int?>(null) }
+    val maximum = bins.maxOf { it.count }
     NbCard {
         Text("Цена входа · $label", color = Nb.muted, fontSize = 12.sp)
         Row(
-            Modifier.fillMaxWidth().height(54.dp),
+            Modifier.fillMaxWidth().height(56.dp),
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            bins.forEachIndexed { i, n ->
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().clickable {
-                        selected = if (selected == i) null else i
-                    },
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    Spacer(
-                        Modifier.fillMaxWidth()
-                            .fillMaxHeight(n.toFloat() / bins.max())
-                            .background(if (i >= 7) Nb.brand else Nb.brand3)
-                    )
-                }
+            bins.forEach { bin ->
+                val height = (56.dp * (bin.count.toFloat() / maximum)).coerceAtLeast(2.dp)
+                Box(Modifier.weight(1f).height(height)
+                    .siteDataTip("trader-entry-${bin.index}", bin.detail)
+                    .semantics { contentDescription = bin.band }
+                    .background(if (bin.index >= 7) PilotGold else Nb.brand.copy(alpha = .55f),
+                        RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
             }
         }
         Row {
-            Text("0¢", Modifier.weight(1f), fontSize = 11.sp)
-            Text("50¢", Modifier.weight(1f), fontSize = 11.sp)
-            Text("$1", fontSize = 11.sp)
+            Text("0¢", Modifier.weight(1f), color = Nb.muted, fontSize = 11.sp)
+            Text("50¢", Modifier.weight(1f), color = Nb.muted, fontSize = 11.sp)
+            Text("$1", color = Nb.muted, fontSize = 11.sp)
         }
-        selected?.let { Text("${it*10}–${it*10+10}¢: ${bins[it]}", fontSize = 12.sp) }
     }
 }
 

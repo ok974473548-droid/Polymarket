@@ -126,6 +126,18 @@ class TradersParityTest {
         assertEquals("Выиграно +2K · проиграно −700", traderWonLostTip(2000.0, -700.0))
     }
 
+    @Test fun entryPriceBinsUseTheirActualCounterAndIncludeTheUpperBoundInTheLastBand() {
+        val rows = listOf(.0, .22, .60, .70, .72, .75, .76, .80, 1.0, -.01, null)
+            .map { price -> JSONObject().put("avg_price", price ?: JSONObject.NULL) }
+        val bins = traderEntryBins(rows)
+        assertEquals(10, bins.size)
+        assertEquals(9, bins.sumOf { it.count })
+        assertEquals("0–10¢: 1", bins.first().detail)
+        assertEquals("70–80¢: 4", bins[7].detail)
+        assertEquals("80–90¢: 1", bins[8].detail)
+        assertEquals("90–100¢: 1", bins.last().detail)
+    }
+
     @Test fun rowFormatsServerFiguresAndDistinguishesMissingFromZero() {
         val row = JSONObject("""{"wallet":"0x123456789000000000000000000000000000beef","name":null,"kind_label":null,"stats_at":null,"networth":120000,"pnl":-452.235,"roi":null,"tags":["top10","whale"]}""")
         assertEquals("0x1234…beef", ratingName(row))

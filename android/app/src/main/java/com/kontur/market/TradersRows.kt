@@ -2,6 +2,9 @@
 
 package com.kontur.market
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,11 +41,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
@@ -209,6 +215,7 @@ internal fun NbDotRail(count: Int, width: Dp, label: String, content: @Composabl
     val pager = rememberPagerState { count }
     val scope = rememberCoroutineScope()
     val still = LocalStill.current
+    val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     fun select(index: Int) {
         val position = index.coerceIn(0, count - 1)
         scope.launch { if (still) pager.scrollToPage(position) else pager.animateScrollToPage(position) }
@@ -224,17 +231,20 @@ internal fun NbDotRail(count: Int, width: Dp, label: String, content: @Composabl
             true
         }.focusable(), pageSize = PageSize.Fixed(width), pageSpacing = 12.dp) { content(it) }
         if (count > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            RailArrow("Назад", Ic.Back) { select(pager.currentPage - 1) }
+            if (keyboard) RailArrow("Назад", Ic.Back) { select(pager.currentPage - 1) }
             repeat(count) { index ->
-                Box(Modifier.size(24.dp).clip(CircleShape).clickable(role = Role.Tab) { select(index) }.semantics {
+                val active = pager.currentPage == index
+                val dotWidth by animateDpAsState(if (active) 24.dp else 10.dp,
+                    tween(if (still) 0 else 340, easing = siteEnter), label = "rail dot")
+                Box(Modifier.width(dotWidth + 6.dp).height(28.dp).clip(CircleShape).clickable(role = Role.Tab) { select(index) }.semantics {
                     contentDescription = "$label ${index + 1}"
-                    selected = pager.currentPage == index
+                    selected = active
                 }, contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(if (pager.currentPage == index) 8.dp else 6.dp).clip(CircleShape)
-                        .background(if (pager.currentPage == index) Nb.brand else Nb.muted.copy(alpha = .55f)))
+                    Box(Modifier.width(dotWidth).height(10.dp).clip(CircleShape)
+                        .background(if (active) Nb.brand else Color(0xFF4A3A6A)))
                 }
             }
-            RailArrow("Вперёд", Ic.Next) { select(pager.currentPage + 1) }
+            if (keyboard) RailArrow("Вперёд", Ic.Next) { select(pager.currentPage + 1) }
         }
     }
 }
