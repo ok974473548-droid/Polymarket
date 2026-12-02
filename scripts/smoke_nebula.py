@@ -4,6 +4,7 @@ This never contacts Polymarket or modifies a user's actual portfolio.
 """
 
 import json
+import re
 import os
 import socket
 import subprocess
@@ -91,7 +92,12 @@ def run():
                 status, body, _ = get(url + path)
                 assert status == 200 and len(body) > 250, (path, status)
             home = get(url + "/")[1].decode()
-            assert f"nebula-workspace.css?v={VERSION}" in home
+            # 1.41: the page links one stylesheet bundle (KONTUR_CSS_BUNDLE=0 — the separate files as before)
+            assert "/static/css/bundle.css?v=" in home or f"nebula-workspace.css?v={VERSION}" in home
+            found = re.search(r'href="(/static/css/bundle\.css\?v=\w+)"', home)
+            if found:
+                status, body = get(url + found.group(1))[:2]
+                assert status == 200 and b"/* nebula-workspace.css */" in body, "bundle"
             print("SMOKE PASS: health, auth preview, transfer, account balances, pause, CSRF, routes, assets")
         finally:
             child.terminate()
