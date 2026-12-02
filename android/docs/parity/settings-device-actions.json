@@ -1,0 +1,51 @@
+{
+  "apk_sha256": "0b74966d671fd9f053962ad3ca74c8e1d06e8d704dd091c32f582e3ce24595fb",
+  "viewport": "412×838",
+  "scenarios": {
+    "reads": {
+      "read_requests": {
+        "/api/passkeys": 2,
+        "/api/admin/health": 2,
+        "/api/admin/rum": 2
+      },
+      "inline_retry_buttons": 0,
+      "recovered_after_reopen": true
+    },
+    "pref_updates": {
+      "hideMoney": {
+        "indicator": "вкл",
+        "saved": true
+      },
+      "vibration": {
+        "indicator": "выкл",
+        "saved": false
+      }
+    },
+    "service": {
+      "query": {
+        "run": "1"
+      },
+      "requests": 1,
+      "manual_result_overrode_stale_health": true
+    }
+  },
+  "follow_up": {
+    "viewport": "412×980",
+    "preferences_saved_by_toggles": {
+      "hideMoney": true,
+      "vibration": false,
+      "denseLists": true
+    },
+    "unverified": [
+      "portfolio mask after restarting with privacy enabled",
+      "tooltip mouse hover in Android"
+    ],
+    "state_restore": {
+      "size": "824×1678",
+      "density_dpi": 320,
+      "animator_override": null,
+      "removed_fixture_reverse": true,
+      "fixture_preferences": "known local server and defaults; interrupted process did not retain an exact copy"
+    }
+  }
+}

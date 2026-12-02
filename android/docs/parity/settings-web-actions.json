@@ -1,0 +1,10 @@
+{
+  "read_errors": "no retry within the panels; reopened successfully",
+  "preferences_reloaded": true,
+  "amount_blurred_and_revealed_while_pressed": true,
+  "hover_and_leave": true,
+  "manual_money_check": {
+    "run": "1",
+    "requests": 1
+  }
+}
