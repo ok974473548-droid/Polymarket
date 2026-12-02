@@ -77,6 +77,12 @@
 - Вибрация, системная клавиатура, ключ доступа и запись PNG через MediaStore на Android 10 и новее требуют отдельной проверки. [Сохранение карточки на сайте](portfolio/web-result-shared.png)
 - Оповещение после продажи и отмены на сайте видно в самом интерфейсе. Android использует системное оповещение Toast, поэтому его положение и время показа различаются. [Продажа завершена](portfolio/web-sale-completed.png) · [Заявка отменена](portfolio/web-order-cancelled.png)
 
+### Возврат из нескольких раскрытий
+
+В мобильном Chromium открыты две разные позиции основного счёта и шторка «Продать позицию». Три возврата закрыли шторку, вторую позицию и первую позицию. Маршрут остался `/portfolio`. Команда воспроизведения — `node research/ui_audit/portfolio-parity.cjs --drawer-back`; для системного Chromium используется переменная `PF_CHROMIUM_PATH`.
+
+В Compose тест `SiteRevealParityTest.backInterleavesTwoPortfolioPositionDrawersWithAnotherOpenCard` нажимает кнопки подробностей у двух строк из `positions.json`. Между позициями он открывает карточку. AndroidX Back закрывает вторую позицию, карточку и первую позицию. Первую позицию в этот момент уже убрали с экрана. Только четвёртый возврат передаётся навигации. [Тест](../../app/src/test/java/com/kontur/market/SiteRevealParityTest.kt) · [Позиции](../../app/src/main/java/com/kontur/market/PortfolioPositions.kt).
+
 ## Воспроизведение
 
 Для воспроизведения локальных снимков с установленными Node Playwright и Chromium:

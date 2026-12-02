@@ -76,14 +76,16 @@ private val portfolioLocale = Locale("ru", "RU")
 internal class PortfolioPositionDrawers {
     private val expanded = mutableStateListOf<String>()
     val prices = mutableStateMapOf<String, List<Pair<Long, Double>>>()
-    val hasOpen: Boolean get() = expanded.isNotEmpty()
+    @Composable
+    fun BackLayers() {
+        for (token in expanded) key(token) {
+            rememberSiteRevealLayer(true) { expanded.remove(token) }
+        }
+    }
 
     fun isOpen(token: String) = token in expanded
     fun toggle(token: String) {
         if (!expanded.remove(token)) expanded.add(token)
-    }
-    fun closeLast() {
-        if (expanded.isNotEmpty()) expanded.removeAt(expanded.lastIndex)
     }
 }
 

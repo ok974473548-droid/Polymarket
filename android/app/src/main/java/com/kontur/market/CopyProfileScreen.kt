@@ -221,9 +221,10 @@ internal fun CopyProfileBody(
             }
         }
     }
-    BackHandler(enabled = dialog.isEmpty() && deleting == null && sale == null &&
-        ((tab == "positions" && drawers.hasOpen) || (tab == "activity" && activity.isNotEmpty()))) {
-        if (tab == "positions") drawers.closeLast() else if (activity.isNotEmpty()) activity.removeAt(activity.lastIndex)
+    val profileVisible = dialog.isEmpty() && deleting == null && sale == null
+    if (profileVisible && tab == "positions") drawers.BackLayers()
+    BackHandler(enabled = profileVisible && tab == "activity" && activity.isNotEmpty()) {
+        activity.removeAt(activity.lastIndex)
     }
     PullToRefreshBox(isRefreshing = data != null && (profiles.busy || rows.busy), onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {

@@ -131,6 +131,30 @@ async function main() {
       await page.goto(base + "/portfolio" + query, { waitUntil: "domcontentloaded" });
       await show(ready);
     };
+    if (process.argv.includes("--drawer-back")) {
+      await fresh({ ready: "#p-table [data-drawer]" });
+      const [first, second] = mainPositions.map((position) => `[data-drawer="${position.token}"]`);
+      const opened = (button) => page.locator(button).getAttribute("aria-expanded");
+      const back = () => page.evaluate(() => history.back());
+      await click(first);
+      await click(second);
+      assert.equal(await opened(first), "true");
+      assert.equal(await opened(second), "true");
+      await click(`[data-sell="${mainPositions[1].token}"]`);
+      await show("dialog[open]");
+      await back();
+      await page.locator("dialog[open]").waitFor({ state: "hidden" });
+      assert.equal(await opened(second), "true");
+      await back();
+      await show(second + '[aria-expanded="false"]');
+      assert.equal(await opened(first), "true");
+      await back();
+      await show(first + '[aria-expanded="false"]');
+      assert.equal(new URL(page.url()).pathname, "/portfolio");
+      assert.deepEqual(errors, []);
+      console.log("Portfolio Back closed the sale sheet, second position, then first position.");
+      return;
+    }
     const scrollTo = async (selector, top = 105) => {
       await show(selector);
       await css(selector).evaluate((node, y) => window.scrollTo({ top: node.getBoundingClientRect().top + scrollY - y, behavior: "instant" }), top);

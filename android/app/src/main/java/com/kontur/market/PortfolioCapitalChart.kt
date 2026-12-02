@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -60,12 +59,15 @@ internal fun PortfolioCapitalChart(
     selectedPoint: Int? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(initiallyExplained) }
-    BackHandler(expanded) { expanded = false }
+    val trackExplanation = rememberSiteRevealLayer(expanded) { expanded = false }
     NbCard {
         Column(Modifier.padding(7.dp).animateContentSize()) {
             val profit = account.optDouble("profit")
             Text("Финансовый результат · $accountLabel", color = Nb.muted, fontSize = 11.5.sp, letterSpacing = 0.sp)
-            Box(Modifier.clickable(role = Role.Button, onClickLabel = "Как считается") { expanded = !expanded }.padding(vertical = 3.dp)) {
+            Box(Modifier.clickable(role = Role.Button, onClickLabel = "Как считается") {
+                expanded = !expanded
+                trackExplanation(expanded)
+            }.padding(vertical = 3.dp)) {
                 RollText(portfolioSigned(profit), Nb.sign(profit), Big.copy(fontSize = 29.sp), rollIn = true)
             }
             if (expanded) PortfolioHowBox(profitExplanation)
@@ -119,7 +121,7 @@ internal fun MoneyHistoryPlot(
     val top = ceil((high + span * .08) / step) * step
     val count = ((top - bottom) / step).roundToInt()
     val selected = cursor?.coerceIn(points.indices)
-    BackHandler(selected != null) { cursor = null }
+    rememberSiteRevealLayer(selected != null) { cursor = null }
     BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
         val chartWidth = maxWidth - 49.dp
         val plotWidth = (chartWidth - 31.dp).coerceAtLeast(1.dp)

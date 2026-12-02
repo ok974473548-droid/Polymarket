@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -81,6 +82,50 @@ class SiteRevealParityTest {
         assertEquals(1, navigated)
     }
 
+    @Test fun backInterleavesTwoPortfolioPositionDrawersWithAnotherOpenCard() {
+        val positions = JSONArray(javaClass.getResource("/fixtures/positions.json")!!.readText())
+        val drawers = PortfolioPositionDrawers()
+        val first = positions.getJSONObject(0).getString("token")
+        val second = positions.getJSONObject(1).getString("token")
+        var row by mutableStateOf(0)
+        var navigated = 0
+        val dispatcher = object : OnBackPressedDispatcherOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val onBackPressedDispatcher = OnBackPressedDispatcher(Runnable { navigated++ })
+        }
+        interact(dispatcher,
+            { it.tap("Подробнее о позиции") },
+            { drawers.isOpen(first) && it.tap("Карточка") },
+            { if (!it.has("Оборот")) false else { row = 1; true } },
+            { it.tap("Подробнее о позиции") },
+            { if (!drawers.isOpen(second)) false else { dispatcher.onBackPressedDispatcher.onBackPressed(); true } },
+            { if (drawers.isOpen(second)) false else {
+                assertTrue(drawers.isOpen(first))
+                assertTrue(it.has("Оборот"))
+                dispatcher.onBackPressedDispatcher.onBackPressed()
+                true
+            } },
+            { if (!it.has("Карточка")) false else {
+                assertTrue(drawers.isOpen(first))
+                dispatcher.onBackPressedDispatcher.onBackPressed()
+                true
+            } },
+            { if (drawers.isOpen(first)) false else {
+                assertEquals(0, navigated)
+                dispatcher.onBackPressedDispatcher.onBackPressed()
+                true
+            } },
+            content = {
+                drawers.BackLayers()
+                Column {
+                    Card("Карточка", "Оборот")
+                    PortfolioOpenPosition(positions.getJSONObject(row), null, {}, 100.0, 0, drawers, {}, {}, null)
+                }
+            },
+        )
+        assertEquals(1, navigated)
+    }
+
     @Test fun explicitAndDisposedLayersLeaveNoEmptyBackStep() {
         val layers = SiteRevealLayers()
         val earlier = Any()
@@ -123,7 +168,10 @@ class SiteRevealParityTest {
         }
     }
 
-    private fun interact(dispatcher: OnBackPressedDispatcherOwner, vararg steps: (Labels) -> Boolean) {
+    private fun interact(
+        dispatcher: OnBackPressedDispatcherOwner, vararg steps: (Labels) -> Boolean,
+        content: @Composable () -> Unit = { Layers() },
+    ) {
         val clock = BroadcastFrameClock()
         val runtime = CoroutineScope(Dispatchers.Unconfined + clock)
         val recomposer = Recomposer(runtime.coroutineContext)
@@ -136,7 +184,7 @@ class SiteRevealParityTest {
                 SideEffect { root = owner }
                 CompositionLocalProvider(LocalStill provides true, LocalLifecycleOwner provides dispatcher,
                     LocalOnBackPressedDispatcherOwner provides dispatcher) {
-                    NebulaTheme { SiteRevealHost { Layers() } }
+                    NebulaTheme { SiteRevealHost(content) }
                 }
             }
         }
@@ -171,7 +219,8 @@ class SiteRevealParityTest {
         fun text() = nodes.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
         fun has(label: String) = label in text()
         fun tap(label: String) = nodes.firstNotNullOfOrNull { node ->
-            if (node.config.getOrNull(SemanticsProperties.Text).orEmpty().none { it.text == label }) null
+            if (node.config.getOrNull(SemanticsProperties.Text).orEmpty().none { it.text == label } &&
+                label !in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()) null
             else node.config.getOrNull(SemanticsActions.OnClick)?.action
         }?.invoke() == true
     }

@@ -1,7 +1,6 @@
 package com.kontur.market
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -158,7 +157,7 @@ internal fun PortfolioAccountBody(
     var previewQuery by rememberSaveable { mutableStateOf("") }
     var previewSort by rememberSaveable { mutableStateOf("value") }
     val positionDrawers = remember(accountId) { PortfolioPositionDrawers() }
-    BackHandler(section == "positions" && sub == "open" && positionDrawers.hasOpen) { positionDrawers.closeLast() }
+    if (section == "positions" && sub == "open") positionDrawers.BackLayers()
     val density = LocalDensity.current.density
     val onHeader by rememberUpdatedState(extras.onHeaderAmount)
     val capital = account?.portfolioValue("total")?.let { portfolioMoney(it) }
