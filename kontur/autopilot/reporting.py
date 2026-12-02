@@ -68,6 +68,13 @@ def result_since(db, uid, since, now=None):
     return round(series[-1][1] - _value_at(series, since)[1], 2)
 
 
+def period_base(start, moves):
+    """What a period's percent is taken of: equity at the period's start plus the money put in during it.
+    1.42: before, only the equity at the start — a $1 000 account topped up by $56 000 within the week showed
+    +683% for the week instead of +12%. Withdrawals do not shrink the base (the money was at work until it left)."""
+    return start[2] + sum(amount for at, amount in moves if at > start[0] and amount > 0)
+
+
 def _value_at(series, t):
     """Result and equity at time t: the last point not after t (the first point when t is before the history)."""
     best = series[0]
@@ -114,12 +121,14 @@ def summary(db, uid, now=None):
     closed = [b for b in copies if b["status"] == "closed" and abs(b["pnl"] or 0) > 0.002 * max(b["cost"], 1)]
     net_in = db.execute(f"""SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account_id=? AND kind IN ({",".join("?" * len(TRANSFER_KINDS))})""",
                         (aid, *TRANSFER_KINDS)).fetchone()[0]
+    moves = db.execute(f"""SELECT at, amount FROM ledger WHERE account_id=? AND kind IN ({",".join("?" * len(TRANSFER_KINDS))})""",
+                       (aid, *TRANSFER_KINDS)).fetchall()
     periods = {}
     for key, days in SUMMARY_PERIODS:
         since = now - days * _config.DAY if days else 0
         start = _value_at(series, since) if days else (series[0][0], 0.0, net_in)
         total = profit - start[1]
-        base = start[2] if days else net_in
+        base = period_base(start, moves) if days else net_in
         c = [b for b in closed if (b["closed"] or 0) >= since]
         wins = sum(1 for b in c if b["pnl"] > 0)
         periods[key] = {"total": total, "pct": total / base if base and base > 0 else None,

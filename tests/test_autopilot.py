@@ -448,6 +448,16 @@ class AutopilotTests(Base):
         self.assertIn("loss", early)
         self.assertEqual([m["t"] for m in after["marks"]], sorted(m["t"] for m in after["marks"]))
 
+    def test_period_percent_counts_money_put_in_during_the_period(self):
+        """1.42: было → стало. $1 000 at the start of the week, +$56 000 put in during it, +$6 800 result:
+        было 6 800 / 1 000 = +680%, стало 6 800 / 57 000 ≈ +11,9%. A withdrawal does not shrink the base."""
+        from kontur.autopilot import reporting
+        start = (self.now - 7 * DAY, 0.0, 1000.0)
+        moves = [(self.now - 8 * DAY, 1000.0), (self.now - 3 * DAY, 56000.0), (self.now - DAY, -500.0)]
+        self.assertAlmostEqual(6800 / start[2], 6.8)                     # было
+        self.assertAlmostEqual(6800 / reporting.period_base(start, moves), 6800 / 57000)   # стало
+        self.assertEqual(reporting.period_base(start, []), 1000.0)      # nothing put in: the same as before
+
     def test_disable_pauses_account(self):
         autopilot.enable(self.db, self.uid, False)
         self.assertEqual(self.db.execute("SELECT paused FROM accounts WHERE id=?", (self.aid,)).fetchone()[0], 1)
