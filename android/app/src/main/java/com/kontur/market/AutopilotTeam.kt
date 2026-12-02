@@ -184,13 +184,12 @@ internal class TeamSubmission {
         if (sending) return false
         sending = true
         try {
-            val body = JSONObject().apply { if (wallet.isNotBlank()) put("wallet", wallet) }
-            val path = when (action) {
-                "review" -> "/api/autopilot/review"
-                "risk" -> "/api/autopilot/risk/reset"
-                else -> "/api/autopilot/action".also { body.put("action", action) }
+            val result = when (action) {
+                "review" -> postPilotReview(api::post)
+                "risk" -> postPilotRiskReset(wallet.takeIf(String::isNotBlank), api::post)
+                else -> postPilotPlayerAction(wallet, action, api::post)
             }
-            done(api.post(path, body) as? JSONObject)
+            done(result)
             return true
         } finally {
             sending = false

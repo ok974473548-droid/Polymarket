@@ -90,7 +90,7 @@ internal fun PilotPlayer(
         busy = true
         scope.launch {
             try {
-                val result = api.post("/api/autopilot/action", JSONObject().put("wallet", wallet).put("action", action)) as? JSONObject
+                val result = postPilotPlayerAction(wallet, action, api::post)
                 val message = when {
                     action == "bench" -> "Игрок на скамейке"
                     result?.optJSONObject("card")?.optString("state") == "active" -> "Игрок вернулся в состав"

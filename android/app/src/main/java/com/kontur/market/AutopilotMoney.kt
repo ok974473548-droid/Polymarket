@@ -114,8 +114,7 @@ internal fun PilotEnableSheet(
         error = null
         scope.launch {
             try {
-                api.post("/api/autopilot/settings", JSONObject().put("active_count", count.toInt()))
-                api.post("/api/autopilot/enable", JSONObject().put("on", true).put("budget", amount))
+                enablePilotWithBudget(count.toInt(), amount, api::post)
                 Toast.makeText(ctx, "Автопилот включён. Идёт поиск игроков", Toast.LENGTH_SHORT).show()
                 onDone()
                 close()
@@ -176,20 +175,15 @@ internal fun PilotMoneySheet(
     var busy by remember { mutableStateOf(false) }
     val amount = amountText.pilotDecimal()
     val withdraw = mode == "out"
-    val enabled = !busy && amount != null && amount >= .01
     fun send() {
-        if (!enabled || busy || amount == null) return
+        val value = amount?.takeIf { it >= .01 } ?: return
+        if (busy) return
         busy = true
         error = null
         scope.launch {
             try {
-                val path = when {
-                    withdraw -> "/api/account/withdraw"
-                    newMoney -> "/api/account/deposit"
-                    else -> "/api/account/transfer"
-                }
-                api.post(path, JSONObject().put("id", account.optInt("id")).put("amount", amount))
-                val result = if (withdraw) "Выведено на основной счёт: ${Fmt.usd(amount)}" else "Автопилот пополнен на ${Fmt.usd(amount)}"
+                movePilotMoney(account.optInt("id"), value, withdraw, newMoney, api::post)
+                val result = if (withdraw) "Выведено на основной счёт: ${Fmt.usd(value)}" else "Автопилот пополнен на ${Fmt.usd(value)}"
                 Toast.makeText(ctx, result, Toast.LENGTH_SHORT).show()
                 onDone()
                 close()
