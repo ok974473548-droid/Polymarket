@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -160,12 +161,9 @@ internal fun EventHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         watch?.let {
-            PilotButton(
-                if (it.on) "В избранном" else "Избранное",
-                Modifier.weight(1f),
-                glyph = "☆",
-                onClick = it.toggle,
-            )
+            val shape = CircleShape
+            MarketStar(it, modifier = Modifier.weight(1f).height(36.dp)
+                .background(Nb.cardTop, shape).border(1.dp, Nb.line, shape))
         }
         PilotButton("Polymarket", Modifier.weight(1f), glyph = "↗") {
             uri.openUri("https://polymarket.com/event/" + Uri.encode(e.optString("slug")))

@@ -8,6 +8,7 @@ const root = resolve(__dirname, "../..");
 const out = join(root, "android/docs/parity/event");
 const fixture = async name => JSON.parse(await readFile(join(root, "android/app/src/test/resources/fixtures", name + ".json"), "utf8"));
 async function run() {
+  const interactions = process.argv.includes("--interactions");
   const [event, data, lines, accounts, quote, limit, book, roundEvent, roundData] = await Promise.all(
     ["event", "event_parity", "lines", "accounts", "quote", "quote_limit", "book","round_event","round"].map(fixture));
   const version = (await readFile(join(root, "kontur/__init__.py"), "utf8")).match(/^VERSION\s*=\s*"([^"]+)"/m)[1];
@@ -31,8 +32,12 @@ async function run() {
     await ctx.addInitScript(() => { window.EventSource = class extends EventTarget { close() {} }; });
     const page = await ctx.newPage();
     page.setDefaultTimeout(7000);
-    await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+    const now = new Date("2026-12-02T12:00:00Z");
+    if (interactions) await page.clock.install({time:now});
+    else await page.clock.setFixedTime(now);
     let mode = "", lastQuote, comparisons = 0;
+    let starred = false;
+    const stars = [];
     function currentEvent() {
       if (mode === "round") return roundEvent;
       if (mode === "hints") {
@@ -79,6 +84,14 @@ async function run() {
           lastQuote=route.request().postDataJSON();
           return reply(lastQuote.type==="limit"?limit:quote);
         case "/api/book": return reply(book);
+        case "/api/watchlist": {
+          if (route.request().method() === "POST") {
+            stars.push(route.request().postDataJSON());
+            starred = !starred;
+            return reply({on:starred});
+          }
+          return reply(starred ? [{kind:"event", key:event.slug, label:event.title, image:event.image}] : []);
+        }
         case "/api/notifications": return reply({rows:[],unread:0});
         default: if(route.request().method()!=="GET") throw Error(url.pathname); return reply([]);
       }
@@ -88,6 +101,128 @@ async function run() {
       await page.goto(base+"/event/"+currentEvent().slug+query,{waitUntil:"domcontentloaded"});
       await page.locator(state==="loading"?"#ev-main .sk-block":state==="error"?"#ev-main .error-box":".ev-head").waitFor();
     };
+    if (interactions) {
+      const cdp = await ctx.newCDPSession(page);
+      const touch = (type, point) => cdp.send("Input.dispatchTouchEvent", {type, touchPoints:point ? [point] : []});
+      const middle = el => el.evaluate(node => {
+        node.scrollIntoView({block:"center", inline:"nearest", behavior:"instant"});
+        const {x,y,width,height} = node.getBoundingClientRect();
+        return {x:x+width/2,y:y+height/2};
+      });
+      const drag = async (from, to, release = true) => {
+        await touch("touchStart", from);
+        for (let step=1; step<=6; step++) await touch("touchMove", {x:from.x+(to.x-from.x)*step/6,y:from.y+(to.y-from.y)*step/6});
+        if (release) await touch("touchEnd");
+      };
+
+      await fresh();
+      const star = page.locator(".ev-head [data-star]");
+      await star.click();
+      await page.waitForFunction(() => document.querySelector(".ev-head [data-star]").getAttribute("aria-pressed") === "true");
+      await star.click();
+      await page.getByRole("button", {name:"Вернуть", exact:true}).click();
+      await page.waitForFunction(() => document.querySelector(".ev-head [data-star]").getAttribute("aria-pressed") === "true");
+      assert.equal(stars.length, 3);
+      assert(stars.every(payload => payload.kind === "event" && payload.key === event.slug));
+
+      await fresh("?w=1h");
+      const periods = page.locator("[data-scrub]").first();
+      const from = await middle(periods.getByText("1Ч", {exact:true}));
+      const to = await middle(periods.getByText("ВСЕ", {exact:true}));
+      await drag(from, to, false);
+      assert.equal(new URL(page.url()).searchParams.get("w"), "1h");
+      await periods.locator(".scrub-over").filter({hasText:/^ВСЕ$/}).waitFor();
+      await touch("touchEnd");
+      await page.waitForURL(url => !url.searchParams.has("w"));
+      await periods.locator(".cur").filter({hasText:/^ВСЕ$/}).waitFor();
+      await fresh("?w=1h");
+      const cancelFrom = await middle(periods.getByText("1Ч", {exact:true}));
+      const cancelTo = await middle(periods.getByText("ВСЕ", {exact:true}));
+      await touch("touchStart", cancelFrom);
+      await touch("touchCancel");
+      assert.equal(new URL(page.url()).searchParams.get("w"), "1h");
+      await drag(cancelFrom, cancelTo, false);
+      await periods.locator(".scrub-over").filter({hasText:/^ВСЕ$/}).waitFor();
+      await touch("touchCancel");
+      await page.waitForURL(url => !url.searchParams.has("w"));
+
+      const strip = page.locator("nav[data-swipe-tabs]");
+      const startTab = await middle(strip.getByText("Сделки", {exact:true}));
+      await drag(startTab, {x:25,y:startTab.y});
+      assert.equal(new URL(page.url()).searchParams.get("tab"), null);
+      const pane = await middle(page.locator(".rules-card h2"));
+      const startPane = {x:280,y:pane.y};
+      assert(await page.evaluate(({x,y}) => !!document.elementFromPoint(x,y)?.closest("[data-swipe-pane]"), startPane));
+      await drag(startPane, {x:47,y:pane.y}, false);
+      await page.locator("#ev-tab.swiping").waitFor();
+      await touch("touchEnd");
+      await page.waitForURL(url => url.searchParams.get("tab") === "holders");
+
+      await fresh();
+      await page.locator('[data-pick="'+event.contracts[0].condition+'"][data-o="0"]').first().click();
+      const ticket = page.locator(".sheet-open");
+      const amount = ticket.locator("#tk-amount");
+      await amount.fill("0");
+      await amount.evaluate(node => node.blur());
+      const plus = ticket.locator('[data-amt="1"]');
+      await plus.hover();
+      await page.evaluate(() => {
+        window.ticketTicks = [];
+        document.addEventListener("nebula:haptic", event => window.ticketTicks.push(event.detail));
+        document.addEventListener("pointerdown", event => {
+          window.ticketPress = event.target.closest('[data-amt="1"]')?.dataset.amt;
+        }, {once:true, capture:true});
+      });
+      const pause = await page.evaluate(() => Date.now() + 250);
+      await page.clock.pauseAt(new Date(pause));
+      await plus.hover();
+      await page.mouse.down();
+      assert.equal(await page.evaluate(() => window.ticketPress), "1", "pointerdown reaches the repeat button");
+      let elapsed = 0;
+      for (const [at, value] of [[379,"0"],[390,"1"],[1580,"8"],[1750,"13"],[2960,"68"],[3070,"93"]]) {
+        await page.clock.runFor(at - elapsed);
+        elapsed = at;
+        assert.equal(await amount.inputValue(), value, "total at " + at + " ms");
+      }
+      await plus.dispatchEvent("pointercancel", {pointerType:"touch", button:0, pointerId:1, bubbles:true});
+      await page.clock.runFor(510);
+      assert.equal(await amount.inputValue(), "93");
+      assert.deepEqual(await page.evaluate(() => ticketTicks), [[5],[5],[5],[5]]);
+      assert.equal(lastQuote.amount, 93);
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      await page.clock.resume();
+      console.log("PASS event favorite/undo, scrub release and cancel, strip and pane swipes, ticket 380/1570/1740/2950/3060 ms, cancel and haptics");
+      return;
+    }
+    if (process.argv.includes("--head-figure")) {
+      await fresh("", "single");
+      const figure = page.locator(".lv-single [data-head-figure] .roll");
+      const capsule = page.locator(".ch-fig");
+      const plot = page.locator("#plot .pc-svg");
+      await plot.waitFor();
+      await page.evaluate(() => {
+        const title = document.querySelector("#main h1").getBoundingClientRect();
+        const top = document.querySelector("#top").getBoundingClientRect();
+        window.scrollTo({top:Math.max(130, window.scrollY + title.bottom - top.bottom + 30), behavior:"instant"});
+      });
+      await capsule.waitFor();
+      const current = await figure.getAttribute("aria-label");
+      assert.equal(await capsule.textContent(), current);
+      await plot.hover({position:{x:12,y:120}});
+      await page.waitForFunction(value => document.querySelector(".lv-single .roll").getAttribute("aria-label") !== value, current);
+      const hovered = await figure.getAttribute("aria-label");
+      const stationary = await capsule.textContent();
+      assert.equal(stationary, current);
+      await page.evaluate(() => window.scrollBy({top:2, behavior:"instant"}));
+      await page.waitForFunction(value => document.querySelector(".ch-fig").textContent === value, hovered);
+      await page.mouse.move(5, 80);
+      await page.waitForFunction(value => document.querySelector(".lv-single .roll").getAttribute("aria-label") === value, current);
+      await page.evaluate(() => window.scrollBy({top:2, behavior:"instant"}));
+      await page.waitForFunction(value => document.querySelector(".ch-fig").textContent === value, current);
+      console.log(`PASS event compact figure: current ${current}, hover ${hovered}, stationary capsule ${stationary}`);
+      return;
+    }
     if (process.argv.includes("--tooltips")) {
       await fresh("", "hints");
       const thin = page.locator(".ev-head .thin-badge");

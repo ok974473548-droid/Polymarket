@@ -7,8 +7,9 @@ import android.net.Uri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +52,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -131,8 +140,9 @@ fun EventScreen(
     val symbol = view?.takeIf { it.optString("kind") == "round" }?.optString("symbol").orEmpty()
     val stream = if (e?.optBoolean("closed") == false) eventStreamPath(tokens, symbol, slug) else null
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(api, stream, lifecycle) {
-        if (stream == null) return@LaunchedEffect
+    val still = LocalStill.current
+    LaunchedEffect(api, stream, lifecycle, still) {
+        if (stream == null || still) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             liveFeed(api, stream).collect { msg ->
                 if (msg.kind == "price") {
@@ -260,16 +270,6 @@ fun EventScreen(
                 )
             }
         }
-    val watch =
-        if (guest) Watch(false, login)
-        else
-            rememberWatch(
-                api,
-                "event",
-                slug,
-                e?.optString("title").orEmpty(),
-                e?.optString("image").orEmpty(),
-            )
     val shown =
         history.data
             ?.mapIndexedNotNull { i, line ->
@@ -295,102 +295,115 @@ fun EventScreen(
     val page = rememberLazyListState()
     val compact by remember { derivedStateOf { page.firstVisibleItemIndex >= 2 } }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize()) {
-        val title = e?.optString("title")?.takeIf { compact }
-        val figure =
-            if (view?.optString("kind") == "single")
-                specs.firstOrNull()?.portfolioValue("price")?.let(::eventPercent)
-            else null
-        EventTop(
-            username,
-            title,
-            figure,
-            { open("/") },
-            { open("/search") },
-            { open("/notify") },
-            menu,
-        ) {
-            scope.launch { page.animateScrollToItem(0) }
-        }
-        var sheet by rememberSaveable(route) { mutableStateOf(false) }
-        val selected =
-            live?.let {
-                eventTicket(
-                    it,
-                    uri.getQueryParameter("contract"),
-                    uri.getQueryParameter("outcome")?.toIntOrNull() ?: 0,
+    var cursorPrice by remember(slug, tab, window, start, end) { mutableStateOf<Double?>(null) }
+    val singleChart = tab == "chart" && view?.optString("kind") == "single"
+    val chartPrice = if (singleChart) cursorPrice ?: specs.firstOrNull()?.let { first ->
+        quotes[first.optString("token")] ?: first.portfolioValue("price")
+    } else null
+    val latestChartPrice by rememberUpdatedState(chartPrice)
+    var compactPrice by remember(slug) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(page, slug, singleChart) {
+        snapshotFlow {
+            Triple(page.firstVisibleItemIndex, page.firstVisibleItemScrollOffset, page.layoutInfo.viewportSize)
+        }.collect { compactPrice = latestChartPrice }
+    }
+    MarketCardHost(api, guest, onSignedOut) {
+        val watch = marketWatch("event", slug, e?.optString("title").orEmpty(), e?.optString("image").orEmpty(), login)
+        Column(Modifier.fillMaxSize()) {
+            val title = e?.optString("title")?.takeIf { compact }
+            EventTop(
+                username,
+                title,
+                compactPrice?.takeIf { singleChart }?.let(::eventPercent),
+                { open("/") },
+                { open("/search") },
+                { open("/notify") },
+                menu,
+            ) {
+                scope.launch { page.animateScrollToItem(0) }
+            }
+            var sheet by rememberSaveable(route) { mutableStateOf(false) }
+            val selected =
+                live?.let {
+                    eventTicket(
+                        it,
+                        uri.getQueryParameter("contract"),
+                        uri.getQueryParameter("outcome")?.toIntOrNull() ?: 0,
+                    )
+                }
+            val content:
+                @Composable
+                (@Composable (Boolean) -> Unit, (JSONObject, Int) -> Unit) -> Unit =
+                { form, select ->
+                    val pick: (JSONObject, JSONObject, Int) -> Unit = { _, contract, index ->
+                        select(contract, index)
+                        sheet = true
+                    }
+                    EventBody(
+                        live,
+                        ev.error,
+                        ev::refresh,
+                        shown,
+                        window,
+                        {
+                            window = it
+                            start = ""
+                            end = ""
+                        },
+                        pick,
+                        watch,
+                        tab = tab,
+                        list = page,
+                        setTab = { tab = it },
+                        route = uri,
+                        open = open,
+                        allLines = all,
+                        setAll = { all = it },
+                        hidden = hidden,
+                        toggleLine = { if (!hidden.remove(it)) hidden.add(it) },
+                        range = start to end,
+                        setRange = { a, b ->
+                            start = a
+                            end = b
+                            window = "max"
+                        },
+                        holdPeriod = { compare = it },
+                        round = {
+                            if (e != null) RoundScreen(api, e, onSignedOut, pick, open, embedded = true, updates = roundUpdates)
+                        },
+                        inlineTicket = { if (!sheet) form(false) else Spacer(Modifier.height(540.dp)) },
+                        news = { if (e != null) EventNews(api, e, onSignedOut) },
+                        chartPrice = chartPrice,
+                        onChartCursor = if (singleChart) ({ cursorPrice = it }) else null,
+                    ) {
+                        if (e != null)
+                            when (tab) {
+                                "holders" ->
+                                    EventHolders(
+                                        api,
+                                        e,
+                                        uri.getQueryParameter("contract"),
+                                        if (uri.getQueryParameter("side") == "1") 1 else 0,
+                                        onSignedOut,
+                                        open,
+                                    )
+                                "trades" -> EventTrades(api, e, uri, onSignedOut, open)
+                            }
+                    }
+                    if (sheet) form(true)
+                }
+            if (selected == null) content({}, { _, _ -> })
+            else
+                TicketSheet(
+                    api,
+                    selected,
+                    { sheet = false },
+                    onSignedOut,
+                    guest = guest,
+                    login = login,
+                    layout = content,
                 )
-            }
-        val content:
-            @Composable
-            (@Composable (Boolean) -> Unit, (JSONObject, Int) -> Unit) -> Unit =
-            { form, select ->
-                val pick: (JSONObject, JSONObject, Int) -> Unit = { _, contract, index ->
-                    select(contract, index)
-                    sheet = true
-                }
-                EventBody(
-                    live,
-                    ev.error,
-                    ev::refresh,
-                    shown,
-                    window,
-                    {
-                        window = it
-                        start = ""
-                        end = ""
-                    },
-                    pick,
-                    watch,
-                    tab = tab,
-                    list = page,
-                    setTab = { tab = it },
-                    route = uri,
-                    open = open,
-                    allLines = all,
-                    setAll = { all = it },
-                    hidden = hidden,
-                    toggleLine = { if (!hidden.remove(it)) hidden.add(it) },
-                    range = start to end,
-                    setRange = { a, b ->
-                        start = a
-                        end = b
-                        window = "max"
-                    },
-                    holdPeriod = { compare = it },
-                    round = {
-                        if (e != null) RoundScreen(api, e, onSignedOut, pick, open, embedded = true, updates = roundUpdates)
-                    },
-                    inlineTicket = { if (!sheet) form(false) else Spacer(Modifier.height(540.dp)) },
-                    news = { if (e != null) EventNews(api, e, onSignedOut) },
-                ) {
-                    if (e != null)
-                        when (tab) {
-                            "holders" ->
-                                EventHolders(
-                                    api,
-                                    e,
-                                    uri.getQueryParameter("contract"),
-                                    if (uri.getQueryParameter("side") == "1") 1 else 0,
-                                    onSignedOut,
-                                    open,
-                                )
-                            "trades" -> EventTrades(api, e, uri, onSignedOut, open)
-                        }
-                }
-                if (sheet) form(true)
-            }
-        if (selected == null) content({}, { _, _ -> })
-        else
-            TicketSheet(
-                api,
-                selected,
-                { sheet = false },
-                onSignedOut,
-                guest = guest,
-                login = login,
-                layout = content,
-            )
+        }
     }
 }
 
@@ -399,6 +412,11 @@ internal fun points(a: JSONArray?): List<Pair<Long, Double>> =
         .mapNotNull { a!!.optJSONArray(it) }
         .filter { it.length() >= 2 }
         .map { it.optLong(0) to it.optDouble(1) }
+
+private class EventPanePosition {
+    var top = 0f
+    var tabsBottom = Float.POSITIVE_INFINITY
+}
 
 /** The event page drawn from data — also used by the screenshot tests. */
 @Composable
@@ -428,6 +446,8 @@ internal fun EventBody(
     initialRange: Boolean = false,
     inlineTicket: (@Composable (TicketFor) -> Unit)? = null,
     news: @Composable () -> Unit = {},
+    chartPrice: Double? = null,
+    onChartCursor: ((Double?) -> Unit)? = null,
     details: @Composable () -> Unit = {},
 ) {
     val slug = e?.optString("slug")
@@ -461,21 +481,44 @@ internal fun EventBody(
             "trades" to "Сделки",
         )
     val changeTab by rememberUpdatedState(setTab)
+    val eventPhone = LocalConfiguration.current.screenWidthDp <= 760
+    val pane = remember { EventPanePosition() }
     val swipe =
-        Modifier.pointerInput(tab) {
-            var delta = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { delta = 0f },
-                onDragEnd = {
-                    if (kotlin.math.abs(delta) >= 60.dp.toPx()) {
-                        val index = tabs.indexOfFirst { it.first == tab } + if (delta < 0) 1 else -1
-                        tabs.getOrNull(index)?.let { changeTab(it.first) }
+        if (!eventPhone) Modifier else Modifier.onGloballyPositioned { pane.top = it.positionInRoot().y }
+            .pointerInput(tab, list) {
+                val index = tabs.indexOfFirst { it.first == tab }
+                val slop = 10.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    // The tab strip can scroll and handle taps. Only the pane begins a page swipe.
+                    if (down.type != PointerType.Touch ||
+                        list.firstVisibleItemIndex <= 2 && pane.top + down.position.y < pane.tabsBottom
+                    ) return@awaitEachGesture
+                    var dragging = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.singleOrNull()?.takeIf { it.id == down.id && !it.isConsumed }
+                            ?: break
+                        val dx = change.position.x - down.position.x
+                        val dy = change.position.y - down.position.y
+                        if (!change.pressed) {
+                            if (dragging) {
+                                val elapsed = change.uptimeMillis - down.uptimeMillis
+                                siteTabDragTarget(index, tabs.size, dx.toDp().value, size.width.toDp().value, elapsed)
+                                    ?.let { changeTab(tabs[it].first) }
+                                change.consume()
+                            }
+                            break
+                        }
+                        if (!dragging) {
+                            if (kotlin.math.abs(dx) < slop && kotlin.math.abs(dy) < slop) continue
+                            if (kotlin.math.abs(dx) <= kotlin.math.abs(dy) * 1.4f) break
+                            dragging = true
+                        }
+                        change.consume()
                     }
-                },
-            ) { _, amount ->
-                delta += amount
+                }
             }
-        }
     Box(
         Modifier.fillMaxSize()
             .background(
@@ -515,7 +558,11 @@ internal fun EventBody(
                 EventBroadcast(e)
                 EventHeader(e, watch, tags, { tags = it }, open)
             }
-            item { SiteScrollableSegment(tabs, tab, setTab) }
+            item {
+                Box(Modifier.onGloballyPositioned { pane.tabsBottom = it.boundsInRoot().bottom }) {
+                    SiteScrollableSegment(tabs, tab, setTab)
+                }
+            }
             if (tab != "chart") item { details() }
             else {
                 if (kind == "round") item { round() }
@@ -527,7 +574,7 @@ internal fun EventBody(
                                 specs.firstOrNull()?.let { l ->
                                     Text(eventOutcome(l.optString("name")), color = Nb.muted)
                                     Text(
-                                        Fmt.chance(l.optDouble("price")) + " вероятность",
+                                        eventPercent(chartPrice ?: l.portfolioValue("price")) + " вероятность",
                                         color = Nb.text,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 22.sp,
@@ -572,7 +619,7 @@ internal fun EventBody(
                                         }
                                 }
                             Gap(8)
-                            if (lines == null) Placeholder(300) else Chart(lines, event = true)
+                            if (lines == null) Placeholder(300) else Chart(lines, event = true, onCursor = onChartCursor)
                         }
                     }
                 val multiple = markets.size > 1
@@ -739,12 +786,7 @@ internal fun EventBody(
                         }
                     }
                 watch?.let {
-                    PilotButton(
-                        "В избранное",
-                        glyph = if (it.on) "★" else "☆",
-                        iconOnly = true,
-                        onClick = it.toggle,
-                    )
+                    MarketStar(it, text = false, modifier = Modifier.size(36.dp))
                 }
             }
     }
@@ -755,7 +797,7 @@ internal fun EventBody(
  * moment and values.
  */
 @Composable
-internal fun Chart(lines: List<Line>, event: Boolean = false) {
+internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double?) -> Unit)? = null) {
     val height = if (event) 320.dp else 200.dp
     val shown = lines.filter { it.points.size >= 2 }
     if (shown.isEmpty()) {
@@ -780,6 +822,11 @@ internal fun Chart(lines: List<Line>, event: Boolean = false) {
     val lo = (Math.floor((mid - half) * 10) / 10).coerceAtLeast(0.0)
     val hi = (Math.ceil((mid + half) * 10) / 10).coerceAtMost(1.0)
     var touch by remember(lines) { mutableStateOf<Float?>(null) }
+    val cursorCallback by rememberUpdatedState(onCursor)
+    val cursor = touch?.let { chartCursorPrice(shown, t0 + (t1 - t0).toDouble() * it) }
+    LaunchedEffect(cursor) { cursorCallback?.invoke(cursor) }
+    DisposableEffect(Unit) { onDispose { cursorCallback?.invoke(null) } }
+    val labelWidth = if (event) 105.dp else 34.dp
     Column {
         // the legend: the value at the finger, or the latest one
         if (!event || touch != null)
@@ -815,25 +862,38 @@ internal fun Chart(lines: List<Line>, event: Boolean = false) {
         Canvas(
             Modifier.fillMaxWidth()
                 .height(height)
+                .then(if (event) Modifier.semantics { contentDescription = "График вероятности исходов" } else Modifier)
                 .pointerInput(lines) {
                     detectDragGestures(
                         onDragEnd = { touch = null },
                         onDragCancel = { touch = null },
                     ) { ch, _ ->
-                        touch = (ch.position.x / size.width).coerceIn(0f, 1f)
+                        touch = (ch.position.x / (size.width - labelWidth.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
                     }
                 }
                 .pointerInput(lines) {
                     detectTapGestures(
                         onPress = {
-                            touch = (it.x / size.width).coerceIn(0f, 1f)
+                            touch = (it.x / (size.width - labelWidth.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
                             tryAwaitRelease()
                             touch = null
                         }
                     )
-                }
+                }.then(if (onCursor == null) Modifier else Modifier.pointerInput(lines) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val input = awaitPointerEvent()
+                            val mouse = input.changes.firstOrNull { it.type == PointerType.Mouse } ?: continue
+                            when (input.type) {
+                                PointerEventType.Exit -> touch = null
+                                PointerEventType.Enter, PointerEventType.Move -> touch =
+                                    (mouse.position.x / (size.width - labelWidth.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            }
+                        }
+                    }
+                })
         ) {
-            val w = size.width - (if (event) 105.dp else 34.dp).toPx()
+            val w = (size.width - labelWidth.toPx()).coerceAtLeast(1f)
             val h = size.height - if (event) 18.dp.toPx() else 0f
             val x = { t: Long -> ((t - t0).toFloat() / (t1 - t0)) * w }
             val y = { v: Double -> (h - 4f - ((v - lo) / (hi - lo)).toFloat() * (h - 8f)) }
@@ -919,3 +979,7 @@ internal fun Chart(lines: List<Line>, event: Boolean = false) {
         }
     }
 }
+
+internal fun chartCursorPrice(lines: List<Line>, timestamp: Double): Double? =
+    lines.firstOrNull { !it.previous && it.points.isNotEmpty() }
+        ?.points?.minByOrNull { kotlin.math.abs(it.first - timestamp) }?.second

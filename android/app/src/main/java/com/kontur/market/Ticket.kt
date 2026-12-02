@@ -56,6 +56,17 @@ private fun outcomeName(o: JSONObject?) =
 
 private fun num(s: String): Double? = s.replace(',', '.').replace(" ", "").toDoubleOrNull()
 
+internal fun ticketAmountStep(text: String, step: Int): String {
+    val value = num(text)?.takeIf(Double::isFinite) ?: 0.0
+    return portfolioDecimal((floor((value + step) * 100 + .5) / 100).coerceAtLeast(0.0))
+}
+
+internal fun ticketPriceStep(text: String, tick: Double, direction: Int): String {
+    val value = num(text)?.takeIf(Double::isFinite) ?: 0.0
+    val next = (value + tick * direction).coerceIn(tick, 1 - tick)
+    return String.format(java.util.Locale.US, if (tick < .01) "%.3f" else "%.2f", next)
+}
+
 /**
  * 2.1: the native order ticket — a market order on the live book with the real fees, like the
  * site's ticket. Buy: a sum in dollars; sell: shares (25 % / 50 % / all of the position). Before
@@ -236,6 +247,8 @@ internal fun TicketSheet(
             guest = guest,
             login = login,
             sheetClose = if (sheet) onClose else null,
+            onAmountStep = { step -> amount = ticketAmountStep(amount, step) },
+            onPriceStep = { tick, direction -> price = ticketPriceStep(price, tick, direction) },
             pickLevel = { level ->
                 type = "limit"
                 price = portfolioDecimal(level)
@@ -289,6 +302,8 @@ internal fun TicketBody(
     sheetClose: (() -> Unit)? = null,
     expanded: Boolean = false,
     scrollPosition: Int = 0,
+    onAmountStep: (Int) -> Unit = { setText(ticketAmountStep(text, it)) },
+    onPriceStep: (Double, Int) -> Unit = { tick, direction -> setPrice(ticketPriceStep(priceText, tick, direction)) },
 ) {
     val isLimit = type == "limit"
     val lp = num(priceText)
@@ -432,17 +447,7 @@ internal fun TicketBody(
                     val tick =
                         t.contract.portfolioValue("tick")?.takeIf { it > 0 && it < .5 } ?: .01
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        fun step(direction: Int) {
-                            setPrice(
-                                portfolioDecimal(
-                                    round(
-                                        ((lp ?: .5) + tick * direction).coerceIn(tick, 1 - tick) *
-                                            1000
-                                    ) / 1000
-                                )
-                            )
-                        }
-                        RepeatButton("Уменьшить цену", "−", editable) { step(-1) }
+                        RepeatButton("Уменьшить цену", "−", editable) { onPriceStep(tick, -1) }
                         RuleInput(
                             priceText,
                             setPrice,
@@ -453,7 +458,7 @@ internal fun TicketBody(
                             numeric = true,
                             prefix = "$",
                         )
-                        RepeatButton("Увеличить цену", "+", editable) { step(1) }
+                        RepeatButton("Увеличить цену", "+", editable) { onPriceStep(tick, 1) }
                     }
                     NbSlider(
                         ((lp ?: .5) * 100).toFloat(),
@@ -481,7 +486,7 @@ internal fun TicketBody(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (dollars)
                         RepeatButton("Меньше на $1 (удерживайте — быстрее)", "−", editable) {
-                            setText(portfolioDecimal(((value ?: 0.0) - it).coerceAtLeast(0.0)))
+                            onAmountStep(-it)
                         }
                     RuleInput(
                         text,
@@ -502,7 +507,7 @@ internal fun TicketBody(
                     )
                     if (dollars)
                         RepeatButton("Больше на $1 (удерживайте — быстрее)", "+", editable) {
-                            setText(portfolioDecimal((value ?: 0.0) + it))
+                            onAmountStep(it)
                         }
                 }
                 if (dollars || !buy)

@@ -1,6 +1,7 @@
 package com.kontur.market
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,6 +10,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -24,6 +30,16 @@ internal fun repeatStage(count: Int): RepeatStage {
         count > 20 -> RepeatStage(25, 70, haptic)
         count > 8 -> RepeatStage(5, 110, haptic)
         else -> RepeatStage(1, 170, haptic)
+    }
+}
+
+internal suspend fun repeatWhilePressed(tick: (RepeatStage) -> Unit) {
+    delay(380)
+    var count = 0
+    while (true) {
+        val stage = repeatStage(++count)
+        tick(stage)
+        delay(stage.waitMs)
     }
 }
 
@@ -45,19 +61,22 @@ internal fun RepeatButton(label: String, glyph: String, enabled: Boolean, action
                     }
                 else disabled()
             }
+            .onKeyEvent { event ->
+                if (enabled && event.type == KeyEventType.KeyUp && event.key in setOf(Key.Enter, Key.NumPadEnter, Key.Spacebar)) {
+                    tick(1)
+                    true
+                } else false
+            }
+            .focusable(enabled)
             .pointerInput(enabled) {
                 if (enabled)
                     detectTapGestures(
                         onPress = {
                             coroutineScope {
-                                var count = 0
                                 val timer = launch {
-                                    delay(380)
-                                    while (true) {
-                                        val stage = repeatStage(++count)
+                                    repeatWhilePressed { stage ->
                                         tick(stage.multiplier)
                                         if (stage.haptic) context.siteHaptic(5)
-                                        delay(stage.waitMs)
                                     }
                                 }
                                 try {

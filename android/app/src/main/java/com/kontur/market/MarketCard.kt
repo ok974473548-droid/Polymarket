@@ -551,7 +551,7 @@ private fun MarketMultiple(event: JSONObject, contracts: List<JSONObject>, press
 }
 
 @Composable
-internal fun MarketStar(watch: Watch, text: Boolean = true) {
+internal fun MarketStar(watch: Watch, text: Boolean = true, modifier: Modifier = Modifier) {
     val tag = if (watch.on) "Убрать из избранного" else "В избранное"
     val burst = remember { Animatable(1f) }
     val still = LocalStill.current
@@ -564,10 +564,10 @@ internal fun MarketStar(watch: Watch, text: Boolean = true) {
             burst.animateTo(1f, tween(500, easing = siteEnter))
         }
     }
-    Row(Modifier.heightIn(min = 40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = watch.toggle)
+    Row(modifier.heightIn(min = 40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = watch.toggle)
         .semantics { contentDescription = tag; stateDescription = if (watch.on) "В избранном" else "Не в избранном" }
         .padding(horizontal = if (text) 8.dp else 4.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
         Text(if (watch.on) "★" else "☆", Modifier.graphicsLayer { scaleX = burst.value; scaleY = burst.value },
             color = if (watch.on) PilotGold else Nb.muted, fontSize = 17.sp)
         if (text) Text(if (watch.on) "В избранном" else "Избранное", color = if (watch.on) PilotGold else Nb.muted, fontSize = 12.sp)
