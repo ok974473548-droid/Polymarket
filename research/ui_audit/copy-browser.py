@@ -112,6 +112,15 @@ with sync_playwright() as manager:
     page.locator("[data-del='9']").click()
     dialog.get_by_role("button", name="Удалить").click()
     expect(page.locator("#c-tab")).to_contain_text("Нет копий")
+    orbit = page.locator("#c-tab .empty-art .orbit")
+    empty_art = {
+        "moving_stars": orbit.locator("circle").count(),
+        "fixed_stars": page.locator("#c-tab .empty-art > circle.star").count(),
+        "period": orbit.evaluate("(el) => getComputedStyle(el).animationDuration"),
+        "timing": orbit.evaluate("(el) => getComputedStyle(el).animationTimingFunction"),
+    }
+    assert empty_art == {"moving_stars": 2, "fixed_stars": 3, "period": "14s", "timing": "linear"}
+
     assert fixture.writes("/api/copy/trade/delete") == [{"id":9}]
 
     page.goto(base + profile + "&tab=settings")
@@ -131,6 +140,7 @@ with sync_playwright() as manager:
         "wizard_double_submit_posts": len(fixture.writes("/api/copy/trade")),
         "cancelled_deletes": 0,
         "resulting_empty_states": ["copies", "profiles"],
+        "empty_art": empty_art,
         "writes": [call for call in fixture.calls if call["method"] == "POST"],
     }
 

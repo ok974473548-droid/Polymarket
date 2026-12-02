@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
-import app.cash.paparazzi.SnapshotHandler
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import kotlinx.coroutines.CompletableDeferred
@@ -33,7 +32,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import java.lang.reflect.Proxy
 
 class SearchInteractionsTest {
     private var inspectFrame: () -> Unit = {}
@@ -45,19 +43,6 @@ class SearchInteractionsTest {
         theme = "android:Theme.Material.NoActionBar",
         snapshotHandler = discardFrames { inspectFrame() },
     )
-
-    // Gradle's Android compile boot classpath omits java.desktop, which supplies Paparazzi's BufferedImage signature.
-    private fun discardFrames(inspect: () -> Unit): SnapshotHandler {
-        val handler = SnapshotHandler::class.java
-        val frame = SnapshotHandler.FrameHandler::class.java
-        return Proxy.newProxyInstance(handler.classLoader, arrayOf(handler)) { _, method, _ ->
-            if (method.name != "newFrameHandler") null
-            else Proxy.newProxyInstance(frame.classLoader, arrayOf(frame)) { _, action, _ ->
-                if (action.name == "handle") inspect()
-                null
-            }
-        } as SnapshotHandler
-    }
 
     private fun fixture() = JSONObject(javaClass.getResource("/fixtures/search_parity.json")!!.readText())
 

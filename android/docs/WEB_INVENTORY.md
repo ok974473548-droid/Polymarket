@@ -323,7 +323,7 @@
 
 - [x] таблица движения денег — `activityTable()` — события, чеки и задержка в `CopyParityTest`.
 - [x] окно подтверждения — `confirmBox()` — на Android отмена удаления копии оставила список без изменений, после подтверждения ушёл один POST. [Android](parity/copy-device-actions.json) · [Chromium](parity/copy-browser-actions.json).
-- [ ] пустое состояние с рисунком — `emptyBox()` — Chromium показал «Нет копий», Android после удаления обновил список и показал пустой список профилей. Графика Android статична, на сайте две звезды движутся по орбите. [Сверка](parity/copy.md).
+- [x] пустое состояние с рисунком — `emptyBox()` — [EmptyNebula.kt](../app/src/main/java/com/kontur/market/ui/EmptyNebula.kt), [журнал браузера](parity/copy-browser-actions.json) и [Compose-тест пустого профиля](../app/src/test/java/com/kontur/market/CopyEmptyStateTest.kt).
 - [x] ошибка с «Повторить» — `errorBox()` — на Android нажатие после HTTP 503 загрузило профиль вторым запросом. Встроенная ошибка чтения копий без кнопки повтора подтверждена на обеих платформах. [Android](parity/copy-device-actions.json) · [Chromium](parity/copy-browser-actions.json).
 - [x] защита от двойной отправки — `guardSubmit()` — два нажатия в мастере Android дали один POST. Повтор после отказа отправил то же тело и открыл профиль. [Android](parity/copy-device-actions.json) · [JUnit](../app/src/test/java/com/kontur/market/CopyWizardInteractionTest.kt) · [Chromium](parity/copy-browser-actions.json).
 - [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — на Android свайп вниз закрыл шторку перевода без POST. [Android](parity/copy-device-actions.json).

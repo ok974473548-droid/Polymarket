@@ -27,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -218,16 +217,7 @@ fun Empty(text: String, note: String? = null) {
     Column(Modifier.fillMaxWidth().then(frame), horizontalAlignment = Alignment.CenterHorizontally) {
         val width = if (note == null) 72.dp else 116.dp
         val height = if (note == null) 48.dp else 84.dp
-        androidx.compose.foundation.Canvas(Modifier.size(width, height)) {
-            val center = this.center
-            drawCircle(Brush.radialGradient(listOf(Color(0xFFF5D0FE), Nb.brand.copy(alpha = .65f), Color.Transparent), center, size.height * .32f),
-                size.height * .32f, center)
-            rotate(-16f, center) {
-                drawOval(Nb.brand.copy(alpha = .68f), androidx.compose.ui.geometry.Offset(size.width * .11f, size.height * .33f),
-                    androidx.compose.ui.geometry.Size(size.width * .78f, size.height * .34f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-            }
-            for ((x, y) in listOf(.89f to .41f, .12f to .57f, .2f to .16f, .82f to .83f)) drawCircle(Nb.brand3, 1.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width*x, size.height*y))
-        }
+        EmptyNebula(Modifier.size(width, height))
         if (note != null) Gap(12)
         Text(text, color = if (note == null) Nb.muted else Nb.text, fontSize = if (note == null) 14.sp else 16.sp,
             fontWeight = if (note == null) FontWeight.Normal else FontWeight.SemiBold,

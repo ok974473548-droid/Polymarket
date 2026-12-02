@@ -13,6 +13,12 @@
     "copies",
     "profiles"
   ],
+  "empty_art": {
+    "moving_stars": 2,
+    "fixed_stars": 3,
+    "period": "14s",
+    "timing": "linear"
+  },
   "writes": [
     {
       "method": "POST",
