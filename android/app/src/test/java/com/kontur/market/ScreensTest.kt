@@ -78,4 +78,21 @@ class ScreensTest {
             TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "25", {}, JSONObject(text("quote.json")), null, false, {}, {})
         }
     }
+
+    @Test
+    fun traders() = paparazzi.snapshot {
+        Frame { TradersBody(JSONArray(text("traders.json")).list(), null, false, {}, "pnl", {}, "month", {}, "overall", {}, "", {}, {}) }
+    }
+
+    @Test
+    fun trader() = paparazzi.snapshot {
+        val curve = JSONArray(text("trader_curve.json")).let { a -> (0 until a.length()).map { a.getDouble(it) } }
+        Frame { TraderBody(TraderData(JSONObject(text("trader.json")), curve, JSONArray(text("trader_positions.json")).list()), null, {}, "OPEN", {}, {}, {}) }
+    }
+
+    @Test
+    fun copy() = paparazzi.snapshot {
+        val p = JSONArray(text("copy_profiles.json")).list().map { CopyProfile(it, JSONArray(text("copy_trades.json")).list()) }
+        Frame { CopyBody(p, null, false, {}, {}, {}, { _, _ -> }, {}) }
+    }
 }

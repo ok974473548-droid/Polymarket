@@ -48,7 +48,7 @@ import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String, val web: String?) {
-    PORTFOLIO("Портфель", null), AUTOPILOT("Автопилот", null), MARKETS("Рынки", null), TRADERS("Трейдеры", "/traders"), MORE("Ещё", null)
+    PORTFOLIO("Портфель", null), AUTOPILOT("Автопилот", null), MARKETS("Рынки", null), TRADERS("Трейдеры", null), MORE("Ещё", null)
 }
 
 enum class Stage { CHECKING, OFFLINE, LOGIN, PASSKEY, MAIN }
@@ -141,7 +141,8 @@ private fun Main(activity: FragmentActivity, api: Api, web: WebHost, st: AppStat
     val open: (String) -> Unit = { st.overlay = it }
     val openWeb: (String) -> Unit = { st.overlay = "web:$it" }
     val buy: (org.json.JSONObject, org.json.JSONObject, Int) -> Unit = { e, c, i -> ticket = TicketFor(e, c, i) }
-    val isWeb = { key: String -> key.startsWith("web:") || !key.startsWith("/event/") }
+    // 2.2: a trader's profile is native too
+    val isWeb = { key: String -> key.startsWith("web:") || !(key.startsWith("/event/") || key == "/copy" || Regex("^/traders/0x[0-9a-fA-F]{40}").containsMatchIn(key)) }
 
     // the phone's «back»: a page opened over the tabs goes back inside the site first, then closes;
     // a site tab goes back inside the site; any other tab returns to Portfolio, and only then the app closes
@@ -184,15 +185,17 @@ private fun Main(activity: FragmentActivity, api: Api, web: WebHost, st: AppStat
             ) { key ->
                 if (!key.startsWith("tab:")) {
                     Column(Modifier.fillMaxSize()) {
-                        TopBar(if (isWeb(key)) "Nebula" else "Событие") { st.overlay = null }
+                        TopBar(if (isWeb(key)) "Nebula" else if (key.startsWith("/traders/")) "Трейдер" else if (key == "/copy") "Копирование" else "Событие") { st.overlay = null }
                         if (isWeb(key)) WebPane(web, key.removePrefix("web:"), Modifier.weight(1f))
+                        else if (key == "/copy") Box(Modifier.weight(1f)) { CopyScreen(api, signedOut, { w -> open("/traders/$w") }, openWeb) }
+                        else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key.removePrefix("/traders/").take(42), signedOut) { slug -> open("/event/$slug") } }
                         else Box(Modifier.weight(1f)) { EventScreen(api, key.removePrefix("/event/").substringBefore('?'), signedOut, buy, openWeb) }
                     }
                 } else when (Tab.valueOf(key.removePrefix("tab:"))) {
                     Tab.PORTFOLIO -> PortfolioScreen(api, signedOut, open)
                     Tab.AUTOPILOT -> AutopilotScreen(api, signedOut, open)
                     Tab.MARKETS -> MarketsScreen(api, signedOut, { slug -> open("/event/$slug") }, buy)
-                    Tab.TRADERS -> WebPane(web, "/traders")
+                    Tab.TRADERS -> TradersScreen(api, signedOut) { w -> open("/traders/$w") }
                     Tab.MORE -> MoreScreen(activity, api, st, open)
                 }
             }
@@ -216,7 +219,7 @@ private fun MoreScreen(activity: FragmentActivity, api: Api, st: AppState, open:
     val scope = rememberCoroutineScope()
     var lock by remember { mutableStateOf(Prefs.lockOn(ctx)) }
     val links = listOf(
-        "Главная" to "/", "Поиск" to "/search", "Избранное" to "/watchlist", "Копирование" to "/copy-trading",
+        "Главная" to "/", "Поиск" to "/search", "Избранное" to "/watchlist", "Копирование" to "/copy",
         "Теги" to "/tags", "Настройки сайта" to "/settings",
     )
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
