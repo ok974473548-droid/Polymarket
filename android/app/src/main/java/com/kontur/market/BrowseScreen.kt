@@ -7,7 +7,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +49,8 @@ import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
+internal val browseMarketCellWidth = 300.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BrowseMarketsScreen(
@@ -56,7 +63,7 @@ internal fun BrowseMarketsScreen(
     var refreshing by remember(api, query) { mutableStateOf(false) }
     var error by remember(api, query) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val list = key(query) { rememberLazyListState() }
+    val grid = key(query) { rememberLazyGridState() }
     val slug = query.slug
     val label = rememberLoad(api, slug, guest, everySec = 600, onSignedOut = signedOut) {
         if (guest || slug == null) null else api.arr("/api/watchlist").list()
@@ -92,15 +99,17 @@ internal fun BrowseMarketsScreen(
     }
     MarketCardHost(api, guest, signedOut) {
         PullToRefreshBox(refreshing, { scope.launch { load(true) } }, Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val fullWidth: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+            LazyVerticalGrid(GridCells.Adaptive(browseMarketCellWidth), Modifier.fillMaxSize(), grid,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (slug == null) {
-                    item(key = "heading") {
+                    item(key = "heading", span = fullWidth) {
                         BrowseHeading("Рынки Polymarket",
                             "События, исходы, цены и объёмы. Откройте рынок, чтобы изучить правила и совершить виртуальную ставку.",
                             "NEBULA / ПОИСК И СОПОСТАВЛЕНИЕ")
                     }
-                    item(key = "categories") {
+                    item(key = "categories", span = fullWidth) {
                         val selected = query.category.ifEmpty { if (query.order == "new") "new" else "overview" }
                         val options = listOf("overview" to "Обзор", "new" to "Новые") + browseCategories.toList()
                         SiteScrollableSegment(options, selected) { next ->
@@ -111,9 +120,9 @@ internal fun BrowseMarketsScreen(
                             })
                         }
                     }
-                    item(key = "screener") { BrowseScreener { open(sitePath("/search", mapOf("q" to it))) } }
+                    item(key = "screener", span = fullWidth) { BrowseScreener { open(sitePath("/search", mapOf("q" to it))) } }
                 } else {
-                    item(key = "heading") {
+                    item(key = "heading", span = fullWidth) {
                         val title = label.data?.takeIf(String::isNotBlank) ?: slug.replace('-', ' ')
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -127,7 +136,7 @@ internal fun BrowseMarketsScreen(
                         }
                     }
                 }
-                item(key = "list-heading") {
+                item(key = "list-heading", span = fullWidth) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(query.sectionTitle, color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         val sorts = browseMarketSort.filterKeys { slug == null || it != "liquidity" }
@@ -139,14 +148,14 @@ internal fun BrowseMarketsScreen(
                 items(catalog.cards, key = { "market:" + browseCardKey(it) }) { row ->
                     MarketCard(row, api, guest, open, login, signedOut)
                 }
-                if (catalog.cards.isEmpty() && error == null) item(key = "status") {
+                if (catalog.cards.isEmpty() && error == null) item(key = "status", span = fullWidth) {
                     if (loading || catalog.nextOffset == 0) Placeholder(146)
                     else Text("Активных рынков в этой категории нет.", Modifier.padding(16.dp), color = Nb.muted)
                 }
                 error?.let { message ->
-                    item(key = "error") { ErrorCard(message) { scope.launch { load(false) } } }
+                    item(key = "error", span = fullWidth) { ErrorCard(message) { scope.launch { load(false) } } }
                 }
-                if (catalog.cards.isNotEmpty() && catalog.hasMore) item(key = "more") {
+                if (catalog.cards.isNotEmpty() && catalog.hasMore) item(key = "more", span = fullWidth) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         PilotButton(if (loading) "Загрузка…" else "Загрузить ещё", enabled = !loading && !refreshing) {
                             scope.launch { load(false) }

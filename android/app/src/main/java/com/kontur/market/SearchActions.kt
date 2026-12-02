@@ -16,6 +16,7 @@ import org.json.JSONObject
 internal const val searchCreateKey = "saved:new"
 internal const val searchClearHistoryKey = "history:clear"
 internal fun searchSavedKey(id: String) = "saved:$id"
+internal fun searchBenchKey(wallet: String) = "bench:$wallet"
 
 internal data class SearchWrite(val key: String, val path: String, val body: JSONObject = JSONObject())
 
@@ -39,7 +40,7 @@ internal fun searchForget(body: JSONObject) = SearchWrite(
 )
 
 internal fun searchBench(wallet: String) =
-    SearchWrite("bench:$wallet", "/api/autopilot/action", JSONObject().put("wallet", wallet).put("action", "bench"))
+    SearchWrite(searchBenchKey(wallet), "/api/autopilot/action", JSONObject().put("wallet", wallet).put("action", "bench"))
 
 internal class SearchMutations(
     private val scope: CoroutineScope,

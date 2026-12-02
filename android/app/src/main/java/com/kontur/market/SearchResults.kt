@@ -34,6 +34,17 @@ internal val searchTagLabels = mapOf(
     "hot" to "В ударе", "top10" to "Топ-10", "loser" to "Серия убытков", "big" to "Крупная сделка",
 )
 
+private val searchTagColors = mapOf(
+    "whale" to (Color(0x299464E6) to Color(0xFFC1B1D8)),
+    "sniper" to (Color(0x33C13B83) to Color(0xFFF08BC3)),
+    "hot" to (Color(0x21F5C96A) to Color(0xFFF5C96A)),
+    "top10" to (Color(0x21F5C96A) to Color(0xFFF5C96A)),
+    "active" to (Color(0x215EE7A0) to Nb.green),
+    "loser" to (Color(0x21FF7186) to Nb.red),
+    "big" to (Color(0x2EF69124) to Color(0xFFFFB15C)),
+    "rookie" to (Color(0x2E0BA4AE) to Color(0xFF4FD6DE)),
+)
+
 @Composable
 internal fun SearchIdentityIcon(row: JSONObject, size: Dp = 30.dp) {
     when (row.optString("kind")) {
@@ -81,9 +92,14 @@ internal fun SearchBadges(row: JSONObject) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SearchTagChips(tags: List<String>) {
-    if (tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        for (tag in tags) Text(searchTagLabels[tag] ?: tag, Modifier.clip(RoundedCornerShape(5.dp))
-            .background(Nb.brandSoft).padding(horizontal = 4.dp, vertical = 1.dp), color = Nb.text2, fontSize = 10.sp)
+    if (tags.isNotEmpty()) FlowRow(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (tag in tags) {
+            val (fill, ink) = searchTagColors[tag] ?: (Color(0x299886B0) to Nb.text2)
+            Text(searchTagLabels[tag] ?: tag, Modifier.clip(RoundedCornerShape(4.dp)).background(fill)
+                .padding(horizontal = 6.dp, vertical = 1.dp), color = ink, fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        }
     }
 }
 
@@ -100,7 +116,7 @@ internal fun SearchIconButton(description: String, icon: ImageVector?, glyph: St
 @Composable
 internal fun SearchResultItem(
     row: JSONObject, guest: Boolean, login: () -> Unit,
-    follow: (JSONObject) -> Unit, open: (String) -> Unit, bench: (JSONObject) -> Unit,
+    follow: (JSONObject) -> Unit, open: (String) -> Unit, benchBusy: (String) -> Boolean = { false }, bench: (JSONObject) -> Unit,
 ) {
     val width = LocalConfiguration.current.screenWidthDp
     val kind = row.optString("kind")
@@ -117,7 +133,7 @@ internal fun SearchResultItem(
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clickable(role = Role.Button, onClick = action),
+        Row(Modifier.weight(1f).eventLinkPreview(row.optString("url")).clickable(role = Role.Button, onClick = action),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SearchIdentityIcon(row, if (width > 760) 40.dp else 32.dp)
             Column(Modifier.weight(1f)) {
@@ -152,7 +168,9 @@ internal fun SearchResultItem(
                 val copy = { open(sitePath("/copy-trading/new", mapOf("leader" to key))) }
                 if (width > 760) PilotButton("Копировать", icon = Ic.Swap, onClick = copy)
                 else SearchIconButton("Копировать $title", Ic.Swap, click = copy)
-                SearchIconButton("На скамейку автопилота", Ic.Helm) { if (guest) login() else bench(row) }
+                SearchIconButton("На скамейку автопилота", Ic.Helm, enabled = !benchBusy(key)) {
+                    if (guest) login() else bench(row)
+                }
             }
             watch?.let { BrowseStar(it) }
         }

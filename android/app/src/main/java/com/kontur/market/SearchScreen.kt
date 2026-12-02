@@ -149,7 +149,8 @@ internal fun SearchScreen(
                     val resultContent: @Composable ColumnScope.() -> Unit = {
                         SearchCountBar(data, kind, route, open) { if (guest) login() else save = true }
                         SearchNotes(data)
-                        SearchResults(data, kind, request, route, guest, login, follow, open, bench)
+                        SearchResults(data, kind, request, route, guest, login, follow, open,
+                            benchBusy = { mutation.busy(searchBenchKey(it)) }, bench = bench)
                     }
                     if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Column(Modifier.width(210.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -263,10 +264,10 @@ private fun SearchNotes(result: JSONObject) {
 @Composable
 private fun SearchResults(
     data: JSONObject, kind: String, request: SearchRoute, route: String, guest: Boolean, login: () -> Unit,
-    follow: (JSONObject) -> Unit, open: (String) -> Unit, bench: (JSONObject) -> Unit,
+    follow: (JSONObject) -> Unit, open: (String) -> Unit, benchBusy: (String) -> Boolean, bench: (JSONObject) -> Unit,
 ) {
     val render: @Composable (List<JSONObject>) -> Unit = { rows ->
-        SearchList { rows.forEach { SearchResultItem(it, guest, login, follow, open, bench) } }
+        SearchList { rows.forEach { SearchResultItem(it, guest, login, follow, open, benchBusy, bench) } }
     }
     when (kind) {
         "all" -> {

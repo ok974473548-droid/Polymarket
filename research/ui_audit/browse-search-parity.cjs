@@ -35,6 +35,7 @@ async function run() {
     await context.addInitScript(() => { window.EventSource = class extends EventTarget { close() {} }; });
     const calls = [], writes = [], unexpected = [];
     const home = structuredClone(search.home);
+    search.result.groups.traders.rows[0].data.tags = ["whale", "active", "loser", "custom"];
     let watched = [
       { kind: "trader", key: "0x0123456789abcdef", label: "Alpha" },
       { kind: "event", key: "fixture-0", label: "Рынок 0" },
@@ -94,7 +95,8 @@ async function run() {
           return send(wrap(markets.slice(offset, offset + 20)));
         }
         case "/api/tags": return send({ at: now, events: 1400, rows: query.q.includes("нет") ? [] : [{ slug: "politics", label: "Политика", count: 31 }] });
-        case "/api/event": return send(wrap({ ...eventSeed, slug: query.slug }));
+        case "/api/event": return query.slug === "missing-market"
+          ? send({ error: "Событие не найдено" }, 404) : send(wrap({ ...eventSeed, slug: query.slug }));
         case "/api/trader": return send({ stats: { name: "Alpha", win_rate: 64 }, overall: { rank: 4, pnl: 4200 }, networth: 19200 });
         case "/api/search/home": return send(home);
         case "/api/search/saved": return send({ rows: home.saved });
@@ -105,6 +107,7 @@ async function run() {
         }
         case "/api/search/full": {
           const kind = query.kind || "all";
+          if (query.q === "пусто") return send({ kind, groups: {}, rows: [], total: 0 });
           if (kind === "trades") return send({ kind, scanned: [{ slug: "fixture-0", title: "Рынок 0" }],
             total: 1, rows: [{ event_slug: "fixture-0", title: "Рынок 0", timestamp: now, proxy_wallet: "0x0123456789abcdef",
               name: "Alpha", side: "BUY", outcome: "Yes", price: .22, size: 50, tags: ["whale"] }] });
@@ -363,6 +366,61 @@ async function run() {
     await preview.getByRole("button", { name: "Открыть", exact: true }).click();
     await desk.waitForURL(origin + "/tags/politics");
     report.widePreview = { viewport: [1100, 850], buyYes: true, buyNo: true, bench: true, copy: true, profile: true, tag: true };
+
+    const deskOpen = path => desk.goto(origin + path, { waitUntil: "domcontentloaded" });
+    await deskOpen("/markets");
+    const catalogueCards = desk.locator("#m-list .mcard");
+    await catalogueCards.nth(1).waitFor();
+    const [first, second] = await Promise.all([catalogueCards.nth(0).boundingBox(), catalogueCards.nth(1).boundingBox()]);
+    assert(first && second && first.x < second.x && Math.abs(first.y - second.y) < 2);
+    await catalogueCards.first().locator(".mc-row .no").first().click();
+    await desk.waitForURL(url => url.pathname === "/event/fixture-0" && url.searchParams.get("outcome") === "1");
+    const outcome = new URL(desk.url()).searchParams.get("contract");
+    assert.equal(outcome, markets[0].contracts[0].condition);
+
+    watched = [{ kind: "event", key: "fixture-0", label: "Рынок 0" }, { kind: "event", key: "missing-market", label: "Недоступный рынок" }];
+    await deskOpen("/watchlist?tab=markets");
+    await shown("Presidential Election Winner 2028", desk.locator("#w-list"));
+    await shown("Событие недоступно или завершено.", desk.locator("#w-list"));
+    assert(changed("/api/event", q => q.slug === "missing-market"));
+    assert.equal(await desk.getByRole("link", { name: "Недоступный рынок", exact: true }).getAttribute("href"), "/event/missing-market");
+
+    watched = [];
+    for (const [tab, label, path] of [["traders", "Найти трейдеров", "/traders"],
+      ["markets", "Открыть рынки", "/markets"], ["tags", "Открыть теги", "/tags"]]) {
+      await deskOpen("/watchlist?tab=" + tab);
+      await shown("Здесь пока пусто", desk.locator("#w-list"));
+      assert.equal(await desk.locator("#w-list .empty-box .empty-art").count(), 1);
+      await desk.locator("#w-list").getByRole("link", { name: label }).click();
+      await desk.waitForURL(origin + path);
+    }
+
+    await deskOpen("/search?q=" + encodeURIComponent("пусто"));
+    await shown("Ничего не найдено", desk.locator("#s-res"));
+    await desk.locator(".s-trades-hint").click();
+    await shown("Сделок не найдено", desk.locator("#s-res"));
+    assert.equal(await desk.locator("#s-res .empty-box .empty-art").count(), 1);
+
+    const starKinds = [["events", "event", "fixture-market"], ["traders", "trader", "0x0123456789abcdef"], ["tags", "tag", "politics"]];
+    for (const [tab, kind, key] of starKinds) {
+      await deskOpen("/search?q=fixture&kind=" + tab);
+      if (tab === "traders") {
+        for (const label of ["Кит", "Активный", "Серия убытков", "custom"]) await shown(label, desk.locator("#s-res .ttags"));
+      }
+      const request = desk.waitForRequest(req => req.method() === "POST" && new URL(req.url()).pathname === "/api/watchlist");
+      const star = desk.locator(`#s-res [data-star="${kind}"]`);
+      await star.click();
+      await desk.locator(`#s-res [data-star="${kind}"][aria-pressed="true"]`).waitFor();
+      const payload = (await request).postDataJSON();
+      assert.equal(payload.kind, kind);
+      assert.equal(payload.key, key);
+    }
+    await desk.locator("#s-res .s-main").click();
+    await desk.waitForURL(origin + "/tags/politics");
+    assert(write("/api/search/visit", body => body.kind === "tag" && body.key === "politics"));
+    report.resultsAndWatchlist = { marketColumns: true, cardOutcome: 1, missingEventFallback: true,
+      emptyWatchTabs: ["/traders", "/markets", "/tags"], emptySearchTrades: true, resultStars: starKinds.map(([, kind]) => kind),
+      traderTags: true, resultTagVisit: true, resultBench: Boolean(write("/api/autopilot/action", body => body.action === "bench")) };
     assert.deepEqual(unexpected, []);
     console.log(JSON.stringify(report, null, 2));
   } finally {

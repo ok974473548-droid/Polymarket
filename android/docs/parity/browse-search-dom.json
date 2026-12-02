@@ -65,5 +65,24 @@
     "copy": true,
     "profile": true,
     "tag": true
+  },
+  "resultsAndWatchlist": {
+    "marketColumns": true,
+    "cardOutcome": 1,
+    "missingEventFallback": true,
+    "emptyWatchTabs": [
+      "/traders",
+      "/markets",
+      "/tags"
+    ],
+    "emptySearchTrades": true,
+    "resultStars": [
+      "event",
+      "trader",
+      "tag"
+    ],
+    "traderTags": true,
+    "resultTagVisit": true,
+    "resultBench": true
   }
 }

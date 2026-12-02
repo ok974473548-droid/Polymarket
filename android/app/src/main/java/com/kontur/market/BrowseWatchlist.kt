@@ -2,8 +2,11 @@ package com.kontur.market
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -59,10 +62,17 @@ fun WatchlistScreen(
         details.refresh()
     }
     MarketCardHost(api, false, onSignedOut) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        val columns = when (tab.kind) {
+            "event" -> GridCells.Adaptive(browseMarketCellWidth)
+            "tag" -> GridCells.Adaptive(230.dp)
+            else -> GridCells.Fixed(1)
+        }
+        val fullWidth: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+        LazyVerticalGrid(columns, Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (tab.kind == "event") 14.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item(key = "hot") { SiteHotStrip(api, open) }
-            item(key = "heading") {
+            item(key = "hot", span = fullWidth) { SiteHotStrip(api, open) }
+            item(key = "heading", span = fullWidth) {
                 BrowseHeading("Избранное", "Трейдеры, рынки и теги, отмеченные звёздочкой.")
                 Gap(12)
                 SiteScrollableSegment(browseWatchTabs.map { item ->
@@ -73,11 +83,11 @@ fun WatchlistScreen(
                 }
             }
             when {
-                watches.data == null -> item {
+                watches.data == null -> item(span = fullWidth) {
                     val error = watches.error
                     if (error != null) ErrorCard(error, reload) else Placeholder(150)
                 }
-                selected.isEmpty() -> item {
+                selected.isEmpty() -> item(span = fullWidth) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Empty("Здесь пока пусто", "Нажмите на звёздочку рядом с трейдером, рынком или тегом.")
                         Gap(8)
@@ -173,7 +183,7 @@ private fun WatchTraderRow(saved: JSONObject, detail: JSONObject?, watch: Watch,
             BrowseStar(watch)
             Row(Modifier.weight(1f).clickable(role = Role.Button, onClick = open), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                RemoteImage(avatar, 28.dp, 14.dp)
+                RatingAvatar(JSONObject().put("wallet", key).put("image", avatar), 28.dp)
                 Text(name, color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             PilotButton("Копировать", onClick = copy)

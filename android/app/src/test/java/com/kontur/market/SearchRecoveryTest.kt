@@ -1,35 +1,11 @@
 package com.kontur.market
 
 import android.view.KeyEvent
-import android.view.View
-import androidx.compose.runtime.BroadcastFrameClock
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Recomposer
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.text.AnnotatedString
-import app.cash.paparazzi.DeviceConfig
-import app.cash.paparazzi.Paparazzi
-import com.android.resources.Density
-import com.android.resources.ScreenOrientation
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -37,22 +13,17 @@ import org.junit.Rule
 import org.junit.Test
 
 class SearchRecoveryTest {
-    private var inspectFrame: () -> Unit = {}
+    private val ui = BrowseSearchTestDriver()
 
     @get:Rule
-    val paparazzi = Paparazzi(
-        deviceConfig = DeviceConfig.PIXEL_6.copy(screenWidth = 1100, screenHeight = 850, density = Density.MEDIUM,
-            orientation = ScreenOrientation.LANDSCAPE),
-        theme = "android:Theme.Material.NoActionBar",
-        snapshotHandler = discardFrames { inspectFrame() },
-    )
+    val paparazzi = ui.paparazzi
 
     @Test
     fun fullSearchRetriesTheSamePageAndLetsTheUserChangeThePriceBound() {
         val api = FixtureApi()
         api.failNextGet = "/api/search/full"
         var route by mutableStateOf("/search?q=крипто&kind=events&price_max=0.2&offset=50")
-        interact(
+        ui.interact(
             { SearchScreen(api, {}, { route = it }, route) },
             { it.visible("Временная ошибка") && it.clickTwice("Повторить") },
             { it.click("Цена лидера, до $0,20", role = Role.DropdownList) },
@@ -69,7 +40,7 @@ class SearchRecoveryTest {
     @Test
     fun cancellingTheSaveSheetDiscardsTheDraftWithoutPosting() {
         val api = FixtureApi()
-        interact(
+        ui.interact(
             { SearchScreen(api, {}, {}, "/search?q=fixture&kind=events") },
             { it.click("Сохранить поиск") },
             { it.write("Название", "Новый черновик") },
@@ -86,7 +57,7 @@ class SearchRecoveryTest {
         val api = FixtureApi()
         val response = CompletableDeferred<Unit>()
         api.holdClear = response
-        interact(
+        ui.interact(
             { SearchScreen(api, {}, {}, "/search") },
             { it.visible("Недавние запросы") && it.clickTwice("Очистить историю") },
             {
@@ -108,7 +79,7 @@ class SearchRecoveryTest {
         api.failNextGet = "/api/search"
         val response = CompletableDeferred<Unit>()
         api.holdClear = response
-        interact(
+        ui.interact(
             { SearchPalette(api, "Trump", false, rememberSearchSession(), {}, {}, {}, {}) },
             { it.visible("Временная ошибка") && it.clickTwice("Повторить") },
             { it.visible("За 24 ч") && it.click("Очистить") },
@@ -132,7 +103,7 @@ class SearchRecoveryTest {
         val api = FixtureApi()
         val routes = mutableListOf<String>()
         var closes = 0
-        interact(
+        ui.interact(
             { SearchPalette(api, "Trump", false, rememberSearchSession(), { closes++ }, { routes += it }, {}, {}) },
             { it.click("@ трейдеров") },
             { it.editable("Поиск") == "@ Trump" && it.click("# теги") },
@@ -160,7 +131,7 @@ class SearchRecoveryTest {
     fun screenerOptionsStayVisibleWhenFoldedAndRemovalChangesTheDispatchedPhrase() {
         val api = FixtureApi()
         val routes = mutableListOf<String>()
-        interact(
+        ui.interact(
             { BrowseMarketsScreen(api, "/markets", { routes += it }, { routes += it }, {}, guest = true) },
             { it.click("Подобрать рынки фразой") },
             { it.click("Категория, любой темы", role = Role.DropdownList) },
@@ -179,7 +150,7 @@ class SearchRecoveryTest {
     fun catalogueRetryKeepsThePageOffsetAndExistingCards() {
         val api = FixtureApi()
         api.failMarketPage = true
-        interact(
+        ui.interact(
             { BrowseMarketsScreen(api, "/markets?category=crypto&sort=volume", {}, {}, {}, guest = true) },
             { it.scrollTo(24) },
             { it.click("Загрузить ещё") },
@@ -190,77 +161,6 @@ class SearchRecoveryTest {
         )
         assertEquals(listOf("0", "20", "20"), api.requests("/api/markets").map { siteQuery(it)["offset"] })
         assertTrue(api.requests("/api/markets").all { siteQuery(it).entries.containsAll(mapOf("tag" to "crypto", "order" to "volume").entries) })
-    }
-
-    private fun interact(content: @Composable () -> Unit, vararg steps: (Nodes) -> Boolean) {
-        val clock = BroadcastFrameClock()
-        val scope = CoroutineScope(Dispatchers.Unconfined + clock)
-        val recomposer = Recomposer(scope.coroutineContext)
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
-        var owner: View? = null
-        val view = ComposeView(paparazzi.context).apply {
-            setParentCompositionContext(recomposer)
-            setContent {
-                val root = LocalView.current
-                SideEffect { owner = root }
-                CompositionLocalProvider(LocalStill provides true) { NebulaTheme(content = content) }
-            }
-        }
-        var frame = 0L
-        var step = 0
-        var labels = emptyList<String>()
-        inspectFrame = {
-            Snapshot.sendApplyNotifications()
-            clock.sendFrame(++frame * 50_000_000L)
-            owner?.let { androidView ->
-                val tree = (androidView as ViewRootForTest).semanticsOwner.rootSemanticsNode
-                val nodes = Nodes(tree, androidView)
-                labels = nodes.labels()
-                if (step < steps.size && steps[step](nodes)) step++
-            }
-        }
-        try {
-            paparazzi.gif(view, start = 0L, end = 2000L, fps = 20)
-            assertEquals("Stopped at action ${step + 1}. Visible labels: $labels", steps.size, step)
-        } finally {
-            inspectFrame = {}
-            view.disposeComposition()
-            recomposer.cancel()
-            scope.cancel()
-        }
-    }
-
-    private class Nodes(root: SemanticsNode, private val view: View) {
-        private val nodes = buildList { addTree(root) }
-        private fun MutableList<SemanticsNode>.addTree(node: SemanticsNode) {
-            add(node)
-            for (child in node.children) addTree(child)
-        }
-        private fun SemanticsNode.labels() = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
-            config.getOrNull(SemanticsProperties.Text).orEmpty().map(AnnotatedString::text)
-        fun labels() = nodes.flatMap { it.labels() }
-        fun visible(label: String) = count(label) > 0
-        fun count(label: String) = nodes.count { label in it.labels() }
-        fun disabled(label: String) = nodes.any { label in it.labels() && it.config.contains(SemanticsProperties.Disabled) }
-        fun editable(label: String) = nodes.firstNotNullOfOrNull { node ->
-            if (label in node.labels()) node.config.getOrNull(SemanticsProperties.EditableText)?.text else null
-        }
-        fun write(label: String, text: String) = nodes.firstNotNullOfOrNull { node ->
-            if (label in node.labels()) node.config.getOrNull(SemanticsActions.SetText)?.action else null
-        }?.invoke(AnnotatedString(text)) == true
-        private fun clickAction(label: String, role: Role? = null) = nodes.firstNotNullOfOrNull { node ->
-            if (label in node.labels() && (role == null || node.config.getOrNull(SemanticsProperties.Role) == role) &&
-                !node.config.contains(SemanticsProperties.Disabled)) node.config.getOrNull(SemanticsActions.OnClick)?.action else null
-        }
-        fun click(label: String, role: Role? = null) = clickAction(label, role)?.invoke() == true
-        fun clickTwice(label: String): Boolean {
-            val action = clickAction(label) ?: return false
-            val used = action()
-            action()
-            return used
-        }
-        fun key(code: Int, modifiers: Int) = view.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, modifiers))
-        fun scrollTo(index: Int) = nodes.firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.ScrollToIndex)?.action }?.invoke(index) == true
     }
 
     private inner class FixtureApi : Api(paparazzi.context) {
