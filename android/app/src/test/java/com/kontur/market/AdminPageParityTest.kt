@@ -41,24 +41,21 @@ class AdminPageParityTest {
             CompositionLocalProvider(LocalStill provides true, LocalContentColor provides Nb.text) {
                 NebulaTheme {
                     Box(Modifier.fillMaxSize().background(Nb.bg)) {
-                        Column(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f)) {
-                                when {
-                                    name == "guest" || name == "login" -> PeopleAccess("", {}, {})
-                                    name == "member" || name == "joined" -> PeopleAccess("Vega", {}, {}, join = name == "joined")
-                                    name.startsWith("join") || name == "invalid" -> JoinBody(name == "join-loading",
-                                        if (name == "invalid") "Срок приглашения истёк" else null,
-                                        if (name == "join-rejected") "Логин уже занят" else null, false, {}, {},
-                                        initialName = if (name in setOf("join-mismatch","join-rejected")) "Polaris" else "",
-                                        initialPassword = if (name in setOf("join-mismatch","join-rejected")) "test-only-sample" else "",
-                                        initialRepeat = when(name) {"join-rejected" -> "test-only-sample"; "join-mismatch" -> "test-only-other"; else -> ""},
-                                        initialError = if(name == "join-mismatch") "Пароли не совпадают" else null) { _,_ -> }
-                                    else -> AdminBody(if (loading) null else if (empty) emptyList() else invites,
-                                        if (loading) null else if (empty) emptyList() else rows, error,error,"Orion",{},{},{},{},
-                                        rememberLazyListState(anchor),data.getDouble("now"))
-                                }
+                        SiteDockHost(Tab.HOME, {}, {}) {
+                            when {
+                                name == "guest" || name == "login" -> PeopleAccess("", {}, {})
+                                name == "member" || name == "joined" -> PeopleAccess("Vega", {}, {}, join = name == "joined")
+                                name.startsWith("join") || name == "invalid" -> JoinBody(name == "join-loading",
+                                    if (name == "invalid") "Срок приглашения истёк" else null,
+                                    if (name == "join-rejected") "Логин уже занят" else null, false, {}, {},
+                                    initialName = if (name in setOf("join-mismatch","join-rejected")) "Polaris" else "",
+                                    initialPassword = if (name in setOf("join-mismatch","join-rejected")) "test-only-sample" else "",
+                                    initialRepeat = when(name) {"join-rejected" -> "test-only-sample"; "join-mismatch" -> "test-only-other"; else -> ""},
+                                    initialError = if(name == "join-mismatch") "Пароли не совпадают" else null) { _,_ -> }
+                                else -> AdminBody(if (loading) null else if (empty) emptyList() else invites,
+                                    if (loading) null else if (empty) emptyList() else rows, error,error,"Orion",{},{},{},{},
+                                    rememberLazyListState(anchor),data.getDouble("now"))
                             }
-                            SiteDock(Tab.HOME, false, {}, {}, {}, {})
                         }
                         val issued = data.getJSONObject("issued")
                         when {

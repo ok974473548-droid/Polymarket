@@ -35,30 +35,31 @@ class PortfolioChartHistoryTest {
     private fun Frame(section: String? = null, history: Boolean = false, body: @Composable () -> Unit) {
         CompositionLocalProvider(LocalStill provides true) {
             NebulaTheme {
-                Column(Modifier.fillMaxSize().background(Nb.bg)) {
-                    Box {
-                        PilotSiteTop("Тестовый пользователь", true, {}, {}, {}, {})
-                        Box(Modifier.fillMaxWidth().padding(top = 5.dp, end = 52.dp)) {
-                            PortfolioCapsule(portfolioMoney(account().portfolioValue("total"))) {}
+                SiteDockHost(Tab.PORTFOLIO, {}, {}) {
+                    Column(Modifier.fillMaxSize().background(Nb.bg)) {
+                        Box {
+                            PilotSiteTop("Тестовый пользователь", true, {}, {}, {}, {})
+                            Box(Modifier.fillMaxWidth().padding(top = 5.dp, end = 52.dp)) {
+                                PortfolioCapsule(portfolioMoney(account().portfolioValue("total"))) {}
+                            }
+                        }
+                        Box(Modifier.weight(1f)) {
+                            Column(
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                if (section != null) {
+                                    SiteScrollableSegment(listOf("positions" to "Позиции", "orders" to "Открытые заявки", "history" to "История"), section, {})
+                                }
+                                if (section == "history") {
+                                    SiteScrollableSegment(listOf("ledger" to "Движение средств", "orders" to "Заявки"), if (history) "orders" else "ledger", {})
+                                }
+                                body()
+                                Spacer(Modifier.height(48.dp + LocalSiteDockClearance.current))
+                            }
+                            PortfolioFloatingActions(account(), 2, {}, {}, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp + LocalSiteDockClearance.current))
                         }
                     }
-                    Box(Modifier.weight(1f)) {
-                        Column(
-                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 9.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            if (section != null) {
-                                SiteScrollableSegment(listOf("positions" to "Позиции", "orders" to "Открытые заявки", "history" to "История"), section, {})
-                            }
-                            if (section == "history") {
-                                SiteScrollableSegment(listOf("ledger" to "Движение средств", "orders" to "Заявки"), if (history) "orders" else "ledger", {})
-                            }
-                            body()
-                            Spacer(Modifier.height(48.dp))
-                        }
-                        PortfolioFloatingActions(account(), 2, {}, {}, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp))
-                    }
-                    SiteDock(Tab.PORTFOLIO, true, {}, {}, {}, {})
                 }
             }
         }

@@ -129,7 +129,7 @@ internal fun PeopleGate(title: String, note: String, button: String, icon: Image
 internal fun PeopleAccess(user: String, open: (String) -> Unit, menu: () -> Unit, join: Boolean = false) {
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
         SitePageBar(user, null, open, menu) {}
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 48.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = LocalSiteDockClearance.current).padding(horizontal = 14.dp, vertical = 48.dp)) {
             if (join) PeopleGate("Вы уже вошли как $user", "Чтобы создать другой аккаунт по приглашению, сначала выйдите.", "На главную", Ic.People) { open("/") }
             else if (user.isBlank()) PeopleGate("Пользователи", "Войдите как администратор.", "Войти", Ic.People, action = menu)
             else PeopleGate("Только для администратора", "Этот раздел видит только администратор приложения.", "На главную", Ic.Shield) { open("/") }
@@ -192,7 +192,7 @@ internal fun JoinBody(
     }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
         if (!setup) SitePageBar("", null, open, login) {}
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 18.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalSiteDockClearance.current).padding(horizontal = 14.dp, vertical = 18.dp)) {
             when {
                 loading -> SiteLoadingBlock(320)
                 invalid != null -> Box(Modifier.padding(vertical = 30.dp)) {

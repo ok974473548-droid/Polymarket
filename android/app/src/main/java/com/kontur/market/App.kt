@@ -7,12 +7,17 @@ import org.json.JSONObject
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,7 +35,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
@@ -123,7 +128,9 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                         st.stage == Stage.SERVER -> LoginScreen(api, onSignedIn = { scope.launch { check() } },
                             onPasskey = { st.stage = Stage.PASSKEY }, editAddress = true)
                         st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = { scope.launch { check() } })
-                        else -> Main(activity, api, st, sessionCommands, signedOut)
+                        else -> SignedInRoutes(api, st, sessionCommands, signedOut) { open ->
+                            NativeSettingsScreen(activity, api, signedOut, st.admin, open)
+                        }
                     }
                 }
             }
@@ -141,7 +148,10 @@ private fun TopBar(title: String, onBack: () -> Unit) {
 
 @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable
-private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionCommands: SiteSessionCommands, signedOut: () -> Unit) {
+internal fun SignedInRoutes(
+    api: Api, st: AppState, sessionCommands: SiteSessionCommands, signedOut: () -> Unit,
+    settings: @Composable ((String) -> Unit) -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var palette by rememberSaveable { mutableStateOf(false) }
@@ -166,20 +176,19 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
     var tradersRoute by rememberSaveable { mutableStateOf("/traders") }
     val pilotModalOpen = pilotSheet != null || menu || accountMenu || palette || bell
     val overlayPath = pageOverlay?.substringBefore('?')
-    val usesPilotDock = tab == Tab.AUTOPILOT && overlayPath == null
+    val onAutopilot = tab == Tab.AUTOPILOT && overlayPath == null
     val dockSection = if (overlayPath != null) siteDockSection(overlayPath) else tab
-    val dockMotion = remember(tab, overlayPath) { SiteDockMotion() }
-    val dockScroll = rememberSiteDockScroll(dockMotion, dockSection != null && !usesPilotDock, pilotModalOpen)
     val pilotCapsule = pilotChrome.capsule.takeIf { tab == Tab.AUTOPILOT && pageOverlay == null }
     val portfolioCapsule = portfolioHeader.takeIf { tab == Tab.PORTFOLIO && pageOverlay == null }
     val refreshes = remember(api) { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     fun refreshAccount() { refreshes.tryEmit(Unit) }
     val siteFeed = rememberSiteLiveFeed(api, ::refreshAccount)
-    val pulse = if (usesPilotDock) null else siteFeed.copy?.let(::siteCopyMessage)
+    val pulse = if (onAutopilot) null else siteFeed.copy?.let(::siteCopyMessage)
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    LaunchedEffect(api, st.user) {
-        activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(api, st.user, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val periodic = flow { while (true) { delay(30_000); emit(Unit) } }
             merge(periodic, refreshes).conflate().collect {
                 try {
@@ -196,12 +205,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
         }
     }
     var trail by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    fun expandDock() {
-        dockMotion.expand()
-        pilotChrome.dockCompact = false
-    }
     fun back() {
-        expandDock()
         st.overlay = trail.lastOrNull()
         trail = ArrayList(trail.dropLast(1))
     }
@@ -280,14 +284,10 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
                 }
             }
         },
-        bottomBar = {
-            SiteDock(dockSection, if (usesPilotDock) pilotChrome.dockCompact else dockMotion.compact,
-                ::expandDock,
-                { tab = it; st.overlay = null; trail = arrayListOf(); dockMotion.reset(); pilotChrome.dockCompact = false },
-                menu = { menu = true }, search = { palette = true }, hideSearch = pilotModalOpen)
-        },
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad).nestedScroll(dockScroll)) {
+        SiteDockHost(dockSection, { tab = it; st.overlay = null; trail = arrayListOf() }, { menu = true },
+            modifier = Modifier.padding(pad).consumeWindowInsets(pad)) {
             MarketPageTransition(pageOverlay ?: "tab:" + tab.name) { key ->
                 CompositionLocalProvider(LocalSitePageCapsule provides shellCapsule, LocalSitePinCache provides marketPins,
                     LocalSiteLiveFeed provides siteFeed) {
@@ -327,7 +327,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
                             BrowseMarketsScreen(api, key, { st.overlay = it }, open, signedOut)
                         }
                         else if (path == "/app-settings") Box(Modifier.weight(1f)) {
-                            NativeSettingsScreen(activity, api, signedOut, st.admin, open)
+                            settings(open)
                         }
                         else if (key.substringBefore('?') == "/search") Box(Modifier.weight(1f)) { SearchScreen(api, signedOut, open, key, replace = { st.overlay = it }, session = searchSession) }
                         else if (path == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, open, key, { st.overlay = it }) }
@@ -353,7 +353,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
             }
         }
     }
-    if (palette) SearchPalette(api, "", false, searchSession, { palette = false; expandDock() }, open, signedOut, signedOut)
+    if (palette) SearchPalette(api, "", false, searchSession, { palette = false }, open, signedOut, signedOut)
     if (pilotCapsule != null) {
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 5.dp, end = 52.dp)) {
             AutopilotCapsule(pilotCapsule.summary, pilotCapsule.period, pilotCapsule.account, pilotCapsule.expanded,
@@ -362,12 +362,12 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
     }
     if (portfolioCapsule != null && pulse == null) {
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 5.dp, end = 52.dp)) {
-            PortfolioCapsule(portfolioCapsule) { portfolioTop++; dockMotion.expand() }
+            PortfolioCapsule(portfolioCapsule) { portfolioTop++ }
         }
     }
     if (shellCapsule.request != null || pulse != null) {
         val request = shellCapsule.request ?: portfolioCapsule?.let { value ->
-            SiteCapsuleRequest("Портфель", SiteCapsuleFigure("", value), emptyList()) { portfolioTop++; dockMotion.expand() }
+            SiteCapsuleRequest("Портфель", SiteCapsuleFigure("", value), emptyList()) { portfolioTop++ }
         }
         SitePageCapsule(request, pulse, Modifier.fillMaxWidth().statusBarsPadding().padding(start = 10.dp, end = 64.dp, top = 4.dp))
     }
@@ -381,7 +381,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
                 open = open, onClose = ::back, state = pilotSnapshot, onDone = { pilotRevision++ })
         }
     }
-    if (menu) SiteMenu(st.admin, { menu = false; expandDock() }, open, logout = ::logout)
+    if (menu) SiteMenu(st.admin, { menu = false }, open, logout = ::logout)
     if (accountMenu) SiteAccountMenu(api, st.user, st.admin, { accountMenu = false }, open, ::logout, signedOut)
     if (bell) SiteHeaderMenu("Уведомления", wide = true, close = { bell = false }) {
         NotificationsScreen(api, signedOut, { bell = false; open(it) }) { st.unread = 0 }

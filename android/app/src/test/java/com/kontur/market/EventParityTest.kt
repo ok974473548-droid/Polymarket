@@ -145,91 +145,92 @@ class EventParityTest {
             CompositionLocalProvider(LocalStill provides true) {
                 NebulaTheme {
                     Box(Modifier.fillMaxSize().background(Nb.bg)) {
-                        Column {
-                            EventTop(
-                                "Orion",
-                                event.getString("title").takeIf { index > 0 },
-                                null,
-                                {},
-                                {},
-                                {},
-                                {},
-                                {},
-                            )
-                            Box(Modifier.weight(1f)) {
-                                EventBody(
-                                    event.takeUnless { state in setOf("error", "loading") },
-                                    if (state == "error") "Сервис временно недоступен" else null,
+                        SiteDockHost(Tab.MARKETS, {}, {}) {
+                            Column {
+                                EventTop(
+                                    "Orion",
+                                    event.getString("title").takeIf { index > 0 },
+                                    null,
                                     {},
-                                    dataLines,
-                                    if (state == "compare") "1w" else "max",
                                     {},
-                                    { _, _, _ -> },
-                                    Watch(false) {},
-                                    tab = tab,
-                                    route = uri,
-                                    list = rememberLazyListState(index),
-                                    round = {
-                                        RoundBody(
-                                            event,
-                                            JSONObject(fixture("round")),
-                                            null,
-                                            {},
-                                            { _, _, _ -> },
-                                            {},
-                                            embedded = true,
-                                        )
-                                    },
-                                    initialRules = state == "expanded",
-                                    initialRange = state == "range",
-                                    inlineTicket = { Bet(it, "inline", sheet = false) },
-                                    news = {
-                                        EventNewsPanel(
-                                            extra.getJSONArray("news").list(),
-                                            null,
-                                            now = 1796212800L,
-                                        )
-                                    },
-                                ) {
-                                    if (tab == "holders")
-                                        HolderPanel(
-                                            contracts,
-                                            if (linked) contracts[2] else contracts[0],
-                                            if (linked) 1 else 0,
-                                            {},
-                                            {},
-                                            if (linked) extra.getJSONArray("holders").list()
-                                            else emptyList(),
-                                            null,
-                                            {},
-                                        )
-                                    if (tab == "trades") {
-                                        val rows =
-                                            when (state) {
-                                                "empty" -> emptyList()
-                                                "more" ->
-                                                    extra.getJSONArray("trades").list() +
-                                                        extra.getJSONArray("more").list()
-                                                else -> extra.getJSONArray("trades").list()
-                                            }
-                                        TradesPanel(
-                                            rows,
-                                            null,
-                                            true,
-                                            true,
-                                            true,
-                                            state == "large",
-                                            {},
-                                            {},
-                                            {},
-                                            {},
-                                            {},
-                                            if (state == "more" || state == "empty") null else ({}),
-                                        )
+                                    {},
+                                    {},
+                                    {},
+                                )
+                                Box(Modifier.weight(1f)) {
+                                    EventBody(
+                                        event.takeUnless { state in setOf("error", "loading") },
+                                        if (state == "error") "Сервис временно недоступен" else null,
+                                        {},
+                                        dataLines,
+                                        if (state == "compare") "1w" else "max",
+                                        {},
+                                        { _, _, _ -> },
+                                        Watch(false) {},
+                                        tab = tab,
+                                        route = uri,
+                                        list = rememberLazyListState(index),
+                                        round = {
+                                            RoundBody(
+                                                event,
+                                                JSONObject(fixture("round")),
+                                                null,
+                                                {},
+                                                { _, _, _ -> },
+                                                {},
+                                                embedded = true,
+                                            )
+                                        },
+                                        initialRules = state == "expanded",
+                                        initialRange = state == "range",
+                                        inlineTicket = { Bet(it, "inline", sheet = false) },
+                                        news = {
+                                            EventNewsPanel(
+                                                extra.getJSONArray("news").list(),
+                                                null,
+                                                now = 1796212800L,
+                                            )
+                                        },
+                                    ) {
+                                        if (tab == "holders")
+                                            HolderPanel(
+                                                contracts,
+                                                if (linked) contracts[2] else contracts[0],
+                                                if (linked) 1 else 0,
+                                                {},
+                                                {},
+                                                if (linked) extra.getJSONArray("holders").list()
+                                                else emptyList(),
+                                                null,
+                                                {},
+                                            )
+                                        if (tab == "trades") {
+                                            val rows =
+                                                when (state) {
+                                                    "empty" -> emptyList()
+                                                    "more" ->
+                                                        extra.getJSONArray("trades").list() +
+                                                            extra.getJSONArray("more").list()
+                                                    else -> extra.getJSONArray("trades").list()
+                                                }
+                                            TradesPanel(
+                                                rows,
+                                                null,
+                                                true,
+                                                true,
+                                                true,
+                                                state == "large",
+                                                {},
+                                                {},
+                                                {},
+                                                {},
+                                                {},
+                                                if (state == "more" || state == "empty") null else ({}),
+                                            )
+                                        }
                                     }
                                 }
                             }
-                            SiteDock(Tab.MARKETS, index > 0, {}, {}, {}, {})
                         }
                         if (sheet != null) {
                             val t = TicketFor(event, contracts[0], 0)

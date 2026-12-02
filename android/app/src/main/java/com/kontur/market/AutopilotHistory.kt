@@ -175,7 +175,7 @@ internal fun PilotBetsBody(
         else -> ""
     }
     val tableShape = RoundedCornerShape(22.dp)
-    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
+    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp).withSiteDock()) {
         item {
             SiteScrollableSegment(listOf("bets" to "Ставки", "copies" to "Копии сделок"), if (activity) "copies" else "bets") { onView(it == "copies") }
             Gap(12)
@@ -796,7 +796,7 @@ internal fun PilotPolicyBody(
     val risk = state.optJSONObject("risk") ?: JSONObject()
     val trial = risk.optJSONObject("trial") ?: JSONObject()
     val hasAccount = account.optInt("id") > 0
-    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp).withSiteDock(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             NbCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

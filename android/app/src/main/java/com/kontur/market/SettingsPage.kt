@@ -104,7 +104,7 @@ internal fun NativeSettingsScreen(
 ) {
     val context = LocalContext.current
     var password by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = rowGap) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalSiteDockClearance.current).padding(16.dp), verticalArrangement = rowGap) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Icon(Ic.Sliders, null, Modifier.size(20.dp), tint = Nb.brand)
             Text("Настройки", color = Nb.text, fontSize = 27.sp, fontWeight = FontWeight.Bold)

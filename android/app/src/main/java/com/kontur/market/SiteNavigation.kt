@@ -1,8 +1,6 @@
 package com.kontur.market
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -10,16 +8,24 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 internal val siteEnter = CubicBezierEasing(.05f, .7f, .1f, 1f)
 internal val siteExit = CubicBezierEasing(.3f, 0f, .8f, .15f)
@@ -32,51 +38,76 @@ internal enum class Tab(val label: String, val path: String, val icon: ImageVect
     PORTFOLIO("Портфель", "/portfolio", Ic.Wallet)
 }
 
+internal fun siteDockSection(route: String): Tab? {
+    val path = route.substringBefore('?').substringBefore('#')
+    return when {
+        path.startsWith("/event/") || path.startsWith("/tags/") -> Tab.MARKETS
+        path.startsWith("/traders/") -> Tab.TRADERS
+        else -> Tab.entries.firstOrNull { it.path == path }
+    }
+}
+
+internal val LocalSiteDockClearance = staticCompositionLocalOf { 0.dp }
+
 @Composable
-internal fun SiteDock(
-    tab: Tab?, compact: Boolean, expand: () -> Unit, select: (Tab) -> Unit, menu: () -> Unit, search: () -> Unit,
-    hideSearch: Boolean = false,
+private fun dockIsLandscape(): Boolean = with(LocalConfiguration.current) {
+    screenWidthDp <= 760 && screenHeightDp <= 500 && screenWidthDp > screenHeightDp
+}
+
+@Composable
+internal fun SiteDockHost(
+    tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit,
 ) {
-    val screen = LocalConfiguration.current
-    val shortLandscape = screen.screenWidthDp <= 760 && screen.screenHeightDp <= 500 && screen.screenWidthDp > screen.screenHeightDp
-    val shrunk = compact && tab != null && screen.screenWidthDp <= 760
-    val height = if (shortLandscape) 50.dp else 62.dp
-    val margin = if (shortLandscape) 12.dp else 10.dp
-    val inset = if (shortLandscape) 6.dp else 10.dp
-    val transition = if (LocalStill.current) 0 else 500
-    val fill = Color(0xC7181226)
-    Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = margin, end = margin, top = 0.dp, bottom = inset),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.weight(1f)) {
-            Row(
-                Modifier.animateContentSize(tween(transition, easing = siteEnter))
-                    .then(if (shrunk) Modifier.wrapContentWidth() else Modifier.fillMaxWidth())
-                    .height(height).clip(CircleShape).background(fill)
-                    .border(1.dp, Nb.line, CircleShape).padding(if (shortLandscape) 4.dp else 6.dp).selectableGroup(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for (item in Tab.entries) {
-                    if (shrunk && item != tab) continue
-                    val active = item == tab
-                    Row(
-                        (if (shrunk) Modifier else Modifier.weight(1f)).fillMaxHeight().clip(CircleShape)
-                            .background(if (active) Nb.brandSoft else Color.Transparent)
-                            .selectable(active, role = Role.Tab, onClick = { if (shrunk) expand() else select(item) })
-                            .then(if (shrunk) Modifier.padding(horizontal = 18.dp) else Modifier),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(item.icon, if (shrunk) null else item.label, Modifier.size(20.dp), tint = if (active) Nb.text else Nb.muted)
-                        if (shrunk) { Spacer(Modifier.width(6.dp)); Text(item.label, color = Nb.text, fontSize = 13.sp) }
-                    }
+    val landscape = dockIsLandscape()
+    val density = LocalDensity.current
+    var clearance by remember(landscape, density) { mutableStateOf(if (landscape) 56.dp else 72.dp) }
+    Box(modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalSiteDockClearance provides clearance, content = content)
+        SiteDock(tab, select, menu, Modifier.align(Alignment.BottomCenter).onSizeChanged {
+            clearance = with(density) { it.height.toDp() }
+        })
+    }
+}
+
+/** Reserve the last row inside scrollable content, so its background continues behind the floating dock. */
+@Composable
+internal fun PaddingValues.withSiteDock(): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(direction), top = calculateTopPadding(),
+        end = calculateEndPadding(direction), bottom = calculateBottomPadding() + LocalSiteDockClearance.current,
+    )
+}
+
+@Composable
+internal fun SiteDock(tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifier: Modifier = Modifier) {
+    val landscape = dockIsLandscape()
+    BoxWithConstraints(modifier.fillMaxWidth().navigationBarsPadding()) {
+        // Leave a little rounding room when fitting six 48 dp touch targets across a narrow window.
+        val sideBudget = ((maxWidth - 290.dp) / 2).coerceAtLeast(0.dp)
+        val margin = minOf(if (landscape) 12.dp else 10.dp, sideBudget * .6f)
+        val innerMargin = minOf(if (landscape) 4.dp else 6.dp, sideBudget - margin)
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(start = margin, end = margin, bottom = if (landscape) 6.dp else 10.dp)
+                .height(if (landscape) 50.dp else 62.dp)
+                .clip(CircleShape).background(Color(0xF2181226)).border(1.dp, Nb.line, CircleShape)
+                .padding(horizontal = innerMargin).selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (item in Tab.entries) {
+                val selected = item == tab
+                Box(
+                    Modifier.weight(1f).height(48.dp).clip(CircleShape)
+                        .background(if (selected) Nb.brandSoft else Color.Transparent)
+                        .selectable(selected, role = Role.Tab) { select(item) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(item.icon, item.label, Modifier.size(20.dp), tint = if (selected) Nb.text else Nb.muted)
                 }
-                if (!shrunk) IconButton(menu, Modifier.weight(1f)) { Icon(Ic.Menu, "Меню", Modifier.size(20.dp), tint = Nb.muted) }
             }
-        }
-        if (hideSearch) Spacer(Modifier.size(height)) else {
-            IconButton(search, Modifier.size(height).background(fill, CircleShape).border(1.dp, Nb.line, CircleShape)) {
-                Icon(Ic.Search, "Поиск рынков и трейдеров", Modifier.size(21.dp), tint = Nb.text)
+            IconButton(menu, Modifier.weight(1f).height(48.dp)) {
+                Icon(Ic.Menu, "Меню", Modifier.size(20.dp), tint = Nb.muted)
             }
         }
     }

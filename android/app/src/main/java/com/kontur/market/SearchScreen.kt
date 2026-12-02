@@ -115,7 +115,7 @@ internal fun SearchScreen(
         }
     }
     MarketCardHost(api.takeIf { providedHome == null }, guest, signedOut) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 14.dp),
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalSiteDockClearance.current).padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (request.saved == null) {
                 BrowseHeading("Поиск", "Пишите как думаете: по-русски, с опечатками, в любой раскладке, с условиями — «трейдеры политика винрейт > 70%».")

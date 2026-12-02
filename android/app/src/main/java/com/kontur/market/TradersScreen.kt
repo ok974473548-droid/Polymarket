@@ -236,7 +236,7 @@ internal fun TradersBody(
     }
     SitePullBox(isRefreshing = busy && rows != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF23152F), Color.Transparent), endY = 440f)),
-            state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 42.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 42.dp).withSiteDock(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             if (hotStrip != null) item("hot") { hotStrip() }
             item("head") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

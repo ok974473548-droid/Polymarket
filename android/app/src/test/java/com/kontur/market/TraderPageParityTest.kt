@@ -102,22 +102,19 @@ class TraderPageParityTest {
             CompositionLocalProvider(LocalStill provides true) {
                 NebulaTheme {
                     Box(Modifier.fillMaxSize()) {
-                        Column(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f)) {
-                                TraderProfileBody(
-                                    data,
-                                    q,
-                                    TraderActions(watch = Watch(name == "watched", {})),
-                                    if (guest) "" else "Orion",
-                                    guest,
-                                    list = rememberLazyListState(index, skip),
-                                    initialCrumbs = name == "crumbs",
-                                    initialHint = if (name == "hint") "ROI · всё время" else null,
-                                    initialChartPoint = when (name) { "cursor-left" -> 11; "cursor-right" -> 23; else -> null },
-                                    initialStake = if (name == "slider") 45 else 20,
-                                )
-                            }
-                            SiteDock(Tab.TRADERS, false, {}, {}, {}, {})
+                        SiteDockHost(Tab.TRADERS, {}, {}) {
+                            TraderProfileBody(
+                                data,
+                                q,
+                                TraderActions(watch = Watch(name == "watched", {})),
+                                if (guest) "" else "Orion",
+                                guest,
+                                list = rememberLazyListState(index, skip),
+                                initialCrumbs = name == "crumbs",
+                                initialHint = if (name == "hint") "ROI · всё время" else null,
+                                initialChartPoint = when (name) { "cursor-left" -> 11; "cursor-right" -> 23; else -> null },
+                                initialStake = if (name == "slider") 45 else 20,
+                            )
                         }
                         if (name.startsWith("compare")) {
                             val list =

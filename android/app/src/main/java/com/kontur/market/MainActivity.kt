@@ -9,7 +9,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 
@@ -33,7 +39,11 @@ class MainActivity : FragmentActivity() {
         app.locked = Prefs.lockOn(this)
         route(intent)
         setContent {
-            Box(Modifier.fillMaxSize().background(Nb.bg).safeDrawingPadding()) {
+            val floatingDock = (app.stage == Stage.LOGIN && !app.setup) || (app.stage == Stage.MAIN && !app.locked)
+            val insets = if (floatingDock) {
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top).union(WindowInsets.ime)
+            } else WindowInsets.safeDrawing
+            Box(Modifier.fillMaxSize().background(Nb.bg).windowInsetsPadding(insets)) {
                 SiteRevealHost { NebulaApp(this@MainActivity, app) }
             }
         }

@@ -63,19 +63,20 @@ class AutopilotSheetTest {
         CompositionLocalProvider(LocalStill provides true) {
             NebulaTheme {
                 Box(Modifier.fillMaxSize().background(Nb.bg)) {
-                    Box(Modifier.fillMaxSize().then(if (blur) Modifier.blur(7.dp) else Modifier)
+                    SiteDockHost(Tab.AUTOPILOT, {}, {}, modifier = Modifier.fillMaxSize().then(if (blur) Modifier.blur(7.dp) else Modifier)
                         .background(Brush.verticalGradient(listOf(Color(0xFF291931), Nb.bg, Nb.bg)))) {
-                        Column(Modifier.fillMaxSize()) {
-                            PilotSiteTop("Тестовый пользователь", capsule != null, {}, {}, {}, {})
-                            body()
-                        }
-                        toolbarOn?.let { enabled ->
-                            PilotToolbar(enabled, false, {}, {}, {}, {}, Modifier.align(Alignment.BottomCenter).padding(bottom = 82.dp))
-                        }
-                        pauseNotice?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 142.dp)) }
-                        Box(Modifier.align(Alignment.BottomCenter)) { SiteDock(Tab.AUTOPILOT, capsule != null, {}, {}, {}, {}) }
-                        if (capsule != null) Box(Modifier.fillMaxWidth().padding(top = 5.dp, end = 52.dp)) {
-                            AutopilotCapsule(capsule.summary, capsule.period, capsule.account, capsule.expanded, capsule.copy, {}, {})
+                        Box(Modifier.fillMaxSize()) {
+                            Column(Modifier.fillMaxSize()) {
+                                PilotSiteTop("Тестовый пользователь", capsule != null, {}, {}, {}, {})
+                                body()
+                            }
+                            toolbarOn?.let { enabled ->
+                                PilotToolbar(enabled, false, {}, {}, {}, {}, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp + LocalSiteDockClearance.current))
+                            }
+                            pauseNotice?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp + LocalSiteDockClearance.current)) }
+                            if (capsule != null) Box(Modifier.fillMaxWidth().padding(top = 5.dp, end = 52.dp)) {
+                                AutopilotCapsule(capsule.summary, capsule.period, capsule.account, capsule.expanded, capsule.copy, {}, {})
+                            }
                         }
                     }
                     sheet()

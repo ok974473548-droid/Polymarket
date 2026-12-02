@@ -52,7 +52,7 @@ internal fun PilotJournalBody(
             else -> "team"
         }
     }.groupBy { journalDay(it.optLong("at"), now) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp).withSiteDock(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             SiteOptions(journalFilters, filter) { filter = it }
             Gap(8)

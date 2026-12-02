@@ -170,7 +170,7 @@ internal fun PortfolioAccountBody(
     val tooltip = remember { NbTooltipState() }
     NbTooltipHost(tooltip, Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF201126), Nb.bg, Nb.bg), endY = 450f))) {
-            LazyColumn(modifier = heading.viewport, state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 68.dp),
+            LazyColumn(modifier = heading.viewport, state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 68.dp).withSiteDock(),
                 verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 if (hotStrip != null) item(key = "hot") { hotStrip() }
                 if (account == null || accountId == null) {
@@ -201,7 +201,7 @@ internal fun PortfolioAccountBody(
                     }
                 }
             }
-            if (account != null) PortfolioFloatingActions(account, pilotId, money, open, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp))
+            if (account != null) PortfolioFloatingActions(account, pilotId, money, open, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp + LocalSiteDockClearance.current))
         }
     }
 }

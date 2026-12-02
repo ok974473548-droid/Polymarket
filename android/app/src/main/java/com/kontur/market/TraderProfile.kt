@@ -423,7 +423,7 @@ internal fun TraderProfileBody(
                         Modifier.fillMaxSize().then(heading.viewport),
                         state = list,
                         contentPadding =
-                            PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 78.dp),
+                            PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 78.dp).withSiteDock(),
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         item("crumbs") {
@@ -635,7 +635,7 @@ internal fun TraderProfileBody(
                     }
                     if (h != null)
                         Row(
-                            Modifier.align(Alignment.BottomCenter).padding(8.dp),
+                            Modifier.align(Alignment.BottomCenter).padding(bottom = LocalSiteDockClearance.current).padding(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             PilotButton("Копировать", glyph = "▢", primary = true, onClick = a.copy)

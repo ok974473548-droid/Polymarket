@@ -195,6 +195,8 @@ class Device:
             self.shell("wm", "size", "412x838", timeout=85)
             self.shell("wm", "density", "160", timeout=85)
         self.shell("input", "keyevent", "KEYCODE_WAKEUP")
+        self.shell("cmd", "statusbar", "collapse")
+        self.shell("wm", "dismiss-keyguard")
         print(f"Fixture API verified at {base}", flush=True)
 
     def launch(self, route):
@@ -204,11 +206,17 @@ class Device:
 
     def nodes(self):
         file = "/data/local/tmp/search-parity.xml"
-        message = self.shell("uiautomator", "dump", "--compressed", file)
-        if "dumped to" not in message:
-            raise LookupError(message)
-        xml = self.adb("exec-out", "cat", file)
-        return list(ElementTree.fromstring(xml).iter("node"))
+        for attempt in range(3):
+            try:
+                message = self.shell("uiautomator", "dump", "--compressed", file)
+                if "dumped to" not in message:
+                    raise LookupError(message)
+                xml = self.adb("exec-out", "cat", file)
+                return list(ElementTree.fromstring(xml).iter("node"))
+            except (CalledProcessError, TimeoutExpired, ElementTree.ParseError, LookupError):
+                if attempt == 2:
+                    raise
+                sleep(.5)
 
     def node(self, label, exact=True, seconds=75):
         deadline = monotonic() + seconds
@@ -248,7 +256,10 @@ class Device:
 
 
 def execute(device, fixture, apk, output, scenarios, watch_action_dex, undo_hint):
-    evidence = {"runtime": "Android AOSP API 28, " + ("412×838 px at 160 dpi" if device.low_resolution else "824×1678 px at 320 dpi"),
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", device.shell("wm", "size"))[-1])
+    density = int(re.findall(r"\d+", device.shell("wm", "density"))[-1])
+    api = device.shell("getprop", "ro.build.version.sdk")
+    evidence = {"runtime": f"Android AOSP API {api}, {width}×{height} px at {density} dpi",
                 "apk_sha256": sha256(apk.read_bytes()).hexdigest(), "scenarios": {}}
 
     def event(path, predicate=lambda entry: True, seconds=75):
@@ -331,13 +342,36 @@ def execute(device, fixture, apk, output, scenarios, watch_action_dex, undo_hint
     def dock():
         device.launch("/markets")
         device.node("Рынки Polymarket")
-        scale = 1 if device.low_resolution else 2
-        device.swipe(255 * scale, 630 * scale, 255 * scale, 285 * scale)
-        item = device.node("Рынки")
-        assert item.get("text") == "Рынки", "Compact dock displays the active label"
-        device.tap("Рынки")
-        device.node("Меню")
-        return {"compactLabel": item.get("text"), "tapRevealsMenu": True}
+        labels = ["Главная", "Рынки", "Трейдеры", "Автопилот", "Портфель", "Меню"]
+
+        def geometry(nodes):
+            targets = {}
+            for label in labels:
+                action = next(node for node in reversed(nodes) if node.get("clickable") == "true"
+                              and any(label in (child.get("content-desc"), child.get("text")) for child in node.iter("node")))
+                targets[label] = [int(v) for v in re.findall(r"-?\d+", action.get("bounds"))]
+            return targets
+
+        def market_rows(nodes):
+            return {node.get("text"): node.get("bounds") for node in nodes
+                    if re.fullmatch(r"Рынок \d+", node.get("text", ""))}
+
+        device.node("Рынок 0")
+        initial = device.nodes()
+        before, rows = geometry(initial), market_rows(initial)
+        scale = density / 160
+        assert all(right - left >= 48 * scale and bottom - top >= 48 * scale
+                   for left, top, right, bottom in before.values()), before
+        for _ in range(3):
+            device.swipe(round(12 * scale), round(height * .77), round(12 * scale), round(height * .26))
+            after = device.nodes()
+            assert geometry(after) == before, "Navigation moves or drops an action on scroll"
+            scrolled_rows = market_rows(after)
+            if scrolled_rows and scrolled_rows != rows:
+                break
+        else:
+            raise AssertionError("Market rows did not move during scrolling")
+        return {"visible": labels, "touchBounds": before, "rowsBefore": rows, "rowsAfter": scrolled_rows}
 
     available = {"browse": browse, "tags": tags, "watch": watch, "search": search, "palette": palette, "dock": dock}
     for name in scenarios or available:

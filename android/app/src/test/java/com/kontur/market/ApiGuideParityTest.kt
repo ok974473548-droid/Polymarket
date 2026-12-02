@@ -54,23 +54,20 @@ class ApiGuideParityTest {
         paparazzi.snapshot {
             CompositionLocalProvider(LocalStill provides true) {
                 NebulaTheme {
-                    Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f)) {
-                            ApiGuideBody(
-                                groups,
-                                if (run) "/api/markets?order=oi" else "",
-                                response,
-                                rememberLazyListState(index),
-                                if (guest) "" else "Orion",
-                                {},
-                                {},
-                                {},
-                                {},
-                                tableOffset = if (right) 1600 else 0,
-                                year = 2026,
-                            )
-                        }
-                        SiteDock(Tab.HOME, false, {}, {}, {}, {})
+                    SiteDockHost(Tab.HOME, {}, {}) {
+                        ApiGuideBody(
+                            groups,
+                            if (run) "/api/markets?order=oi" else "",
+                            response,
+                            rememberLazyListState(index),
+                            if (guest) "" else "Orion",
+                            {},
+                            {},
+                            {},
+                            {},
+                            tableOffset = if (right) 1600 else 0,
+                            year = 2026,
+                        )
                     }
                 }
             }

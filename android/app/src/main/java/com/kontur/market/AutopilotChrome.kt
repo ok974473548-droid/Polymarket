@@ -42,7 +42,6 @@ internal data class PilotCapsulePresentation(
 
 internal class PilotChrome {
     var capsule by mutableStateOf<PilotCapsulePresentation?>(null)
-    var dockCompact by mutableStateOf(false)
     var toggleCapsule: () -> Unit = {}
     var scrollToTop: () -> Unit = {}
 }

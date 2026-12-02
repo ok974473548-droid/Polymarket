@@ -176,20 +176,11 @@ internal fun AutopilotScreen(
     val density = LocalDensity.current.density
     val wideBridge = LocalConfiguration.current.screenWidthDp > 760
     val pageScroll = remember(wideBridge) { PilotPageScroll() }
-    fun recordScroll() {
-        val position = pageScroll.offset
-        if (abs(position - pageScroll.lastDockPosition) >= 8 * density) {
-            chrome?.dockCompact = position > pageScroll.lastDockPosition && position > 160 * density
-            pageScroll.lastDockPosition = position
-        }
-    }
-    val afterScroll by rememberUpdatedState<() -> Unit>(::recordScroll)
     val nested = remember(pageScroll) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (available.y >= 0f) return Offset.Zero
                 val consumed = pageScroll.movePrefix(available.y)
-                afterScroll()
                 return Offset(0f, consumed)
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -198,12 +189,11 @@ internal fun AutopilotScreen(
                     pageScroll.bodyOffset = 0f
                     pageScroll.movePrefix(available.y)
                 } else 0f
-                afterScroll()
                 return Offset(0f, restored)
             }
         }
     }
-    val prefixDrag = rememberScrollableState { delta -> pageScroll.movePrefix(delta).also { afterScroll() } }
+    val prefixDrag = rememberScrollableState { delta -> pageScroll.movePrefix(delta) }
     val risk = data.optJSONObject("risk")
     val overviewScroll = rememberLazyListState()
     val initialPeriod = Uri.parse(route).getQueryParameter("p") ?: "all"
@@ -233,7 +223,6 @@ internal fun AutopilotScreen(
         capsuleOpen, recentCopy) else null
     fun jumpToTop() {
         capsuleOpen = false
-        chrome?.dockCompact = false
         scope.launch {
             overviewScroll.scrollToItem(0)
             val hidden = pageScroll.hiddenPrefix
@@ -241,11 +230,10 @@ internal fun AutopilotScreen(
                 pageScroll.hiddenPrefix = value.coerceAtMost(pageScroll.prefixHeight.toFloat())
             }
             pageScroll.bodyOffset = 0f
-            pageScroll.lastDockPosition = 0f
         }
     }
     DisposableEffect(chrome) {
-        onDispose { chrome?.capsule = null; chrome?.dockCompact = false }
+        onDispose { chrome?.capsule = null }
     }
     SideEffect {
         chrome?.capsule = capsule
@@ -265,7 +253,7 @@ internal fun AutopilotScreen(
             }
         }
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().padding(bottom = 57.dp)) {
+            Column(Modifier.fillMaxSize()) {
                 if (chrome == null && capsule != null) AutopilotCapsule(capsule.summary, period, account, capsuleOpen,
                     capsule.copy, { capsuleOpen = !capsuleOpen }, ::jumpToTop)
                 Column(Modifier.fillMaxWidth().clipToBounds().layout { child, constraints ->
@@ -292,22 +280,24 @@ internal fun AutopilotScreen(
                         PilotRisk(data) { riskReset = true }
                     }
                 }
-                HorizontalPager(pager, userScrollEnabled = !wideBridge, modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(nested)) { index ->
-                    val page = pilotTabs[index].first
-                    if (page == "overview") {
-                        val summary = rememberLoad(api.base, revision, summaryRefresh, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
-                        LaunchedEffect(summary.data) { summary.data?.let { latestSummary = it } }
-                        AutopilotBody(summary.data?.let { Pilot(it, data) }, summary.error, summary.busy,
-                            ::refresh, open, includeHeader = false, initialPeriod = initialPeriod, api = api, signedOut = onSignedOut,
-                            listState = overviewScroll, onPeriodChange = { period = it })
-                    } else otherSection(page, data, ::refresh) { money = it }
+                CompositionLocalProvider(LocalSiteDockClearance provides (LocalSiteDockClearance.current + 57.dp)) {
+                    HorizontalPager(pager, userScrollEnabled = !wideBridge, modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(nested)) { index ->
+                        val page = pilotTabs[index].first
+                        if (page == "overview") {
+                            val summary = rememberLoad(api.base, revision, summaryRefresh, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
+                            LaunchedEffect(summary.data) { summary.data?.let { latestSummary = it } }
+                            AutopilotBody(summary.data?.let { Pilot(it, data) }, summary.error, summary.busy,
+                                ::refresh, open, includeHeader = false, initialPeriod = initialPeriod, api = api, signedOut = onSignedOut,
+                                listState = overviewScroll, onPeriodChange = { period = it })
+                        } else otherSection(page, data, ::refresh) { money = it }
+                    }
                 }
             }
             if (!pause && money == null && !riskReset && !externalModalOpen) {
                 PilotToolbar(enabled, sending, { setEnabled(!enabled) }, { pause = true }, { open("/ap/rules") }, { money = "in" },
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp + LocalSiteDockClearance.current))
             }
-            pauseMessage?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)) }
+            pauseMessage?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp + LocalSiteDockClearance.current)) }
         }
     }
     if (pause) PilotPauseSheet(sending, onClose = { pause = false }) { setEnabled(false, it, timed = true) }
@@ -320,7 +310,6 @@ private class PilotPageScroll {
         private set
     var hiddenPrefix by mutableFloatStateOf(0f)
     var bodyOffset by mutableFloatStateOf(0f)
-    var lastDockPosition = 0f
     val offset get() = hiddenPrefix + bodyOffset
 
     fun measurePrefix(height: Int) {

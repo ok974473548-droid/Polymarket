@@ -140,7 +140,7 @@ internal fun ApiGuideBody(
         }
         LazyColumn(
             state = list,
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 24.dp).withSiteDock(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item("header") {

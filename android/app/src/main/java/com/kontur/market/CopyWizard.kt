@@ -254,7 +254,7 @@ private fun CopyWizard(api: Api, source: CopyWizardSource, initial: CopyDraft, e
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).imePadding().padding(14.dp), verticalArrangement = rowGap) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).imePadding().padding(bottom = LocalSiteDockClearance.current).padding(14.dp), verticalArrangement = rowGap) {
         Text("‹ Копирование", Modifier.clickable(enabled = !busy) { open(copyProfileRoute(draft.account)) }, color = Nb.muted, fontSize = 13.sp)
         Text(if (editId == null) "Копировать трейдера" else "Изменить копию", color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 27.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

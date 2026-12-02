@@ -538,7 +538,7 @@ internal fun EventBody(
         LazyColumn(
             Modifier.fillMaxSize().then(headingBounds?.viewport ?: Modifier).then(swipe),
             state = list,
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 74.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 74.dp).withSiteDock(),
             verticalArrangement = rowGap,
         ) {
             item {
@@ -778,7 +778,7 @@ internal fun EventBody(
         if (active)
             Row(
                 Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = 6.dp)
+                    .padding(bottom = 6.dp + LocalSiteDockClearance.current)
                     .clip(RoundedCornerShape(30.dp))
                     .background(Nb.card)
                     .padding(5.dp),

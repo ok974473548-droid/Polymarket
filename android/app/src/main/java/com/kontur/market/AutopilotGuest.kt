@@ -1,5 +1,7 @@
 package com.kontur.market
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -44,37 +46,38 @@ internal fun AutopilotGuest(
 ) {
     var show by remember(section) { mutableStateOf(startLogin) }
     val portfolio = section == Tab.PORTFOLIO
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
-        Row(Modifier.fillMaxWidth().background(Nb.bg).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Image(painterResource(R.drawable.nebula_mark), "На главную", Modifier.size(35.dp).clickable { navigate?.invoke("/") ?: onOtherRoute() })
-            Text("Nebula", color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Row(Modifier.weight(1f).clickable(onClick = openPalette).clip(RoundedCornerShape(10.dp)).background(Nb.bg2)
-                .border(1.dp, Nb.line, RoundedCornerShape(10.dp)).padding(9.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Icon(Ic.Search, null, Modifier.size(15.dp), Nb.muted)
-                Text("Поиск рынков и трейдеров", color = Nb.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    SiteDockHost(section, { if (it != section) navigate?.invoke(it.path) ?: onOtherRoute() }, openMenu) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
+            Row(Modifier.fillMaxWidth().background(Nb.bg).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Image(painterResource(R.drawable.nebula_mark), "На главную", Modifier.size(35.dp).clickable { navigate?.invoke("/") ?: onOtherRoute() })
+                Text("Nebula", color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Row(Modifier.weight(1f).clickable(onClick = openPalette).clip(RoundedCornerShape(10.dp)).background(Nb.bg2)
+                    .border(1.dp, Nb.line, RoundedCornerShape(10.dp)).padding(9.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Icon(Ic.Search, null, Modifier.size(15.dp), Nb.muted)
+                    Text("Поиск рынков и трейдеров", color = Nb.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                PilotButton("Войти", primary = true) { show = true }
             }
-            PilotButton("Войти", primary = true) { show = true }
-        }
-        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-            NbCard(Modifier.padding(horizontal = 14.dp, vertical = 52.dp)) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(Nb.brandSoft), contentAlignment = Alignment.Center) {
-                        Icon(if (portfolio) portfolioUser else Ic.People, null, Modifier.size(22.dp), Nb.brand)
+            Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = LocalSiteDockClearance.current), contentAlignment = Alignment.TopCenter) {
+                NbCard(Modifier.padding(horizontal = 14.dp, vertical = 52.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(Nb.brandSoft), contentAlignment = Alignment.Center) {
+                            Icon(if (portfolio) portfolioUser else Ic.People, null, Modifier.size(22.dp), Nb.brand)
+                        }
+                        Gap()
+                        Text(section.label, color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Gap()
+                        Text(if (portfolio) "Войдите, чтобы видеть виртуальный счёт, позиции и заявки."
+                            else "Войдите, чтобы автопилот подбирал игроков и копировал их ставки на виртуальный счёт.", color = Nb.muted,
+                            fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+                        Gap()
+                        PilotButton("Войти", primary = true) { show = true }
                     }
-                    Gap()
-                    Text(section.label, color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    Gap()
-                    Text(if (portfolio) "Войдите, чтобы видеть виртуальный счёт, позиции и заявки."
-                        else "Войдите, чтобы автопилот подбирал игроков и копировал их ставки на виртуальный счёт.", color = Nb.muted,
-                        fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
-                    Gap()
-                    PilotButton("Войти", primary = true) { show = true }
                 }
             }
         }
-        SiteDock(section, false, {}, { if (it != section) navigate?.invoke(it.path) ?: onOtherRoute() }, openMenu, openPalette)
     }
     if (show) PilotLoginSheet(api, { show = false }, onSignedIn, onPasskey)
 }

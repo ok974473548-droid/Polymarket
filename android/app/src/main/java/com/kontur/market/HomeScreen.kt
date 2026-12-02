@@ -145,7 +145,7 @@ internal fun HomeBody(
     traders: Boolean, selectTraders: (Boolean) -> Unit, catalog: Loaded<List<JSONObject>>, api: Api?, guest: Boolean,
     open: (String) -> Unit, login: () -> Unit, signedOut: () -> Unit, onChanged: () -> Unit,
 ) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp).withSiteDock(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item(key = "home-hot") { HomeHot(hot, open, api) }
         item(key = "home-intro") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

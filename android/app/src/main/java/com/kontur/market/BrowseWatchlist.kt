@@ -68,7 +68,7 @@ fun WatchlistScreen(
             else -> GridCells.Fixed(1)
         }
         val fullWidth: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-        LazyVerticalGrid(columns, Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        LazyVerticalGrid(columns, Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp).withSiteDock(),
             horizontalArrangement = Arrangement.spacedBy(if (tab.kind == "event") 14.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "hot", span = fullWidth) { SiteHotStrip(api, open) }

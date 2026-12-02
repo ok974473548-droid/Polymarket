@@ -370,7 +370,7 @@ internal fun TeamRosterBench(
     val bench = players.objects("bench")
     val retired = players.objects("retired").take(12)
     val banned = players.objects("banned")
-    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = rowGap) {
+    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp).withSiteDock(), verticalArrangement = rowGap) {
         item("team-header") { header(); Gap(4) }
         if (page == "roster") {
             if (!state.optBoolean("enabled", true)) item("paused") {
@@ -715,7 +715,7 @@ private fun TeamCandidates(
         focus.clearFocus()
         act(address, "bench", true)
     }
-    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = rowGap) {
+    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp).withSiteDock(), verticalArrangement = rowGap) {
         item("team-header") { header(); Gap(4) }
         item("team-candidate-filters") {
             TeamCandidateFilters(input, { input = it }, passed, { passed = it }, address, {

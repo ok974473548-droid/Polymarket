@@ -23,10 +23,7 @@ class SharedGesturesTest {
     private fun frame(tab: Tab, body: @Composable () -> Unit) = paparazzi.snapshot {
         CompositionLocalProvider(LocalStill provides true) {
             NebulaTheme {
-                Column(Modifier.fillMaxSize().background(Nb.bg)) {
-                    Box(Modifier.weight(1f)) { body() }
-                    SiteDock(tab, false, {}, {}, {}, {})
-                }
+                SiteDockHost(tab, {}, {}, modifier = Modifier.background(Nb.bg), content = body)
             }
         }
     }

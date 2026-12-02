@@ -60,7 +60,7 @@ class ScreensTest {
 
     @Test
     fun dock() = paparazzi.snapshot {
-        Frame { SiteDock(Tab.HOME, false, {}, {}, {}, {}) }
+        Frame { SiteDock(Tab.HOME, {}, {}) }
     }
 
     @Test

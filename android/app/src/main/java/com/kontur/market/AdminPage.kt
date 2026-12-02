@@ -96,7 +96,7 @@ internal fun AdminBody(
     val compact by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 100 } }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
         SitePageBar(user, if (compact) "Пользователи" else null, open, menu) { scope.launch { list.animateScrollToItem(0) } }
-        LazyColumn(state = list, contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(14.dp).withSiteDock(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 Text("Пользователи", color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 21.sp)
                 Gap(6)

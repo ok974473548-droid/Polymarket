@@ -223,7 +223,7 @@ internal fun CopyProfileBody(
     if (profileVisible && tab == "positions") drawers.BackLayers()
     if (profileVisible && tab == "activity") SiteRevealRows(activity) { activity.remove(it) }
     SitePullBox(isRefreshing = data != null && (profiles.busy || rows.busy), onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp).withSiteDock(), verticalArrangement = rowGap) {
             if (profile == null) {
                 item {
                     when {
