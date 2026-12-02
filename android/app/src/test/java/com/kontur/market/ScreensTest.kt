@@ -95,4 +95,16 @@ class ScreensTest {
         val p = JSONArray(text("copy_profiles.json")).list().map { CopyProfile(it, JSONArray(text("copy_trades.json")).list()) }
         Frame { CopyBody(p, null, false, {}, {}, {}, { _, _ -> }, {}) }
     }
+
+    @Test
+    fun rules() = paparazzi.snapshot {
+        val s = JSONObject(text("ap_team.json")).getJSONObject("settings")
+        Frame { RulesBody(s, null, {}, mutableMapOf<String, Any>("active_count" to 10), false, {}, {}) }
+    }
+
+    @Test
+    fun team() = paparazzi.snapshot { Frame { TeamBody(Team(JSONObject(text("ap_team.json"))), null, false, {}, {}) { _, _ -> } } }
+
+    @Test
+    fun journal() = paparazzi.snapshot { Frame { JournalBody(JSONArray(text("ap_log.json")).list(), null, {}, {}) } }
 }

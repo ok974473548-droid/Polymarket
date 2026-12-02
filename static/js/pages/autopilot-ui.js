@@ -74,7 +74,8 @@ const LOG_IC = { enable: ["play", "var(--green-bg)"], disable: ["pause", "rgba(2
 // The bot's own phrases, said shorter: "в стартовом составе по истории (балл 53)" → "взят в состав: оценка 53".
 export function humanLog(text) {
   return String(text || "")
-    .replace(/0x([0-9a-f]{4})[0-9a-f]{32}([0-9a-f]{4})/gi, "0x$1…$2")
+    // 1.48.1: Polymarket's default name (the address with a number) loses the number too, as nameOf() shows it
+    .replace(/0x([0-9a-f]{4})[0-9a-f]{32}([0-9a-f]{4})(-\d+)?/gi, "0x$1…$2")
     .replace(/ — в стартовом составе по истории \(балл (\d+)\)/, ": взят в состав по истории, оценка $1")
     .replace(/: начато испытание \(балл (\d+)\)/, ": начато испытание, оценка $1")
     .replace(/\(балл (\d+)\)/g, "(оценка $1)");

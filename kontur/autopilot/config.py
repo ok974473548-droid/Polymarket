@@ -227,8 +227,13 @@ def log(db, uid, kind, wallet, text):
 
 
 def _who(db, wallet):
+    """The player's name for the journal. 1.48.1: Polymarket's default name (the address with a number, one word of
+    53 characters) reads as the short address, as nameOf() shows it on the pages."""
     row = db.execute("SELECT name FROM scout_wallets WHERE wallet=?", (wallet,)).fetchone()
-    return (row[0] if row and row[0] else wallet[:6] + "…" + wallet[-4:])
+    name = (row[0] or "").strip() if row else ""
+    if not name or (len(name) >= 50 and name.lower().startswith("0x") and " " not in name):
+        return wallet[:6] + "…" + wallet[-4:]
+    return name
 
 
 # the other parts, imported last: they import this one too

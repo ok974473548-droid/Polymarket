@@ -118,6 +118,18 @@ class MetricsTests(unittest.TestCase):
         self.assertFalse(scout.judge(m, "market_maker", {"selection": "winrate", "retention_mode": "legacy", "history_window": "180"})["passed"])
 
 
+class JournalNameTests(Base):
+    def test_default_polymarket_name_reads_as_short_address(self):
+        """1.48.1: the journal wrote «0xc7D0…(40 hex)-1776944395495 на скамейке» — Polymarket's default name in full."""
+        from kontur.autopilot import config
+        w = "0xc7d02944a76b9f83b199e9090ecc92c82d241f8a"
+        self.db.execute("INSERT INTO scout_wallets(wallet, name, added) VALUES(?,?,0)", (w, "0xc7D02944A76B9F83B199e9090ECC92C82d241F8a-1776944395495"))
+        self.assertEqual(config._who(self.db, w), "0xc7d0…1f8a")
+        self.db.execute("UPDATE scout_wallets SET name='carelia' WHERE wallet=?", (w,))
+        self.assertEqual(config._who(self.db, w), "carelia")
+        self.assertEqual(config._who(self.db, "0x" + "a" * 40), "0xaaaa…aaaa")
+
+
 class CalibrationTests(Base):
     def test_price_accuracy_by_band(self):
         """1.36 «точность цены»: only bets decided by the market count; a band with few bets is left out."""

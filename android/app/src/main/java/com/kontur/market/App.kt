@@ -142,7 +142,7 @@ private fun Main(activity: FragmentActivity, api: Api, web: WebHost, st: AppStat
     val openWeb: (String) -> Unit = { st.overlay = "web:$it" }
     val buy: (org.json.JSONObject, org.json.JSONObject, Int) -> Unit = { e, c, i -> ticket = TicketFor(e, c, i) }
     // 2.2: a trader's profile is native too
-    val isWeb = { key: String -> key.startsWith("web:") || !(key.startsWith("/event/") || key == "/copy" || Regex("^/traders/0x[0-9a-fA-F]{40}").containsMatchIn(key)) }
+    val isWeb = { key: String -> key.startsWith("web:") || !(key.startsWith("/event/") || key == "/copy" || key.startsWith("/ap/") || Regex("^/traders/0x[0-9a-fA-F]{40}").containsMatchIn(key)) }
 
     // the phone's «back»: a page opened over the tabs goes back inside the site first, then closes;
     // a site tab goes back inside the site; any other tab returns to Portfolio, and only then the app closes
@@ -185,8 +185,11 @@ private fun Main(activity: FragmentActivity, api: Api, web: WebHost, st: AppStat
             ) { key ->
                 if (!key.startsWith("tab:")) {
                     Column(Modifier.fillMaxSize()) {
-                        TopBar(if (isWeb(key)) "Nebula" else if (key.startsWith("/traders/")) "Трейдер" else if (key == "/copy") "Копирование" else "Событие") { st.overlay = null }
+                        TopBar(if (isWeb(key)) "Nebula" else if (key.startsWith("/traders/")) "Трейдер" else if (key == "/copy") "Копирование" else if (key.startsWith("/ap/")) "Автопилот" else "Событие") { st.overlay = null }
                         if (isWeb(key)) WebPane(web, key.removePrefix("web:"), Modifier.weight(1f))
+                        else if (key == "/ap/rules") Box(Modifier.weight(1f)) { RulesScreen(api, signedOut, openWeb) }
+                        else if (key == "/ap/team") Box(Modifier.weight(1f)) { TeamScreen(api, signedOut) { w -> open("/traders/$w") } }
+                        else if (key == "/ap/journal") Box(Modifier.weight(1f)) { JournalScreen(api, signedOut) { w -> open("/traders/$w") } }
                         else if (key == "/copy") Box(Modifier.weight(1f)) { CopyScreen(api, signedOut, { w -> open("/traders/$w") }, openWeb) }
                         else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key.removePrefix("/traders/").take(42), signedOut) { slug -> open("/event/$slug") } }
                         else Box(Modifier.weight(1f)) { EventScreen(api, key.removePrefix("/event/").substringBefore('?'), signedOut, buy, openWeb) }

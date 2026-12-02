@@ -46,6 +46,12 @@ object Fmt {
         return n
     }
 
+    private val defaultName = Regex("0x[0-9a-fA-F]{40}-\\d+")
+
+    /** Polymarket's default names inside a sentence (journal, reasons) shortened to an address, as nameOf does. */
+    fun cleanNames(text: String): String = defaultName.replace(text) { m -> m.value.take(6) + "…" + m.value.substring(38, 42) }
+        .replace(Regex("\\(балл (\\d+)\\)"), "(оценка $1)")
+
     /** «через 3 ч», «через 2 дн», «вчера» — how far a moment is from now. */
     fun until(ts: Double): String {
         val s = ts - System.currentTimeMillis() / 1000.0

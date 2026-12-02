@@ -73,13 +73,15 @@ fun AutopilotScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
     val st = rememberLoad(api.base, onSignedOut = onSignedOut) { Pilot(api.obj("/api/autopilot/summary"), api.obj("/api/autopilot")) }
     var askOff by remember { mutableStateOf(false) }
     var switching by remember { mutableStateOf(false) }
+    var money by remember { mutableStateOf(false) }
 
-    fun setOn(on: Boolean) {
+    // 1.44 on the site, 2.3 in the app: «off» can be a pause for some hours — the autopilot switches itself back on
+    fun setOn(on: Boolean, hours: Int? = null) {
         switching = true
         scope.launch {
             try {
-                api.post("/api/autopilot/enable", JSONObject().put("on", on))
-                Toast.makeText(ctx, if (on) "Автопилот включён" else "Автопилот выключен: новые покупки остановлены", Toast.LENGTH_SHORT).show()
+                api.post("/api/autopilot/enable", JSONObject().put("on", on).apply { if (hours != null) put("hours", hours) })
+                Toast.makeText(ctx, if (on) "Автопилот включён" else if (hours != null) "Пауза на $hours ч: потом автопилот включится сам" else "Автопилот выключен: новые покупки остановлены", Toast.LENGTH_SHORT).show()
                 st.refresh()
             } catch (e: SignedOut) {
                 onSignedOut()
@@ -94,12 +96,22 @@ fun AutopilotScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
     if (askOff) AlertDialog(
         onDismissRequest = { askOff = false },
         title = { Text("Выключить автопилот?") },
-        text = { Text("Новые сделки игроков копироваться не будут. Открытые ставки останутся и будут закрываться, когда игроки продают или рынки решаются.") },
-        confirmButton = { TextButton({ askOff = false; setOn(false) }) { Text("Выключить", color = Nb.red) } },
+        text = {
+            Column {
+                Text("Новые сделки игроков копироваться не будут. Открытые ставки останутся и будут закрываться, когда игроки продают или рынки решаются.")
+                Gap(10)
+                Text("Пауза на время:", color = Nb.muted, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(1, 6, 24).forEach { h -> TextButton({ askOff = false; setOn(false, h) }) { Text("$h ч") } }
+                }
+            }
+        },
+        confirmButton = { TextButton({ askOff = false; setOn(false) }) { Text("Выключить совсем", color = Nb.red) } },
         dismissButton = { TextButton({ askOff = false }) { Text("Отмена") } },
     )
+    if (money) st.data?.state?.optJSONObject("account")?.let { acc -> MoneySheet(api, acc, onClose = { money = false }, onDone = { st.refresh() }, onSignedOut = onSignedOut) }
 
-    AutopilotBody(st.data, st.error, st.busy, { st.refresh() }, open, switching, onToggle = { on -> if (on) setOn(true) else askOff = true })
+    AutopilotBody(st.data, st.error, st.busy, { st.refresh() }, open, switching, onToggle = { on -> if (on) setOn(true) else askOff = true }, onMoney = { money = true })
 }
 
 /** What the autopilot overview shows, drawn from data — also used by the screenshot tests. */
@@ -107,7 +119,7 @@ fun AutopilotScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
 @Composable
 internal fun AutopilotBody(
     data: Pilot?, error: String?, busy: Boolean, refresh: () -> Unit, open: (String) -> Unit,
-    switching: Boolean = false, onToggle: (Boolean) -> Unit = {},
+    switching: Boolean = false, onToggle: (Boolean) -> Unit = {}, onMoney: () -> Unit = {},
 ) {
     var period by rememberSaveable { mutableStateOf("7d") }
     PullToRefreshBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
@@ -143,6 +155,12 @@ internal fun AutopilotBody(
                         },
                         color = if (enabled) Nb.green else Nb.muted, fontSize = 13.sp,
                     )
+                    Gap(10)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilledTonalButton(onMoney) { Text("Деньги") }
+                        androidx.compose.material3.FilledTonalButton({ open("/ap/rules") }) { Text("Правила") }
+                        androidx.compose.material3.FilledTonalButton({ open("/ap/team") }) { Text("Команда") }
+                    }
                 }
             }
             item {
@@ -201,9 +219,9 @@ internal fun AutopilotBody(
             item {
                 Gap(8)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton({ open("/autopilot?tab=settings") }) { Text("Правила") }
-                    TextButton({ open("/autopilot?tab=journal") }) { Text("Журнал") }
-                    TextButton({ open("/autopilot") }) { Text("Всё на сайте") }
+                    TextButton({ open("/ap/team") }) { Text("Вся команда") }
+                    TextButton({ open("/ap/journal") }) { Text("Журнал") }
+                    TextButton({ open("web:/autopilot?tab=bets") }) { Text("Все ставки на сайте") }
                 }
                 Gap(24)
             }
