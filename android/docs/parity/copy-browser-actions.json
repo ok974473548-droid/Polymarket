@@ -1,0 +1,79 @@
+{
+  "runtime": "mobile Chromium with intercepted requests",
+  "profile_error_retry": "recovered",
+  "trades_error": "inline without retry",
+  "wizard_back": [
+    3,
+    2,
+    1
+  ],
+  "wizard_double_submit_posts": 1,
+  "cancelled_deletes": 0,
+  "resulting_empty_states": [
+    "copies",
+    "profiles"
+  ],
+  "writes": [
+    {
+      "method": "POST",
+      "path": "/api/account/deposit",
+      "body": {
+        "id": 37,
+        "amount": 100
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/account/withdraw",
+      "body": {
+        "id": 37,
+        "amount": 100
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/copy/trade",
+      "body": {
+        "account": 37,
+        "leader": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "nickname": "",
+        "sizing": "fixed",
+        "amount": 25,
+        "percent": 25,
+        "max_per_trade": null,
+        "daily_limit": null,
+        "price_min": null,
+        "price_max": null,
+        "slippage": 2,
+        "notify": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/copy/trade/delete",
+      "body": {
+        "id": 9
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/copy/profile/delete",
+      "body": {
+        "id": 37
+      }
+    }
+  ],
+  "fast_hold_released_on_button": {
+    "writes": [
+      {
+        "id": 37,
+        "amount": 100
+      },
+      {
+        "id": 37,
+        "amount": 100
+      }
+    ],
+    "remaining_profile_capital": 300
+  }
+}

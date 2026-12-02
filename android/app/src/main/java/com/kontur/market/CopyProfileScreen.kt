@@ -97,7 +97,7 @@ internal fun ProfileName(
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val fund = if (amount.isBlank()) 0.0 else copyTransferAmount(amount, 0.0)
-    NbSheet(if (account == null) "Новый профиль копирования" else "Название профиля", { if (!busy) close() }) {
+    NbSheet(if (account == null) "Новый профиль копирования" else "Название профиля", close, canDismiss = { !busy }) {
         CopyField("Название", name, { name = it.take(40) }, "Например, Политика", enabled = !busy && created == null)
         if (account == null) {
             CopyField("Перевести с основного счёта, $", amount, { amount = it }, "0", KeyboardType.Decimal, !busy)
@@ -419,7 +419,7 @@ private fun CopyTransfer(api: Api, profile: JSONObject, cash: Double, close: () 
     var busy by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val value = copyTransferAmount(amount, .01)
-    NbSheet("Перевод с основного счёта", { if (!busy) close() }) {
+    NbSheet("Перевод с основного счёта", close, canDismiss = { !busy }) {
         CopyFigure("Свободно на основном счёте", portfolioMoney(cash))
         CopyField("Сумма, $", amount, { amount = it }, keyboard = KeyboardType.Decimal, enabled = !busy)
         CopyChips(listOf("25" to "25%", "50" to "50%", "100" to "Всё"), null) { if (!busy) amount = copyTransferPart(cash, it.toInt()) }

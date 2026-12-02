@@ -33,6 +33,9 @@ import java.io.Serializable
 import java.math.BigDecimal
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -121,6 +124,27 @@ internal suspend fun loadCopyWizardSource(
 internal fun copyInitialStep(edit: Int?, leaderFound: Boolean, account: Int?) =
     if (edit != null || leaderFound && account != null) 2 else 1
 
+internal fun copyPreviousStep(step: Int, editing: Boolean): Int? = when {
+    step == 3 -> 2
+    step == 2 && !editing -> 1
+    else -> null
+}
+
+internal class CopyWizardSubmission {
+    private val pending = MutableStateFlow(false)
+    val sending = pending.asStateFlow()
+
+    suspend fun run(submit: suspend () -> Unit): Boolean {
+        if (!pending.compareAndSet(false, true)) return false
+        try {
+            submit()
+            return true
+        } finally {
+            pending.value = false
+        }
+    }
+}
+
 @Composable
 internal fun CopyWizardScreen(api: Api, uri: Uri, signedOut: () -> Unit, open: (String) -> Unit) {
     val editId = uri.getQueryParameter("edit")?.toIntOrNull()
@@ -164,13 +188,14 @@ private fun CopyWizard(api: Api, source: CopyWizardSource, initial: CopyDraft, e
     var leader by remember { mutableStateOf(source.leader) }
     var selectedAccount by rememberSaveable { mutableStateOf(initial.account?.toString() ?: "new") }
     var createdId by rememberSaveable { mutableStateOf<Int?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    val submission = remember { CopyWizardSubmission() }
+    val busy by submission.sending.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState()
     LaunchedEffect(step) { scroll.scrollTo(0) }
 
     fun advance() {
-        if (busy) return
+        if (submission.sending.value) return
         error = null
         if (step == 2) {
             error = draft.sizingError()
@@ -182,51 +207,49 @@ private fun CopyWizard(api: Api, source: CopyWizardSource, initial: CopyDraft, e
             error = "Не удалось найти трейдера с таким адресом"
             return
         }
-        busy = true
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val details = lookupCopyLeader(wallet, api::get) ?: error("Не удалось найти трейдера с таким адресом")
-                val account = if (selectedAccount == "new") {
-                    val saved = createdId ?: (api.post("/api/copy/profile",
-                        JSONObject().put("name", draft.nickname.trim().takeIf(String::isNotBlank)?.let { "Копии: $it" } ?: "Профиль копирования")) as JSONObject)
-                        .getInt("id").also { createdId = it }
-                    profiles = api.arr("/api/copy/profiles").list()
-                    selectedAccount = saved.toString()
-                    saved
-                } else selectedAccount.toInt()
-                draft = draft.copy(leader = wallet, nickname = draft.nickname.trim(), account = account)
-                leader = details
-                step = 2
+                submission.run {
+                    val details = lookupCopyLeader(wallet, api::get) ?: error("Не удалось найти трейдера с таким адресом")
+                    val account = if (selectedAccount == "new") {
+                        val saved = createdId ?: (api.post("/api/copy/profile",
+                            JSONObject().put("name", draft.nickname.trim().takeIf(String::isNotBlank)?.let { "Копии: $it" } ?: "Профиль копирования")) as JSONObject)
+                            .getInt("id").also { createdId = it }
+                        profiles = api.arr("/api/copy/profiles").list()
+                        selectedAccount = saved.toString()
+                        saved
+                    } else selectedAccount.toInt()
+                    draft = draft.copy(leader = wallet, nickname = draft.nickname.trim(), account = account)
+                    leader = details
+                    step = 2
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: Exception) {
                 error = e.message
-            } finally {
-                busy = false
             }
         }
     }
 
     fun save() {
-        if (busy) return
+        if (submission.sending.value) return
         val payload = runCatching { draft.payload(editId) }.getOrElse { error = it.message; return }
-        busy = true
         error = null
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                api.post(copyTradeMutation(editId), payload)
-                Toast.makeText(context, if (editId == null) "Копирование запущено. Новые сделки трейдера будут повторяться." else "Настройки копии сохранены", Toast.LENGTH_SHORT).show()
-                open(copyProfileRoute(draft.account))
+                submission.run {
+                    api.post(copyTradeMutation(editId), payload)
+                    Toast.makeText(context, if (editId == null) "Копирование запущено. Новые сделки трейдера будут повторяться." else "Настройки копии сохранены", Toast.LENGTH_SHORT).show()
+                    open(copyProfileRoute(payload.getInt("account")))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: Exception) {
                 error = e.message
-            } finally {
-                busy = false
             }
         }
     }
@@ -251,10 +274,14 @@ private fun CopyWizard(api: Api, source: CopyWizardSource, initial: CopyDraft, e
                 }
                 if (error != null) Text(error.orEmpty(), color = Nb.red, fontSize = 13.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    if (step == 3 || step == 2 && editId == null) NbSheetButton("Назад", enabled = !busy, primary = false) {
-                        error = null
-                        step--
-                    } else Spacer(Modifier.width(1.dp))
+                    val previous = copyPreviousStep(step, editing = editId != null)
+                    if (previous == null) Spacer(Modifier.width(1.dp))
+                    else NbSheetButton("Назад", enabled = !busy, primary = false) {
+                        if (!submission.sending.value) {
+                            error = null
+                            step = previous
+                        }
+                    }
                     if (step < 3) NbSheetButton("Далее", enabled = !busy, onClick = ::advance)
                     else NbSheetButton(if (editId == null) "Начать копирование" else "Сохранить", enabled = !busy, onClick = ::save)
                 }
