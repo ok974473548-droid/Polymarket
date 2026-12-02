@@ -24,9 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -55,6 +52,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+internal fun traderChange(raw: List<JSONObject>, days: Int): Double? {
+    val rows = raw.filter { it.optDouble("pnl").isFinite() }
+    val last = rows.lastOrNull() ?: return null
+    val base = rows.lastOrNull { it.optLong("t") <= last.optLong("t") - days * 86400L } ?: rows.first()
+    return last.getDouble("pnl") - base.getDouble("pnl")
+}
+
 /** Everything the profile shows: the trader, the profit curve, the positions of the chosen tab. */
 internal class TraderData(val t: JSONObject, val curve: List<Double>, val positions: List<JSONObject>)
 
@@ -67,16 +71,43 @@ internal class TraderData(val t: JSONObject, val curve: List<Double>, val positi
 fun TraderScreen(api: Api, wallet: String, onSignedOut: () -> Unit, openEvent: (String) -> Unit) {
     var tab by rememberSaveable(wallet) { mutableStateOf("OPEN") }
     var copying by remember { mutableStateOf(false) }
-    val st = rememberLoad(wallet, tab, everySec = 120, onSignedOut = onSignedOut) {
-        val t = api.obj("/api/trader?wallet=$wallet")
-        val curve = runCatching { api.obj("/api/trader/pnl?wallet=$wallet&window=1m").optJSONArray("data").list().map { it.optDouble("pnl") } }.getOrDefault(emptyList())
-        val sort = if (tab == "OPEN") "CURRENT_VALUE" else "TIMESTAMP"
-        val pos = runCatching { api.obj("/api/trader/positions?wallet=$wallet&status=$tab&sort=$sort&limit=30").optJSONObject("data")?.optJSONArray("rows").list() }.getOrDefault(emptyList())
-        TraderData(t, curve, pos)
+    var window by rememberSaveable(wallet) { mutableStateOf("max") }
+    var series by rememberSaveable(wallet) { mutableStateOf("pnl") }
+    var sort by rememberSaveable(tab) { mutableStateOf(if (tab == "OPEN") "CURRENT_VALUE" else "TIMESTAMP") }
+    var filter by rememberSaveable(wallet) { mutableStateOf("") }
+    var search by rememberSaveable(wallet) { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(filter) { kotlinx.coroutines.delay(300); search = filter.trim() }
+    var cursor by rememberSaveable(wallet, tab, sort, search) { mutableStateOf("") }
+    var previous by remember(wallet, tab, sort, search) { mutableStateOf(emptyList<JSONObject>()) }
+    val info = rememberLoad(wallet, everySec = 120, onSignedOut = onSignedOut) { api.obj("/api/trader?wallet=$wallet") }
+    val monthly = rememberLoad(wallet, everySec = 120, onSignedOut = onSignedOut) { api.obj("/api/trader/pnl?wallet=$wallet&window=1m").optJSONArray("data").list() }
+    val pnl = rememberLoad(wallet, window, everySec = 120, onSignedOut = onSignedOut) {
+        if (window == "1m") emptyList() else api.obj("/api/trader/pnl?wallet=$wallet&window=$window").optJSONArray("data").list()
+    }
+    val now = java.time.Instant.now()
+    val since = when (window) {
+        "3m" -> now.epochSecond - 92 * 86400L
+        "1y" -> now.epochSecond - 366 * 86400L
+        "ytd" -> now.atZone(java.time.ZoneOffset.UTC).withDayOfYear(1).toLocalDate().atStartOfDay(java.time.ZoneOffset.UTC).toEpochSecond()
+        else -> 0L
+    }
+    val curve = (if (window == "1m") monthly.data else pnl.data).orEmpty().filter { it.optLong("t") >= since }.mapNotNull { it.optDouble(series).takeIf(Double::isFinite) }
+    val positions = rememberLoad(wallet, tab, sort, search, cursor, everySec = 120, onSignedOut = onSignedOut) {
+        api.obj("/api/trader/positions?wallet=$wallet&status=$tab&sort=$sort&limit=25&title=" + android.net.Uri.encode(search) + "&cursor=" + android.net.Uri.encode(cursor)).getJSONObject("data")
     }
     val watch = rememberWatch(api, "trader", wallet)
-    TraderBody(st.data, st.error, { st.refresh() }, tab, { tab = it }, openEvent, copy = { copying = true }, watch = watch)
-    if (copying) st.data?.let { d -> CopySheet(api, d.t, onClose = { copying = false }, onSignedOut = onSignedOut) }
+    val rows = (previous + positions.data?.optJSONArray("rows").list()).distinctBy { it.optString("token_id") + it.optString("condition_id") + it.optString("outcome") }
+    TraderBody(info.data?.let { TraderData(it, curve, rows) }, info.error, info::refresh, tab, { tab = it }, openEvent,
+        copy = { copying = true }, watch = watch, window = window, setWindow = { window = it }, series = series, setSeries = { series = it }, monthly = monthly.data,
+        controls = {
+            OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), placeholder = { Text("Найти рынок") }, singleLine = true)
+            SiteOptions(listOf("CURRENT_VALUE" to "Стоимость", "TOTAL_PNL" to "Прибыль", "TIMESTAMP" to "Последние"), sort) { sort = it }
+            positions.error?.let { ErrorCard(it, positions::refresh) }
+        }, more = {
+            val next = positions.data?.takeUnless { it.isNull("next") }?.optString("next").orEmpty()
+            if (next.isNotBlank() && next != cursor) TextButton({ previous = rows; cursor = next }) { Text("Показать ещё") }
+        }, extras = { TraderInsights(api, wallet, onSignedOut, openEvent) })
+    if (copying) info.data?.let { d -> CopySheet(api, d, onClose = { copying = false }, onSignedOut = onSignedOut) }
 }
 
 /** The profile drawn from data — also used by the screenshot tests. */
@@ -84,7 +115,9 @@ fun TraderScreen(api: Api, wallet: String, onSignedOut: () -> Unit, openEvent: (
 @Composable
 internal fun TraderBody(
     d: TraderData?, error: String?, refresh: () -> Unit, tab: String, setTab: (String) -> Unit, openEvent: (String) -> Unit, copy: () -> Unit,
-    watch: Watch? = null,
+    watch: Watch? = null, window: String = "1m", setWindow: (String) -> Unit = {}, controls: @Composable () -> Unit = {},
+    series: String = "pnl", setSeries: (String) -> Unit = {}, monthly: List<JSONObject>? = null,
+    more: @Composable () -> Unit = {}, extras: @Composable () -> Unit = {},
 ) {
     var period by rememberSaveable { mutableStateOf("month") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
@@ -115,18 +148,26 @@ internal fun TraderBody(
             watch?.let { WatchButton(it) }
             BrandButton("Копировать сделки", Modifier.fillMaxWidth(), onClick = copy)
         }
+        item { NbCard {
+            val source = listOf(t.optJSONObject("profile"), t.optJSONObject("overall"), stats).firstOrNull { it != null && !it.isNull("pnl") }
+            val profit = source?.optDouble("pnl")?.takeIf(Double::isFinite)
+            RollingAmount("Заработал за всё время", profit?.let { Fmt.wholeMoney(it, true) } ?: "—", "Суммарный результат трейдера по данным Polymarket.", profit?.let(Nb::sign) ?: Nb.text)
+            Row {
+                Figure("За 15 дней", stats.amount("pnl_15d", Fmt::signedUsd), Modifier.weight(1f))
+                val all = ps.optJSONObject("all")
+                val n = all?.optInt("n") ?: 0
+                val share = if (n > 0) all!!.optInt("wins").toDouble() / n else null
+                RatioRing(share, Nb.brand2)
+                Figure("Выигрыши", share?.let(Fmt::pctPlain) ?: "—", Modifier.weight(1f))
+            }
+        } }
         item {
             val p = ps.optJSONObject(period) ?: JSONObject()
             val pnl = p.optDouble("pnl", 0.0)
             val cost = p.optDouble("cost", 0.0)
             val n = p.optInt("n", 0)
             NbCard(Modifier.animateContentSize()) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    PERIODS_T.forEachIndexed { i, (k, l) ->
-                        SegmentedButton(period == k, { period = k }, SegmentedButtonDefaults.itemShape(i, PERIODS_T.size), icon = {},
-                            colors = SegmentedButtonDefaults.colors(activeContainerColor = Nb.brandSoft, activeContentColor = Nb.text)) { Text(l, fontSize = 12.sp, maxLines = 1) }
-                    }
-                }
+                SiteOptions(PERIODS_T, period) { choice -> period = choice }
                 Gap(12)
                 Text("Прибыль по решённым ставкам", color = Nb.muted, fontSize = 13.sp)
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -139,7 +180,18 @@ internal fun TraderBody(
                     Figure("Выиграно", if (n > 0) Fmt.pctPlain(p.optInt("wins", 0).toDouble() / n) else "—", Modifier.weight(1f))
                     Figure("Вложено", Fmt.compact(cost), Modifier.weight(1f))
                 }
-                if (d.curve.size >= 2) { Gap(14); Text("Прибыль за месяц", color = Nb.muted, fontSize = 12.sp); Gap(4); Spark(d.curve) }
+                Gap(12)
+                SiteOptions(listOf("pnl" to "Весь результат", "realized" to "Только закрытые"), series, select = setSeries)
+                SiteOptions(listOf("7d" to "7Д", "1m" to "1М", "3m" to "3М", "ytd" to "С января", "1y" to "1Г", "max" to "Всё"), window, select = setWindow)
+                if (d.curve.size >= 2) { Gap(8); Spark(d.curve) }
+                if (!monthly.isNullOrEmpty()) {
+                    Text("Изменение за", color = Nb.muted)
+                    Row { for ((days, label) in listOf(2 to "2 дня", 7 to "Неделю", 14 to "2 недели", 30 to "Месяц")) {
+                        val change = traderChange(monthly, days)
+                        Figure(label, if (change == null) "—" else if (kotlin.math.abs(change) < .5) "Без изменений" else Fmt.wholeMoney(change, signed = true), Modifier.weight(1f))
+                    } }
+                }
+                RatioRing(if (n > 0) p.optInt("wins").toDouble() / n else null, Nb.green)
             }
         }
         item {
@@ -159,13 +211,9 @@ internal fun TraderBody(
             }
         }
         item {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                listOf("OPEN" to "Открытые", "CLOSED" to "Закрытые").forEachIndexed { i, (k, l) ->
-                    SegmentedButton(tab == k, { setTab(k) }, SegmentedButtonDefaults.itemShape(i, 2), icon = {},
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = Nb.brandSoft, activeContentColor = Nb.text)) { Text(l) }
-                }
-            }
+            SiteOptions(listOf("OPEN" to "Открытые", "CLOSED" to "Закрытые"), tab, Modifier.padding(top = 8.dp)) { choice -> setTab(choice) }
         }
+        item { controls() }
         if (d.positions.isEmpty()) item { Empty(if (tab == "OPEN") "Открытых ставок нет." else "Закрытых ставок пока нет.") }
         items(d.positions, key = { "p" + it.optString("token_id") + it.optString("status") }) { p ->
             val pnl = p.optDouble("total_pnl", 0.0)
@@ -187,7 +235,7 @@ internal fun TraderBody(
                 }
             }
         }
-        item { Gap(24) }
+        item { more() }; item { extras() }; item { Gap(24) }
     }
 }
 
@@ -213,23 +261,28 @@ private fun Spark(v: List<Double>) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CopySheet(api: Api, t: JSONObject, onClose: () -> Unit, onSignedOut: () -> Unit) {
+fun CopySheet(api: Api, t: JSONObject, onClose: () -> Unit, onSignedOut: () -> Unit, editing: JSONObject? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val profiles = rememberLoad("copy-profiles", everySec = 600, onSignedOut = onSignedOut) { api.arr("/api/copy/profiles").list() }
+    fun initial(key: String, default: String = "", scale: Double = 1.0): String = editing?.optDouble(key)?.takeIf { it.isFinite() }?.let { java.math.BigDecimal.valueOf(it * scale).stripTrailingZeros().toPlainString() } ?: default
+    var step by remember { mutableStateOf(if (editing == null) 1 else 2) }
+    var low by remember { mutableStateOf(initial("price_min", scale = 100.0)) }
+    var high by remember { mutableStateOf(initial("price_max", scale = 100.0)) }
+    var slip by remember { mutableStateOf(initial("slippage", scale = 100.0)) }
     var profile by remember { mutableStateOf<Int?>(null) }
-    var sizing by remember { mutableStateOf("fixed") }
-    var amount by remember { mutableStateOf("5") }
-    var percent by remember { mutableStateOf("10") }
-    var perTrade by remember { mutableStateOf("") }
-    var perDay by remember { mutableStateOf("") }
-    var notify by remember { mutableStateOf(true) }
+    var sizing by remember { mutableStateOf(editing?.optString("sizing") ?: "fixed") }
+    var amount by remember { mutableStateOf(initial("amount", "5")) }
+    var percent by remember { mutableStateOf(initial("percent", "10")) }
+    var perTrade by remember { mutableStateOf(initial("max_per_trade")) }
+    var perDay by remember { mutableStateOf(initial("daily_limit")) }
+    var notify by remember { mutableStateOf(editing?.optBoolean("notify") ?: true) }
     var error by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     val name = Fmt.nameOf(t.optJSONObject("stats")?.optString("name"), t.optString("wallet"))
     val list = profiles.data.orEmpty()
-    val chosen = profile ?: list.firstOrNull()?.optInt("id")
+    val chosen = editing?.optInt("account") ?: profile ?: list.firstOrNull()?.optInt("id")
 
     fun start() {
         if (sending) return
@@ -237,15 +290,23 @@ fun CopySheet(api: Api, t: JSONObject, onClose: () -> Unit, onSignedOut: () -> U
         error = null
         scope.launch {
             try {
-                val acc = chosen ?: (api.post("/api/copy/profile", JSONObject().put("name", "Копии: $name")) as JSONObject).optInt("id")
+                val values = listOf(low, high, slip, perTrade, perDay)
+                fun number(value: String) = value.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+                require(values.all { it.isBlank() || number(it) != null }) { "Проверьте числовые значения." }
+                val size = number(if (sizing == "fixed") amount else percent)
+                require(size != null && if (sizing == "fixed") size in 1.1..1e7 else size in 1.0..1000.0) { "Проверьте размер сделки." }
+                val lower = number(low)
+                val upper = number(high)
+                require(listOfNotNull(lower, upper).all { it in 0.0..100.0 } && (lower == null || upper == null || lower < upper)) { "Проверьте диапазон цен." }
+                require(number(slip)?.let { it in 0.0..50.0 } != false && listOfNotNull(number(perTrade), number(perDay)).all { it > 0 }) { "Проверьте лимиты и проскальзывание." }
+                val acc = chosen ?: (api.post("/api/copy/profile", JSONObject().put("name", "Копии: $name")) as JSONObject).getInt("id").also { profile = it }
                 val body = JSONObject().put("account", acc).put("leader", t.optString("wallet")).put("nickname", name).put("sizing", sizing)
-                    .put("notify", notify).put("slippage", "any")
+                    .put("notify", notify).put("slippage", number(slip) ?: "any").put("price_min", lower?.div(100) ?: JSONObject.NULL).put("price_max", upper?.div(100) ?: JSONObject.NULL)
                 if (sizing == "fixed") body.put("amount", amount.replace(',', '.').toDoubleOrNull() ?: 0.0)
                 else body.put("percent", percent.replace(',', '.').toDoubleOrNull() ?: 0.0)
-                perTrade.replace(',', '.').toDoubleOrNull()?.let { body.put("max_per_trade", it) }
-                perDay.replace(',', '.').toDoubleOrNull()?.let { body.put("daily_limit", it) }
-                api.post("/api/copy/trade", body)
-                Toast.makeText(ctx, "Копирование запущено: новые сделки $name будут повторяться", Toast.LENGTH_LONG).show()
+                body.put("max_per_trade", number(perTrade) ?: JSONObject.NULL).put("daily_limit", number(perDay) ?: JSONObject.NULL)
+                if (editing != null) api.post("/api/copy/trade/update", body.put("id", editing.getInt("id"))) else api.post("/api/copy/trade", body)
+                Toast.makeText(ctx, if (editing == null) "Копирование запущено" else "Условия сохранены", Toast.LENGTH_LONG).show()
                 sheet.hide()
                 onClose()
             } catch (e: SignedOut) {
@@ -265,6 +326,8 @@ fun CopySheet(api: Api, t: JSONObject, onClose: () -> Unit, onSignedOut: () -> U
         ) {
             Text("Копировать $name", color = Nb.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Text("Каждая новая сделка трейдера повторится на вашем виртуальном счёте за ~1 секунду — по живой цене, с комиссией.", color = Nb.text2, fontSize = 13.5.sp)
+            Eyebrow("Шаг $step из 3")
+            if (step == 1) {
             Text("Профиль копирования", color = Nb.muted, fontSize = 12.5.sp)
             if (list.isEmpty()) Text("Будет создан профиль «Копии: $name». Пополните его в разделе «Копирование».", color = Nb.text2, fontSize = 13.sp)
             list.forEach { p ->
@@ -279,24 +342,31 @@ fun CopySheet(api: Api, t: JSONObject, onClose: () -> Unit, onSignedOut: () -> U
                     }
                 }
             }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf("fixed" to "Сумма на сделку", "percent" to "% от сделки").forEachIndexed { i, (k, l) ->
-                    SegmentedButton(sizing == k, { sizing = k }, SegmentedButtonDefaults.itemShape(i, 2), icon = {},
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = Nb.brandSoft, activeContentColor = Nb.text)) { Text(l, fontSize = 13.sp) }
-                }
             }
+            if (step == 2) {
+            SiteOptions(listOf("fixed" to "Сумма на сделку", "percent" to "% от сделки"), sizing) { choice -> sizing = choice }
             if (sizing == "fixed") Field(amount, { amount = it }, "Сумма на каждую сделку, $", "От $1,10")
             else Field(percent, { percent = it }, "Процент от сделки трейдера", "От 1 до 1000 %")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box1(Modifier.weight(1f)) { Field(perTrade, { perTrade = it }, "Не больше на сделку, $", "Пусто — без лимита") }
                 Box1(Modifier.weight(1f)) { Field(perDay, { perDay = it }, "Не больше в день, $", "Пусто — без лимита") }
             }
+            Field(low, { low = it }, "Цена от, ¢", "От 0 до 100")
+            Field(high, { high = it }, "Цена до, ¢", "От 0 до 100")
+            Field(slip, { slip = it }, "Проскальзывание, %", "От 0 до 50, пусто — любое")
+            }
+            if (step == 3) {
+            Figure("Размер копии", if (sizing == "fixed") "$amount $" else "$percent %")
+            Text("Цена ${low.ifBlank { "0" }}–${high.ifBlank { "100" }} ¢ · проскальзывание ${slip.ifBlank { "любое" }}", color = Nb.text2)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Сообщать о каждой копии", color = Nb.text, modifier = Modifier.weight(1f))
                 Switch(notify, { notify = it }, colors = SwitchDefaults.colors(checkedTrackColor = Nb.brand))
             }
+            }
             error?.let { Text(it, color = Nb.red, fontSize = 13.5.sp) }
-            BrandButton(if (sending) "Запускаем…" else "Начать копировать", Modifier.fillMaxWidth(), enabled = !sending) { start() }
+            profiles.error?.let { ErrorCard(it, profiles::refresh) }
+            BrandButton(if (step < 3) "Далее" else if (sending) "Сохраняем…" else if (editing != null) "Сохранить" else "Начать копировать", Modifier.fillMaxWidth(), enabled = !sending && profiles.data != null) { if (step < 3) step++ else start() }
+            if (step > (if (editing == null) 1 else 2)) TextButton({ step-- }) { Text("Назад") }
             TextButton(onClose, Modifier.align(Alignment.CenterHorizontally)) { Text("Отмена", color = Nb.muted) }
         }
     }

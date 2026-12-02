@@ -125,7 +125,7 @@ internal fun MarketsBody(
 }
 
 @Composable
-private fun EventCard(e: JSONObject, onClick: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit) {
+internal fun EventCard(e: JSONObject, onClick: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit) {
     val contracts = e.optJSONArray("contracts").list().filter { !it.optBoolean("closed") }
     NbCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -13,8 +13,13 @@ object Fmt {
     private val num = DecimalFormat("#,##0.##", sym)
     private const val MINUS = "−"
 
-    fun usd(v: Double): String = (if (v < 0) MINUS else "") + "$" + money.format(abs(v))
-    fun signedUsd(v: Double): String = (if (v > 0.004) "+" else if (v < -0.004) MINUS else "") + "$" + money.format(abs(v))
+    fun usd(v: Double): String = if (DisplayPrefs.masked) "••••" else (if (v < 0) MINUS else "") + "$" + money.format(abs(v))
+    fun wholeMoney(v: Double, signed: Boolean = false): String {
+        if (DisplayPrefs.masked) return "••••"
+        val sign = if (v < 0) MINUS else if (signed && v > 0) "+" else ""
+        return sign + "$" + DecimalFormat("#,##0", sym).format(abs(v))
+    }
+    fun signedUsd(v: Double): String = if (DisplayPrefs.masked) "••••" else (if (v > 0.004) "+" else if (v < -0.004) MINUS else "") + "$" + money.format(abs(v))
     /** A share (0.024) as percent: +2,4 % */
     fun signedPct(share: Double): String = (if (share > 0.0004) "+" else if (share < -0.0004) MINUS else "") + pct.format(abs(share * 100)) + " %"
     fun pctPlain(share: Double): String = pct.format(share * 100) + " %"
@@ -22,7 +27,7 @@ object Fmt {
     fun shares(v: Double): String = num.format(v)
 
     /** Big sums short: $748,7 млн, $150,2 тыс. */
-    fun compact(v: Double): String = when {
+    fun compact(v: Double): String = if (DisplayPrefs.masked) "••••" else when {
         abs(v) >= 1e9 -> "$" + pct.format(v / 1e9) + "\u00A0млрд"
         abs(v) >= 1e6 -> "$" + pct.format(v / 1e6) + "\u00A0млн"
         abs(v) >= 1e3 -> "$" + pct.format(v / 1e3) + "\u00A0тыс."

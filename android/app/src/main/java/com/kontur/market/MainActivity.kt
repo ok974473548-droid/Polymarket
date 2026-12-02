@@ -16,11 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 
-/**
- * 2.0 — Nebula for Android as a native app (Kotlin + Jetpack Compose). Portfolio and Autopilot are native screens,
- * the other sections are the site's pages inside the app; the bottom navigation, sign-in, the fingerprint lock and
- * notifications (NotifyWorker) are the app's own. The server is the cloud one by default (Prefs.DEFAULT_SERVER).
- */
+/** Android entry point for native screens, the device lock and notification links. */
 class MainActivity : FragmentActivity() {
     private val app = AppState()
     private val link = mutableStateOf<String?>(null)

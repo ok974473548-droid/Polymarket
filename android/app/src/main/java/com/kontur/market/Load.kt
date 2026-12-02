@@ -31,6 +31,8 @@ fun <T> rememberLoad(vararg keys: Any?, everySec: Int = 30, onSignedOut: () -> U
             try {
                 st.data = load()
                 st.error = null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: SignedOut) {
                 onSignedOut()
                 return@LaunchedEffect

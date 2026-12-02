@@ -18,15 +18,14 @@ class SignedOut : Exception("Войдите заново")
 class ApiError(message: String) : Exception(message)
 
 /**
- * 2.0: the native screens' client for the Nebula server. The session lives in the WebView's cookie store, so the
- * native screens, the web screens inside the app and the background notifications share one sign-in.
- * No Origin header is sent: the server checks it only when present (a browser always sends it).
+ * JSON client for the native screens.
+ * The session cookie is shared by authenticated requests and periodic notifications.
  */
-class Api(private val ctx: Context) {
+open class Api(private val ctx: Context) {
     val base: String get() = Prefs.server(ctx) ?: Prefs.DEFAULT_SERVER
 
-    suspend fun get(path: String): Any = call("GET", path, null)
-    suspend fun post(path: String, body: JSONObject = JSONObject()): Any = call("POST", path, body)
+    open suspend fun get(path: String): Any = call("GET", path, null)
+    open suspend fun post(path: String, body: JSONObject = JSONObject()): Any = call("POST", path, body)
 
     suspend fun obj(path: String): JSONObject = get(path) as? JSONObject ?: JSONObject()
     suspend fun arr(path: String): JSONArray = get(path) as? JSONArray ?: JSONArray()
@@ -61,8 +60,8 @@ class Api(private val ctx: Context) {
             } ?: ""
             val parsed: Any = if (raw.isBlank()) JSONObject() else try {
                 JSONTokener(raw).nextValue()
-            } catch (e: Exception) {
-                JSONObject()
+            } catch (_: org.json.JSONException) {
+                if (code < 400) throw ApiError("Сервер вернул неожиданный ответ") else JSONObject()
             }
             if (code == 401) throw SignedOut()
             if (code >= 400) {
@@ -70,6 +69,8 @@ class Api(private val ctx: Context) {
                 throw ApiError(msg)
             }
             parsed
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: SignedOut) {
             throw e
         } catch (e: ApiError) {

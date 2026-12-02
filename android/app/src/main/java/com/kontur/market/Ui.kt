@@ -24,6 +24,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,10 +36,29 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Typography
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+internal object DisplayPrefs {
+    var hideMoney by androidx.compose.runtime.mutableStateOf(false)
+    var revealMoney by androidx.compose.runtime.mutableStateOf(false)
+    val masked get() = hideMoney && !revealMoney
+    var vibration by androidx.compose.runtime.mutableStateOf(true)
+    fun load(ctx: android.content.Context) {
+        val prefs = ctx.getSharedPreferences("kontur", 0)
+        hideMoney = prefs.getBoolean("hideMoney", false)
+        vibration = prefs.getBoolean("vibration", true)
+    }
+    fun save(ctx: android.content.Context) {
+        ctx.getSharedPreferences("kontur", 0).edit().putBoolean("hideMoney", hideMoney).putBoolean("vibration", vibration).apply()
+    }
+}
 
 /** The site's palette (`:root` in static/css/app.css): violet → pink → cyan on a violet-tinted night. */
 object Nb {
@@ -44,7 +66,7 @@ object Nb {
     val bg2 = Color(0xFF13101C)
     val card = Color(0xFF1A1525)
     val cardTop = Color(0xFF221B31)
-    val line = Color(0x29C4A5FF)
+    val line = Color(0x19EBE0FF)
     val text = Color(0xFFFAF7FF)
     val text2 = Color(0xFFD6CFE1)
     val muted = Color(0xFF9B91AA)
@@ -63,9 +85,33 @@ object Nb {
     }
 }
 
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private val onest = FontFamily((1..9).map { index ->
+    val weight = FontWeight(index * 100)
+    Font(R.font.onest, weight = weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+})
+private val siteTypography = Typography().let { base -> base.copy(
+    displayLarge = base.displayLarge.copy(fontFamily = onest),
+    displayMedium = base.displayMedium.copy(fontFamily = onest),
+    displaySmall = base.displaySmall.copy(fontFamily = onest),
+    headlineLarge = base.headlineLarge.copy(fontFamily = onest),
+    headlineMedium = base.headlineMedium.copy(fontFamily = onest),
+    headlineSmall = base.headlineSmall.copy(fontFamily = onest),
+    titleLarge = base.titleLarge.copy(fontFamily = onest),
+    titleMedium = base.titleMedium.copy(fontFamily = onest),
+    titleSmall = base.titleSmall.copy(fontFamily = onest),
+    bodyLarge = base.bodyLarge.copy(fontFamily = onest),
+    bodyMedium = base.bodyMedium.copy(fontFamily = onest),
+    bodySmall = base.bodySmall.copy(fontFamily = onest),
+    labelLarge = base.labelLarge.copy(fontFamily = onest),
+    labelMedium = base.labelMedium.copy(fontFamily = onest),
+    labelSmall = base.labelSmall.copy(fontFamily = onest),
+) }
+
 @Composable
 fun NebulaTheme(content: @Composable () -> Unit) {
     MaterialTheme(
+        typography = siteTypography,
         colorScheme = darkColorScheme(
             primary = Nb.brand, onPrimary = Color.White, secondary = Nb.brand2, tertiary = Nb.brand3,
             background = Nb.bg, onBackground = Nb.text, surface = Nb.card, onSurface = Nb.text,
@@ -83,13 +129,13 @@ fun NbCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content
     val pressed by press.collectIsPressedAsState()
     // 1.48 motion carried over: a pressed card gives a little (97 %), springs back without overshoot
     val k by animateFloatAsState(if (pressed && onClick != null) 0.97f else 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f), label = "press")
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(24.dp)
     Column(
         modifier
             .fillMaxWidth()
             .graphicsLayer { scaleX = k; scaleY = k }
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Nb.cardTop, Nb.card)))
+            .background(Brush.linearGradient(listOf(Color(0xD1261E36), Color(0xBF13101D))))
             .border(1.dp, Nb.line, shape)
             .then(if (onClick != null) Modifier.clickable(interactionSource = press, indication = null, onClick = onClick) else Modifier)
             .padding(16.dp),
@@ -113,7 +159,7 @@ fun SectionTitle(text: String, trailing: String? = null) {
 /** A label above a figure: «Свободно / $104,52». */
 @Composable
 fun Figure(label: String, value: String, modifier: Modifier = Modifier, color: Color = Nb.text) {
-    Column(modifier) {
+    Column(modifier.peekAmount()) {
         Text(label, color = Nb.muted, fontSize = 12.sp)
         Text(value, color = color, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -136,7 +182,7 @@ fun BrandButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = 
         Box(
             Modifier.fillMaxWidth().height(50.dp).background(if (enabled) Nb.grad else Brush.linearGradient(listOf(Nb.card, Nb.card))),
             contentAlignment = Alignment.Center,
-        ) { Text(text, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+        ) { Text(text, color = Color(0xFF1A1024), fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
     }
 }
 
@@ -160,13 +206,25 @@ fun Placeholder(height: Int) {
 
 @Composable
 fun Empty(text: String) {
-    Text(text, color = Nb.muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.Canvas(Modifier.size(72.dp, 48.dp)) {
+            val center = this.center
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFF5D0FE), Nb.brand.copy(alpha = .65f), Color.Transparent), center, size.height * .32f),
+                size.height * .32f, center)
+            rotate(-16f, center) {
+                drawOval(Nb.brand.copy(alpha = .68f), androidx.compose.ui.geometry.Offset(size.width * .11f, size.height * .33f),
+                    androidx.compose.ui.geometry.Size(size.width * .78f, size.height * .34f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            }
+            for ((x, y) in listOf(.89f to .41f, .12f to .57f, .2f to .16f, .82f to .83f)) drawCircle(Nb.brand3, 1.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width*x, size.height*y))
+        }
+        Text(text, color = Nb.muted, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
 }
 
 /** Screens drawn still, without entrance animations (screenshot tests). */
 val LocalStill = androidx.compose.runtime.staticCompositionLocalOf { false }
 
-val Big = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
+val Big = TextStyle(fontFamily = onest, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
 
 @Composable
 fun Gap(h: Int = 12) = Spacer(Modifier.height(h.dp))
