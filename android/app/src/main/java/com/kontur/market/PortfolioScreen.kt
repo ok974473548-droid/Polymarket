@@ -23,13 +23,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.launch
 
-internal class Portfolio(val accounts: List<JSONObject>, val autopilotId: Int, val positions: List<JSONObject>) {
+internal class Portfolio(val accounts: List<JSONObject>, val autopilotId: Int, val positions: List<JSONObject>, val orders: List<JSONObject> = emptyList()) {
     companion object {
-        fun of(summary: JSONObject, positions: JSONArray) = Portfolio(
+        fun of(summary: JSONObject, positions: JSONArray, orders: JSONArray = JSONArray()) = Portfolio(
             summary.optJSONArray("accounts")?.objects().orEmpty(),
             summary.optInt("autopilot_account_id", -1),
             positions.objects().sortedByDescending { it.optDouble("value", 0.0) },
+            orders.objects(),
         )
     }
 }
@@ -44,15 +46,25 @@ private fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNul
 @Composable
 fun PortfolioScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
     val st = rememberLoad(api.base, onSignedOut = onSignedOut) {
-        Portfolio.of(api.obj("/api/accounts/summary"), api.arr("/api/account/positions?status=open"))
+        Portfolio.of(api.obj("/api/accounts/summary"), api.arr("/api/account/positions?status=open"), api.arr("/api/account/orders?status=open"))
     }
-    PortfolioBody(st.data, st.error, st.busy, { st.refresh() }, open)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    PortfolioBody(st.data, st.error, st.busy, { st.refresh() }, open) { id ->
+        scope.launch {
+            try {
+                api.post("/api/order/cancel", JSONObject().put("id", id))
+                android.widget.Toast.makeText(ctx, "Заявка отменена, деньги вернулись на счёт", android.widget.Toast.LENGTH_SHORT).show()
+                st.refresh()
+            } catch (e: SignedOut) { onSignedOut() } catch (e: Exception) { android.widget.Toast.makeText(ctx, e.message, android.widget.Toast.LENGTH_LONG).show() }
+        }
+    }
 }
 
 /** What the portfolio shows, drawn from data — also used by the screenshot tests. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PortfolioBody(data: Portfolio?, error: String?, busy: Boolean, refresh: () -> Unit, open: (String) -> Unit) {
+internal fun PortfolioBody(data: Portfolio?, error: String?, busy: Boolean, refresh: () -> Unit, open: (String) -> Unit, cancel: (Int) -> Unit = {}) {
     PullToRefreshBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
             val p = data
@@ -79,6 +91,10 @@ internal fun PortfolioBody(data: Portfolio?, error: String?, busy: Boolean, refr
                 }
             }
             items(p.accounts, key = { "a" + it.optInt("id") }) { a -> AccountCard(a, a.optInt("id") == p.autopilotId) }
+            if (p.orders.isNotEmpty()) {
+                item { SectionTitle("Заявки ждут цену", "${p.orders.size}") }
+                items(p.orders, key = { "o" + it.optInt("id") }) { o -> OrderRow(o, { cancel(o.optInt("id")) }) { o.optString("event_slug").takeIf { it.isNotBlank() }?.let { open("/event/$it") } } }
+            }
             item { SectionTitle("Открытые позиции", if (p.positions.isEmpty()) null else "${p.positions.size}") }
             if (p.positions.isEmpty()) item { Empty("Открытых позиций нет. Купить можно на странице события — раздел «Рынки».") }
             items(p.positions, key = { "p" + it.optString("token") }) { pos ->
@@ -130,6 +146,23 @@ private fun PositionRow(p: JSONObject, onClick: () -> Unit) {
                 Text(Fmt.signedUsd(pnl), color = Nb.sign(pnl), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 if (cost > 0) Text(Fmt.signedPct(pnl / cost), color = Nb.sign(pnl), fontSize = 12.sp)
             }
+        }
+    }
+}
+
+@Composable
+private fun OrderRow(o: JSONObject, cancel: () -> Unit, onClick: () -> Unit) {
+    NbCard(onClick = onClick) {
+        Text(o.optString("title"), color = Nb.text, fontSize = 14.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Gap(6)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val buy = o.optString("side") == "buy"
+            Pill(if (buy) "покупка" else "продажа", if (buy) Nb.green else Nb.red)
+            Spacer(Modifier.width(8.dp))
+            Text("${Fmt.shares(o.optDouble("shares", 0.0))} акц. «${when (o.optString("outcome")) { "Yes" -> "Да"; "No" -> "Нет"; else -> o.optString("outcome") }}» по ${Fmt.cents(o.optDouble("price", 0.0))}" +
+                (if (o.optDouble("filled", 0.0) > 0) " · исполнено ${Fmt.shares(o.optDouble("filled"))}" else ""),
+                color = Nb.text2, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+            androidx.compose.material3.TextButton(cancel) { Text("Отменить", color = Nb.red, fontSize = 13.sp) }
         }
     }
 }

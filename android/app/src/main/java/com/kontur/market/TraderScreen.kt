@@ -74,7 +74,8 @@ fun TraderScreen(api: Api, wallet: String, onSignedOut: () -> Unit, openEvent: (
         val pos = runCatching { api.obj("/api/trader/positions?wallet=$wallet&status=$tab&sort=$sort&limit=30").optJSONObject("data")?.optJSONArray("rows").list() }.getOrDefault(emptyList())
         TraderData(t, curve, pos)
     }
-    TraderBody(st.data, st.error, { st.refresh() }, tab, { tab = it }, openEvent, copy = { copying = true })
+    val watch = rememberWatch(api, "trader", wallet)
+    TraderBody(st.data, st.error, { st.refresh() }, tab, { tab = it }, openEvent, copy = { copying = true }, watch = watch)
     if (copying) st.data?.let { d -> CopySheet(api, d.t, onClose = { copying = false }, onSignedOut = onSignedOut) }
 }
 
@@ -83,6 +84,7 @@ fun TraderScreen(api: Api, wallet: String, onSignedOut: () -> Unit, openEvent: (
 @Composable
 internal fun TraderBody(
     d: TraderData?, error: String?, refresh: () -> Unit, tab: String, setTab: (String) -> Unit, openEvent: (String) -> Unit, copy: () -> Unit,
+    watch: Watch? = null,
 ) {
     var period by rememberSaveable { mutableStateOf("month") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
@@ -110,7 +112,7 @@ internal fun TraderBody(
                 scout.optString("kind_label").takeIf { it.isNotBlank() }?.let { Pill(it) }
                 if (scout.optDouble("score", 0.0) > 0) Pill("оценка Nebula ${Math.round(scout.optDouble("score"))}", Nb.brand3)
             }
-            Gap(10)
+            watch?.let { WatchButton(it) }
             BrandButton("Копировать сделки", Modifier.fillMaxWidth(), onClick = copy)
         }
         item {

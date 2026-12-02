@@ -1,6 +1,7 @@
 package com.kontur.market
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,7 +48,7 @@ import org.json.JSONObject
 /** What the ticket is about: an event, one of its contracts and the outcome picked (0 — «Да», 1 — «Нет»). */
 class TicketFor(val event: JSONObject, val contract: JSONObject, val outcome: Int)
 
-private fun outcomeName(o: JSONObject?) = when (o?.optString("name")) { "Yes" -> "Да"; "No" -> "Нет"; null -> ""; else -> o.optString("name") }
+private fun outcomeName(o: JSONObject?) = when (o?.optString("name")) { "Yes" -> "Да"; "No" -> "Нет"; "Up" -> "Вверх"; "Down" -> "Вниз"; null -> ""; else -> o.optString("name") }
 
 private fun num(s: String): Double? = s.replace(',', '.').replace(" ", "").toDoubleOrNull()
 
@@ -67,22 +68,38 @@ fun TicketSheet(api: Api, t: TicketFor, onClose: () -> Unit, onSignedOut: () -> 
     var outcome by remember { mutableStateOf(t.outcome.coerceIn(0, (outs.size - 1).coerceAtLeast(0))) }
     var side by remember { mutableStateOf("buy") }
     var text by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("market") }
+    var priceText by remember { mutableStateOf("") }
+    var book by remember { mutableStateOf<JSONObject?>(null) }
     var quote by remember { mutableStateOf<JSONObject?>(null) }
     var quoteError by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     val token = outs.getOrNull(outcome)?.optString("token").orEmpty()
     val value = num(text)
 
-    fun body(v: Double) = JSONObject().put("condition", t.contract.optString("condition")).put("token", token)
-        .put("side", side).put("type", "market").apply { if (side == "buy") put("amount", v) else put("shares", v) }
+    val limitPrice = num(priceText)?.div(100)
+    fun body(v: Double) = JSONObject().put("condition", t.contract.optString("condition")).put("token", token).put("side", side).put("type", type).apply {
+        if (type == "limit") { put("shares", v); put("price", limitPrice ?: 0.0) }   // 2.4: a limit order waits for its price
+        else if (side == "buy") put("amount", v) else put("shares", v)
+    }
+
+    // the book of the chosen outcome, fresh every 4 s (the site's ticket shows the same 15 levels)
+    LaunchedEffect(token) {
+        book = null
+        while (true) {
+            book = runCatching { api.obj("/api/book?token=$token") }.getOrNull() ?: book
+            delay(4000)
+        }
+    }
 
     // the preview follows the typing (350 ms after the last key), and is kept fresh every 5 s while the sheet is open
-    LaunchedEffect(token, side, text) {
+    LaunchedEffect(token, side, text, type, priceText) {
         quote = null
         quoteError = null
         delay(350)
         while (true) {
             try {
+                if (type == "limit" && (limitPrice == null || limitPrice <= 0 || limitPrice >= 1)) { quote = null; delay(5000); continue }
                 quote = api.post("/api/quote", body(value?.takeIf { it > 0 } ?: 0.0)) as? JSONObject
                 quoteError = null
             } catch (e: SignedOut) {
@@ -124,6 +141,11 @@ fun TicketSheet(api: Api, t: TicketFor, onClose: () -> Unit, onSignedOut: () -> 
         TicketBody(
             t, outcome, { outcome = it }, side, { side = it; text = "" }, text, { text = it }, quote, quoteError, sending,
             send = { send() }, limit = { openWeb("/event/" + t.event.optString("slug")) },
+            type = type, setType = { k ->
+                type = k; text = ""
+                if (k == "limit" && priceText.isBlank()) priceText = Fmt.cents(outs.getOrNull(outcome)?.optDouble("price", 0.0) ?: 0.0).removeSuffix("\u00A0¢")
+            },
+            priceText = priceText, setPrice = { priceText = it }, book = book,
         )
     }
 }
@@ -135,7 +157,10 @@ internal fun TicketBody(
     t: TicketFor, outcome: Int, setOutcome: (Int) -> Unit, side: String, setSide: (String) -> Unit,
     text: String, setText: (String) -> Unit, quote: JSONObject?, quoteError: String?, sending: Boolean,
     send: () -> Unit, limit: () -> Unit,
+    type: String = "market", setType: (String) -> Unit = {}, priceText: String = "", setPrice: (String) -> Unit = {}, book: JSONObject? = null,
 ) {
+    val isLimit = type == "limit"
+    val lp = num(priceText)?.div(100)
     val outs = t.contract.optJSONArray("outcomes").list()
     val value = num(text)
     val buy = side == "buy"
@@ -144,8 +169,13 @@ internal fun TicketBody(
     val minSize = quote?.optDouble("min_size", 0.0) ?: 0.0
     val got = quote?.optDouble("shares", 0.0) ?: 0.0
     val problem = when {
+        isLimit && priceText.isNotBlank() && (lp == null || lp <= 0 || lp >= 1) -> "Цена — от 0,1 до 99,9 ¢"
         value == null || value <= 0 -> null
         quoteError != null -> quoteError
+        isLimit && buy && balance != null && (quote?.optDouble("cost", 0.0) ?: 0.0) > balance + 1e-9 -> "На счёте ${Fmt.usd(balance)} — меньше суммы заявки"
+        isLimit && !buy && value > held + 1e-9 -> "У вас ${Fmt.shares(held)} акций этого исхода"
+        isLimit && quote != null && value < minSize -> "Polymarket принимает от ${Fmt.shares(minSize)} акций"
+        isLimit -> null
         buy && balance != null && value > balance + 1e-9 -> "На счёте ${Fmt.usd(balance)} — меньше суммы"
         !buy && value > held + 1e-9 -> "У вас ${Fmt.shares(held)} акций этого исхода"
         quote != null && got + 1e-9 < value.let { if (buy) 0.0 else it } -> "В стакане не хватает покупателей на весь объём"
@@ -170,6 +200,12 @@ internal fun TicketBody(
                     colors = SegmentedButtonDefaults.colors(activeContainerColor = Nb.brandSoft, activeContentColor = Nb.text)) { Text(l) }
             }
         }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf("market" to "По рынку", "limit" to "Лимитная").forEachIndexed { i, (k, l) ->
+                SegmentedButton(type == k, { setType(k) }, SegmentedButtonDefaults.itemShape(i, 2), icon = {},
+                    colors = SegmentedButtonDefaults.colors(activeContainerColor = Nb.brandSoft, activeContentColor = Nb.text)) { Text(l, fontSize = 13.sp) }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             outs.take(2).forEachIndexed { i, o ->
                 val color = if (i == 0) Nb.green else Nb.red
@@ -184,16 +220,26 @@ internal fun TicketBody(
                 }
             }
         }
+        if (isLimit) {
+            OutlinedTextField(
+                priceText, { s -> setPrice(s.filter { it.isDigit() || it == ',' || it == '.' }.take(5)) }, Modifier.fillMaxWidth(),
+                label = { Text("Цена, ¢ за акцию") }, singleLine = true, shape = RoundedCornerShape(14.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                supportingText = { Text(if (buy) "Купится, только если найдётся продавец по этой цене или дешевле" else "Продастся по этой цене или дороже") },
+            )
+            book?.let { BookView(it, buy) { p -> setPrice(Fmt.cents(p).removeSuffix("\u00A0¢")) } }
+        }
         OutlinedTextField(
             text, { s -> setText(s.filter { it.isDigit() || it == ',' || it == '.' }.take(10)) }, Modifier.fillMaxWidth(),
-            label = { Text(if (buy) "Сумма, $" else "Акций") }, singleLine = true, shape = RoundedCornerShape(14.dp),
+            label = { Text(if (buy && !isLimit) "Сумма, $" else "Акций") }, singleLine = true, shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             supportingText = {
                 Text(if (buy) balance?.let { "На счёте ${Fmt.usd(it)}" } ?: "" else "У вас ${Fmt.shares(held)} акций")
             },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val chips = if (buy) listOf("+$5" to 5.0, "+$10" to 10.0, "+$25" to 25.0, "+$100" to 100.0)
+            val chips = if (buy && isLimit) listOf("+10" to 10.0, "+50" to 50.0, "+100" to 100.0, "+500" to 500.0)
+            else if (buy) listOf("+$5" to 5.0, "+$10" to 10.0, "+$25" to 25.0, "+$100" to 100.0)
             else listOf("25 %" to .25, "50 %" to .5, "Все" to 1.0)
             chips.forEach { (label, k) ->
                 AssistChip(
@@ -206,7 +252,21 @@ internal fun TicketBody(
                 )
             }
         }
-        if (value != null && value > 0 && quote != null && got > 0) {
+        if (isLimit && value != null && value > 0 && quote != null) {
+            NbCard {
+                val rest = quote.optDouble("resting", 0.0)
+                Text(if (got > 0) "Сразу исполнится ${Fmt.shares(got)} акц., остальное (${Fmt.shares(rest)}) встанет заявкой" else "Встанет заявкой и будет ждать цену",
+                    color = Nb.text2, fontSize = 13.5.sp)
+                Gap(8)
+                Row(Modifier.fillMaxWidth()) {
+                    if (buy) {
+                        Figure("Резерв на счёте", Fmt.usd(quote.optDouble("cost", 0.0)), Modifier.weight(1f))
+                        Figure("При выигрыше", Fmt.usd(quote.optDouble("to_win", 0.0)), Modifier.weight(1f), Nb.green)
+                    } else Figure("Получите", Fmt.usd(quote.optDouble("receive", 0.0)), Modifier.weight(1f))
+                }
+            }
+        }
+        if (!isLimit && value != null && value > 0 && quote != null && got > 0) {
             NbCard {
                 Row(Modifier.fillMaxWidth()) {
                     Figure("Средняя цена", Fmt.cents(quote.optDouble("avg", 0.0)), Modifier.weight(1f))
@@ -219,15 +279,40 @@ internal fun TicketBody(
             }
         }
         problem?.let { Text(it, color = Nb.red, fontSize = 13.5.sp) }
-        val ready = value != null && value > 0 && problem == null && quote != null && got > 0 && !sending
+        val ready = value != null && value > 0 && problem == null && quote != null && (got > 0 || isLimit) && !sending
         BrandButton(
             when {
                 sending -> "Отправляем…"
+                isLimit -> (if (buy) "Поставить заявку на покупку" else "Поставить заявку на продажу")
                 buy -> "Купить" + (value?.takeIf { it > 0 }?.let { " на ${Fmt.usd(it)}" } ?: "")
                 else -> "Продать" + (value?.takeIf { it > 0 }?.let { " ${Fmt.shares(it)} акц." } ?: "")
             },
             Modifier.fillMaxWidth(), enabled = ready, onClick = send,
         )
-        TextButton(limit, Modifier.align(Alignment.CenterHorizontally)) { Text("Лимитная заявка — на сайте", color = Nb.muted, fontSize = 13.sp) }
+        TextButton(limit, Modifier.align(Alignment.CenterHorizontally)) { Text("Срок заявки, держатели и сделки — на странице сайта", color = Nb.muted, fontSize = 13.sp) }
+    }
+}
+
+/** The book of the outcome: 5 sellers above, 5 buyers below, with the spread between; a tap on a level takes its price. */
+@Composable
+private fun BookView(b: JSONObject, buy: Boolean, pick: (Double) -> Unit) {
+    fun levels(k: String) = b.optJSONArray(k).let { a -> (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONArray(it) }.map { it.optDouble(0) to it.optDouble(1) } }
+    val asks = levels("asks").take(5).reversed()
+    val bids = levels("bids").take(5)
+    NbCard {
+        Row { Text("Цена", color = Nb.muted, fontSize = 11.5.sp, modifier = Modifier.weight(1f)); Text("Акций", color = Nb.muted, fontSize = 11.5.sp) }
+        asks.forEach { (p, q) -> BookRow(p, q, Nb.red) { pick(p) } }
+        val spread = if (asks.isNotEmpty() && bids.isNotEmpty()) asks.last().first - bids.first().first else null
+        Text(spread?.let { "разница ${Fmt.cents(it)}" } ?: "", color = Nb.muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 2.dp))
+        bids.forEach { (p, q) -> BookRow(p, q, Nb.green) { pick(p) } }
+        Text(if (buy) "Нажмите на уровень — цена подставится" else "Нажмите на уровень, чтобы продать по этой цене", color = Nb.muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun BookRow(p: Double, q: Double, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 3.dp)) {
+            Text(Fmt.cents(p), color = color, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(Fmt.shares(q), color = Nb.text2, fontSize = 13.5.sp)
     }
 }

@@ -49,7 +49,7 @@ internal fun yesPrice(c: JSONObject): Double = c.optJSONArray("outcomes")?.optJS
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MarketsScreen(api: Api, onSignedOut: () -> Unit, openEvent: (String) -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit) {
+fun MarketsScreen(api: Api, onSignedOut: () -> Unit, openEvent: (String) -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, openSearch: () -> Unit = {}) {
     var order by rememberSaveable { mutableStateOf("oi") }
     val rows = remember(order) { mutableStateListOf<JSONObject>() }
     var error by remember(order) { mutableStateOf<String?>(null) }
@@ -81,7 +81,7 @@ fun MarketsScreen(api: Api, onSignedOut: () -> Unit, openEvent: (String) -> Unit
     val nearEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= list.layoutInfo.totalItemsCount - 4 } }
     LaunchedEffect(nearEnd, rows.size) { if (nearEnd && rows.isNotEmpty()) more(reset = false) }
 
-    MarketsBody(rows, order, { order = it }, error, busy, { nonce++ }, list, openEvent, buy)
+    MarketsBody(rows, order, { order = it }, error, busy, { nonce++ }, list, openEvent, buy, openSearch)
 }
 
 /** The catalog drawn from data — also used by the screenshot tests. */
@@ -90,10 +90,17 @@ fun MarketsScreen(api: Api, onSignedOut: () -> Unit, openEvent: (String) -> Unit
 internal fun MarketsBody(
     rows: List<JSONObject>, order: String, setOrder: (String) -> Unit, error: String?, busy: Boolean, refresh: () -> Unit,
     list: androidx.compose.foundation.lazy.LazyListState, openEvent: (String) -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit,
+    openSearch: () -> Unit = {},
 ) {
     PullToRefreshBox(isRefreshing = busy && rows.isNotEmpty(), onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
             item { Eyebrow("Рынки"); Gap(6) }
+            item {
+                androidx.compose.material3.Surface(onClick = openSearch, shape = RoundedCornerShape(14.dp), color = Nb.bg2,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Nb.line), modifier = Modifier.fillMaxWidth()) {
+                    Text("Поиск событий, трейдеров и тегов", color = Nb.muted, fontSize = 15.sp, modifier = Modifier.padding(16.dp))
+                }
+            }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ORDERS) { (key, label) ->

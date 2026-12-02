@@ -107,4 +107,24 @@ class ScreensTest {
 
     @Test
     fun journal() = paparazzi.snapshot { Frame { JournalBody(JSONArray(text("ap_log.json")).list(), null, {}, {}) } }
+
+    @Test
+    fun round() = paparazzi.snapshot {
+        Frame { RoundBody(JSONObject(text("round_event.json")), JSONObject(text("round.json")), null, {}, { _, _, _ -> }, {}) }
+    }
+
+    @Test
+    fun ticketLimit() = paparazzi.snapshot {
+        val e = JSONObject(text("event.json"))
+        val c = e.getJSONArray("contracts").getJSONObject(0)
+        Frame {
+            TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "100", {}, JSONObject(text("quote_limit.json")), null, false, {}, {},
+                type = "limit", priceText = "16,5", book = JSONObject(text("book.json")))
+        }
+    }
+
+    @Test
+    fun portfolioOrders() = paparazzi.snapshot {
+        Frame { PortfolioBody(Portfolio.of(JSONObject(text("accounts.json")), JSONArray(), JSONArray(text("orders.json"))), null, false, {}, {}) }
+    }
 }

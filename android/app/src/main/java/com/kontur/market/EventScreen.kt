@@ -66,7 +66,7 @@ private val WINDOWS = listOf("1h" to "1Ч", "6h" to "6Ч", "1d" to "1Д", "1w" t
 internal class Line(val name: String, val color: Color, val points: List<Pair<Long, Double>>)
 
 /** The chart kinds the native page draws; a crypto round and a coin price stay on the site's page (live charts). */
-fun nativeView(kind: String?) = kind == null || kind in setOf("single", "multi", "match", "none")
+fun nativeView(kind: String?) = kind == null || kind in setOf("single", "multi", "match", "none", "round")
 
 private fun color(hex: String?, i: Int): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrElse {
     listOf(Nb.brand, Nb.brand3, Nb.brand2, Nb.green)[i % 4]
@@ -77,7 +77,7 @@ private fun color(hex: String?, i: Int): Color = runCatching { Color(android.gra
  * every outcome with «Да»/«Нет» (the native ticket), the rules. A crypto round or a coin price opens the site's page.
  */
 @Composable
-fun EventScreen(api: Api, slug: String, onSignedOut: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, openWeb: (String) -> Unit) {
+fun EventScreen(api: Api, slug: String, onSignedOut: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, openWeb: (String) -> Unit, open: (String) -> Unit = openWeb) {
     var window by rememberSaveable(slug) { mutableStateOf("1w") }
     val ev = rememberLoad(slug, everySec = 30, onSignedOut = onSignedOut) { api.obj("/api/event?slug=$slug").optJSONObject("data") ?: JSONObject() }
     val e = ev.data
@@ -96,7 +96,10 @@ fun EventScreen(api: Api, slug: String, onSignedOut: () -> Unit, buy: (JSONObjec
             }.awaitAll()
         }
     }
-    EventBody(e, ev.error, { ev.refresh() }, lines.data, window, { window = it }, buy, openWeb)
+    // 2.4: a crypto round has its own native page (live price against the target)
+    if (view?.optString("kind") == "round" && e != null) return RoundScreen(api, e, onSignedOut, buy, open)
+    val watch = rememberWatch(api, "event", slug)
+    EventBody(e, ev.error, { ev.refresh() }, lines.data, window, { window = it }, buy, openWeb, watch)
 }
 
 private fun points(a: JSONArray?): List<Pair<Long, Double>> =
@@ -107,7 +110,7 @@ private fun points(a: JSONArray?): List<Pair<Long, Double>> =
 @Composable
 internal fun EventBody(
     e: JSONObject?, error: String?, refresh: () -> Unit, lines: List<Line>?, window: String, setWindow: (String) -> Unit,
-    buy: (JSONObject, JSONObject, Int) -> Unit, openWeb: (String) -> Unit,
+    buy: (JSONObject, JSONObject, Int) -> Unit, openWeb: (String) -> Unit, watch: Watch? = null,
 ) {
     var rules by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
@@ -122,7 +125,8 @@ internal fun EventBody(
                 Spacer(Modifier.width(12.dp))
                 Text(e.optString("title"), color = Nb.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             }
-            Gap(8)
+            watch?.let { WatchButton(it) }
+            Gap(4)
             val end = e.optString("end").take(10).let { runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(it) }.getOrNull() }
             Text(
                 listOfNotNull("Объём ${Fmt.compact(e.optDouble("volume", 0.0))}", end?.let { "до " + SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(it) },
