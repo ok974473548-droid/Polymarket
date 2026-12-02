@@ -9,7 +9,7 @@ table returned: same fields, same number types, one bet per outcome token, order
 
 import json
 import math
-import zlib
+from . import compress
 
 COLS = ("token", "condition", "oidx", "outcome", "title", "event_slug", "entry", "size", "opened", "closed", "exit",
         "state", "mark", "end", "short")
@@ -40,11 +40,11 @@ def pack(bets):
     cols["token"] = order
     raw = json.dumps({"v": VERSION, "cols": cols}, separators=(",", ":"), allow_nan=False).encode()
     latest = max((cols["opened"][i] for i in range(len(order)) if cols["opened"][i] is not None), default=None)
-    return zlib.compress(raw, 9), len(order), latest
+    return compress.pack(raw), len(order), latest
 
 
 def unpack(blob):
-    data = json.loads(zlib.decompress(blob))
+    data = json.loads(compress.unpack(blob))
     if data.get("v") != VERSION:
         raise ValueError("Неизвестный формат сохранённых ставок")
     cols = data["cols"]

@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import app
-from kontur import auth, bus, jobs, metrics, notify, procs, rum, security, worker
+from kontur import auth, bus, compress, jobs, metrics, notify, procs, rum, security, worker
 from kontur import db as store
 
 
@@ -552,6 +552,36 @@ class OutboxTest(unittest.TestCase):
         self.db.execute("INSERT INTO outbox(kind, data, at) VALUES('notify', '{}', ?)", (time.time(),))
         reader = procs.Reader(self.path)
         self.assertEqual(reader.step(self.db), 0)
+
+
+class CompressTest(unittest.TestCase):
+    """1.40 (П18): zstd where Python has it, zlib otherwise; both are always read."""
+
+    def test_old_zlib_blobs_are_read(self):
+        import zlib
+        raw = b'{"a": [1, 2, 3]}' * 50
+        self.assertEqual(compress.unpack(zlib.compress(raw, 9)), raw)
+        self.assertEqual(compress.unpack(compress.pack(raw)), raw)
+
+    @unittest.skipUnless(compress.available(), "zstd нужен Python 3.14+")
+    def test_new_blobs_are_zstd(self):
+        self.assertEqual(compress.pack(b"x" * 1000)[:4], compress.ZSTD_MAGIC)
+
+    @unittest.skipUnless(compress.available(), "zstd нужен Python 3.14+")
+    def test_http_answers_in_zstd_when_asked(self):
+        s = Server()
+        try:
+            for path in ("/static/js/app.js", "/api/routes"):
+                req = urllib.request.Request(s.base + path, headers={"Accept-Encoding": "zstd, gzip"})
+                with urllib.request.urlopen(req) as r:
+                    self.assertEqual(r.headers["Content-Encoding"], "zstd", path)
+                    body = compress.unpack(r.read())
+                self.assertTrue(body)
+            req = urllib.request.Request(s.base + "/static/js/app.js", headers={"Accept-Encoding": "gzip"})
+            with urllib.request.urlopen(req) as r:
+                self.assertEqual(r.headers["Content-Encoding"], "gzip")
+        finally:
+            s.close()
 
 
 if __name__ == "__main__":

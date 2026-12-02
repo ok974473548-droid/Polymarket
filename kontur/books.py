@@ -10,8 +10,8 @@ import json
 import logging
 import threading
 import time
-import zlib
 
+from . import compress
 from . import polymarket as pm
 from .ws import WebSocket, WsError
 
@@ -338,7 +338,7 @@ def flush_tape(db, keep_days=14):
         rows, STREAM.tape = STREAM.tape, []
     if rows:
         db.executemany("INSERT INTO book_tape(token, at, kind, data) VALUES(?,?,?,?)",
-                       [(tok, at, kind, zlib.compress(json.dumps(data, separators=(",", ":")).encode(), 6)) for tok, at, kind, data in rows])
+                       [(tok, at, kind, compress.pack(json.dumps(data, separators=(",", ":")).encode(), 6)) for tok, at, kind, data in rows])
     db.execute("DELETE FROM book_tape WHERE at < ?", (time.time() - keep_days * 86400,))
     return len(rows)
 
@@ -348,7 +348,7 @@ def replay(db, tok, start=0, end=None):
     ("trade", at, (price, size, side))."""
     for at, kind, blob in db.execute("SELECT at, kind, data FROM book_tape WHERE token=? AND at>=? AND at<=? ORDER BY at, rowid",
                                      (str(tok), start, end if end is not None else 1e18)):
-        data = json.loads(zlib.decompress(blob))
+        data = json.loads(compress.unpack(blob))
         if kind == "book":
             yield kind, at, {"asks": [list(x) for x in data["a"]], "bids": [list(x) for x in data["b"]]}
         else:

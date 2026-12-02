@@ -10,8 +10,8 @@ import hashlib
 import json
 import os
 import time
-import zlib
 
+from . import compress
 from . import db as store
 from . import polymarket as pm
 from . import scout
@@ -128,7 +128,7 @@ def _closed_load(db, wallet):
     row = db.execute("SELECT synced, capped, data FROM wallet_closed WHERE wallet=?", (wallet,)).fetchone()
     if not row:
         return None
-    d = json.loads(zlib.decompress(row[2]))
+    d = json.loads(compress.unpack(row[2]))
     if "c" not in d:
         return None
     return row[0], bool(row[1]), {h: (p, e, c, f, a) for h, p, e, c, f, a in zip(d["h"], d["p"], d["e"], d["c"], d["f"], d["a"])}
@@ -136,9 +136,9 @@ def _closed_load(db, wallet):
 
 def _closed_save(db, wallet, synced, capped, closed):
     items = sorted(closed.items(), key=lambda kv: -(kv[1][1] or 0))
-    blob = zlib.compress(json.dumps({"h": [k for k, _ in items], "p": [v[0] for _, v in items], "e": [v[1] for _, v in items],
+    blob = compress.pack(json.dumps({"h": [k for k, _ in items], "p": [v[0] for _, v in items], "e": [v[1] for _, v in items],
                                      "c": [v[2] for _, v in items], "f": [v[3] for _, v in items], "a": [v[4] for _, v in items]},
-                                    separators=(",", ":")).encode(), 9)
+                                    separators=(",", ":")).encode())
     db.execute("""INSERT INTO wallet_closed(wallet, synced, capped, n, data) VALUES(?,?,?,?,?) ON CONFLICT(wallet) DO UPDATE
                   SET synced=excluded.synced, capped=excluded.capped, n=excluded.n, data=excluded.data""",
                (wallet, synced, int(capped), len(items), blob))

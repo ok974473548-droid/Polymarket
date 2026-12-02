@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from kontur import VERSION, accounts, audit, jobs, procs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
+from kontur import VERSION, accounts, audit, compress, jobs, procs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
 from kontur import db as store
 from kontur import state as svc
 from kontur import polymarket as pm
@@ -953,7 +953,9 @@ def static_file(file, transform=None):
     ctype = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
     if ctype.startswith("text/") or ctype == "application/javascript":
         ctype += "; charset=utf-8"
-    packed = gzip.compress(body, 6) if ctype.startswith(COMPRESSIBLE) and len(body) > 512 else None
+    packed = None
+    if ctype.startswith(COMPRESSIBLE) and len(body) > 512:
+        packed = {"gzip": gzip.compress(body, 6), "zstd": compress.pack(body, 19) if compress.available() else None}
     entry = (mtime, body, packed, '"' + hashlib.sha1(body).hexdigest()[:20] + '"', ctype)
     with _static_lock:
         _static[file] = entry
@@ -972,12 +974,20 @@ class Handler(BaseHTTPRequestHandler):
     def gzip_ok(self):
         return "gzip" in (self.headers.get("Accept-Encoding") or "")
 
+    def zstd_ok(self):
+        return compress.available() and "zstd" in (self.headers.get("Accept-Encoding") or "")
+
     def send(self, status, body, ctype, extra=(), packed=None):
-        if packed is None and len(body) > 1024 and ctype.startswith(COMPRESSIBLE) and self.gzip_ok():
-            packed = gzip.compress(body, 5)
-        if packed is not None and self.gzip_ok() and len(packed) < len(body):
-            body = packed
-            extra = [*extra, ("Content-Encoding", "gzip")]
+        """packed: a ready gzip copy, or {"gzip": ..., "zstd": ...} of a static file. 1.40: zstd where the browser
+        takes it (Chrome, Firefox, Safari 18+) and Python has it (3.14+), gzip otherwise."""
+        packs = packed if isinstance(packed, dict) else {"gzip": packed}
+        enc = "zstd" if self.zstd_ok() else "gzip" if self.gzip_ok() else None
+        if enc and packs.get(enc) is None and len(body) > 1024 and ctype.startswith(COMPRESSIBLE):
+            packs[enc] = compress.pack(body, 3) if enc == "zstd" else gzip.compress(body, 5)
+        small = packs.get(enc) if enc else None
+        if small is not None and len(small) < len(body):
+            body = small
+            extra = [*extra, ("Content-Encoding", enc)]
         if ctype.startswith(COMPRESSIBLE):
             extra = [*extra, ("Vary", "Accept-Encoding")]
         self.status_sent = status
