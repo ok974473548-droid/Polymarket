@@ -1729,8 +1729,11 @@
         if (cleanup) cleanup();
         cleanup = demos[id].render(document.querySelector("#sim"));
         if (location.hash.slice(1) !== id) {
-          if (replace) history.replaceState(null, "", "#" + id);
-          else history.pushState(null, "", "#" + id);
+          // Preview hosts may inject a cross-origin <base>. Keep the history entry on this document.
+          const url = new URL(location.href);
+          url.hash = id;
+          if (replace) history.replaceState(null, "", url);
+          else history.pushState(null, "", url);
         }
       }
       groups.forEach((name, g) => {
@@ -1752,7 +1755,9 @@
             "</span><span>" +
             title +
             '</span><span class="arrow" aria-hidden="true"></span>';
-          b.onclick = () => pick(id);
+          b.onclick = () => {
+            if (id !== current) pick(id);
+          };
           section.append(b);
           optgroup.append(new Option(title, id));
         });
@@ -1762,7 +1767,7 @@
       document.querySelectorAll("[data-open-demo]").forEach((link) =>
         link.addEventListener("click", (event) => {
           event.preventDefault();
-          pick(link.dataset.openDemo);
+          if (current !== link.dataset.openDemo) pick(link.dataset.openDemo);
           document.querySelector(".viewer").scrollIntoView({ behavior: motionOK() ? "smooth" : "instant" });
           const title = document.querySelector("#title");
           title.tabIndex = -1;
