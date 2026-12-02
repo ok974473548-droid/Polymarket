@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,6 +60,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private val marketOutcomeTouchSize = 48.dp
 
 private class CardWatches {
     var saved by mutableStateOf(emptySet<Pair<String, String>>())
@@ -426,12 +430,40 @@ private fun MarketSingle(
             Text("шанс «${eventOutcome(outcomes.first().optString("name"))}»" + if (shifted) " · за сутки" else "", color = Nb.muted, fontSize = 12.sp)
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    val still = LocalStill.current
+    val weights = outcomes.map { outcome ->
+        animateFloatAsState(marketJsRound((marketPrice(outcome) ?: .5) * 100).coerceAtLeast(18).toFloat(),
+            tween(if (still) 0 else 600, easing = siteEnter), label = "market width")
+    }
+    Layout(modifier = Modifier.fillMaxWidth(), content = {
         outcomes.forEachIndexed { index, outcome ->
-            val p = marketPrice(outcome)
-            val weight by animateFloatAsState(marketJsRound((p ?: .5) * 100).coerceAtLeast(18).toFloat(),
-                tween(if (LocalStill.current) 0 else 600, easing = siteEnter), label = "market width")
-            MarketOutcome(outcome, p, index, ticket.side, Modifier.weight(weight), { setHover(index) }) { select(outcome, index) }
+            MarketOutcome(outcome, marketPrice(outcome), index, ticket.side, { setHover(index) }) { select(outcome, index) }
+        }
+    }) { measurables, constraints ->
+        val target = marketOutcomeTouchSize.roundToPx()
+        val preferredGap = if (measurables.size == 2) 3.dp.roundToPx() else 0
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else {
+            (preferredGap + measurables.sumOf { maxOf(target, it.maxIntrinsicWidth(constraints.maxHeight)) })
+                .coerceAtLeast(constraints.minWidth)
+        }
+        // Give up the visual gap first when two minimum touch targets just fit.
+        val gap = preferredGap.coerceAtMost((width - target * measurables.size).coerceAtLeast(0))
+        val available = width - gap
+        val firstWidth = if (measurables.size == 2) {
+            val second = weights[1].value
+            val share = second / (weights[0].value + second)
+            val minimum = target.coerceAtMost(available / 2)
+            available - (available * share).roundToInt().coerceIn(minimum, available - minimum)
+        } else available
+        val buttons = measurables.mapIndexed { index, button ->
+            val buttonWidth = if (index == 0) firstWidth else available - firstWidth
+            button.measure(constraints.copy(minWidth = buttonWidth, maxWidth = buttonWidth, minHeight = 0))
+        }
+        val height = (buttons.maxOfOrNull { it.height } ?: 0).coerceAtLeast(constraints.minHeight)
+        layout(width, height) {
+            buttons.forEachIndexed { index, button ->
+                button.placeRelative(if (index == 0) 0 else firstWidth + gap, 0)
+            }
         }
     }
     AnimatedVisibility(ticket.side != null, enter = fadeIn(tween(500, easing = siteEnter)) + slideInVertically(tween(500, easing = siteEnter)) { -6 }) {
@@ -453,7 +485,7 @@ private fun MarketSingle(
 
 @Composable
 private fun MarketOutcome(
-    outcome: JSONObject, price: Double?, index: Int, selected: Int?, modifier: Modifier,
+    outcome: JSONObject, price: Double?, index: Int, selected: Int?,
     preview: () -> Unit, tap: () -> Unit,
 ) {
     val tint = if (index == 0) Nb.green else Nb.red
@@ -475,7 +507,7 @@ private fun MarketOutcome(
             flash.animateTo(0f, tween(650))
         }
     }
-    Column(modifier.heightIn(min = 46.dp).alpha(if (selected == null || selected == index) 1f else .5f)
+    Column(Modifier.heightIn(min = marketOutcomeTouchSize).alpha(if (selected == null || selected == index) 1f else .5f)
         .clip(shape).background(tint.copy(alpha = if (hover) .20f else .13f))
         .background((if (rose) Nb.green else Nb.red).copy(alpha = flash.value))
         .border(if (selected == index) 2.dp else 1.dp, tint.copy(alpha = if (selected == index) 1f else .28f), shape)

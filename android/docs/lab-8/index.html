@@ -929,6 +929,27 @@
         </article>
       </div>
       <details class="refs">
+        <summary>Что исправлено в Android</summary>
+        <ul>
+          <li>
+            <strong>Карточка рынка.</strong> При цене 99¢ против 1¢ узкая зона «Нет» занимала 40 dp на экране
+            320 dp. Теперь обе кнопки получают не меньше 48 dp, если в строке есть 96 dp.
+            <a href="#targets" data-open-demo="targets">Попробовать до и после</a>
+          </li>
+          <li>
+            <strong>Карточка игрока.</strong> Раньше кнопка «Закрепление» принимала нажатия и после переворота
+            карточки. Теперь переворот закрывает открытое свайпом действие. Возврат и новый свайп снова дают
+            закрепить игрока.
+          </li>
+          <li>
+            <strong>График главного события.</strong> Линии и подписи осей сохраняются между перемещениями
+            курсора. В тесте на 4 096 точках выбор ближайшей даты для 257 положений потребовал 4 084 чтения
+            вместо 1 053 186. Это замер поиска по данным. Частота кадров на физическом устройстве не
+            измерялась.
+          </li>
+        </ul>
+      </details>
+      <details class="refs">
         <summary>Методика и инструменты проверки</summary>
         <ul>
           <li>
@@ -1527,7 +1548,8 @@
             const min = mode === "after" ? Math.min(48, available / 2) : 0;
             const y = Math.max(pct, 18),
               n = Math.max(100 - pct, 18);
-            const yesWidth = Math.max(min, Math.min(available - min, Math.round((available * y) / (y + n))));
+            const noWidth = Math.max(min, Math.min(available - min, Math.round((available * n) / (y + n))));
+            const yesWidth = available - noWidth;
             row.style.gridTemplateColumns = yesWidth + "px 1fr";
             row.style.gap = gap + "px";
             host.querySelector("[data-value]").textContent = pct + "%";
@@ -1737,8 +1759,21 @@
         catalog.append(section);
         picker.append(optgroup);
       });
+      document.querySelectorAll("[data-open-demo]").forEach((link) =>
+        link.addEventListener("click", (event) => {
+          event.preventDefault();
+          pick(link.dataset.openDemo);
+          document.querySelector(".viewer").scrollIntoView({ behavior: motionOK() ? "smooth" : "instant" });
+          const title = document.querySelector("#title");
+          title.tabIndex = -1;
+          title.focus({ preventScroll: true });
+        }),
+      );
       picker.onchange = () => pick(picker.value);
       document.querySelector("#reset").onclick = () => pick(current, true);
+      window.addEventListener("hashchange", () => {
+        if (location.hash.slice(1) !== current) pick(location.hash.slice(1), true);
+      });
       window.addEventListener("popstate", () => pick(location.hash.slice(1), true));
       pick(location.hash.slice(1), true);
     </script>
