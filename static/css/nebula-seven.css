@@ -216,3 +216,7 @@ html.privacy.peek-money :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-c
 .mcb-row.ask b { color: #ffb3bf; } .mcb-row.bid b { color: var(--green); }
 .mcb-row span { color: var(--muted); }
 .mcb-spread { margin: 0; font-size: 13px; color: var(--text2); }
+/* 1.45.3: the whole card turns on a tap — it shows it is pressable */
+.flip-card[role="button"] { cursor: pointer; -webkit-user-select: none; user-select: none; }
+.flip-card[role="button"]:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+.flip-card[role="button"]:active { transform: scale(.995); }

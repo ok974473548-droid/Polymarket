@@ -126,18 +126,25 @@ export function traderHover() {
 /** `.flip-card > .flip-in > (.flip-face, .flip-back)`; any `[data-flip]` inside turns it. The hidden side is inert and
  *  hidden from screen readers; `onFlip(card, back)` (the card's `_onFlip`) can fill the back the first time. */
 export function flipCards() {
-  document.addEventListener("click", (e) => {
-    const b = e.target.closest?.("[data-flip]");
-    const card = b?.closest(".flip-card");
-    if (!card) return;
-    e.preventDefault();
+  // 1.45.3: the whole card turns — a tap anywhere on it except its own links, buttons, fields and «Подробнее»; on a
+  // keyboard, Enter or Space on the card itself. No separate turn button any more.
+  const flip = (card) => {
     const back = !card.classList.contains("flipped");
     turn(card, back);
     // 1.45: a turned card is a layer — the phone's back turns it face up again
     if (back) card._layerDone = pushLayer(() => { card._layerDone = null; turn(card, false); }, card);
     else { card._layerDone?.(); card._layerDone = null; }
     if (back && !card._flipped) { card._flipped = true; card._onFlip?.(card, card.querySelector(".flip-back")); card.dispatchEvent(new CustomEvent("flip-open", { bubbles: true, detail: { back: card.querySelector(".flip-back") } })); }
-    (back ? card.querySelector(".flip-back") : card.querySelector(".flip-face"))?.querySelector("[data-flip]")?.focus({ preventScroll: true });
+  };
+  document.addEventListener("click", (e) => {
+    const card = e.target.closest?.(".flip-card");
+    if (!card || e.defaultPrevented) return;
+    if (e.target.closest("a, button, input, select, textarea, label, summary, details[open] > :not(summary), [data-tip], .info, [role=slider]") ) return;
+    if (getSelection?.()?.toString()) return;   // the person was selecting text
+    flip(card);
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("flip-card")) { e.preventDefault(); flip(e.target); }
   });
   // 1.45: a <details> the person opened is a layer too (one opened by the page itself is not)
   let touched = 0;
@@ -151,6 +158,7 @@ export function flipCards() {
 }
 function turn(card, back) {
     card.classList.toggle("flipped", back);
+    card.setAttribute("aria-pressed", String(back));
     const face = card.querySelector(".flip-face"), rear = card.querySelector(".flip-back");
     face?.toggleAttribute("inert", back); rear?.toggleAttribute("inert", !back);
     face?.setAttribute("aria-hidden", String(back)); rear?.setAttribute("aria-hidden", String(!back));

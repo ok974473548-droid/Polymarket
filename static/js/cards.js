@@ -75,11 +75,11 @@ export function marketCard(e) {
   // 1.44 (П3): a one-question market turns over to its order book — best prices and the spread without opening the page
   const token = first && single ? first.outcomes[0]?.token : "";
   const head = `<div class="mc-head">${thumb(e.image, 36)}<h3><a href="/event/${encodeURIComponent(e.slug)}">${esc(e.title)}</a></h3>${live}</div>`;
-  const foot = `<div class="mc-foot"><span>${compact(e.volume)} объём</span>${thin ? `<span class="thin-badge" data-tip="${esc(thin)}">мало сделок</span>` : ""}${token ? `<button type="button" class="flip-btn" data-flip aria-label="Стакан: лучшие цены">${icon("chart", 13)}</button>` : ""}${starBtn("event", e.slug, e.title, e.image, true)}</div>`;
+  const foot = `<div class="mc-foot"><span>${compact(e.volume)} объём</span>${thin ? `<span class="thin-badge" data-tip="${esc(thin)}">мало сделок</span>` : ""}${starBtn("event", e.slug, e.title, e.image, true)}</div>`;
   if (!token) return `<article class="mcard">${head}${body}${foot}</article>`;
-  return `<article class="mcard flip-card"><div class="flip-in"><div class="flip-face">${head}${body}${foot}</div>
+  return `<article class="mcard flip-card" tabindex="0" role="button" aria-pressed="false" aria-label="${esc(e.title)}: нажмите, чтобы увидеть стакан"><div class="flip-in"><div class="flip-face">${head}${body}${foot}</div>
     <div class="flip-back" inert aria-hidden="true" data-book="${esc(token)}">${head}<div class="mc-book"><div class="sk-line"></div><div class="sk-line"></div></div>
-      <div class="mc-foot"><span>Стакан «${esc(yesNo(first.outcomes[0].name))}»</span><button type="button" class="flip-btn" data-flip aria-label="Назад к карточке">${icon("swap", 13)}</button></div></div></div></article>`;
+      <div class="mc-foot"><span>Стакан «${esc(yesNo(first.outcomes[0].name))}»</span></div></div></div></article>`;
 }
 
 /** 1.36 (UI Lab 6, T4): a market where few people trade — its price can be far from the real chance. The reason, or "". */

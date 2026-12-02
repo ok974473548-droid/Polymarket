@@ -1,0 +1,21 @@
+const { chromium, devices } = require("playwright");
+const B = "http://127.0.0.1:8799";
+(async () => { const b = await chromium.launch(); const ctx = await b.newContext({ ...devices["Pixel 7"] }); const p = await ctx.newPage();
+ const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+ await p.goto(B + "/"); await p.evaluate(() => fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "check", password: "check-12345" }) }));
+ await p.goto(B + "/markets"); await p.waitForTimeout(3000);
+ const card = p.locator(".mcard.flip-card").first(); await card.scrollIntoViewIfNeeded();
+ const box = await card.boundingBox(); await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height * 0.35); await p.waitForTimeout(1200);
+ console.log("market flipped:", await p.locator(".mcard.flipped").count(), (await p.locator(".mcard.flipped .mcb-spread").textContent().catch(() => "")).trim());
+ await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height * 0.35); await p.waitForTimeout(600);
+ console.log("tap again → flipped:", await p.locator(".mcard.flipped").count());
+ // a link inside still navigates
+ await p.locator(".mcard.flip-card .flip-face .mc-head h3 a").first().click(); await p.waitForTimeout(2000); console.log("title link →", p.url().replace(B, "").slice(0, 40));
+ await p.goto(B + "/autopilot?tab=team"); await p.waitForTimeout(3500);
+ await p.locator(".pl-card.flip-card").first().screenshot({ path: "v144/player-face.png" });
+ const pc = await p.locator(".pl-card.flip-card .pl-share").first().boundingBox(); await p.touchscreen.tap(pc.x + 20, pc.y + 8); await p.waitForTimeout(1500);
+ console.log("player flipped:", await p.locator(".pl-card.flipped").count());
+ await p.goBack({ waitUntil: "commit" }); await p.waitForTimeout(600); console.log("back → flipped:", await p.locator(".pl-card.flipped").count(), p.url().replace(B, ""));
+ await p.locator(".pl-card.flip-card details.pl-more > summary").first().tap(); await p.waitForTimeout(400);
+ console.log("Подробнее opens, not flip:", await p.locator(".pl-card details.pl-more[open]").count(), await p.locator(".pl-card.flipped").count());
+ console.log("errors", errs); await b.close(); })();

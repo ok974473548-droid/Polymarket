@@ -223,10 +223,10 @@ export function overviewTop(d, sum, per, hint) {
         <b>${dd == null ? "ждём оценку" : `${num(dd, 1)}% <small>из ${num(limit)}%</small>`}</b></div></section>
     <section class="card apo-tile t-wins"><span class="apo-lbl">Победы ${hint(HINTS.wins)}</span>
       <div class="apo-ring">${winRing(p.wr)}<div><b class="apo-v" data-cap="Победы">${p.wr == null ? "—" : Math.round(p.wr * 100) + "%"}</b><small>${p.closed ? `${num(p.wins)} из ${num(p.closed)} решённых` : "решённых копий нет"}</small></div></div></section>
-    <section class="card apo-tile t-day flip-card"><div class="flip-in">
-      <div class="flip-face"><span class="apo-lbl">За сутки ${hint(HINTS.day)}${sum.day_bets?.length ? `<button type="button" class="flip-btn" data-flip aria-label="Показать, какие ставки дали результат за сутки">${icon("swap", 13)}</button>` : ""}</span>
+    <section class="card apo-tile t-day ${sum.day_bets?.length ? "flip-card" : ""}" ${sum.day_bets?.length ? `tabindex="0" role="button" aria-pressed="false" aria-label="За сутки: нажмите, чтобы увидеть закрытые ставки"` : ""}><div class="flip-in">
+      <div class="flip-face"><span class="apo-lbl">За сутки ${hint(HINTS.day)}</span>
         <b class="apo-v ${tone(a.day_change || 0)}" data-cap="Сутки">${signedUsd(a.day_change || 0)}</b><small>${day.closed ? `закрыто ${num(day.closed)}, в плюс ${num(day.wins)}` : "копии не закрывались"}</small></div>
-      <div class="flip-back" inert aria-hidden="true"><span class="apo-lbl">Закрыто за сутки<button type="button" class="flip-btn" data-flip aria-label="Назад к итогу суток">${icon("swap", 13)}</button></span>
+      <div class="flip-back" inert aria-hidden="true"><span class="apo-lbl">Закрыто за сутки</span>
         ${(sum.day_bets || []).map((x) => `<a class="flip-row" href="/event/${encodeURIComponent(x.event_slug)}"><span>${esc(x.title)}</span><b class="${tone(x.pnl)}">${signedUsd(x.pnl)}</b></a>`).join("")}
         <a class="flip-more" href="${withQuery({ tab: "journal" })}">Весь журнал ${icon("right", 12)}</a></div></div></section>
     <section class="card apo-tile t-play"><div class="apo-row"><span class="apo-lbl">В игре ${hint(HINTS.play)}</span><small>${sum.open.length ? `${num(sum.open.length)} ${sum.open.length % 10 === 1 && sum.open.length % 100 !== 11 ? "ставка" : sum.open.length % 10 >= 2 && sum.open.length % 10 <= 4 && (sum.open.length % 100 < 10 || sum.open.length % 100 >= 20) ? "ставки" : "ставок"} · можно получить ${usd(payout, 0)}` : "открытых ставок нет"}</small></div>

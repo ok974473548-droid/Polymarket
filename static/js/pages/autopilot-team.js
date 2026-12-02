@@ -28,11 +28,10 @@ function activeCard(c, s, d) {
   const mult = available.multiplier;
   const how = mult >= 0.999 ? "на полную" : mult > 0 ? `на ${num(mult * 100)}%` : "не копирует";
   // 1.29: one compact row — who, state, result, how much is copied; the rest under «Подробнее»
-  return `<article class="card pl-card pl-row flip-card ${c.warnings?.length ? "warn" : ""}" data-key="${c.wallet}"><div class="flip-in"><div class="flip-face">
+  return `<article class="card pl-card pl-row flip-card ${c.warnings?.length ? "warn" : ""}" data-key="${c.wallet}" tabindex="0" role="button" aria-pressed="false" aria-label="${esc(playerName(c))}: нажмите, чтобы увидеть путь игрока"><div class="flip-in"><div class="flip-face">
     <div class="pl-head">${avatar(c.wallet, c.image, c.name, 36)}<div class="pl-id"><a href="/traders/${c.wallet}"><b>${c.pinned ? icon("pin", 12) + " " : ""}${esc(playerName(c))}</b></a>
       <small>${esc(c.kind_label || "")} · в&nbsp;составе&nbsp;${days(c.active_since)}&nbsp;дн.</small>
       <div class="pl-badges"><span class="badge ${statusClass}">${status}</span>${risk?.trial ? '<span class="badge badge-gray">Испытание</span>' : ""}</div></div>
-      <button type="button" class="flip-btn pl-flip" data-flip aria-label="Путь игрока: когда пришёл и что с ним решал автопилот">${icon("swap", 13)}</button>
       <div class="pl-copy-result"><strong class="${tone(knownCopyPnl(cp), 0, 0)}" title="${esc(copyValuationNote(cp))}">${copyPnl(cp)}</strong><span>за всё время</span></div></div>
     <div class="pl-share"><span>${mult > 0 ? `Копирует ${how}` : "Не копирует"}</span><div class="share-bar"><i style="width:${used}%"></i></div><small>${usd(c.used)} из ${usd(c.share)}</small></div>
     ${available.reason ? `<div class="pl-policy-reason">${icon(available.blocked ? "pause" : "info", 14)}<span>${esc(available.reason)}</span></div>` : ""}
@@ -52,7 +51,7 @@ function activeCard(c, s, d) {
         ${risk?.pause_latched && !risk.data_paused ? `<button class="btn btn-sm" data-risk-reset="${c.wallet}">База риска</button>` : ""}
         <button class="btn btn-sm btn-danger-ghost" data-act="ban" data-w="${c.wallet}">${icon("ban", 14)} Исключить</button></div></details>
     <button class="btn btn-sm pl-why" data-detail="${c.wallet}">${icon("info", 14)} Почему выбран</button></div>
-    <div class="flip-back" inert aria-hidden="true" data-path="${c.wallet}"><div class="pp-head"><b>Путь: ${esc(playerName(c))}</b><button type="button" class="flip-btn" data-flip aria-label="Назад к карточке игрока">${icon("swap", 13)}</button></div>
+    <div class="flip-back" inert aria-hidden="true" data-path="${c.wallet}"><div class="pp-head"><b>Путь: ${esc(playerName(c))}</b></div>
       <div class="pl-path"><div class="sk-line"></div><div class="sk-line"></div></div></div></div></article>`;
 }
 
