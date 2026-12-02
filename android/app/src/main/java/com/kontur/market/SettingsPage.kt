@@ -55,6 +55,44 @@ internal object SettingsDensity {
     }
 }
 
+/** Settings panels load on entry. An explicit reload is used after the service's money check. */
+@Composable
+internal fun <T> rememberSettingsRead(api: Api, path: String, signedOut: () -> Unit, read: suspend () -> T): Loaded<T> {
+    val state = remember(api, path) { Loaded<T>() }
+    LaunchedEffect(state, state.nonce) {
+        state.busy = true
+        try {
+            state.data = read()
+            state.error = null
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: SignedOut) {
+            signedOut()
+        } catch (error: Exception) {
+            state.data = null
+            state.error = error.message ?: "Ошибка"
+        } finally {
+            state.busy = false
+        }
+    }
+    return state
+}
+
+@Composable
+internal fun SettingsLoadFeedback(error: String?, height: Int) {
+    if (error == null) {
+        Placeholder(height)
+    } else {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Ic.Alert, null, Modifier.size(18.dp), tint = Nb.red)
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Не удалось загрузить данные", fontWeight = FontWeight.SemiBold, color = Nb.text)
+                Text(error, color = Nb.muted, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun NativeSettingsScreen(
     activity: FragmentActivity,
@@ -173,7 +211,7 @@ private fun SettingsNotifications(activity: FragmentActivity) {
 @Composable
 private fun SettingsPasskeys(activity: FragmentActivity, api: Api, signedOut: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val data = rememberLoad(api.base, everySec = 300, onSignedOut = signedOut) { api.arr("/api/passkeys").list() }
+    val data = rememberSettingsRead(api, "/api/passkeys", signedOut) { api.arr("/api/passkeys").list() }
     var pending by remember { mutableStateOf(false) }
     var lock by remember { mutableStateOf(Prefs.lockOn(activity)) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -207,7 +245,7 @@ private fun SettingsPasskeys(activity: FragmentActivity, api: Api, signedOut: ()
 
     val keys = data.data
     if (keys == null) {
-        if (data.error == null) Placeholder(48) else ErrorCard(data.error.orEmpty(), data::refresh)
+        SettingsLoadFeedback(data.error, 48)
         return
     }
     Text("Вход отпечатком пальца, лицом или PIN-кодом устройства — без пароля. Пароль продолжает работать.",
@@ -226,7 +264,6 @@ private fun SettingsPasskeys(activity: FragmentActivity, api: Api, signedOut: ()
                     val remaining = deleteAndroidPasskey(key.getString("id"), api::post)
                     if (remaining.isEmpty()) setLock(false)
                     data.data = remaining
-                    data.refresh()
                     localToast("Ключ удалён")
                 }
             }, enabled = !pending, modifier = Modifier.semantics { contentDescription = "Удалить ключ $name" }) {
@@ -259,7 +296,6 @@ private fun SettingsPasskeys(activity: FragmentActivity, api: Api, signedOut: ()
             data.data = registerAndroidPasskey(activity, api).getJSONArray("keys").list()
             val lockAvailable = Lock.unavailable(activity) == null
             if (lockAvailable) setLock(true)
-            data.refresh()
             localToast(if (lockAvailable) "Готово: теперь приложение открывается по отпечатку" else "Ключ доступа добавлен")
         }
     }

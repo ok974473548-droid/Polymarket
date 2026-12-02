@@ -102,7 +102,7 @@ private fun JSONObject.settingsMessage(key: String) = optString(key).takeUnless 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsService(api: Api, signedOut: () -> Unit) {
-    val health = rememberLoad(settingsHealthPath, everySec = 60, onSignedOut = signedOut) { api.obj(settingsHealthPath) }
+    val health = rememberSettingsRead(api, settingsHealthPath, signedOut) { api.obj(settingsHealthPath) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
@@ -140,10 +140,9 @@ internal fun SettingsService(api: Api, signedOut: () -> Unit) {
         Gap(10)
         val data = health.data
         if (data == null) {
-            if (health.error == null) Placeholder(94) else ErrorCard(health.error.orEmpty(), health::refresh)
+            SettingsLoadFeedback(health.error, 94)
         } else {
-            val previous = data.optJSONObject("money")
-            val money = cash?.takeIf { it.optDouble("at", 0.0) >= (previous?.optDouble("at", 0.0) ?: 0.0) } ?: previous
+            val money = cash ?: data.optJSONObject("money")
             val now = System.currentTimeMillis() / 1000.0
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
                 settingsServiceTiles(data, money, now).forEach { tile ->
@@ -188,22 +187,21 @@ private fun SettingsJobs(jobs: List<JSONObject>, failures: List<JSONObject>, now
         Row(Modifier.background(Nb.bg2)) {
             columns.forEachIndexed { index, label -> SettingsDataCell(label, widths[index], title = true) }
         }
-        jobs.forEach { job ->
+        jobs.forEachIndexed { index, job ->
             val failing = job.settingsMessage("failing")
             val doc = job.settingsMessage("doc")
             val overdue = job.optDouble("overdue", 0.0) > 0
             val failed = failing != null || overdue
             val next = job.portfolioValue("next_due")?.takeIf { it > 0.0 }
             Row(Modifier.background(if (failed) Nb.red.copy(alpha = .08f) else Color.Transparent)) {
-                TeamTooltip(doc) {
-                    Column(Modifier.width(widths.first()).padding(horizontal = 8.dp, vertical = if (SettingsDensity.enabled) 5.dp else 8.dp)) {
-                        Text(job.optString("job"), color = Nb.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        if (overdue) Pill("отстаёт", Nb.red)
-                        if (doc != null) Text(doc, color = Nb.muted, fontSize = 11.sp)
-                        if (failing != null) {
-                            val fails = job.optInt("fails")
-                            Text((if (fails > 1) "$fails раза подряд: " else "") + failing, color = Nb.red, fontSize = 11.sp)
-                        }
+                Column(Modifier.width(widths.first()).siteDataTip("settings-job-$index", doc.orEmpty())
+                    .padding(horizontal = 8.dp, vertical = if (SettingsDensity.enabled) 5.dp else 8.dp)) {
+                    Text(job.optString("job"), color = Nb.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    if (overdue) Pill("отстаёт", Nb.red)
+                    if (doc != null) Text(doc, color = Nb.muted, fontSize = 11.sp)
+                    if (failing != null) {
+                        val fails = job.optInt("fails")
+                        Text((if (fails > 1) "$fails раза подряд: " else "") + failing, color = Nb.red, fontSize = 11.sp)
                     }
                 }
                 val values = listOf(
@@ -276,7 +274,7 @@ internal fun settingsRumRows(source: JSONObject): List<SettingsRumRow> {
 
 @Composable
 internal fun SettingsRum(api: Api, signedOut: () -> Unit) {
-    val stats = rememberLoad(settingsRumPath, everySec = 120, onSignedOut = signedOut) { api.obj(settingsRumPath) }
+    val stats = rememberSettingsRead(api, settingsRumPath, signedOut) { api.obj(settingsRumPath) }
     NbCard {
         SettingsSection(Ic.Chart, "Скорость у людей за 7 дней")
         Text("75-й процентиль: три из четырёх открытий были не медленнее. Цели: ответ на нажатие (INP) до 200 мс, первая страница (LCP) до 2,5 с, переход до 1 с, сдвиг вёрстки (CLS) до 0,1.",
@@ -284,7 +282,7 @@ internal fun SettingsRum(api: Api, signedOut: () -> Unit) {
         Gap(10)
         val data = stats.data
         if (data == null) {
-            if (stats.error == null) Placeholder(86) else ErrorCard(stats.error.orEmpty(), stats::refresh)
+            SettingsLoadFeedback(stats.error, 86)
             return@NbCard
         }
         val rows = settingsRumRows(data)
