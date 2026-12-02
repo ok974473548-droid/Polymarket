@@ -23,6 +23,7 @@ BOOT = os.urandom(3).hex()
 _seq = 0
 _ring = collections.deque()     # (seq, kind, data, at) of RESUMABLE events, oldest first
 _dropped = 0                    # the highest number no longer kept
+FORWARD = None                  # 1.40: in the compute process, events also go to the outbox for the main process
 
 
 class Event(tuple):
@@ -66,6 +67,8 @@ def publish(kind, data=None):
             _ring.append((_seq, kind, item[1], now))
             _trim(now)
         subs = list(_subs)
+    if FORWARD is not None:
+        FORWARD(kind, data or {})
     for q in subs:
         try:
             q.put_nowait(item)

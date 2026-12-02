@@ -490,6 +490,13 @@ CREATE TABLE IF NOT EXISTS book_tape(
   data BLOB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS book_tape_token ON book_tape(token, at);
+-- 1.40: events from the compute process to the main one (kontur/procs.py), kept two minutes
+CREATE TABLE IF NOT EXISTS outbox(
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,
+  data TEXT NOT NULL,
+  at REAL NOT NULL
+);
 -- 1.38: background jobs (kontur/jobs.py): the state of each job and its last failures
 CREATE TABLE IF NOT EXISTS job_state(
   job TEXT PRIMARY KEY,

@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import app
-from kontur import auth, bus, jobs, metrics, notify, rum, security, worker
+from kontur import auth, bus, jobs, metrics, notify, procs, rum, security, worker
 from kontur import db as store
 
 
@@ -505,6 +505,53 @@ class JobsTest(unittest.TestCase):
             self.assertTrue(j.doc, j.name)
             self.assertIn(j.group, ("fast", "slow"))
             self.assertIs(jobs.JOBS[j.name], j)
+
+
+class OutboxTest(unittest.TestCase):
+    """1.40 (П17): events of the compute process reach the main process's bus and wake the push sender."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = str(Path(self.dir.name) / "t.sqlite3")
+        store.init(self.path)
+        self.db = store.connect(self.path)
+        bus.reset()
+
+    def tearDown(self):
+        bus.FORWARD = None
+        self.db.close()
+        self.dir.cleanup()
+
+    def test_compute_events_cross_to_main(self):
+        poked = []
+        reader = procs.Reader(self.path, on_notify=poked.append)
+        reader.step(self.db)                                    # starts from now
+        fwd = procs.Forwarder(self.path)
+        fwd.start()
+        bus.FORWARD = fwd
+        try:
+            bus.publish("notify", {"user_id": 7})
+            bus.publish("autopilot", {"user_id": 7})
+            deadline = time.time() + 5
+            while self.db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0] < 2 and time.time() < deadline:
+                time.sleep(0.05)
+        finally:
+            bus.FORWARD = None
+            fwd.stop.set()
+        q = bus.subscribe()
+        try:
+            self.assertEqual(reader.step(self.db), 2)
+            got = [q.get_nowait()[0], q.get_nowait()[0]]
+        finally:
+            bus.unsubscribe(q)
+        self.assertEqual(got, ["notify", "autopilot"])
+        self.assertEqual(poked, [7])
+        self.assertEqual(reader.step(self.db), 0)               # each event once
+
+    def test_old_outbox_rows_are_not_replayed_by_a_new_main(self):
+        self.db.execute("INSERT INTO outbox(kind, data, at) VALUES('notify', '{}', ?)", (time.time(),))
+        reader = procs.Reader(self.path)
+        self.assertEqual(reader.step(self.db), 0)
 
 
 if __name__ == "__main__":

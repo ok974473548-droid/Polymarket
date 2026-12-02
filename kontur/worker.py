@@ -444,6 +444,7 @@ _overdue_told = set()
 
 def _jobs_overdue(db, now=None):
     now = now or time.time()
+    jobs.refresh_remote(db)          # 1.40: the slow jobs run in the compute process
     late = {j.name for j in jobs.JOBS.values() if j.overdue(now) > 0}
     for name in sorted(late - _overdue_told):
         job = jobs.JOBS[name]
@@ -515,6 +516,7 @@ class Worker(threading.Thread):
         return {j.name: j.last_error for j in self.jobs if j.fails}
 
     def run(self):
+        jobs.LOCAL.update(j.group for j in self.jobs)
         db = store.connect(self.path)
         try:
             jobs.load(db, self.jobs)

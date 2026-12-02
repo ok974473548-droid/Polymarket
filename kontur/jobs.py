@@ -20,6 +20,7 @@ LOG = logging.getLogger("kontur.jobs")
 MAX_BACKOFF = 3600
 KEEP_FAILURES = 200
 JOBS = {}
+LOCAL = set()         # 1.40: groups run by this process; the others' state is read from job_state
 
 
 class Job:
@@ -122,6 +123,11 @@ def run(db, job, now=None):
     except Exception:  # noqa: BLE001 - a busy database must not stop the jobs; the state is written next time
         LOG.debug("job state not saved", exc_info=True)
     return result
+
+
+def refresh_remote(db):
+    """State of the jobs another process runs, from job_state (their counters stay in that process)."""
+    load(db, [j for j in JOBS.values() if j.group not in LOCAL])
 
 
 def failures(db, limit=30):

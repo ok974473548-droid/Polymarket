@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from kontur import VERSION, accounts, audit, jobs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
+from kontur import VERSION, accounts, audit, jobs, procs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
 from kontur import db as store
 from kontur import state as svc
 from kontur import polymarket as pm
@@ -204,6 +204,7 @@ def admin_health(db):
     """1.38: the service panel of /admin — stream, copy delay, background jobs, money check, CSP reports."""
     now = time.time()
     rows = []
+    jobs.refresh_remote(db)
     for job in jobs.JOBS.values():
         v = job.view(now)
         h = next(((n, total, p95) for lab, n, total, _, p95 in metrics.snapshot("kontur_job_seconds") if lab["job"] == job.name), None)
@@ -219,6 +220,7 @@ def admin_health(db):
                     "p90": metrics.quantile("kontur_copy_seconds", .9, {"source": src})} for src in ("stream", "poll")}
     silent = stream_silence()
     return {"version": VERSION, "uptime": round(now - metrics.STARTED), "threads": threading.active_count(),
+            "processes": procs.status(),
             "stream": {**{k: v for k, v in stream.status().items() if k in ("connected", "leaders", "queue", "lag_median", "lag_p90", "errors")},
                        "silent": None if silent is None else round(silent, 1), "running": stream.STREAM is not None},
             "copy_delay": copy_delay(db), "copy_since_start": copy_q, "jobs": sorted(rows, key=lambda j: j["job"]),
@@ -1116,7 +1118,8 @@ class Handler(BaseHTTPRequestHandler):
         out["worker"] = bool(WORKERS) and all(w.is_alive() if hasattr(w, "is_alive") else any(t.is_alive() for t in w.threads)
                                                 for w in WORKERS)
         out["stream"] = None if silent is None else {"connected": stream.connected(), "silent_s": round(silent, 1)}
-        out["jobs_failing"] = sorted(k for w in WORKERS for k in w.errors)
+        out["jobs_failing"] = sorted(k for w in WORKERS for k in getattr(w, "errors", {}))
+        out["processes"] = procs.status()
         ok = out["db"] and (not WORKERS or out["worker"])
         if q1(query, "strict") == "1" and silent is not None and silent > HEALTH_SILENT:
             ok = False
@@ -1493,6 +1496,8 @@ def main():
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))
     parser.add_argument("--db", default=os.environ.get("KONTUR_DB", str(ROOT / "data" / "kontur-v1.sqlite3")))
     parser.add_argument("--no-worker", action="store_true", help="не запускать фоновые задачи")
+    parser.add_argument("--role", choices=("web", "compute"), default="web",
+                        help="web — сервер, потоки, копирование; compute — тяжёлые расчёты (запускается сам)")
     args = parser.parse_args()
     if os.environ.get("KONTUR_LOG_FORMAT", "").lower() == "json":
         handler = logging.StreamHandler()
@@ -1500,6 +1505,8 @@ def main():
         logging.basicConfig(level=logging.INFO, handlers=[handler])
     else:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if args.role == "compute":
+        return run_compute(args)
     store.init(args.db)
     DB_FILES.extend([args.db, *store.side_paths(args.db).values()])
     if SKIP_AUTH:
@@ -1510,14 +1517,24 @@ def main():
             db.close()
     server = Server((args.host, args.port), Handler)
     server.db_path = args.db
+    stop = threading.Event()
     if not args.no_worker:
-        for group, name in ((FAST, "fast"), (SLOW, "slow")):
+        groups = ((FAST, "fast"), (SLOW, "slow")) if procs.single() else ((FAST, "fast"),)
+        for group, name in groups:
             w = Worker(args.db, group, name)
             w.start()
             WORKERS.append(w)
-        for pool in (ScoutPool(args.db), WalletPool(args.db)):
-            pool.start()
-            WORKERS.append(pool)
+        if procs.single():
+            for pool in (ScoutPool(args.db), WalletPool(args.db)):
+                pool.start()
+                WORKERS.append(pool)
+        else:
+            # 1.40 (П17): the heavy jobs run in their own process; its events come back through the outbox
+            reader = procs.Reader(args.db, on_notify=push.poke)
+            reader.start()
+            WORKERS.append(reader)
+            argv = [str(ROOT / "app.py"), "--db", args.db]
+            threading.Thread(target=procs.watch_compute, args=(argv, stop), name="kontur-supervisor", daemon=True).start()
         books.start()
         stream.start(args.db)
         push.start(args.db)
@@ -1527,9 +1544,35 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        stop.set()
         for w in WORKERS:
             w.stop.set()
         server.server_close()
+
+
+def run_compute(args):
+    """The compute process (1.40, П17): slow jobs and the per-wallet pools, no web server."""
+    import signal
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    parent = os.getppid()
+    fwd = procs.Forwarder(args.db)
+    fwd.start()
+    bus.FORWARD = fwd
+    workers = [Worker(args.db, SLOW, "slow"), ScoutPool(args.db), WalletPool(args.db)]
+    for w in workers:
+        w.start()
+    LOG.info("compute process: %d slow jobs, scout and wallet pools", len(SLOW))
+    try:
+        while not stop.wait(2.0):
+            if os.getppid() != parent:      # the main process is gone: so is this one
+                break
+    except KeyboardInterrupt:
+        pass
+    for w in workers:
+        w.stop.set()
+    fwd.stop.set()
+    return 0
 
 
 if __name__ == "__main__":
