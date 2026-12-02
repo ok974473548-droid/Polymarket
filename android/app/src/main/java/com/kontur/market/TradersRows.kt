@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -70,7 +71,8 @@ private val medalColors = listOf(Color(0xFFF2C56A), Color(0xFFACC8EC), Color(0xF
 internal fun TraderRow(
     r: JSONObject, place: Int, view: String, topProfit: Double = abs(r.optDouble("pnl", 0.0)).coerceAtLeast(1.0), search: String = "",
     starred: Boolean? = null, onStar: (() -> Unit)? = null, onCopy: (() -> Unit)? = null, onBrief: (() -> Unit)? = null,
-    now: Long = System.currentTimeMillis() / 1000L, onHover: ((Rect?) -> Unit)? = null, onClick: () -> Unit,
+    now: Long = System.currentTimeMillis() / 1000L, onHover: ((Rect?) -> Unit)? = null,
+    pressSlide: NbPressSlideState? = null, onClick: () -> Unit,
 ) {
     val pnl = traderValue(r, "pnl") ?: 0.0
     val rank = r.optInt("rank", place).takeIf { it > 0 } ?: place
@@ -93,7 +95,8 @@ internal fun TraderRow(
         onCopy?.let { CustomAccessibilityAction("Копировать") { it(); true } })
     val face: @Composable () -> Unit = {
         val shape = RoundedCornerShape(14.dp)
-        Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF17121F)).border(1.dp, Nb.line, shape)
+        val menu = if (pressSlide != null && onBrief != null) Modifier.pressSlideMenu(pressSlide, "Действия с трейдером", onBrief) else Modifier
+        Column(Modifier.fillMaxWidth().then(menu).clip(shape).background(Color(0xFF17121F)).border(1.dp, Nb.line, shape)
             .semantics { if (actions.isNotEmpty()) customActions = actions }.padding(horizontal = 10.dp, vertical = if (SettingsDensity.enabled) 6.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(if (SettingsDensity.enabled) 5.dp else 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -101,7 +104,9 @@ internal fun TraderRow(
                 Box(Modifier.size(26.dp).clip(CircleShape).background(tone.copy(alpha = .13f)), contentAlignment = Alignment.Center) {
                     Text(rank.toString(), color = tone, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
-                Row(Modifier.weight(1f).ratingHover(onHover).combinedClickable(onClick = onClick, onLongClick = onBrief, onLongClickLabel = "Действия с трейдером"),
+                Row(Modifier.weight(1f).ratingHover(onHover).semantics {
+                    if (pressSlide != null && onBrief != null) onLongClick("Действия с трейдером") { pressSlide.cancel(); onBrief(); true }
+                }.combinedClickable(onClick = onClick, onLongClick = onBrief.takeIf { pressSlide == null }, onLongClickLabel = "Действия с трейдером"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RatingAvatar(r, 34.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

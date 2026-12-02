@@ -20,6 +20,21 @@ class SiteMotionParityTest {
         assertEquals(52f, glideBounds(right, left, 1.1f).right, .001f)
     }
 
+    @Test fun profileSwipeFollowsFingerAndCommitsOnlyPastDistanceOrVelocity() {
+        val left = siteTabDrag(0, 4, -110f, 400f)
+        assertEquals(.5f, left.indicator, .001f)
+        assertEquals(-99f, left.translation, .001f)
+        assertEquals(.835f, left.opacity, .001f)
+        val edge = siteTabDrag(0, 4, 160f, 400f)
+        assertEquals(0f, edge.indicator, .001f)
+        assertEquals(36f, edge.translation, .001f)
+        assertNull(siteTabDragTarget(0, 4, 160f, 400f, 40))
+        assertNull(siteTabDragTarget(0, 4, -40f, 400f, 20))
+        assertNull(siteTabDragTarget(0, 4, -80f, 400f, 400))
+        assertEquals(1, siteTabDragTarget(0, 4, -80f, 400f, 40))
+        assertEquals(2, siteTabDragTarget(3, 4, 120f, 400f, 800))
+    }
+
     @Test fun digitsUseTheShortTurnAndPreserveTheForwardTie() {
         assertEquals(10, nextDrumPosition(9f, 0))
         assertEquals(-1, nextDrumPosition(0f, 9))

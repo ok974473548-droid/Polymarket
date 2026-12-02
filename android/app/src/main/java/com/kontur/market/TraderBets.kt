@@ -229,7 +229,8 @@ internal fun TraderBetRow(r: JSONObject, open: Boolean, event: (String) -> Unit)
     val f = traderBet(r, open)
     val price = r.portfolioValue("current_price")
     val entry = r.portfolioValue("avg_price")
-    NbCard(onClick = { r.optString("event_slug").takeIf(String::isNotBlank)?.let(event) }) {
+    NbCard(onClick = { r.optString("event_slug").takeIf(String::isNotBlank)?.let(event) },
+        contentPadding = if (SettingsDensity.enabled) PaddingValues(horizontal = 12.dp, vertical = 7.dp) else PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RemoteImage(r.optString("icon"), 40.dp, 9.dp)
             Spacer(Modifier.width(8.dp))
@@ -313,7 +314,8 @@ internal fun TraderTradeRow(r: JSONObject, position: JSONObject?, event: (String
     val shares = r.optDouble("size", 0.0)
     val v = shares * r.optDouble("price", 0.0)
     val marked = position?.portfolioValue("current_price")?.times(shares)
-    NbCard(onClick = { r.optString("event_slug").takeIf(String::isNotBlank)?.let(event) }) {
+    NbCard(onClick = { r.optString("event_slug").takeIf(String::isNotBlank)?.let(event) },
+        contentPadding = if (SettingsDensity.enabled) PaddingValues(horizontal = 12.dp, vertical = 7.dp) else PaddingValues(16.dp)) {
         Text(pilotDate(r.optLong("timestamp"), "HH:mm"), color = Nb.muted, fontSize = 11.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             RemoteImage(r.optString("icon"), 32.dp, 8.dp)

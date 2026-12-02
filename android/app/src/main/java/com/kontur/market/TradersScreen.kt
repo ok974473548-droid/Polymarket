@@ -83,6 +83,7 @@ fun TradersScreen(
     val requests = remember { TraderRequestGate() }
     var editFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var actionRow by remember { mutableStateOf<JSONObject?>(null) }
+    val actionSlide = remember { NbPressSlideState() }
     var hover by remember { mutableStateOf<Pair<String, Rect>?>(null) }
     BackHandler(hover != null) { hover = null }
     var compareWallet by rememberSaveable { mutableStateOf<String?>(null) }
@@ -188,7 +189,8 @@ fun TradersScreen(
                 customRow = { row, rank ->
                     val wallet = row.optString("wallet")
                     val watch = marketWatch("trader", wallet, ratingText(row, "name"), ratingText(row, "image"), onLogin)
-                    TraderRow(row, rank, shown.sort, topProfit, shown.search, watch.on, watch.toggle, { copy(wallet) }, { actionRow = row }, now,
+                    TraderRow(row, rank, shown.sort, topProfit, shown.search, watch.on, watch.toggle, { copy(wallet) }, { hover = null; actionRow = row }, now,
+                        pressSlide = actionSlide,
                         onHover = { anchor ->
                             if (anchor != null) hover = wallet to anchor
                             else if (hover?.first == wallet) hover = null
@@ -204,9 +206,8 @@ fun TradersScreen(
         actionRow?.let { row ->
             val wallet = row.optString("wallet")
             val watch = marketWatch("trader", wallet, ratingText(row, "name"), ratingText(row, "image"), onLogin)
-            TraderActionSheet(api.base, row, watch, now, { actionRow = null },
-                { actionRow = null; openTrader(wallet) }, { actionRow = null; copy(wallet) },
-                { actionRow = null; compareWallet = wallet })
+            TraderActionMenu(actionSlide, api.base, row, watch, now, { actionRow = null },
+                { openTrader(wallet) }, { copy(wallet) }, { compareWallet = wallet })
         }
         compareWallet?.let { wallet -> TraderCompareFromRating(api, wallet, onSignedOut) { compareWallet = null } }
     }
@@ -380,7 +381,7 @@ private fun RatingError(error: String, retry: () -> Unit) {
 }
 
 @Composable
-private fun TraderActionSheet(base: String, row: JSONObject, watch: Watch, now: Long,
+private fun TraderActionMenu(slide: NbPressSlideState, base: String, row: JSONObject, watch: Watch, now: Long,
     close: () -> Unit, profile: () -> Unit, copy: () -> Unit, compare: () -> Unit) {
     val context = LocalContext.current
     val name = ratingName(row)
@@ -393,27 +394,36 @@ private fun TraderActionSheet(base: String, row: JSONObject, watch: Watch, now: 
         "Объём" to (volume?.let { ratingCompact(it) } ?: "—"),
         if (ready) "Последняя" to (traderValue(row, "last")?.let { ratingAge(it.toLong(), now) } ?: "—") else null,
     )
-    NbSheet(name, close, bodySpacing = 8.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RatingAvatar(row, 40.dp)
-            Text(if (abs(pnl) < 1e4) ratingFull(pnl) else ratingCompact(pnl, true), Modifier.peekAmount(),
-                color = Nb.sign(pnl), fontWeight = FontWeight.Bold)
-        }
-        for ((label, value) in facts) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = Nb.muted, fontSize = 13.sp)
-            Text(value, color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        }
-        RatingAction("Открыть профиль", Modifier.fillMaxWidth(), click = profile)
-        RatingAction(if (watch.on) "Убрать из избранного" else "В избранное", Modifier.fillMaxWidth()) { close(); watch.toggle() }
-        RatingAction("Копировать сделки", Modifier.fillMaxWidth(), click = copy)
-        RatingAction("Поделиться", Modifier.fillMaxWidth()) {
-            close()
+    val actions = listOf(
+        NbPressMenuAction("profile", "Открыть профиль", Ic.Next, profile),
+        NbPressMenuAction("star", if (watch.on) "Убрать из избранного" else "В избранное", Ic.Star, watch.toggle),
+        NbPressMenuAction("copy", "Копировать сделки", Ic.Grid, copy),
+        NbPressMenuAction("share", "Поделиться", Ic.Arrow) {
             val share = Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_SUBJECT, name)
                 .putExtra(Intent.EXTRA_TEXT, base.trimEnd('/') + "/traders/" + traderEncode(row.optString("wallet")))
             context.startActivity(Intent.createChooser(share, null))
+        },
+        NbPressMenuAction("compare", "Сравнить", Ic.Swap, compare),
+    )
+    NbPressSlideMenu(slide, name, actions, close) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            RatingAvatar(row, 40.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(name, color = Nb.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                Text(if (abs(pnl) < 1e4) ratingFull(pnl) else ratingCompact(pnl, true), Modifier.peekAmount(),
+                    color = Nb.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
-        RatingAction("Сравнить", Modifier.fillMaxWidth(), click = compare)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
+        for (pair in facts.chunked(2)) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((label, value) in pair) Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                .background(Color(0x730B0712)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+                Text(label, color = Nb.muted, fontSize = 11.5.sp)
+                Text(value, color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 

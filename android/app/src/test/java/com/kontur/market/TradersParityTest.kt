@@ -119,6 +119,13 @@ class TradersParityTest {
         assertEquals((1..3).map { "id$it" }, pulse.whales.map { it.optString("wallet") })
     }
 
+    @Test fun profileWinsAndLossesUseTheLargerHalfAndExposeTheExactExplanation() {
+        assertEquals(1f to .5f, traderWonLostShares(.5, -.25))
+        assertEquals(0f to 1f, traderWonLostShares(-1.0, -2.0))
+        assertEquals(0f to 0f, traderWonLostShares(0.0, 0.0))
+        assertEquals("Выиграно +2K · проиграно −700", traderWonLostTip(2000.0, -700.0))
+    }
+
     @Test fun rowFormatsServerFiguresAndDistinguishesMissingFromZero() {
         val row = JSONObject("""{"wallet":"0x123456789000000000000000000000000000beef","name":null,"kind_label":null,"stats_at":null,"networth":120000,"pnl":-452.235,"roi":null,"tags":["top10","whale"]}""")
         assertEquals("0x1234…beef", ratingName(row))

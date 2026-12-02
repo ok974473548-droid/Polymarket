@@ -28,14 +28,14 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 
 @Composable
-internal fun SiteSegment(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+internal fun SiteSegment(labels: List<String>, selected: Int, modifier: Modifier = Modifier, previewIndex: Float? = null, onSelect: (Int) -> Unit) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     if (labels.isEmpty()) return
     BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(Nb.bg2)
         .border(1.dp, Nb.line, CircleShape).padding(3.dp)) {
         val width = maxWidth / labels.size
-        val target = width * selected.coerceIn(labels.indices)
-        val (offset, highlightWidth) = rememberGlide(target, width)
+        val target = width * (previewIndex ?: selected.toFloat()).coerceIn(0f, labels.lastIndex.toFloat())
+        val (offset, highlightWidth) = rememberGlide(target, width, animate = previewIndex == null)
         Box(Modifier.matchParentSize()) {
             if (selected in labels.indices) Box(Modifier.offset(x = offset).width(highlightWidth).fillMaxHeight()
                 .clip(CircleShape).background(Nb.brandSoft).border(1.dp, Nb.line, CircleShape))
@@ -54,8 +54,9 @@ internal fun SiteSegment(labels: List<String>, selected: Int, modifier: Modifier
 }
 
 @Composable
-internal fun SiteOptions(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, select: (String) -> Unit) {
-    SiteSegment(options.map { it.second }, options.indexOfFirst { it.first == selected }, modifier) { select(options[it].first) }
+internal fun SiteOptions(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier,
+    previewIndex: Float? = null, select: (String) -> Unit) {
+    SiteSegment(options.map { it.second }, options.indexOfFirst { it.first == selected }, modifier, previewIndex) { select(options[it].first) }
 }
 
 /** Web `.seg`: individual labels size their buttons, with a shared sliding highlight and horizontal overflow. */
@@ -102,4 +103,21 @@ internal fun SiteScrollableSegment(options: List<Pair<String, String>>, selected
             }
         }
     }
+}
+
+internal data class SiteTabDrag(val indicator: Float, val translation: Float, val opacity: Float)
+
+internal fun siteTabDrag(index: Int, count: Int, distance: Float, width: Float): SiteTabDrag {
+    val next = if (distance < 0) index + 1 else index - 1
+    val segment = if (next in 0 until count) (kotlin.math.abs(distance) / (width * .55f)).coerceAtMost(1f) else 0f
+    val shift = if (next in 0 until count) distance else distance * .25f
+    return SiteTabDrag(index + (next - index) * segment, shift * .9f, 1f - (kotlin.math.abs(shift) / width * .6f).coerceAtMost(.5f))
+}
+
+internal fun siteTabDragTarget(index: Int, count: Int, distance: Float, width: Float, ms: Long): Int? {
+    val next = if (distance < 0) index + 1 else index - 1
+    if (next !in 0 until count) return null
+    val moved = kotlin.math.abs(distance)
+    val fast = moved / ms.coerceAtLeast(1) > .5f
+    return next.takeIf { moved > width * .28f || fast && moved > 40f }
 }

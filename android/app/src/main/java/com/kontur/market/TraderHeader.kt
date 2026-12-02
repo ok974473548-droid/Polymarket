@@ -229,20 +229,33 @@ internal fun TraderLead(
     }
 }
 
+internal fun traderWonLostShares(gains: Double, losses: Double): Pair<Float, Float> {
+    val positive = gains.coerceAtLeast(0.0)
+    val negative = abs(losses)
+    val scale = maxOf(negative, positive).takeIf { it > 0.0 } ?: 1.0
+    return (positive / scale).toFloat() to (negative / scale).toFloat()
+}
+
+internal fun traderWonLostTip(gains: Double, losses: Double): String =
+    "Выиграно +${ratingCompact(gains.coerceAtLeast(0.0)).removePrefix("$")} · проиграно −${ratingCompact(abs(losses)).removePrefix("$")}"
+
 @Composable
 internal fun TraderWonLost(gains: Double, losses: Double) {
-    val scale = maxOf(abs(losses), gains, 1.0)
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).height(5.dp).background(Nb.bg2)) {
+    if (!gains.isFinite() || !losses.isFinite()) return
+    val (positive, negative) = traderWonLostShares(gains, losses)
+    val key = remember { "trader-won-lost-${Any().hashCode()}" }
+    Row(Modifier.fillMaxWidth().siteDataTip(key, traderWonLostTip(gains, losses))
+        .padding(vertical = 5.dp).height(5.dp).background(Nb.bg2)) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             Spacer(
-                Modifier.fillMaxWidth((abs(losses) / scale).toFloat())
+                Modifier.fillMaxWidth(negative)
                     .fillMaxHeight()
                     .background(Nb.red)
             )
         }
         Box(Modifier.weight(1f)) {
             Spacer(
-                Modifier.fillMaxWidth((gains.coerceAtLeast(0.0) / scale).toFloat())
+                Modifier.fillMaxWidth(positive)
                     .fillMaxHeight()
                     .background(Nb.green)
             )

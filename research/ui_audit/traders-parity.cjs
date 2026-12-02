@@ -128,7 +128,7 @@ async function main() {
     await page.locator(".filters-dd > button").click();
     await filters.locator("#fclear").evaluate((button) => button.click());
     await expectQuery("win_min", null);
-    assert.equal(await page.locator(".tr-fchip").count(), 0);
+    await page.waitForFunction(() => document.querySelectorAll(".tr-fchip").length === 0);
 
     const search = page.locator("#tr-search");
     let release;
@@ -199,6 +199,21 @@ async function main() {
     await drag([[left, y], [left - 80, y], [left - 150, y], [left - 226, y]]);
     await page.waitForURL((url) => url.pathname === "/copy-trading/new" && url.searchParams.get("leader") === rows[0].wallet);
 
+    await load();
+    await scroll(result.first(), 240);
+    await delay(350);
+    const held = await result.first().boundingBox();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: held.x + 86, y: held.y + 26, id: 1 }] });
+    await page.locator(".lp-menu").waitFor();
+    await delay(360);
+    const goalAction = page.locator('.lp-menu [data-lp="copy"]');
+    const target = await goalAction.boundingBox();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: target.x + target.width / 2, y: target.y + target.height / 2, id: 1 }] });
+    await page.locator('.lp-menu [data-lp="copy"].lp-hot').waitFor();
+    assert.equal(new URL(page.url()).pathname, "/traders");
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForURL((url) => url.pathname === "/copy-trading/new" && url.searchParams.get("leader") === rows[0].wallet);
+
     fail = true;
     await page.goto(origin + "/traders?sort=roi");
     await board.getByText("Проверка: рейтинг временно недоступен").waitFor();
@@ -208,7 +223,7 @@ async function main() {
     await verifySharedMotion(page);
     assert.deepEqual(unexpectedMutations, []);
     assert.deepEqual(webErrors, []);
-    console.log("Traders: legacy routes, pagination, sorting, filter form and histogram, rapid search, pulse flip/rail, close by swipe, row swipes, retry, and shared reveal/motion passed.");
+    console.log("Traders: legacy routes, pagination, sorting, filter form and histogram, rapid search, pulse flip/rail, close by swipe, row swipes, hold-slide-release, retry, and shared reveal/motion passed.");
   } finally {
     await browser?.close();
     server.close();

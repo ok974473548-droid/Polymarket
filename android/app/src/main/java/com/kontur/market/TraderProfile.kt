@@ -1,6 +1,10 @@
 package com.kontur.market
 
 import android.net.Uri
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -11,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
@@ -343,26 +348,31 @@ internal fun TraderProfileBody(
         a.change(q.copy(tab = next, status = "OPEN", sort = "CURRENT_VALUE", title = ""))
         if (list.firstVisibleItemIndex >= 4) scope.launch { list.scrollToItem(4) }
     }
-    val nextTab by
-        rememberUpdatedState<(Int) -> Unit>({ i ->
-            profileTabs.getOrNull(i)?.let { changeTab(it.first) }
-        })
-    val swipe =
-        Modifier.pointerInput(q.tab) {
-            var distance = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { distance = 0f },
-                onDragEnd = {
-                    if (abs(distance) > 60.dp.toPx())
-                        nextTab(
-                            profileTabs.indexOfFirst { it.first == q.tab } +
-                                if (distance < 0) 1 else -1
-                        )
-                },
-            ) { _, dx ->
-                distance += dx
-            }
+    BackHandler(crumbs) { crumbs = false }
+    val selectTab by rememberUpdatedState<(Int) -> Unit>({ i -> profileTabs.getOrNull(i)?.let { changeTab(it.first) } })
+    val currentIndex = profileTabs.indexOfFirst { it.first == q.tab }.coerceAtLeast(0)
+    var drag by remember(q.tab) { mutableStateOf<SiteTabDrag?>(null) }
+    val still = LocalStill.current
+    val pageShift by animateFloatAsState(if (still) 0f else drag?.translation ?: 0f,
+        tween(if (still || drag != null) 0 else 300, easing = siteEnter), label = "trader pane")
+    val pageOpacity by animateFloatAsState(if (still) 1f else drag?.opacity ?: 1f,
+        tween(if (still || drag != null) 0 else 300, easing = siteEnter), label = "trader pane opacity")
+    val swipe = Modifier.pointerInput(q.tab) {
+        var distance = 0f
+        var started = 0L
+        detectHorizontalDragGestures(
+            onDragStart = { distance = 0f; started = SystemClock.uptimeMillis() },
+            onDragCancel = { drag = null },
+            onDragEnd = {
+                val width = size.width.coerceAtLeast(1).toFloat()
+                siteTabDragTarget(currentIndex, profileTabs.size, distance, width, SystemClock.uptimeMillis() - started)?.let(selectTab)
+                drag = null
+            },
+        ) { _, dx ->
+            distance += dx
+            drag = siteTabDrag(currentIndex, profileTabs.size, distance, size.width.coerceAtLeast(1).toFloat())
         }
+    }.graphicsLayer { translationX = pageShift; alpha = pageOpacity }
     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Nb.text) {
         NbTooltipHost(hints, Modifier.fillMaxSize()) {
             Column(
@@ -430,7 +440,8 @@ internal fun TraderProfileBody(
                                     )
                                     Text(
                                         "   ▾   ",
-                                        Modifier.clickable { crumbs = !crumbs },
+                                        Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button,
+                                            onClickLabel = if (crumbs) "Свернуть разделы трейдеров" else "Разделы трейдеров") { crumbs = !crumbs },
                                         color = Nb.text2,
                                     )
                                     Text("/    Профиль", color = Nb.muted, fontSize = 12.sp)
@@ -472,7 +483,7 @@ internal fun TraderProfileBody(
                                     a.open("/autopilot")
                                 }
                         }
-                        item("tabs") { SiteOptions(profileTabs, q.tab, select = ::changeTab) }
+                        item("tabs") { SiteOptions(profileTabs, q.tab, previewIndex = drag?.indicator, select = ::changeTab) }
                         when (q.tab) {
                             "chart" ->
                                 item("chart") {
