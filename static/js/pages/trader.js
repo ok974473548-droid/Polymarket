@@ -186,8 +186,8 @@ async function verdict(main, wallet, d) {
   }
   side.querySelector("#ap-why")?.addEventListener("click", async () => {
     try {
-      const { playerDialog } = await import("./autopilot.js");
-      if (scope.active()) playerDialog(wallet);
+      const { playerDialog } = await import("./autopilot-player.js");
+      if (scope.active()) await playerDialog(wallet, main);
     } catch (err) { if (scope.active()) toast(err.message, "bad"); }
   });
   side.querySelector("#ap-restore")?.addEventListener("click", async (e) => {

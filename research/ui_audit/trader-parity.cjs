@@ -1,4 +1,4 @@
-// Mobile proof for the trader profile. Sample reads and mutations stay on this local fixture server.
+// Trader profile checks in Chromium. Sample reads and mutations stay on the local fixture server.
 const {createServer}=require("node:http");
 const {readFile,mkdir,writeFile}=require("node:fs/promises");
 const {join,resolve,sep,extname}=require("node:path");
@@ -28,13 +28,12 @@ async function run() {
   const browser = await chromium.launch({executablePath:process.env.EVENT_CHROMIUM});
   try {
     const fixture=async name=>JSON.parse(await readFile(join(root,"android/app/src/test/resources/fixtures",name+".json"),"utf8"));
-    const [me,ranking,positions,inputs,player]=await Promise.all(["trader","traders","trader_positions","trader_parity","ap_parity_player"].map(fixture));
+    const [me,ranking,positions,inputs,player,decisions]=await Promise.all([
+      "trader","traders","trader_positions","trader_parity","ap_parity_player","ap_parity_decisions"
+    ].map(fixture));
     const other=ranking.find(r=>r.wallet!==me.wallet);
-    const ctx=await browser.newContext({...devices[actionsOnly ? "Desktop Chrome" : "Pixel 7"],timezoneId:"UTC",serviceWorkers:"block"});
-    const page=await ctx.newPage();
-    await ctx.addInitScript(()=>{window.EventSource=class extends EventTarget {close(){}}});
     let mode="",session=true,watched=false,rosterAction="";const requests=[];
-    await ctx.route("**/*",async r=>{
+    const respond=async r=>{
       const u=new URL(r.request().url());
       if(u.origin!==origin) return r.abort();
       if(!u.pathname.startsWith("/api/"))return r.continue();
@@ -55,6 +54,7 @@ async function run() {
       if(key==="trader")return json(q.get("wallet")===other.wallet?{...me,wallet:other.wallet,stats:{...me.stats,...other},overall:{pnl:other.pnl},profile:{pnl:other.pnl},scout:{score:other.score}}:me);
       if(key==="trader/pnl")return json({fetched:1796083200,data:mode==="empty"?[]:inputs.month});
       if(key==="autopilot/player")return json({...player,wallet:me.wallet,name:me.stats.name,card:mode==="restore"?{...player.card,state:"retired"}:mode==="bench"?null:player.card});
+      if(key==="autopilot/decisions")return json(decisions.map(decision=>({...decision,wallet:me.wallet})));
       if(key==="trader/categories")return json(mode==="empty"?{rows:[],detail_ready:false}:inputs.categories);
       if(key==="trader/trades")return json({fetched:1796083200,data:{rows:mode==="empty"?[]:inputs.trades.filter(t=>!q.get("side")||t.side===q.get("side")),next:null}});
       if(key==="trader/positions"){
@@ -65,12 +65,44 @@ async function run() {
       }
       if(key==="traders")return json({rows:q.get("search")==="nomatch"?[]:ranking, tags:{}, ranges:{}, hist:{}, sort:q.get("sort")||"pnl",period:q.get("period")||"all",dir:"desc",total:ranking.length,ready:ranking.length,size:25,page:1});
       return json(key==="notifications"?{rows:[],unread:0}:key==="autopilot/action"?{card:{state:"active"}}:[]);
-    });
-    const visit=async(query="",variant="")=>{
+    };
+    const context=async device=>{
+      const ctx=await browser.newContext({...devices[device],timezoneId:"UTC",serviceWorkers:"block"});
+      await ctx.addInitScript(()=>{window.EventSource=class extends EventTarget {close(){}}});
+      await ctx.route("**/*",respond);
+      return ctx;
+    };
+    const ctx=await context(actionsOnly ? "Desktop Chrome" : "Pixel 7");
+    const page=await ctx.newPage();
+    const visit=async(query="",variant="",targetPage=page)=>{
       mode=variant;
-      await page.goto(origin+"/traders/"+me.wallet+query,{waitUntil:"domcontentloaded"});
+      await targetPage.goto(origin+"/traders/"+me.wallet+query,{waitUntil:"domcontentloaded"});
       const target=variant==="loading"?"#pside .sk-block":variant==="error"?"#pside .error-box":"#pside .tp-verdict";
-      await page.locator(target).first().waitFor();
+      await targetPage.locator(target).first().waitFor();
+    };
+    const openWhy=async(targetPage,touch)=>{
+      const before=requests.length;
+      const button=targetPage.getByRole("button",{name:"Почему так",exact:true});
+      if(touch)await button.tap();else await button.click();
+      const dialog=targetPage.getByRole("dialog",{name:"Оценка игрока"});
+      await dialog.getByRole("link",{name:me.stats.name,exact:true}).waitFor();
+      await dialog.locator(".ap-decision-list").getByText(decisions[0].reason,{exact:true}).waitFor();
+      assert.equal(await dialog.getAttribute("data-detent"),touch?"half":null);
+      const sent=requests.slice(before);
+      assert.ok(sent.every(([method])=>method==="GET"));
+      assert.deepEqual(sent.filter(([,key])=>key==="autopilot/decisions"||key==="autopilot/player").sort((a,b)=>a[1].localeCompare(b[1])),[
+        ["GET","autopilot/decisions",`?wallet=${me.wallet}&limit=10`],
+        ["GET","autopilot/player",`?wallet=${me.wallet}`],
+      ]);
+      return dialog;
+    };
+    const closeWhy=async(targetPage,dialog,touch)=>{
+      const profileUrl=targetPage.url();
+      const close=dialog.locator(".modal-head").getByRole("button",{name:"Закрыть"});
+      if(touch)await close.tap();else await close.click();
+      await dialog.waitFor({state:"detached"});
+      assert.equal(targetPage.url(),profileUrl);
+      await targetPage.getByRole("button",{name:"Почему так",exact:true}).waitFor();
     };
     const shot=async(name,anchor)=>{
       if(anchor) await page.locator(anchor).first().evaluate(el=>window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-66,behavior:"instant"}));
@@ -94,12 +126,16 @@ async function run() {
         assert.equal(await page.locator("#tr-table .trades-table, #tr-table .val-cell").count(), 0);
       }
 
+      await page.setViewportSize({width:1280,height:900});
       await visit();
-      const before = requests.length;
-      await page.getByRole("button", {name:"Почему так", exact:true}).click();
-      await page.locator(".toast").filter({hasText:"playerDialog is not a function"}).first().waitFor();
-      assert.ok(requests.slice(before).every(([method, path]) => method === "GET" && path !== "autopilot/decisions"));
-      console.log("Profile: mouse tooltip 70–80¢: 4; compact trades at 1280 and 412 CSS px; known web Why error without a decision request.");
+      await closeWhy(page,await openWhy(page,false),false);
+
+      const phone=await context("Pixel 7");
+      const phonePage=await phone.newPage();
+      await visit("","",phonePage);
+      await closeWhy(phonePage,await openWhy(phonePage,true),true);
+      await phone.close();
+      console.log("Profile: mouse tooltip 70–80¢: 4; compact trades at 1280 and 412 CSS px; Why opens player and decisions then closes on desktop and Pixel 7.");
       return;
     }
     if (process.argv.includes("--shared-gestures")) {
@@ -117,10 +153,8 @@ async function run() {
     await page.locator(".qh-bubble").waitFor();await shot("hint");
     await page.locator(".tp-stats [data-q]").first().click();
     await page.locator("#wif").fill("45");await shot("slider",".tp-verdict");assert.equal(await page.locator("#wif-a").textContent(),"$45");await page.locator("#wif").fill("20");
-    await page.locator("#ap-why").click();
-    // In this reference revision autopilot.js does not re-export playerDialog.
-    await page.locator(".toast").filter({hasText:"playerDialog"}).first().waitFor();
-    await shot("why",".tp-verdict");await visit();
+    const why=await openWhy(page,true);
+    await shot("why");await closeWhy(page,why,true);await visit();
     await shot("stats",".tp-stats");await shot("verdict",".tp-verdict");await shot("chart",".p-tabs");await shot("returns","#dd-host");
     const returns=await page.locator("#returns .tp-ribbon div").evaluateAll(ds=>Object.fromEntries(ds.map(d=>[d.querySelector("span").textContent,d.querySelector("b").textContent])));
     assert.equal(returns["месяц"].replace(/\s/g,""),"+$2536");

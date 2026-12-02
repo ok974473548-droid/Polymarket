@@ -7,7 +7,7 @@ import sys
 import time
 from urllib.request import urlopen
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "android/docs/parity/layout"
@@ -39,25 +39,47 @@ try:
         destinations = card.locator("a").evaluate_all("(items) => items.map(item => item.getAttribute('href'))")
         assert destinations[0] == "/portfolio" and any(s.startswith("/portfolio?acc=") for s in destinations)
         page.get_by_role("button", name="Меню аккаунта").click()
-        page.get_by_role("button", name="Уведомления").click()
+        bell_button = page.get_by_role("button", name="Уведомления")
+        bell_button.tap()
         bell = page.locator("#top-notifications")
         digest = bell.locator(".bell-digest").inner_text()
-        bell.get_by_text("Ещё 1", exact=True).click()
-        page.wait_for_timeout(450)
-        expanded = bell.get_by_text("Копия 5", exact=True).is_visible()
-        if not bell.is_visible():
-            page.get_by_role("button", name="Уведомления").click()
-        bell.get_by_role("button", name="Поиски").click()
-        bell.get_by_text("Новое совпадение").wait_for()
-        assert not bell.get_by_text("Копия 5", exact=True).is_visible()
+        summary = bell.locator("details > summary").filter(has_text="Ещё 1")
+        fifth_copy = bell.get_by_role("link", name="Копия 5", exact=False)
+        expect(fifth_copy).to_be_hidden()
+        summary.tap()
+        expect(fifth_copy).to_be_visible()
+        expect(bell_button).to_have_attribute("aria-expanded", "true")
+        summary.tap()
+        expect(fifth_copy).to_be_hidden()
+        expect(bell).to_be_visible()
+        expect(bell_button).to_have_attribute("aria-expanded", "true")
+        bell.get_by_role("button", name="Поиски").tap()
+        expect(bell.get_by_text("Новое совпадение")).to_be_visible()
+        expect(fifth_copy).to_be_hidden()
+        # The mobile bell has a 14 px gutter, so this lands outside the panel.
+        page.touchscreen.tap(4, 200)
+        expect(bell).to_be_hidden()
+        expect(bell_button).to_have_attribute("aria-expanded", "false")
+        assert page.url == origin + "/api"
+
+        bell_button.tap()
+        summary.tap()
+        expect(fifth_copy).to_be_visible()
+        link = fifth_copy.get_attribute("href")
+        assert link == "/copy-trading"
+        fifth_copy.tap()
+        page.wait_for_url(origin + link)
+        expect(bell).to_be_hidden()
+        expect(bell_button).to_have_attribute("aria-expanded", "false")
         log = json.load(urlopen(origin + "/_test/requests"))
         assert sum(e["method"] == "POST" and e["path"] == "/api/notifications/read" for e in log) == 1
         OUT.mkdir(exist_ok=True)
         (OUT / "web-actions.json").write_text(json.dumps({"browser": "Chromium / Pixel 7", "accounts": accounts,
-            "destinations": destinations, "digest": digest, "fifth_copy_visible_after_touch": expanded, "filter": "Поиски",
+            "destinations": destinations, "digest": digest, "fifth_copy_visible_after_touch": True,
+            "fifth_copy_hidden_after_second_touch": True, "menu_open_after_toggle": True, "filter": "Поиски",
+            "closed_by_outside_touch": True, "notification_link": link, "closed_by_notification_link": True,
             "requests": [e for e in log if e["path"].startswith("/api/notifications") or e["path"] == "/api/accounts/summary"]},
             ensure_ascii=False, indent=2) + "\n")
-        page.keyboard.press("Escape")
         page.get_by_role("button", name="Меню аккаунта").click()
         page.locator("#top-account-links button[data-logout]").click()
         page.locator("#top button[data-login]").click()

@@ -169,7 +169,7 @@ export function closeDropdown(dropdown, restoreFocus = false) {
 document.addEventListener("click", async (e) => {
   const btn = e.target.closest(".dropdown > button");
   const open = $$(".dropdown.open");
-  for (const d of open) if (!btn || d !== btn.parentElement) {
+  for (const d of open) if (btn ? d !== btn.parentElement : !d.contains(e.target)) {
     closeDropdown(d);
   }
   if (btn) {

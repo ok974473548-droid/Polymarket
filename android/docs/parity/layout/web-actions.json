@@ -15,9 +15,14 @@
     "/portfolio?acc=2",
     "/portfolio?acc=3"
   ],
-  "digest": "Пока вас не было · с 19:17\n−$12,35\nитог автопилота\n5 копий · 1 решение автопилота · 1 по поискам",
-  "fifth_copy_visible_after_touch": false,
+  "digest": "Пока вас не было · с 21:01\n−$12,35\nитог автопилота\n5 копий · 1 решение автопилота · 1 по поискам",
+  "fifth_copy_visible_after_touch": true,
+  "fifth_copy_hidden_after_second_touch": true,
+  "menu_open_after_toggle": true,
   "filter": "Поиски",
+  "closed_by_outside_touch": true,
+  "notification_link": "/copy-trading",
+  "closed_by_notification_link": true,
   "requests": [
     {
       "method": "GET",
