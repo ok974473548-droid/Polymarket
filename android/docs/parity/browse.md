@@ -10,12 +10,24 @@
 | Избранное | Счётчики вкладок, пустые состояния со ссылками на каталог. До четырёх параллельных запросов за данными рынков или трейдеров. Свайп влево снимает звезду, свайп вправо на трейдере открывает копирование. Восстановление снятой звезды доступно через «Вернуть». |
 | Ошибки | Повтор загрузки каталога, тегов и списка избранного. При временном сбое детализации используется последний успешный ответ. |
 
-Реализация: [BrowseData.kt](../../app/src/main/java/com/kontur/market/BrowseData.kt), [BrowseScreen.kt](../../app/src/main/java/com/kontur/market/BrowseScreen.kt), [BrowseWatchlist.kt](../../app/src/main/java/com/kontur/market/BrowseWatchlist.kt), [MarketCard.kt](../../app/src/main/java/com/kontur/market/MarketCard.kt).
+Код каталога и общих карточек. [BrowseData.kt](../../app/src/main/java/com/kontur/market/BrowseData.kt), [BrowseScreen.kt](../../app/src/main/java/com/kontur/market/BrowseScreen.kt), [BrowseWatchlist.kt](../../app/src/main/java/com/kontur/market/BrowseWatchlist.kt), [MarketCard.kt](../../app/src/main/java/com/kontur/market/MarketCard.kt).
 
 [BrowseParityTest](../../app/src/test/java/com/kontur/market/BrowseParityTest.kt) использует [фикстуру рынков](../../app/src/test/resources/fixtures/markets.json) и подставной загрузчик деталей. Проверяет маршрут, порядок слов и кодирование фразы, загрузку второй страницы и обновление по slug, ограничение параллелизма, порядок ответов, кэш ошибок и пути деталей.
 
-Android показывает трейдеров в избранном отдельными строками с метриками под именем. Веб размещает те же метрики в горизонтальной таблице. Снимки пропущены по согласованию. Жесты избранного, восстановление звезды и визуальная сверка отдельных состояний остаются без прогона на устройстве.
+Android показывает трейдеров в избранном отдельными строками с метриками под именем. Веб размещает те же метрики в горизонтальной таблице. Снимки пропущены по согласованию. Свайпы избранного и визуальная сверка отдельных состояний остаются без прогона на устройстве.
 
 Целевая проверка Gradle прошла 4 из 4 сценариев.
 
 Мобильный сценарий Chromium с локальными ответами подтвердил набор из 20 карточек, повтор ошибочного запроса с offset=20, четыре условия фразы, запрос тега после ввода, маршруты трёх вкладок избранного и снятие звезды с возвратом. [Сценарий](../../../research/ui_audit/browse-search-parity.cjs) · [Результат](browse-search-dom.json)
+
+## Источники данных
+
+| Блок | Поля |
+| --- | --- |
+| Список рынков | `GET /api/markets`, параметры `order`, `tag`, `offset`. Сохраняемый ключ `slug`, карточка получает также `title`, `image`, `end`, `volume24h`, `contracts` и исходы. |
+| Теги | `GET /api/tags?q=…` возвращает `at`, `events` и `rows[].slug/label/count`. |
+| Избранное | `GET /api/watchlist` даёт `kind`, `key`, `label`, `image`. Трейдер читается по `/api/trader?wallet=…`, используются `stats.name/image/win_rate/pnl`, `overall.rank/pnl`, `networth`. Рынок читается по `/api/event?slug=…`, карточка в избранном получает первые два контракта. Изменение звезды передаёт ключ, тип, подпись, изображение и целевое состояние `on`. |
+
+На AOSP API 28 Android открыл каталог с `order=liquidity&tag=crypto&offset=0`, раскрыл скринер касанием и отправил `GET /api/search/full?q=рынки&offset=0&record=1` по «Найти». Текст `pol` отправил `GET /api/tags?q=pol`, касание результата открыло `/tags/politics` и запросило каталог с `tag=politics`. В избранном два касания в одном Android input-процессе подтвердили снятие звезды и «Вернуть». Сервер записал `on=false` и `on=true`. Обычный сценарий с повторным дампом UI иногда пропускал пятисекундное окно. [Сценарий](../../../research/ui_audit/browse-search-device.py) · [Журнал](browse-search-device.json)
+
+Для повтора короткого сценария отмены скомпилируйте [SearchWatchAction.java](../../../research/ui_audit/SearchWatchAction.java) через `javac` с `android.jar`, переведите класс в DEX через `d8 --min-api 28` и передайте в [Android-сценарий](../../../research/ui_audit/browse-search-device.py) параметры `--watch-action-dex <classes.dex> watch`. Область кнопки по умолчанию соответствует 824 × 1678 px. Для другого разрешения передайте `--undo-point <x> <y>`.

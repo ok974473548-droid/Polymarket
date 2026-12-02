@@ -8,7 +8,12 @@
 Отметка `[x]` означает, что реализация проверена. На ранних этапах подтверждением служили пары снимков. С раздела криптораунда по просьбе владельца достаточно функциональных проверок. Рядом с пунктом указаны код и подтверждение.
 
 
-Сверка текущего этапа описана в отчётах об [автопилоте](parity/autopilot.md), [портфеле](parity/portfolio.md), [событии](parity/event.md), [справочнике API](parity/api.md), [профиле трейдера](parity/trader.md), [общих жестах](parity/nav-shared.md) и [пользователях и приглашениях](parity/admin.md). В отмеченных строках указаны исходник Android и пара состояний. Чтение и запись проверялись на фикстурах. В пояснениях указано, где дополнительно использован Android-эмулятор.
+Отчёты по разделам содержат ссылки на Kotlin-код и описывают проверки. Для действий с записью данных использовался тестовый сервер.
+
+- [Главная](parity/home.md), [карточки рынков](parity/cards.md), [скринер](parity/browse.md), [поиск](parity/search.md) и [командная палитра](parity/palette.md).
+- [Автопилот](parity/autopilot.md), [портфель](parity/portfolio.md), [событие](parity/event.md), [рейтинг трейдеров](parity/traders.md), [профиль трейдера](parity/trader.md) и [копирование сделок](parity/copy.md).
+- [Навигация и сессия](parity/layout.md), [общие жесты](parity/nav-shared.md), [настройки](parity/settings.md), [управление пользователями](parity/admin.md) и [справочник API](parity/api.md).
+- [Сверка четырёх сумм на сайте и Android](parity/figures.md) охватывает капитал счетов, итог автопилота за 7 дней, месячный P/L трейдера и предпросмотр покупки на $25.
 
 ## `static/js/pages/admin.js`
 
@@ -120,13 +125,13 @@
 **Данные с сервера**
 
 - [x] `/api/account/deposit` — [`AutopilotMoney.kt`](../app/src/main/java/com/kontur/market/AutopilotMoney.kt), [сайт](parity/autopilot/web-money-deposit.png) и [Android](parity/autopilot/app-money-deposit.png). Эмулятор отправил один POST с id 2 и amount 100 на локальное API.
-- [ ] `/api/account/transfer` — Кадр перевода есть. POST и обновление основного счёта на устройстве не проверены.
-- [ ] `/api/account/withdraw` — Кадр удержания есть. POST вывода и обновление баланса на устройстве не проверены.
-- [ ] `/api/autopilot/action` — Кадры действий есть. Их POST и ответы на устройстве не проверены.
+- [x] `/api/account/transfer` — Контракт `id` и `amount`, списание с основного и рост баланса автопилота проверены через реальные HTTP-обработчики на локальной БД. [Проверка команд](parity/autopilot.md#команды-и-серверные-эффекты).
+- [x] `/api/account/withdraw` — Списание свободной суммы с автопилота, возврат на основной и отказ при недостатке проверены через HTTP на локальной БД. [Проверка команд](parity/autopilot.md#команды-и-серверные-эффекты).
+- [x] `/api/autopilot/action` — Реальный HTTP-обработчик проверен для скамейки, повторного добавления и возврата при свободном и заполненном составе. [Проверка команд](parity/autopilot.md#команды-и-серверные-эффекты).
 - [x] `/api/autopilot/decisions` — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-history.png) и [Android](parity/autopilot/app-team-player-history.png).
-- [ ] `/api/autopilot/enable` — Первый запуск реализован. Отправка двух запросов при создании счёта отдельно ещё не воспроизведена на эмуляторе.
+- [x] `/api/autopilot/enable` — Первый запуск после настройки состава создаёт отдельный счёт, зачисляет бюджет и меняет `enabled`. Проверено через HTTP на локальной БД. [Проверка команд](parity/autopilot.md#команды-и-серверные-эффекты).
 - [x] `/api/autopilot/player` — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-full.png) и [Android](parity/autopilot/app-team-player-full.png).
-- [ ] `/api/autopilot/settings` — Выбор состава реализован. POST при первом включении и смена состояния на устройстве не проверены.
+- [x] `/api/autopilot/settings` — Запись размера состава предшествует созданию счёта, число сохраняется после запуска. Проверено через HTTP на локальной БД. [Проверка команд](parity/autopilot.md#команды-и-серверные-эффекты).
 
 ## `static/js/pages/autopilot-settings-dialog.js`
 
@@ -214,7 +219,7 @@
 - [x] живая капсула — `data-cap` — [`AutopilotCapsule.kt`](../app/src/main/java/com/kontur/market/AutopilotCapsule.kt), [сайт](parity/autopilot/web-overview-capsule.png) и [Android](parity/autopilot/app-overview-capsule.png).
 - [x] подробности под строкой — `data-detail` — [`AutopilotJournal.kt`](../app/src/main/java/com/kontur/market/AutopilotJournal.kt), [сайт](parity/autopilot/web-journal-expanded.png) и [Android](parity/autopilot/app-journal-expanded.png).
 - [x] сжатая шапка с суммой — `data-head-figure` — [`AutopilotChrome.kt`](../app/src/main/java/com/kontur/market/AutopilotChrome.kt), [сайт](parity/autopilot/web-risk-capsule.png) и [Android](parity/autopilot/app-risk-capsule.png). Положение верхней капсулы видно после прокрутки.
-- [ ] цифры-барабаны — `data-roll` — Барабан в ui/RollText.kt использует короткий путь за 600 мс. Переходы через 0 и 9 покрыты тестом. Промежуточного кадра анимации нет.
+- [x] цифры-барабаны — `data-roll` — [RollText](../app/src/main/java/com/kontur/market/ui/RollText.kt) выводит серверную сумму. Проверены короткий переход 9→0, обратный 0→9 и равные расстояния. Длительность анимации задана кодом. [Функциональный тест](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt) · [Сверенные суммы](parity/figures.md).
 - [x] скраббер — `data-scrub` — [`AutopilotScreen.kt`](../app/src/main/java/com/kontur/market/AutopilotScreen.kt), [сайт](parity/autopilot/web-overview-1d.png) и [Android](parity/autopilot/app-overview-1d.png). Отпускание пальца выбрало период, ACTION_CANCEL сохранил прежний.
 - [ ] подсказка при наведении — `data-tip` — Подсказки открываются нажатием. Для подсказки задержки в таблице копий отдельного Android-кадра пока нет.
 
@@ -278,97 +283,98 @@
 - [x] `/api/autopilot/enable` — [`AutopilotPage.kt`](../app/src/main/java/com/kontur/market/AutopilotPage.kt), [сайт](parity/autopilot/web-paused.png) и [Android](parity/autopilot/app-paused.png). После выбора часа эмулятор отправил ровно один запрос on=false, hours=1.
 - [x] `/api/autopilot/log` — [`AutopilotJournal.kt`](../app/src/main/java/com/kontur/market/AutopilotJournal.kt), [сайт](parity/autopilot/web-journal.png) и [Android](parity/autopilot/app-journal.png).
 - [x] `/api/autopilot/player` — [`AutopilotPlayer.kt`](../app/src/main/java/com/kontur/market/AutopilotPlayer.kt), [сайт](parity/autopilot/web-team-player-full.png) и [Android](parity/autopilot/app-team-player-full.png).
-- [ ] `/api/autopilot/review` — Кнопка есть. POST пересмотра и появление решения в журнале на устройстве не проверены.
-- [ ] `/api/autopilot/risk/reset` — Снимок подтверждения есть. Результат POST смены базы на устройстве не проверен.
+- [x] `/api/autopilot/review` — POST ставит пересмотр в очередь. Реальный фоновый цикл в тесте меняет состав, добавляет запись в журнал и решение по игроку. [Проверка команд](parity/autopilot.md#команды-и-серверные-эффекты).
+- [x] `/api/autopilot/risk/reset` — HTTP проверен отдельно для игрока и портфеля. Новая база сохраняется, история остаётся, при устаревших котировках сервер отклоняет запрос. [Проверка команд](parity/autopilot.md#команды-и-серверные-эффекты).
 - [x] `/api/autopilot/summary` — [`AutopilotScreen.kt`](../app/src/main/java/com/kontur/market/AutopilotScreen.kt), [сайт](parity/autopilot/web-overview-7d.png) и [Android](parity/autopilot/app-overview-7d.png).
 
 ## `static/js/pages/browse.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Каталог, фразовый скринер, теги и избранное реализованы. Четыре нативных теста проверили маршруты, фразу, пагинацию и загрузку деталей. Состояния и ограничения описаны в [сверке Browse](parity/browse.md).
 
 **Механизмы интерфейса**
 
-- [ ] пустое состояние с рисунком — `emptyBox()`
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] карточка рынка — `marketCard()`
-- [ ] звёздочка «в избранное» — `starBtn()`
-- [ ] свайп строки с действием — `swipeRows()`
+- [ ] пустое состояние с рисунком — `emptyBox()` — Состояния видны в Chromium. Отдельного нативного прогона нет.
+- [ ] ошибка с «Повторить» — `errorBox()` — Повтор с прежним offset проверен на сайте. Нативный обработчик кнопки отдельно не прогонялся.
+- [ ] карточка рынка — `marketCard()` — общий компонент подключён. Состояния карточки именно в каталоге и избранном не воспроизведены на Android.
+- [x] звёздочка «в избранное» — `starBtn()` — Android отправил снятие и восстановление тега. [Компонент](../app/src/main/java/com/kontur/market/MarketCard.kt) · [Журнал](parity/browse-search-device.json).
+- [ ] свайп строки с действием — `swipeRows()` — удаление и переход в копирование подключены. Касания Android не воспроизведены.
 
 **Элементы ввода**
 
-- [ ] раскрывающийся блок (details)
-- [ ] выпадающий список
+- [x] раскрывающийся блок (details) — скринер открыт касанием. [Нативный экран](../app/src/main/java/com/kontur/market/BrowseScreen.kt) · [Журнал](parity/browse-search-device.json).
+- [ ] выпадающий список — Фраза и маршрут проверены. Открытие списка на Android отдельно не воспроизведено.
 
 **Кнопки (подписи)**
 
-- [ ] «Найти»
+- [x] «Найти» — касание отправило нативный запрос с фразой `рынки`. [Нативный экран](../app/src/main/java/com/kontur/market/BrowseScreen.kt) · [Журнал](parity/browse-search-device.json).
 
 **Данные с сервера**
 
-- [ ] `/api/event`
-- [ ] `/api/tags`
-- [ ] `/api/trader`
+- Дополнительно проверен `/api/markets` — параметры каталога прошли нативный запрос. Повтор второй страницы проверен в Chromium, объединение страниц — JVM. [Журнал Android](parity/browse-search-device.json) · [Chromium](parity/browse-search-dom.json).
+- [ ] `/api/event` — JVM проверяет путь. Ответ карточки на Android не проверен на устройстве.
+- [x] `/api/tags` — на Android ввод `pol` отправил поисковый запрос, касание открыло каталог по тегу. [Экран](../app/src/main/java/com/kontur/market/BrowseScreen.kt) · [Журнал](parity/browse-search-device.json).
+- [x] `/api/trader` — [BrowseParityTest](../app/src/test/java/com/kontur/market/BrowseParityTest.kt) проверил запросы, порядок, ограничение параллелизма и резервный кэш.
 
 ## `static/js/pages/copy.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Данные, правила мастера и создание профиля проверены на фикстурах. Непрогнанные нативные действия отмечены отдельно в [сверке Copy](parity/copy.md).
 
 **Механизмы интерфейса**
 
-- [ ] таблица движения денег — `activityTable()`
-- [ ] окно подтверждения — `confirmBox()`
-- [ ] пустое состояние с рисунком — `emptyBox()`
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] защита от двойной отправки — `guardSubmit()`
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
+- [x] таблица движения денег — `activityTable()` — события, чеки и задержка в `CopyParityTest`.
+- [ ] окно подтверждения — `confirmBox()` — шторки реализованы, нажатия в Compose не проверялись.
+- [ ] пустое состояние с рисунком — `emptyBox()` — есть отдельные пустые состояния, оформление не сравнивалось.
+- [ ] ошибка с «Повторить» — `errorBox()` — повтор для профилей и встроенная ошибка вкладок, UI-ветки отдельно не прогонялись.
+- [ ] защита от двойной отправки — `guardSubmit()` — дважды отправленный мастер делает один запрос в Chromium. Android использует блокировку на время запроса, поведение повторного тапа отдельно не прогонялось.
+- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — использован `NbSheet`, жесты на этой странице отдельно не прогонялись.
 
 **Живые элементы разметки**
 
-- [ ] диапазон с гистограммой — `data-range`
+- [x] диапазон цен — `data-range` — диапазон цен `data-range` состоит из пресетов и двух полей, гистограммы в `copy.js` нет. Границы и пресеты в `CopyParityTest`.
 
 **Элементы ввода**
 
-- [ ] выпадающий список
-- [ ] переключатели
+- [x] выпадающий список — модель выбора существующего профиля и подстановки первого в `CopyParityTest`, поведение раскрытия не прогонялось.
+- [x] переключатели — уведомления в теле мастера и серверная пауза проверены на фикстурах.
 
 **Окна и шторки**
 
-- [ ] «Новый профиль копирования»
-- [ ] «Перевод с основного счёта»
-- [ ] «Удалить копию?»
-- [ ] «Удалить профиль?»
+- [x] «Новый профиль копирования» — ветка создания и повтор после ошибки перевода в `CopyParityTest`.
+- [x] «Перевод с основного счёта» — проценты, центы и тело в `CopyParityTest`.
+- [ ] «Удалить копию?» — шторка реализована, подтверждение отдельно не прогонялось.
+- [ ] «Удалить профиль?» — шторка реализована, подтверждение отдельно не прогонялось.
 
 **Кнопки (подписи)**
 
-- [ ] «Вывести»
-- [ ] «Вывести на основной счёт»
-- [ ] «Назад»
-- [ ] «Новый профиль»
-- [ ] «Перевести с основного»
-- [ ] «Пополнить»
-- [ ] «Свой»
-- [ ] «Создать профиль»
-- [ ] «Сохранить»
-- [ ] «Удалить»
-- [ ] «Удалить профиль»
+- [ ] «Вывести» — путь, сумма и ID профиля проверены в `CopyAccountRequestsTest`, открытие шторки отдельно не прогонялось.
+- [ ] «Вывести на основной счёт» — общий запрос вывода с ID выбранного профиля в `CopyAccountRequestsTest`, открытие шторки отдельно не прогонялось.
+- [ ] «Назад» — кнопки мастера реализованы, прохождение шагов на устройстве не прогонялось.
+- [x] «Новый профиль» — создание и повтор после отказа перевода покрыты тестом.
+- [x] «Перевести с основного» — подсчёт суммы и контракт запроса покрыты тестом.
+- [ ] «Пополнить» — путь, сумма и ID профиля проверены в `CopyAccountRequestsTest`, открытие шторки отдельно не прогонялось.
+- [x] «Свой» — ручные границы и их валидация в `CopyParityTest`.
+- [x] «Создать профиль» — вызов и тело проверены на фикстуре.
+- [x] «Сохранить» — тело изменения копии в `CopyParityTest`.
+- [ ] «Удалить» — выбор действия реализован, нажатие отдельно не прогонялось.
+- [ ] «Удалить профиль» — переход к подтверждению реализован, отдельно не прогонялся.
 
 **Данные с сервера**
 
-- [ ] `/api/account/positions`
-- [ ] `/api/account/transfer`
-- [ ] `/api/copy/events`
-- [ ] `/api/copy/profile`
-- [ ] `/api/copy/profile/delete`
-- [ ] `/api/copy/profile/pause`
-- [ ] `/api/copy/profile/rename`
-- [ ] `/api/copy/profiles`
-- [ ] `/api/copy/trade`
-- [ ] `/api/copy/trade/delete`
-- [ ] `/api/copy/trade/pause`
-- [ ] `/api/copy/trade/update`
-- [ ] `/api/copy/trades`
-- [ ] `/api/trader`
-- [ ] `/api/traders`
+- [x] `/api/account/positions` — путь и статус в `CopyParityTest`.
+- [x] `/api/account/transfer` — тело и повтор после отказа в `CopyParityTest`.
+- [x] `/api/copy/events` — путь, статус и поля событий в `CopyParityTest`.
+- [x] `/api/copy/profile` — создание и отсутствие повторного создания на фикстуре.
+- [x] `/api/copy/profile/delete` — путь и тело с ID профиля в `CopyParityTest.copyWritesTargetOnlyTheSelectedProfileOrTrade`.
+- [x] `/api/copy/profile/pause` — действие подключено, поведение остановки в `CopyTests.test_paused_profile_does_nothing`.
+- [x] `/api/copy/profile/rename` — имя и ID профиля в `CopyParityTest.copyWritesTargetOnlyTheSelectedProfileOrTrade`.
+- [x] `/api/copy/profiles` — ответ списка и выбор профиля в `CopyParityTest`.
+- [x] `/api/copy/trade` — создание и тело запроса в `CopyParityTest`.
+- [x] `/api/copy/trade/delete` — путь и тело с ID копии в `CopyParityTest.copyWritesTargetOnlyTheSelectedProfileOrTrade`.
+- [x] `/api/copy/trade/pause` — путь, ID копии и флаг паузы в `CopyParityTest.copyWritesTargetOnlyTheSelectedProfileOrTrade`.
+- [x] `/api/copy/trade/update` — тело изменения и ID копии в `CopyParityTest`.
+- [x] `/api/copy/trades` — путь и ID профиля в `CopyParityTest`.
+- [x] `/api/trader` — запрос после чтения копии проверен на фикстуре Android.
+- [x] `/api/traders` — запрос рейтинга с `size=8` проверен на фикстуре Android.
 
 ## `static/js/pages/event.js`
 
@@ -377,7 +383,7 @@ _Статус: для этого раздела ещё нет отдельной
 **Механизмы интерфейса**
 
 - [x] «показать ещё N строк» — `clampMore()` — [EventPage.kt](../app/src/main/java/com/kontur/market/EventPage.kt), [сайт](parity/event/web-rules-expanded.png) и [Android](parity/event/app-rules-expanded.png).
-- [ ] шторка с тремя высотами — `detents()` — На эмуляторе проверены половина и раскрытое положение. Сайт также задаёт низкое положение 160 px. Для билета это положение ещё не сопоставлено.
+- [x] шторка с тремя высотами — `detents()` — [Ticket](../app/src/main/java/com/kontur/market/Ticket.kt) включает для билета 160 dp, 62 % и 94 % высоты. Проверены выбор ближайшей позиции и быстрый жест. Половина и раскрытие также проверены на устройстве. [Тест положений](../app/src/test/java/com/kontur/market/TicketDetentTest.kt) · [Билет](parity/event.md).
 - [x] ошибка с «Повторить» — `errorBox()` — [EventScreen.kt](../app/src/main/java/com/kontur/market/EventScreen.kt), [сайт](parity/event/web-error.png) и [Android](parity/event/app-error.png).
 - [ ] подсказка «?» — `hint()` — Подсказка «Как считается» зависит от корзины калибровки. В основной фикстуре такой корзины нет.
 - [x] удержание кнопки — `holdTo()` — [EventPeriods.kt](../app/src/main/java/com/kontur/market/EventPeriods.kt), [сайт](parity/event/web-compare.png) и [Android](parity/event/app-compare.png). Удержание выполнено в Chromium, в Paparazzi показано состояние с пунктиром.
@@ -434,25 +440,26 @@ _Статус: для этого раздела ещё нет отдельной
 
 ## `static/js/pages/home.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+_Статус: [логика Android на фикстурах и локальный веб-прогон](parity/home.md)._
 
 **Механизмы интерфейса**
 
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] карточка рынка — `marketCard()`
+- [x] ошибка с «Повторить» — `errorBox()` — [`HomeScreen.kt`](../app/src/main/java/com/kontur/market/HomeScreen.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs).
+- [x] карточка рынка — `marketCard()` — [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs).
 
 **Кнопки (подписи)**
 
-- [ ] «Загрузить ещё»
+- [x] «Загрузить ещё» — На главной скрыта при ограничении в восемь элементов, в каталоге показана в [`BrowseScreen.kt`](../app/src/main/java/com/kontur/market/BrowseScreen.kt). [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs).
 
 **Данные с сервера**
 
-- [ ] `/api/event`
-- [ ] `/api/first-steps`
-- [ ] `/api/home`
-- [ ] `/api/markets`
-- [ ] `/api/prices`
-- [ ] `/api/traders`
+- [x] `/api/event` — [`HomeScreen.kt`](../app/src/main/java/com/kontur/market/HomeScreen.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs).
+- [x] `/api/first-steps` — [`HomeScreen.kt`](../app/src/main/java/com/kontur/market/HomeScreen.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs).
+- [x] `/api/home` — [`HomeScreen.kt`](../app/src/main/java/com/kontur/market/HomeScreen.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs).
+- [x] `/api/markets` — [`HomeScreen.kt`](../app/src/main/java/com/kontur/market/HomeScreen.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs).
+- [x] `/api/prices` — [`HomeFeatureChart.kt`](../app/src/main/java/com/kontur/market/HomeFeatureChart.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs).
+- [x] `/api/traders` — [`HomeScreen.kt`](../app/src/main/java/com/kontur/market/HomeScreen.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs).
+
 
 ## `static/js/pages/portfolio.js`
 
@@ -474,7 +481,7 @@ _Сверка мобильного «Портфеля» и причины ост
 **Живые элементы разметки**
 
 - [x] сжатая шапка с суммой — `data-head-figure` — [`PortfolioCapitalChart.kt`](../app/src/main/java/com/kontur/market/PortfolioCapitalChart.kt), [сайт](parity/portfolio/web-chart-1w.png) и [Android](parity/portfolio/app-chart-1w.png). На паре видна капсула со стоимостью счёта.
-- [ ] цифры-барабаны — `data-roll` — Цифры-барабаны используют общий RollText. Движение цифр Портфеля пока не заснято.
+- [x] цифры-барабаны — `data-roll` — [RollText](../app/src/main/java/com/kontur/market/ui/RollText.kt) выводит серверную сумму. Проверены короткий переход 9→0, обратный 0→9 и равные расстояния. Длительность анимации задана кодом. [Функциональный тест](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt) · [Сверенные суммы](parity/figures.md).
 - [x] скраббер — `data-scrub` — [`PortfolioCapitalChart.kt`](../app/src/main/java/com/kontur/market/PortfolioCapitalChart.kt), [сайт](parity/portfolio/web-chart-ytd.png) и [Android](parity/portfolio/app-chart-ytd.png). Перетягивание с 7Д на YTD проверено на эмуляторе. [Кадр после отпускания](parity/portfolio/device-chart-scrub-release.png).
 - [x] подсказка при наведении — `data-tip` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-position-risk-tooltip.png) и [Android](parity/portfolio/app-position-risk-tooltip.png).
 
@@ -513,74 +520,74 @@ _Сверка мобильного «Портфеля» и причины ост
 
 ## `static/js/pages/search.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Расширенный поиск, история и управление сохранёнными запросами реализованы. Маршруты и условия проверены на фикстурах. [Сверка Search](parity/search.md).
 
 **Механизмы интерфейса**
 
-- [ ] пустое состояние с рисунком — `emptyBox()`
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
-- [ ] звёздочка «в избранное» — `starBtn()`
-- [ ] чипы тегов — `tagChips()`
+- [ ] пустое состояние с рисунком — `emptyBox()` — Реализованы общая пустая выдача, пустая вкладка и отсутствие сделок. Нативные состояния не снимались.
+- [ ] ошибка с «Повторить» — `errorBox()` — Показ и повтор предусмотрены. Отказ сервера на нативном экране отдельно не воспроизведён.
+- [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — открыта и отправлена на Android. [Экран](../app/src/main/java/com/kontur/market/SearchScreen.kt) · [Журнал](parity/browse-search-device.json).
+- [ ] звёздочка «в избранное» — `starBtn()` — Подключено общее избранное. Нажатие звезды в результатах Android не проверено.
+- [ ] чипы тегов — `tagChips()` — Метки берутся из результатов. Оформление отдельно не сверялось.
 
 **Элементы ввода**
 
-- [ ] выпадающий список
-- [ ] переключатели
+- [ ] выпадающий список — Маршруты фасетов и сортировки покрыты. Открытие списка и выбор на Android не воспроизведены.
+- [ ] переключатели — Переключение оповещений проверено в Chromium, в Android подтверждены значения по умолчанию. Изменение переключателей на устройстве отдельно не прогонялось.
 
 **Окна и шторки**
 
-- [ ] «Сохранить поиск»
+- [x] «Сохранить поиск» — открытие шторки и отправка подтверждены. [Android](parity/browse-search-device.json).
 
 **Кнопки (подписи)**
 
-- [ ] «Найти»
-- [ ] «Отмена»
-- [ ] «Очистить историю»
-- [ ] «Сбросить фильтры»
-- [ ] «Сохранить»
-- [ ] «Сохранить поиск»
+- [ ] «Найти» — Формирование полного запроса покрыто. Нажатие кнопки Android не воспроизведено.
+- [ ] «Отмена» — Закрывает шторку Android. Отдельного прогона действия нет.
+- [ ] «Очистить историю» — Нативный запрос подключён. Нажатие Android отдельно не воспроизведено.
+- [ ] «Сбросить фильтры» — JVM проверяет итоговый маршрут. Нажатие Android отдельно не воспроизведено.
+- [x] «Сохранить» — касание отправило имя, запрос, тип, параметры и оба флага. [Журнал Android](parity/browse-search-device.json).
+- [x] «Сохранить поиск» — открытие шторки и отправка подтверждены. [Android](parity/browse-search-device.json).
 
 **Данные с сервера**
 
-- [ ] `/api/autopilot/action`
-- [ ] `/api/search/full`
-- [ ] `/api/search/home`
-- [ ] `/api/search/recent/clear`
-- [ ] `/api/search/saved`
-- [ ] `/api/search/saved/delete`
-- [ ] `/api/search/saved/update`
+- [ ] `/api/autopilot/action` — Локальная веб-проверка подтвердила `wallet` и `action=bench`. Нативная отправка из поиска не проверена.
+- [x] `/api/search/full` — параметры, снятие условий, группировка, пагинация и запись фразы проверены в [SearchParityTest](../app/src/test/java/com/kontur/market/SearchParityTest.kt) и серверных тестах.
+- [ ] `/api/search/home` — Данные начального экрана получены в Chromium. Android-переход со сменой истории не проверен.
+- [ ] `/api/search/recent/clear` — Подключён POST. Действие именно со страницы Android отдельно не проверено.
+- [x] `/api/search/saved` — Android создал поиск, прочитал сохранённый и восстановил канонический маршрут без повторной записи в историю. [Журнал Android](parity/browse-search-device.json).
+- [ ] `/api/search/saved/delete` — Успешное удаление проверено в Chromium. Нативное действие отдельно не прогонялось.
+- [ ] `/api/search/saved/update` — Переключение оповещения проверено в Chromium. Нативное действие отдельно не прогонялось.
 
 ## `static/js/pages/settings.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Состояние сервиса, RUM и пароль проверены на фикстурах. Реализация системных действий и пределы проверки описаны в [сверке Settings](parity/settings.md).
 
 **Механизмы интерфейса**
 
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] скрытие сумм — `privacyOn()`
+- [ ] ошибка с «Повторить» — `errorBox()` — ошибки чтения и повтор реализованы, состояние не прогонялось в Compose.
+- [ ] скрытие сумм — `privacyOn()` — подключён общий `DisplayPrefs`, переключатель на этой странице отдельно не прогонялся.
 
 **Живые элементы разметки**
 
-- [ ] скрытие сумм — `data-privacy-state`
-- [ ] подсказка при наведении — `data-tip`
+- [ ] скрытие сумм — `data-privacy-state` — индикатор зависит от сохранённого значения, на устройстве отдельно не проверялся.
+- [ ] подсказка при наведении — `data-tip` — общий `TeamTooltip` открывает документацию задачи, отдельно не прогонялся.
 
 **Элементы ввода**
 
-- [ ] раскрывающийся блок (details)
-- [ ] переключатели
+- [x] раскрывающийся блок (details) — начальное раскрытие при ошибке или отставании в `SettingsParityTest`.
+- [ ] переключатели — системные и локальные переключатели реализованы, фактические переключения не прогонялись.
 
 **Кнопки (подписи)**
 
-- [ ] «Проверить деньги»
+- [x] «Проверить деньги» — путь с `run=1` и отображение успешного и ошибочного ответа в `SettingsParityTest`.
 
 **Данные с сервера**
 
-- [ ] `/api/admin/health`
-- [ ] `/api/admin/money-check`
-- [ ] `/api/admin/rum`
-- [ ] `/api/passkey/delete`
-- [ ] `/api/passkeys`
+- [x] `/api/admin/health` — шесть индикаторов и ошибки задач проверены на фикстуре `SettingsParityTest`.
+- [x] `/api/admin/money-check` — параметр `run=1`, ошибки и результат в `SettingsParityTest`.
+- [x] `/api/admin/rum` — порядок метрик, устройства и единицы в `SettingsParityTest` и `test_ops.RumTest`.
+- [x] `/api/passkey/delete` — контракт удаления и список после удаления в `tests/test_passkeys.py`.
+- [x] `/api/passkeys` — серверный список и поля проверены в `tests/test_passkeys.py`.
 
 ## `static/js/pages/trader.js`
 
@@ -599,10 +606,10 @@ _Статус: для этого раздела ещё нет отдельной
 **Живые элементы разметки**
 
 - [x] сжатая шапка с суммой — `data-head-figure` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-stats.png) и [Android](parity/trader/app-stats.png). [Эмулятор](parity/trader/device-month.png).
-- [ ] цифры-барабаны — `data-roll` — Начало и конец изменения суммы не записаны одним прогоном на устройстве. Статичная сумма и капсула проверены.
+- [x] цифры-барабаны — `data-roll` — [`TraderHeader.kt`](../app/src/main/java/com/kontur/market/TraderHeader.kt), общий разворот на короткий путь проверен [JUnit](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt).
 - [x] свайп вкладок — `data-swipe-pane` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-positions.png) и [Android](parity/trader/app-positions.png). [Эмулятор](parity/trader/device-positions.png).
-- [ ] свайп вкладок — `data-swipe-tabs` — Панель меняет раздел после отпускания. На сайте индикатор за пальцем перемещается до отпускания.
-- [ ] подсказка при наведении — `data-tip` — Гистограмма Android отвечает на касание текстом внутри карточки. Всплывающее объяснение выигрышей и проигрышей ещё расходится с сайтом.
+- [ ] свайп вкладок — `data-swipe-tabs` — [`TraderProfile.kt`](../app/src/main/java/com/kontur/market/TraderProfile.kt), подложка и содержимое следуют за пальцем. Геометрия и пороги подтверждены в `SiteMotionParityTest`, 7 из 7 тестов прошли. Нужен жест в профиле на устройстве.
+- [ ] подсказка при наведении — `data-tip` — [`TraderHeader.kt`](../app/src/main/java/com/kontur/market/TraderHeader.kt), подсказка выигрышей и проигрышей подтверждена в `TradersParityTest`, 7 из 7 тестов прошли. Остаётся сверка всплывающей подсказки гистограммы.
 
 **Элементы ввода**
 
@@ -637,159 +644,160 @@ _Статус: для этого раздела ещё нет отдельной
 
 ## `static/js/pages/traders.js`
 
-Для переключателя периода есть [парные снимки и проверка на эмуляторе](parity/nav-shared.md). Остальные элементы рейтинга ждут сверки страницы.
+[Сверка рейтинга](parity/traders.md) · [Chromium Pixel 7](../../research/ui_audit/traders-parity.cjs) · [JUnit](../app/src/test/java/com/kontur/market/TradersParityTest.kt).
 
 **Механизмы интерфейса**
 
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] подсказка «?» — `hint()`
-- [ ] страницы списка — `pager()`
-- [ ] точки под лентой карточек — `railDots()`
-- [ ] шторка закрывается свайпом вниз — `sheetSwipe()`
-- [ ] звёздочка «в избранное» — `starBtn()`
-- [ ] свайп строки с действием — `swipeRows()`
+- [x] ошибка с «Повторить» — `errorBox()` — [`TradersScreen.kt`](../app/src/main/java/com/kontur/market/TradersScreen.kt), локальный ответ 503 и успешный повтор в Chromium.
+- [x] подсказка «?» — `hint()` — [`ui/NbTooltip.kt`](../app/src/main/java/com/kontur/market/ui/NbTooltip.kt), общий механизм подтверждён [на эмуляторе](parity/trader/device-hint.png).
+- [x] страницы списка — `pager()` — [`TradersScreen.kt`](../app/src/main/java/com/kontur/market/TradersScreen.kt) и [`TradersParityTest.kt`](../app/src/test/java/com/kontur/market/TradersParityTest.kt).
+- [ ] точки под лентой карточек — `railDots()` — Chromium подтвердил переход, Android-лента в [`TradersRows.kt`](../app/src/main/java/com/kontur/market/TradersRows.kt) ждёт проверки жестом.
+- [ ] шторка закрывается свайпом вниз — `sheetSwipe()` — Свайп проверен на сайте, в Android используется `NbSheet`. Нужен жест в форме рейтинга на устройстве.
+- [ ] звёздочка «в избранное» — `starBtn()` — Короткий правый свайп и `POST /api/watchlist` подтверждены в Chromium. Нужен Android-прогон для той же строки.
+- [ ] свайп строки с действием — `swipeRows()` — Браузер подтвердил правое действие после короткого свайпа и левое при длинном. Нужна проверка обоих направлений в нативном рейтинге.
 
 **Живые элементы разметки**
 
 - [x] скраббер — `data-scrub` — [TradersScreen.kt](../app/src/main/java/com/kontur/market/TradersScreen.kt), [кадр сайта](parity/nav-shared/web-period-drag.png), [кадр Android](parity/nav-shared/app-period-drag.png) и [запрос после отпускания](parity/nav-shared/device-gestures.json).
-- [ ] подсказка при наведении — `data-tip`
+- [ ] подсказка при наведении — `data-tip` — Геометрия проверена JUnit. Нужен прогон рейтинга с мышью и внешней клавиатурой.
 
 **Элементы ввода**
 
-- [ ] ползунок (range)
-- [ ] выпадающий список
-- [ ] переключатели
+- [x] ползунок (range) — [`TradersFilters.kt`](../app/src/main/java/com/kontur/market/TradersFilters.kt), проверены две границы, подсчёт участников и поля запроса.
+- [x] выпадающий список — [`TradersFilters.kt`](../app/src/main/java/com/kontur/market/TradersFilters.kt), выбор метки и размера страницы.
+- [x] переключатели — [`TradersFilters.kt`](../app/src/main/java/com/kontur/market/TradersFilters.kt), проверено `active=1`.
 
 **Кнопки (подписи)**
 
-- [ ] «Показать»
-- [ ] «Сбросить»
+- [x] «Показать» — [`TradersFilters.kt`](../app/src/main/java/com/kontur/market/TradersFilters.kt), запрос с применёнными диапазонами.
+- [x] «Сбросить» — [`TradersFilters.kt`](../app/src/main/java/com/kontur/market/TradersFilters.kt), сброс подтверждён без изменения категории и периода.
 
 **Данные с сервера**
 
-- [ ] `/api/traders`
+- [x] `/api/traders` — [`TradersData.kt`](../app/src/main/java/com/kontur/market/TradersData.kt), локальный тест маршрутов, конкурентного поиска и подборок.
 
 ## `static/js/cards.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+_Статус: [логика Android на фикстурах и локальный веб-прогон](parity/cards.md)._
 
 **Механизмы интерфейса**
 
-- [ ] отсчёт времени — `countdown()`
-- [ ] карточка рынка — `marketCard()`
-- [ ] перетекание карточки в страницу — `morphFrom()`
-- [ ] звёздочка «в избранное» — `starBtn()`
+- [x] отсчёт времени — `countdown()` — [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt).
+- [x] карточка рынка — `marketCard()` — [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs).
+- [ ] перетекание карточки в страницу — `morphFrom()` — Фото связано через [`MarketHero.kt`](../app/src/main/java/com/kontur/market/MarketHero.kt). Нужен прогон нативной анимации при медленной загрузке события.
+- [ ] звёздочка «в избранное» — `starBtn()` — Звезда и «Вернуть» реализованы в [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), веб-сценарий прошёл. POST и отмена в нативном интерфейсе отдельно не воспроизведены.
 
 **Живые элементы разметки**
 
-- [ ] вспышка цены — `data-pay`
-- [ ] цифры-барабаны — `data-roll`
-- [ ] подсказка при наведении — `data-tip`
-- [ ] отсчёт — `data-until`
+- [x] вспышка цены — `data-pay` — [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt) проверяет порог и направление.
+- [x] цифры-барабаны — `data-roll` — [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), [общие жесты и вибрация](parity/nav-shared.md) и [JUnit SharedGesturesTest](../app/src/test/java/com/kontur/market/SharedGesturesTest.kt).
+- [ ] подсказка при наведении — `data-tip` — Обработчики курсора, фокуса и касания есть в [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), но позиционирование подсказки на Android ещё не проверено.
+- [x] отсчёт — `data-until` — [`MarketCardData.kt`](../app/src/main/java/com/kontur/market/MarketCardData.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt) проверяет формат и истечение.
 
 **Элементы ввода**
 
-- [ ] переключатели
+- [x] переключатели — [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs) проверяют переключение суммы и стороны.
 
 **Данные с сервера**
 
-- [ ] `/api/book`
-- [ ] `/api/order`
+- [x] `/api/book` — [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs) проверяют один запрос и три уровня стакана.
+- [x] `/api/order` — [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs) проверяют тело запроса, блокировку повтора и локальный ответ.
+
 
 ## `static/js/core.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+[Сверка и наблюдения](parity/core.md).
 
 **Механизмы интерфейса**
 
-- [ ] окно подтверждения — `confirmBox()`
-- [ ] пустое состояние с рисунком — `emptyBox()`
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] защита от двойной отправки — `guardSubmit()`
-- [ ] подсказка «?» — `hint()`
-- [ ] мини-полоса — `minibar()`
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
-- [ ] страницы списка — `pager()`
-- [ ] «назад» закрывает слой — `pushLayer()`
-- [ ] шторка тянется за ручку — `sheetDrag()`
-- [ ] шторка закрывается свайпом вниз — `sheetSwipe()`
-- [ ] мини-график (спарклайн) — `spark()`
-- [ ] звёздочка «в избранное» — `starBtn()`
-- [ ] чипы тегов — `tagChips()`
+- [x] окно подтверждения — `confirmBox()` — NbSheet и AdminPage. Проверены подтверждение и отмена отзыва приглашения. [Сверка](parity/core.md).
+- [x] пустое состояние с рисунком — `emptyBox()` — TraderProfile и AdminPage. Проверены пустые списки. [Сверка](parity/core.md).
+- [x] ошибка с «Повторить» — `errorBox()` — ErrorCard. Сверены ошибка и повтор на главной. [Сверка](parity/core.md).
+- [x] защита от двойной отправки — `guardSubmit()` — Ticket. При двух нажатиях ушёл один POST на $25. [Сверка](parity/core.md).
+- [x] подсказка «?» — `hint()` — NbTooltip и TraderProfile. В профиле по нажатию открылось пояснение. [Сверка](parity/core.md).
+- [ ] мини-полоса — `minibar()` — Компактный режим заменяет полную таблицу карточками. Широкий режим с мини-полосой отдельно не сопоставлен. [Сверка](parity/core.md).
+- [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — NbSheet. Проверены шторки билета, настроек и пользователя. [Сверка](parity/core.md).
+- [x] страницы списка — `pager()` — TradersData и TradersScreen. Параметры страницы, размера и порядка покрыты TradersParityTest. [Сверка](parity/core.md).
+- [x] «назад» закрывает слой — `pushLayer()` — NbSheet. Системная кнопка закрыла верхний билет и отдельно вызвала подтверждение в несохранённом редакторе. [Сверка](parity/core.md).
+- [x] шторка тянется за ручку — `sheetDrag()` — NbSheet. Перетягивание вверх раскрыло редактор настроек. [Сверка](parity/core.md).
+- [x] шторка закрывается свайпом вниз — `sheetSwipe()` — NbSheet. Свайп вниз из тела закрыл билет. [Сверка](parity/core.md).
+- [x] мини-график (спарклайн) — `spark()` — AutopilotTeam и Canvas. Сверены мини-графики карточек состава. [Сверка](parity/core.md).
+- [x] звёздочка «в избранное» — `starBtn()` — TraderProfile и Lists. Переключение подтверждено записью ключа в избранное. [Сверка](parity/core.md).
+- [ ] чипы тегов — `tagChips()` — SearchResults показывает чипы. Переход из каждого варианта результата в тег отдельно не подтверждён. [Сверка](parity/core.md).
 
 **Живые элементы разметки**
 
-- [ ] скраббер — `data-scrub`
-- [ ] подсказка при наведении — `data-tip`
+- [x] скраббер — `data-scrub` — NbScrubSegment. Проверены отмена и отпускание на другом периоде. [Сверка](parity/core.md).
+- [ ] подсказка при наведении — `data-tip` — Часть подсказок уже сопоставлена. Не все подписи при наведении проверены на узком экране. [Сверка](parity/core.md).
 
 **Элементы ввода**
 
-- [ ] переключатели
+- [x] переключатели — SiteControls. Проверены смена периода и отмена перетягивания. [Сверка](parity/core.md).
 
 **Кнопки (подписи)**
 
-- [ ] «Отмена»
-- [ ] «Повторить»
+- [x] «Отмена» — AdminPage. Отмена оставила приглашение действительным. [Сверка](parity/core.md).
+- [x] «Повторить» — HomeScreen и ErrorCard. Проверены подпись и повторная загрузка веб-эталона. [Сверка](parity/core.md).
 
 **Данные с сервера**
 
-- [ ] `/api/session`
-- [ ] `/api/watchlist`
+- [x] `/api/session` — App. Состояние сессии перечитано после регистрации по приглашению. [Сверка](parity/core.md).
+- [x] `/api/watchlist` — Lists и TraderProfile. На устройстве записан запрос с ключом трейдера. [Сверка](parity/core.md).
 
 ## `static/js/layout.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+[Сверка и наблюдения](parity/layout.md).
 
 **Механизмы интерфейса**
 
-- [ ] защита от двойной отправки — `guardSubmit()`
-- [ ] вибрация — `haptic()`
-- [ ] подтверждение удержанием — `holdConfirm()`
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
-- [ ] скрытие сумм — `privacyOn()`
-- [ ] «назад» закрывает слой — `pushLayer()`
-- [ ] плотность списка — `setDensity()`
-- [ ] скрытие сумм — `setPrivacy()`
-- [ ] свайп строки с действием — `swipeRows()`
+- [x] защита от двойной отправки — `guardSubmit()` — AccountMoneyDialog блокирует повтор; при подтверждении в автопилоте зафиксирован один POST. [Сверка](parity/layout.md).
+- [ ] вибрация — `haptic()` — NbHaptics учитывает настройку. Проверка фактического импульса требует физического телефона. [Сверка](parity/layout.md).
+- [x] подтверждение удержанием — `holdConfirm()` — AccountMoneyDialog и HoldButton. В Портфеле проверены стадии удержания вывода. [Сверка](parity/layout.md).
+- [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — SiteMenu, SiteAccountMenu и SiteBell. Данные меню и действия в открытом слое проверены на Android. [Сверка](parity/layout.md).
+- [x] скрытие сумм — `privacyOn()` — DisplayPrefs и SettingsPage. Проверены исходные суммы и маскирование. [Сверка](parity/layout.md).
+- [x] «назад» закрывает слой — `pushLayer()` — NbSheet. Системная кнопка закрывает меню счёта с возвратом на ту же страницу. [Сверка](parity/layout.md).
+- [ ] плотность списка — `setDensity()` — SettingsDensity применяется в списках. Для всех типов строк единая высота пока не подтверждена. [Сверка](parity/layout.md).
+- [x] скрытие сумм — `setPrivacy()` — SettingsPage сохраняет выбор режима сумм. Проверка настройки описана в settings и nav-money. [Сверка](parity/layout.md).
+- [x] свайп строки с действием — `swipeRows()` — SiteBell и SwipeRow. На эмуляторе свайп убрал уведомление 7. [Сверка](parity/layout.md).
 
 **Живые элементы разметки**
 
-- [ ] скрытие сумм — `data-privacy-state`
-- [ ] подсказка при наведении — `data-tip`
+- [x] скрытие сумм — `data-privacy-state` — SettingsPage. Проверены состояния «вкл» и «выкл» и их связь с настройкой. [Сверка](parity/layout.md).
+- [ ] подсказка при наведении — `data-tip` — Подсказки пинов ленты скрыты мобильным CSS. Поведение шапки с указателем требует отдельной сверки. [Сверка](parity/layout.md).
 
 **Элементы ввода**
 
-- [ ] раскрывающийся блок (details)
-- [ ] переключатели
+- [ ] раскрывающийся блок (details) — SiteBell раскрывает пятую строку. В мобильном браузере действие закрыло меню. [Сверка](parity/layout.md).
+- [x] переключатели — SiteBell. Переключение на «Поиски» отфильтровало записи. [Сверка](parity/layout.md).
 
 **Окна и шторки**
 
-- [ ] «Вход в Nebula»
-- [ ] «Меню»
-- [ ] «Смена пароля»
+- [x] «Вход в Nebula» — PilotLoginSheet. Заголовок проверен в гостевом сценарии автопилота. [Сверка](parity/layout.md).
+- [x] «Меню» — SiteMenu. Состав ссылок соответствует роли пользователя; используется общий NbSheet. [Сверка](parity/layout.md).
+- [x] «Смена пароля» — SettingsPassword. Проверены форма и валидация. [Сверка](parity/layout.md).
 
 **Кнопки (подписи)**
 
-- [ ] «Войти»
-- [ ] «Войти по отпечатку или лицу»
-- [ ] «Выйти»
-- [ ] «Пополнить»
-- [ ] «Создать и войти»
-- [ ] «Сохранить пароль»
+- [x] «Войти» — PilotLoginSheet. Гостевой вход и кнопка воспроизведены в сценарии автопилота. [Сверка](parity/layout.md).
+- [ ] «Войти по отпечатку или лицу» — Passkeys показывает кнопку на поддерживаемом устройстве. Вход с реальным системным ключом требует тестового провайдера. [Сверка](parity/layout.md).
+- [x] «Выйти» — SiteAccountMenu. Кнопка видна в меню авторизованного пользователя на устройстве. [Сверка](parity/layout.md).
+- [x] «Пополнить» — AccountMoneyDialog. Пополнение на $100 подтверждено журналом автопилота. [Сверка](parity/layout.md).
+- [x] «Создать и войти» — InitialAccountScreen. Ошибка повтора не отправила запрос, исправленная форма открыла сессию. [Эмулятор](parity/layout/device-setup.json). [Сверка](parity/layout.md).
+- [x] «Сохранить пароль» — SettingsPassword. Kotlin-тесты проверяют валидацию и поля серверной формы. [Сверка](parity/layout.md).
 
 **Данные с сервера**
 
-- [ ] `/api/account/`
-- [ ] `/api/accounts/summary`
-- [ ] `/api/auth/login`
-- [ ] `/api/auth/logout`
-- [ ] `/api/auth/password`
-- [ ] `/api/auth/setup`
-- [ ] `/api/event`
-- [ ] `/api/hot`
-- [ ] `/api/notifications`
-- [ ] `/api/notifications/hide`
-- [ ] `/api/notifications/read`
+- [x] `/api/account/` — AccountMoneyDialog. Проверены поле суммы, ID счёта и запрос пополнения. [Сверка](parity/layout.md).
+- [x] `/api/accounts/summary` — SiteAccountMenu. Сумма $979,46 совпала в обеих реализациях. [Сверка](parity/layout.md).
+- [x] `/api/auth/login` — PilotLoginSheet и SiteSessionCommands передают логин и пароль один раз. Проверены повторная отправка и ошибка сервера, в браузере воспроизведён выход и вход. [Android-тест](../app/src/test/java/com/kontur/market/SiteSessionCommandsTest.kt) · [Браузер](parity/layout/web-session.json).
+- [x] `/api/auth/logout` — App и Passkeys. Контракт выхода проверен на контролируемом клиенте. [Сверка](parity/layout.md).
+- [x] `/api/auth/password` — SettingsPassword. Веб-форма и Kotlin-тест передают current и password. [Сверка](parity/layout.md).
+- [x] `/api/auth/setup` — InitialAccountScreen. Проверены один POST и последующее чтение сессии. [Эмулятор](parity/layout/device-setup.json). [Сверка](parity/layout.md).
+- [ ] `/api/event` — Пины избранного на телефоне скрывает CSS. Получение и вспышка цены пина на широкой шапке не перенесены. [Сверка](parity/layout.md).
+- [x] `/api/hot` — SiteHotStrip и HomeScreen. Данные ленты приходят из того же списка трейдеров; движение ленты требует отдельной сверки. [Сверка](parity/layout.md).
+- [x] `/api/notifications` — SiteBell. На устройстве получены семь уведомлений и сводка. [Сверка](parity/layout.md).
+- [x] `/api/notifications/hide` — SiteBell. После свайпа выбранной строки отправлен ID 7. [Сверка](parity/layout.md).
+- [x] `/api/notifications/read` — SiteBell. Семь непрочитанных записей дали один запрос отметки. [Сверка](parity/layout.md).
 
 ## `static/js/livechart.js`
 
@@ -810,298 +818,298 @@ _Статус: для этого раздела ещё нет отдельной
 
 ## `static/js/palette.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Быстрый слой, история, команды и предпросмотр реализованы. Модель результатов и маршруты проверены на фикстурах. [Сверка Palette](parity/palette.md).
 
 **Механизмы интерфейса**
 
-- [ ] палитра поиска — `openPalette()`
-- [ ] «назад» закрывает слой — `pushLayer()`
-- [ ] шторка закрывается свайпом вниз — `sheetSwipe()`
-- [ ] звёздочка «в избранное» — `starBtn()`
-- [ ] свайп строки с действием — `swipeRows()`
-- [ ] чипы тегов — `tagChips()`
+- [x] палитра поиска — `openPalette()` — Android открыл историю, отработал ввод и переход «ещё 65». [Слой](../app/src/main/java/com/kontur/market/SearchPalette.kt) · [Журнал](parity/browse-search-device.json).
+- [ ] «назад» закрывает слой — `pushLayer()` — Возврат проверен в Chromium. Системная кнопка Android на палитре не прогонялась.
+- [ ] шторка закрывается свайпом вниз — `sheetSwipe()` — Перетягивание подключено к шторке. Порог и закрытие на Android отдельно не проверены.
+- [ ] звёздочка «в избранное» — `starBtn()` — Подключена в предпросмотре. Широкая компоновка Android не прогонялась.
+- [ ] свайп строки с действием — `swipeRows()` — тела запросов проверены. Касание на Android не воспроизведено.
+- [ ] чипы тегов — `tagChips()` — В предпросмотре берутся из ответа. Широкая компоновка Android не сверялась.
 
 **Элементы ввода**
 
-- [ ] переключатели
+- [ ] переключатели — Префиксы покрыты JVM. Нажатия клавиш и кнопок Android отдельно не прогонялись.
 
 **Кнопки (подписи)**
 
-- [ ] «Копировать»
-- [ ] «Купить Да»
-- [ ] «Купить Нет»
-- [ ] «На скамейку»
-- [ ] «Открыть»
-- [ ] «Очистить»
-- [ ] «Повторить»
-- [ ] «Профиль»
+- [ ] «Копировать» — Действие доступно в широком предпросмотре Android. Экран не прогонялся.
+- [ ] «Купить Да» — Ссылка числового исхода подключена в широком предпросмотре. Нажатие Android не проверено.
+- [ ] «Купить Нет» — Ссылка `?outcome=1` подключена в широком предпросмотре. Нажатие Android не проверено.
+- [ ] «На скамейку» — Запрос подключён в широком предпросмотре. Отправка из палитры Android не воспроизведена.
+- [ ] «Открыть» — Маршрут результата проверен. Нажатие в широком предпросмотре отдельно не воспроизведено.
+- [ ] «Очистить» — Очищение подтверждено в Chromium. Нажатие в Android не воспроизведено.
+- [ ] «Повторить» — Повтор короткого запроса проверен в Chromium. Нажатие Android не воспроизведено.
+- [ ] «Профиль» — Ссылка подключена в широком предпросмотре. Переход этим действием в Android не прогонялся.
 
 **Данные с сервера**
 
-- [ ] `/api/autopilot/action`
-- [ ] `/api/search`
-- [ ] `/api/search/home`
-- [ ] `/api/search/recent/clear`
-- [ ] `/api/search/recent/forget`
-- [ ] `/api/search/visit`
+- [ ] `/api/autopilot/action` — Подключён POST для широкого предпросмотра. Отдельная проверка на Android осталась открытой.
+- [x] `/api/search` — путь, структура ответа, распознанные ссылки и распределение групп проверены в [SearchParityTest](../app/src/test/java/com/kontur/market/SearchParityTest.kt).
+- [x] `/api/search/home` — Android загрузил историю при открытии палитры. Структура ответа покрыта JVM. [Журнал](parity/browse-search-device.json).
+- [ ] `/api/search/recent/clear` — POST подтверждён в Chromium. Нативная отправка не воспроизведена.
+- [x] `/api/search/recent/forget` — для запроса и открытия проверены `kind` и `value` в [SearchParityTest](../app/src/test/java/com/kontur/market/SearchParityTest.kt).
+- [x] `/api/search/visit` — переход к трейдеру формирует тело с ссылкой и видом, а команды не записываются. [SearchParityTest](../app/src/test/java/com/kontur/market/SearchParityTest.kt).
 
 ## `static/js/passkey.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Сверены доступные точки входа и нативный механизм. Контракты и ограничения описаны в [отчёте о ключах доступа](parity/passkey.md).
 
 **Механизмы интерфейса**
 
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
+- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — обработчик есть, `data-passkeys` отсутствует в актуальной разметке.
 
 **Окна и шторки**
 
-- [ ] «Ключи доступа»
+- [ ] «Ключи доступа» — отдельное окно недостижимо, управление ключами доступно в «Настройках».
 
 **Кнопки (подписи)**
 
-- [ ] «Войти паролем»
-- [ ] «Добавить ключ этого устройства»
-- [ ] «Открыть по отпечатку»
+- [ ] «Войти паролем» — реализовано на экране входа и блокировки, системный сценарий не прогонялся.
+- [ ] «Добавить ключ этого устройства» — старый недостижимый диалог, регистрация в Settings.
+- [ ] «Открыть по отпечатку» — на экране Android воспроизводит нативный запрос, физический датчик не проверялся.
 
 **Данные с сервера**
 
-- [ ] `/api/auth/logout`
-- [ ] `/api/passkey/delete`
-- [ ] `/api/passkey/login`
-- [ ] `/api/passkey/login/options`
-- [ ] `/api/passkey/register`
-- [ ] `/api/passkey/register/options`
-- [ ] `/api/passkeys`
+- [ ] `/api/auth/logout` — есть вызов при переходе к паролю, Android-сценарий не прогонялся.
+- [x] `/api/passkey/delete` — локально проверены получение списка и удаление в `tests/test_passkeys.py`.
+- [x] `/api/passkey/login` — серверная подпись и Android origin в `tests/test_passkeys.py`.
+- [x] `/api/passkey/login/options` — сервер выдаёт одноразовый challenge, `tests/test_passkeys.py`.
+- [x] `/api/passkey/register` — регистрация и Android origin в `tests/test_passkeys.py`.
+- [x] `/api/passkey/register/options` — получение параметров и регистрация в `tests/test_passkeys.py`.
+- [x] `/api/passkeys` — список и удаление ключа в `tests/test_passkeys.py`.
 
 ## `static/js/pwa.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Web Push проверен на перехваченных запросах, Android использует системные уведомления. См. [сверку PWA](parity/pwa.md).
 
 **Механизмы интерфейса**
 
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
+- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — применяется только к браузерной установке.
 
 **Живые элементы разметки**
 
-- [ ] скрытие сумм — `data-privacy-state`
+- [ ] скрытие сумм — `data-privacy-state` — показывается сохранённое значение `DisplayPrefs`, не прогонялось на устройстве.
 
 **Элементы ввода**
 
-- [ ] переключатели
+- [x] переключатели — состояния браузера в Chromium, выбор системного запроса или настроек в `SettingsParityTest`.
 
 **Окна и шторки**
 
-- [ ] «Nebula на главный экран»
+- [ ] «Nebula на главный экран» — инструкция по установке из Safari, в установленном Android-приложении отсутствует.
 
 **Данные с сервера**
 
-- [ ] `/api/push/key`
-- [ ] `/api/push/subscribe`
-- [ ] `/api/push/unsubscribe`
+- [ ] `/api/push/key` — VAPID для браузера проверен на фикстуре, APK получает сообщения через `/api/notifications`.
+- [ ] `/api/push/subscribe` — браузерная подписка проверена в Chromium, APK использует системное разрешение.
+- [ ] `/api/push/unsubscribe` — отписка браузера проверена в Chromium, APK использует системные настройки.
 
 ## `static/js/trades.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Общие таблицы Истории в Автопилоте и Copy и контракт котировки описаны в [сверке сделок и ставок](parity/trades.md).
 
 **Механизмы интерфейса**
 
-- [ ] таблица движения денег — `activityTable()`
-- [ ] таблица ставок — `betsTable()`
-- [ ] «назад» закрывает слой — `pushLayer()`
+- [x] таблица движения денег — `activityTable()` — данные журнала, чеки и задержка в `CopyParityTest`, открытие в Chromium.
+- [x] таблица ставок — `betsTable()` — детали Web в Chromium, открытые и закрытые Android-состояния в отчёте Автопилота.
+- [ ] «назад» закрывает слой — `pushLayer()` — нативный `BackHandler` сворачивает строку, новый сценарий на устройстве не прогонялся.
 
 **Элементы ввода**
 
-- [ ] переключатели
+- [x] переключатели — таблица использует фильтры работы с сервером и кнопку раскрытия, проверены данные из выбранного статуса.
 
 **Данные с сервера**
 
-- [ ] `/api/quote`
+- [x] `/api/quote` — запрос только при раскрытии, тело подтверждено Chromium и `TradeExitQuotesTest`.
 
 ## `static/js/ui-lab.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+_Статус: Chromium на локальных фикстурах, JVM и существующий тест PNG. [Отчёт](parity/ui-lab.md)._
 
 **Механизмы интерфейса**
 
-- [ ] выпадающие списки — `enhanceCombos()`
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
-- [ ] плотность списка — `setDensity()`
-- [ ] картинка итога (поделиться) — `shareCard()`
-- [ ] знакомство (подсказки по шагам) — `tour()`
+- [ ] выпадающие списки — `enhanceCombos()` — [NbSelect.kt](../app/src/main/java/com/kontur/market/ui/NbSelect.kt), JVM и Chromium. Открыта проверка ввода в билете на устройстве.
+- [x] окно/шторка на телефоне — `modal()` — [NbSheet.kt](../app/src/main/java/com/kontur/market/ui/NbSheet.kt), [жесты и состояния автопилота](parity/autopilot.md). Десктопное окно не сверялось.
+- [ ] плотность списка — `setDensity()` — [SettingsPage.kt](../app/src/main/java/com/kontur/market/SettingsPage.kt), Chromium проверяет сохранение. Нужна сверка плотных строк Android.
+- [x] картинка итога (поделиться) — `shareCard()` — [PortfolioWidgets.kt](../app/src/main/java/com/kontur/market/PortfolioWidgets.kt), [портфель](parity/portfolio.md), Chromium проверяет PNG 1200 × 630.
+- [ ] знакомство (подсказки по шагам) — `tour()` — [SiteTour.kt](../app/src/main/java/com/kontur/market/ui/SiteTour.kt), Chromium, JVM и [открытие окна на 824 dp](parity/ui-lab/device-keyboard.json). Открыт полный проход на планшете.
 
 **Живые элементы разметки**
 
-- [ ] удержание «+/−» с ускорением — `data-repeat`
-- [ ] подсказка при наведении — `data-tip`
+- [x] удержание «+/−» с ускорением — `data-repeat` — [RepeatButton.kt](../app/src/main/java/com/kontur/market/ui/RepeatButton.kt), [сценарий и тест](parity/ui-lab.md).
+- [ ] подсказка при наведении — `data-tip` — [NbTooltip.kt](../app/src/main/java/com/kontur/market/ui/NbTooltip.kt), Chromium. Нужна сквозная проверка мышью в Android.
 
 **Окна и шторки**
 
-- [ ] «Горячие клавиши»
+- [x] «Горячие клавиши» — [SiteKeyHost.kt](../app/src/main/java/com/kontur/market/ui/SiteKeyHost.kt), [Chromium, JVM и открытие клавишей на Android](parity/ui-lab.md).
 
 **Кнопки (подписи)**
 
-- [ ] «Пропустить»
+- [ ] «Пропустить» — Chromium проверяет сохранение. Открыта сквозная проверка [SiteTour](../app/src/main/java/com/kontur/market/ui/SiteTour.kt) на планшете.
 
 **Данные с сервера**
 
-- [ ] `/api/event`
+- [ ] `/api/event` — Chromium подтверждает один запрос для повторного наведения. Общий предпросмотр ссылок в Android остаётся открытым.
 
 ## `static/js/ui-motion.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+[Перенос движения](parity/ui-motion.md) · [Исполняемые сравнения](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt).
 
 **Механизмы интерфейса**
 
-- [ ] перетекающая подложка переключателя — `glide()`
+- [x] перетекающая подложка переключателя — `glide()` — [`ui/NbGlide.kt`](../app/src/main/java/com/kontur/market/ui/NbGlide.kt), ведущий край, длительность и начало/конец подтверждены [Chromium](../../research/ui_audit/traders-parity.cjs) и [JUnit](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt).
 
 **Живые элементы разметки**
 
-- [ ] цифры-барабаны — `data-roll`
+- [x] цифры-барабаны — `data-roll` — [`ui/RollText.kt`](../app/src/main/java/com/kontur/market/ui/RollText.kt), короткий оборот и направление подтверждены в JUnit.
 
 **Элементы ввода**
 
-- [ ] ползунок (range)
+- [x] ползунок (range) — [`ui/NbSlider.kt`](../app/src/main/java/com/kontur/market/ui/NbSlider.kt), [жест диапазона](parity/nav-shared.md), двойная граница и гистограмма в [`TradersParityTest.kt`](../app/src/test/java/com/kontur/market/TradersParityTest.kt).
 
 ## `static/js/ui-nav.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Действия дока и меню проверены в мобильном Chromium. Удержание паузы, свайп вкладки и скраббер проверены на Android по отдельным сценариям. [Сверка общего дока и навигации](parity/nav-bars.md).
 
 **Механизмы интерфейса**
 
-- [ ] шторка с тремя высотами — `detents()`
-- [ ] нижний док — `dock()`
-- [ ] переворачивающиеся карточки — `flipCards()`
-- [ ] вибрация — `haptic()`
-- [ ] долгое нажатие → меню — `longPress()`
-- [ ] скрытие сумм — `privacy()`
-- [ ] потяни, чтобы обновить — `pullToRefresh()`
-- [ ] скраббер (ведение пальцем по шкале) — `scrubber()`
-- [ ] сжатие при прокрутке — `shrinkOnScroll()`
-- [ ] свайп вкладок — `swipeTabs()`
-- [ ] бегущая строка — `ticker()`
-- [ ] панель действий над доком — `toolbar()`
-- [ ] карточка трейдера при наведении/нажатии — `traderHover()`
+- [x] шторка с тремя высотами — `detents()` — [Ticket](../app/src/main/java/com/kontur/market/Ticket.kt) включает для билета 160 dp, 62 % и 94 % высоты. Проверены выбор ближайшей позиции и быстрый жест. Половина и раскрытие также проверены на устройстве. [Тест положений](../app/src/test/java/com/kontur/market/TicketDetentTest.kt) · [Билет](parity/event.md).
+- [x] нижний док — `dock()` — свайп свернул док до «Рынки», касание развернуло его. Пороги покрыты JVM. [Android](parity/browse-search-device.json) · [Chromium](parity/browse-search-dom.json).
+- [ ] переворачивающиеся карточки — `flipCards()` — Переворот рынков проверен в Chromium. Жест общего компонента на Android отдельно не воспроизведён. [Сверка](parity/cards.md).
+- [ ] вибрация — `haptic()` — настройки проверены, нужен физический вибромотор. [Сверка](parity/nav-shared.md).
+- [ ] долгое нажатие → меню — `longPress()` — меню есть у отдельных карточек и действий. Скольжение к команде без отпускания реализовано и проверено частично.
+- [ ] скрытие сумм — `privacy()` — различие в маскировании и проверка касания изложены в [сверке](parity/nav-money.md).
+- [ ] потяни, чтобы обновить — `pullToRefresh()` — подключено в отдельных разделах, общего поведения на всех страницах нет.
+- [x] скраббер (ведение пальцем по шкале) — `scrubber()` — перетягивание периода в рейтинге, отмена и запрос после отпускания. [Проверка Android](parity/nav-shared/device-gestures.json).
+- [ ] сжатие при прокрутке — `shrinkOnScroll()` — капсулы страниц подключены. Полный сравнительный прогон порогов остался открытым.
+- [ ] свайп вкладок — `swipeTabs()` — переходы подтверждены. В профиле индикатор теперь следует за пальцем. На событии он начинает движение после выбора вкладки. [Событие](parity/event/device-actions.json) и [трейдер](parity/trader/device-actions.json).
+- [x] таймер событий и вспышка цены — `ticker()` — секунды, окончание и изменение цены проверены в [сверке](parity/nav-money.md).
+- [ ] панель действий над доком — `toolbar()` — подтверждены действия трейдера и Автопилота. Полный прогон четырёх панелей остался открытым.
+- [ ] карточка трейдера при наведении/нажатии — `traderHover()` — Компонент подключён, точный жест открытия на всех местах отдельно не проверен. [Сверка](parity/nav-reveal.md).
 
 **Живые элементы разметки**
 
-- [ ] скраббер — `data-scrub`
-- [ ] свайп вкладок — `data-swipe-pane`
-- [ ] свайп вкладок — `data-swipe-tabs`
-- [ ] отсчёт — `data-until`
+- [x] скраббер — `data-scrub` — эквивалент шкалы рейтинга. [Проверка Android](parity/nav-shared/device-gestures.json).
+- [x] свайп вкладок — `data-swipe-pane` — переход по свайпу области содержимого. [Событие](parity/event/device-actions.json) и [трейдер](parity/trader/device-actions.json).
+- [x] свайп вкладок — `data-swipe-tabs` — после отпускания обновляется выбранная вкладка. [Событие](parity/event/device-actions.json) и [трейдер](parity/trader/device-actions.json).
+- [x] отсчёт — `data-until` — обновление подписи и завершение проверены в [сверке](parity/nav-money.md).
 
 ## `static/js/ui-shell.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+[Сверка оболочки](parity/ui-shell.md).
 
 **Механизмы интерфейса**
 
-- [ ] живая капсула — `capPulse()`
-- [ ] вибрация — `haptic()`
+- [ ] живая капсула — `capPulse()` — [`SiteShell.kt`](../app/src/main/java/com/kontur/market/SiteShell.kt), текст проверен JUnit. Нужен Android-прогон с локальным SSE и уходом в фон.
+- [ ] вибрация — `haptic()` — Включение и выключение [проверены](parity/nav-shared.md). Нужен физический прогон рисунка 12–50–12 мс при событии копирования.
 
 **Живые элементы разметки**
 
-- [ ] живая капсула — `data-cap`
-- [ ] сжатая шапка с суммой — `data-head-figure`
-- [ ] цифры-барабаны — `data-roll`
-- [ ] подсказка при наведении — `data-tip`
+- [x] живая капсула — `data-cap` — [`AutopilotCapsule.kt`](../app/src/main/java/com/kontur/market/AutopilotCapsule.kt), [сайт](parity/autopilot/web-risk-capsule.png) и [сверка](parity/autopilot.md).
+- [ ] сжатая шапка с суммой — `data-head-figure` — Для «Портфеля», трейдера и автопилота реализовано. Нужна общая проверка поворота, смены страницы и заголовка события.
+- [x] цифры-барабаны — `data-roll` — [`ui/RollText.kt`](../app/src/main/java/com/kontur/market/ui/RollText.kt) и [`SiteMotionParityTest.kt`](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt).
+- [ ] подсказка при наведении — `data-tip` — [`ui/NbTooltip.kt`](../app/src/main/java/com/kontur/market/ui/NbTooltip.kt), позиция проверена. Автоматические подсказки для обрезанного текста и мышь остаются открытыми.
 
 **Элементы ввода**
 
-- [ ] переключатели
+- [ ] переключатели — В оболочке есть управление капсулой и фокусом. Общие переключатели сверяются в разделе `ui-motion.js`.
 
 ## `static/js/nav/bars.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Управление нижним доком, открытие меню и возврат проверены в мобильном Chromium. Скраббер и переходы вкладок подтверждены на Android. [Сверка общего дока и навигации](parity/nav-bars.md).
 
 **Механизмы интерфейса**
 
-- [ ] нижний док — `dock()`
-- [ ] удержание кнопки — `holdTo()`
-- [ ] скраббер (ведение пальцем по шкале) — `scrubber()`
-- [ ] сжатие при прокрутке — `shrinkOnScroll()`
-- [ ] свайп вкладок — `swipeTabs()`
-- [ ] панель действий над доком — `toolbar()`
+- [x] нижний док — `dock()` — свайп свернул док до «Рынки», касание развернуло его. Пороги покрыты JVM. [Android](parity/browse-search-device.json) · [Chromium](parity/browse-search-dom.json).
+- [x] удержание кнопки — `holdTo()` — удержание паузы открыло варианты без отправки, короткое действие осталось отдельным. [Журнал Android](parity/autopilot/device-actions.json).
+- [x] скраббер (ведение пальцем по шкале) — `scrubber()` — перемещение по периодам, отмена и запрос при отпускании. [Проверка Android](parity/nav-shared/device-gestures.json).
+- [ ] сжатие при прокрутке — `shrinkOnScroll()` — капсулы есть, отдельной сравнительной последовательности для всех порогов нет.
+- [ ] свайп вкладок — `swipeTabs()` — переходы после отпускания проверены. На событии индикатор начинает движение после отпускания.
+- [ ] панель действий над доком — `toolbar()` — действия Автопилота и звезда трейдера проверены, полный прогон остался открытым.
 
 **Живые элементы разметки**
 
-- [ ] скраббер — `data-scrub`
-- [ ] свайп вкладок — `data-swipe-pane`
-- [ ] свайп вкладок — `data-swipe-tabs`
+- [x] скраббер — `data-scrub` — нативный эквивалент шкалы проверен. [Проверка Android](parity/nav-shared/device-gestures.json).
+- [x] свайп вкладок — `data-swipe-pane` — переход по свайпу области содержимого. [Событие](parity/event/device-actions.json) и [трейдер](parity/trader/device-actions.json).
+- [x] свайп вкладок — `data-swipe-tabs` — после свайпа вкладка активируется. [Событие](parity/event/device-actions.json) и [трейдер](parity/trader/device-actions.json).
 
 **Элементы ввода**
 
-- [ ] переключатели
+- [ ] переключатели — Переключатели присутствуют в отдельных панелях. Нажатия на все варианты не прогонялись.
 
 ## `static/js/nav/gestures.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+[Сверка и наблюдения](parity/nav-gestures.md).
 
 **Механизмы интерфейса**
 
-- [ ] шторка с тремя высотами — `detents()`
-- [ ] вибрация — `haptic()`
-- [ ] удержание кнопки — `holdTo()`
-- [ ] долгое нажатие → меню — `longPress()`
-- [ ] потяни, чтобы обновить — `pullToRefresh()`
-- [ ] «назад» закрывает слой — `pushLayer()`
-- [ ] шторка закрывается свайпом вниз — `sheetSwipe()`
-- [ ] свайп строки с действием — `swipeRows()`
+- [x] шторка с тремя высотами — `detents()` — [Ticket](../app/src/main/java/com/kontur/market/Ticket.kt) включает для билета 160 dp, 62 % и 94 % высоты. Проверены выбор ближайшей позиции и быстрый жест. Половина и раскрытие также проверены на устройстве. [Тест положений](../app/src/test/java/com/kontur/market/TicketDetentTest.kt) · [Билет](parity/event.md).
+- [ ] вибрация — `haptic()` — NbHaptics. Для фактического импульса требуется устройство с мотором. [Сверка](parity/nav-gestures.md).
+- [x] удержание кнопки — `holdTo()` — HoldToAction и AutopilotChrome. Удержание открыло срок паузы без преждевременной отправки. [Сверка](parity/nav-gestures.md).
+- [ ] долгое нажатие → меню — `longPress()` — [`ui/NbPressSlideMenu.kt`](../app/src/main/java/com/kontur/market/ui/NbPressSlideMenu.kt), в Chromium подтверждены удержание, перенос пальца и действие после отпускания. В `PressSlideParityTest` прошли все 3 теста выбора, отмены и однократного вызова. Нужен Android-прогон жеста и подключение переноса к карточкам рынка. [Сверка](parity/nav-gestures.md).
+- [ ] потяни, чтобы обновить — `pullToRefresh()` — NbPullIndicator. Общий прогон на всех поддерживаемых страницах ещё не выполнен. [Сверка](parity/nav-gestures.md).
+- [x] «назад» закрывает слой — `pushLayer()` — NbSheet и BackHandler. Системная кнопка закрыла верхний слой. [Сверка](parity/nav-gestures.md).
+- [x] шторка закрывается свайпом вниз — `sheetSwipe()` — NbSheet. Билет закрылся движением вниз из содержимого. [Сверка](parity/nav-gestures.md).
+- [x] свайп строки с действием — `swipeRows()` — SwipeRow. На счёте и в уведомлениях проверены действия в щели и исходящие запросы. [Сверка](parity/nav-gestures.md).
 
 **Живые элементы разметки**
 
-- [ ] скраббер — `data-scrub`
+- [x] скраббер — `data-scrub` — NbScrubSegment. Отмена и выбор другого периода проверены через запросы. [Сверка](parity/nav-gestures.md).
 
 **Элементы ввода**
 
-- [ ] переключатели
+- [x] переключатели — SiteControls. Рейтинг меняет период при отпускании. [Сверка](parity/nav-gestures.md).
 
 ## `static/js/nav/money.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+_Статус: локальная проверка Chromium, JVM-тесты карточки и состояния Android. [Отчёт](parity/nav-money.md)._
 
 **Механизмы интерфейса**
 
-- [ ] вибрация — `haptic()`
-- [ ] подтверждение удержанием — `holdConfirm()`
-- [ ] удержи и потяни вверх — `holdUpConfirm()`
-- [ ] скрытие сумм — `privacy()`
-- [ ] скрытие сумм — `privacyOn()`
-- [ ] скрытие сумм — `setPrivacy()`
-- [ ] сдвиньте, чтобы подтвердить — `slideConfirm()`
-- [ ] бегущая строка — `ticker()`
+- [ ] вибрация — `haptic()` (нужна проверка вибромотора на телефоне)
+- [x] подтверждение удержанием — `holdConfirm()` — [HoldButton.kt](../app/src/main/java/com/kontur/market/ui/HoldButton.kt), [Playwright и состояния Android](parity/nav-money.md).
+- [ ] удержи и потяни вверх — `holdUpConfirm()` (экспорт без действующего вызова)
+- [ ] скрытие сумм — `privacy()` (открыта проверка нового жеста и сокрытия всех сумм на телефоне)
+- [x] скрытие сумм — `privacyOn()` — [DisplayPrefs](../app/src/main/java/com/kontur/market/Ui.kt), [проверка](parity/nav-money.md).
+- [x] скрытие сумм — `setPrivacy()` — [SettingsPage.kt](../app/src/main/java/com/kontur/market/SettingsPage.kt), [проверка](parity/nav-money.md).
+- [ ] сдвиньте, чтобы подтвердить — `slideConfirm()` (экспорт без действующего вызова)
+- [x] бегущая строка — `ticker()` — [MarketCard.kt](../app/src/main/java/com/kontur/market/MarketCard.kt), [проверки отсчёта и цены](parity/nav-money.md).
 
 **Живые элементы разметки**
 
-- [ ] вспышка цены — `data-pay`
-- [ ] отсчёт — `data-until`
+- [x] вспышка цены — `data-pay` — [MarketCard.kt](../app/src/main/java/com/kontur/market/MarketCard.kt), [проверки отсчёта и цены](parity/nav-money.md).
+- [x] отсчёт — `data-until` — [MarketCard.kt](../app/src/main/java/com/kontur/market/MarketCard.kt), [проверки отсчёта и цены](parity/nav-money.md).
 
 **Элементы ввода**
 
-- [ ] переключатели
+- [x] переключатели — [SettingsPage.kt](../app/src/main/java/com/kontur/market/SettingsPage.kt), [проверки настроек](parity/nav-money.md).
 
 ## `static/js/nav/reveal.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+[Сверка раскрытия и лент](parity/nav-reveal.md).
 
 **Механизмы интерфейса**
 
-- [ ] «показать ещё N строк» — `clampMore()`
-- [ ] переворачивающиеся карточки — `flipCards()`
-- [ ] перетекание карточки в страницу — `morphFrom()`
-- [ ] перетекание карточки в страницу — `morphSwap()`
-- [ ] «назад» закрывает слой — `pushLayer()`
-- [ ] точки под лентой карточек — `railDots()`
-- [ ] карточка трейдера при наведении/нажатии — `traderHover()`
+- [x] «показать ещё N строк» — `clampMore()` — [`EventPage.kt`](../app/src/main/java/com/kontur/market/EventPage.kt), [`SiteMotionParityTest.kt`](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt).
+- [ ] переворачивающиеся карточки — `flipCards()` — [`ui/FlipCard.kt`](../app/src/main/java/com/kontur/market/ui/FlipCard.kt). Обе стороны веб-паспорта проверены в Chromium, требуется пройти те же действия на Android.
+- [ ] перетекание карточки в страницу — `morphFrom()` — [`MarketHero.kt`](../app/src/main/java/com/kontur/market/MarketHero.kt). Нужна проверка перехода изображения на устройстве.
+- [ ] перетекание карточки в страницу — `morphSwap()` — [`MarketHero.kt`](../app/src/main/java/com/kontur/market/MarketHero.kt). Нужна проверка обратного перехода и восстановления карточки.
+- [ ] «назад» закрывает слой — `pushLayer()` — Частичные проверки [автопилота](parity/autopilot.md). Нужен общий прогон слоёв и вложенности.
+- [ ] точки под лентой карточек — `railDots()` — [`TradersRows.kt`](../app/src/main/java/com/kontur/market/TradersRows.kt). Chromium подтвердил смену точки, Android-жест и клавиатура ждут прогона.
+- [ ] карточка трейдера при наведении/нажатии — `traderHover()` — [`TraderHover.kt`](../app/src/main/java/com/kontur/market/TraderHover.kt). Нужны мышь, внешний фокус и удержание на устройстве.
 
 **Живые элементы разметки**
 
-- [ ] «показать ещё» — `data-clamp`
-- [ ] подсказка при наведении — `data-tip`
+- [x] «показать ещё» — `data-clamp` — [`EventPage.kt`](../app/src/main/java/com/kontur/market/EventPage.kt) и [`SiteMotionParityTest.kt`](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt).
+- [ ] подсказка при наведении — `data-tip` — [`ui/NbTooltip.kt`](../app/src/main/java/com/kontur/market/ui/NbTooltip.kt), геометрия подтверждена. Нужен прогон подключённой мыши.
 
 **Элементы ввода**
 
-- [ ] раскрывающийся блок (details)
-- [ ] переключатели
+- [ ] раскрывающийся блок (details) — Проверены отдельные раскрывающиеся блоки страниц. Нужно проверить стек Back для каждого вложенного блока.
+- [ ] переключатели — Нужна проверка фокуса и состояния всех переключателей в раскрывающихся блоках.
 
 ## `static/js/nav/shared.js`
 

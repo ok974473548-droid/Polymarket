@@ -1,0 +1,44 @@
+{
+  "device": "AOSP Android 9 API 28",
+  "viewport_dp": [
+    412,
+    839
+  ],
+  "fixture": "localhost-only, GET requests",
+  "actions": [
+    {
+      "keys": "?",
+      "observed": "Горячие клавиши"
+    },
+    {
+      "keys": "/",
+      "observed": "Рынок, трейдер, адрес, ссылка или «киты купили да трамп за сутки»"
+    },
+    {
+      "keys": "/ with search field focused",
+      "request": "GET /api/search?q=%2F"
+    },
+    {
+      "keys": "g a",
+      "observed": "Автопилот · Включён · 8 игроков",
+      "requests": [
+        "GET /api/autopilot",
+        "GET /api/autopilot/summary"
+      ]
+    }
+  ],
+  "tour_in_phone_viewport": false,
+  "autopilot_tour_window": {
+    "width_dp": 824,
+    "height_dp": 501,
+    "window": "Pop-Up Window",
+    "frame_px": [
+      24,
+      465,
+      664,
+      803
+    ],
+    "surface_ready": true,
+    "verified": "initial display"
+  }
+}

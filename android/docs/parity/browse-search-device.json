@@ -1,0 +1,451 @@
+{
+  "runtime": "Android AOSP API 28, 824×1678 px at 320 dpi",
+  "apk_sha256": "229d0a02ea68ed6f4cbcdbb40a88fc9ab345c23ab0d826dbe58c4c734ff8a4c4",
+  "endpoint": "Loopback-only fixture server through ADB reverse on emulator-5558",
+  "confirmed_requests": [
+    {
+      "method": "GET",
+      "path": "/api/markets",
+      "query": {
+        "order": "liquidity",
+        "tag": "crypto",
+        "offset": "0"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/watchlist"
+    },
+    {
+      "method": "GET",
+      "path": "/api/watchlist"
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/full",
+      "query": {
+        "q": "Trump",
+        "kind": "events",
+        "offset": "0",
+        "record": "1"
+      }
+    }
+  ],
+  "unconfirmed_actions": [
+    "browse",
+    "search",
+    "palette",
+    "tags",
+    "watch",
+    "dock"
+  ],
+  "interruption": "Application Not Responding: com.android.systemui. UIAutomator and ActivityManager stopped responding reliably.",
+  "retries": [
+    {
+      "step": "streamed installation",
+      "result": "timed out; non-streamed installation subsequently succeeded"
+    },
+    {
+      "step": "window manager settings before repeat",
+      "result": "timed out after 85 seconds on the same verified base APK"
+    }
+  ],
+  "warm_emulator": {
+    "runtime": "Android AOSP API 28, 824×1678 px at 320 dpi",
+    "apk_sha256": "229d0a02ea68ed6f4cbcdbb40a88fc9ab345c23ab0d826dbe58c4c734ff8a4c4",
+    "scenarios": {
+      "browse": {
+        "passed": true,
+        "catalogOrder": "liquidity",
+        "category": "crypto",
+        "screenerQuery": "рынки"
+      },
+      "search": {
+        "passed": true,
+        "submit": {
+          "name": "Trump",
+          "query": "Trump",
+          "kind": "events",
+          "params": {},
+          "notify": true,
+          "pinned": true
+        },
+        "reopen": {
+          "q": "крипто",
+          "kind": "events",
+          "price_max": "0.2",
+          "sort": "hot",
+          "offset": "0"
+        }
+      },
+      "palette": {
+        "passed": true,
+        "entered": "trump",
+        "groupMore": {
+          "q": "trump",
+          "kind": "traders",
+          "offset": "0",
+          "record": "1"
+        }
+      },
+      "tags": {
+        "passed": true,
+        "typed": "pol",
+        "destination": "/tags/politics"
+      },
+      "watch": {
+        "passed": false,
+        "reason": "Expected /api/watchlist was not observed"
+      },
+      "dock": {
+        "passed": true,
+        "compactLabel": "Рынки",
+        "tapRevealsMenu": true
+      }
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/api/markets",
+        "query": {
+          "order": "liquidity",
+          "tag": "crypto",
+          "offset": "0"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/markets",
+        "query": {
+          "order": "liquidity",
+          "tag": "crypto",
+          "offset": "0"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/search/full",
+        "query": {
+          "q": "рынки",
+          "offset": "0",
+          "record": "1"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/search/full",
+        "query": {
+          "q": "Trump",
+          "kind": "events",
+          "offset": "0",
+          "record": "1"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/api/search/saved",
+        "body": {
+          "name": "Trump",
+          "query": "Trump",
+          "kind": "events",
+          "params": {},
+          "notify": true,
+          "pinned": true
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/search/saved"
+      },
+      {
+        "method": "GET",
+        "path": "/api/search/full",
+        "query": {
+          "q": "крипто",
+          "kind": "events",
+          "price_max": "0.2",
+          "sort": "hot",
+          "offset": "0"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/markets",
+        "query": {
+          "order": "oi",
+          "tag": "",
+          "offset": "0"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/search/home"
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/markets",
+        "query": {
+          "order": "oi",
+          "tag": "",
+          "offset": "0"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/search",
+        "query": {
+          "q": "t"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/search",
+        "query": {
+          "q": "tr"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/search",
+        "query": {
+          "q": "tru"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/search",
+        "query": {
+          "q": "trum"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/search",
+        "query": {
+          "q": "trump"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/search/full",
+        "query": {
+          "q": "trump",
+          "kind": "traders",
+          "offset": "0",
+          "record": "1"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/markets",
+        "query": {
+          "order": "oi",
+          "tag": "",
+          "offset": "0"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/tags",
+        "query": {
+          "q": ""
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/tags",
+        "query": {
+          "q": "pol"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/markets",
+        "query": {
+          "order": "oi",
+          "tag": "politics",
+          "offset": "0"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "POST",
+        "path": "/api/watchlist",
+        "body": {
+          "kind": "tag",
+          "key": "politics",
+          "label": "Политика",
+          "image": "",
+          "on": false
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/markets",
+        "query": {
+          "order": "oi",
+          "tag": "",
+          "offset": "0"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/markets",
+        "query": {
+          "order": "oi",
+          "tag": "",
+          "offset": "0"
+        }
+      }
+    ]
+  },
+  "watch_undo_fast": {
+    "runtime": "Android AOSP API 28, 824×1678 px at 320 dpi",
+    "apk_sha256": "229d0a02ea68ed6f4cbcdbb40a88fc9ab345c23ab0d826dbe58c4c734ff8a4c4",
+    "scenarios": {
+      "watch": {
+        "passed": true,
+        "remove": {
+          "kind": "tag",
+          "key": "politics",
+          "label": "Политика",
+          "image": "",
+          "on": false
+        },
+        "restore": {
+          "kind": "tag",
+          "key": "politics",
+          "label": "Политика",
+          "image": "",
+          "on": true
+        },
+        "firstUndoTapMs": 900,
+        "points": {
+          "star": [
+            760,
+            564
+          ],
+          "undo": [
+            565,
+            1470
+          ]
+        }
+      }
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "POST",
+        "path": "/api/watchlist",
+        "body": {
+          "kind": "tag",
+          "key": "politics",
+          "label": "Политика",
+          "image": "",
+          "on": false
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "POST",
+        "path": "/api/watchlist",
+        "body": {
+          "kind": "tag",
+          "key": "politics",
+          "label": "Политика",
+          "image": "",
+          "on": true
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      },
+      {
+        "method": "GET",
+        "path": "/api/watchlist"
+      }
+    ]
+  },
+  "verified_scenarios": [
+    "browse",
+    "search",
+    "palette",
+    "tags",
+    "watch",
+    "dock"
+  ]
+}

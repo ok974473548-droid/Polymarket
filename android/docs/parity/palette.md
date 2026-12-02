@@ -14,3 +14,13 @@
 Класс `SearchParityTest` прошёл 6 из 6 проверок, включая модель палитры.
 
 Мобильный сценарий Chromium с локальными ответами подтвердил локальную команду, повтор ошибочного запроса, переход «ещё 65», адрес без автоматического перехода, закрытие системной историей, удаление строки touch-свайпом и очистку истории. [Сценарий](../../../research/ui_audit/browse-search-parity.cjs) · [Результат](browse-search-dom.json)
+
+## Источники данных
+
+| Блок | Поля |
+| --- | --- |
+| Начальный список | `GET /api/search/home`, поля `recent`, `opened`, `saved`, `trending`, `top_traders`. Результаты в `opened` хранят составной ключ `kind:key`. |
+| Быстрый поиск | `GET /api/search?q=…`, поля `go`, `parsed.kind/chips`, `notes`, `groups.*.rows/total/relaxed`, `trades`. В каждой строке используется `kind/key/title/image/url/data`. |
+| История | В `POST /api/search/recent/forget` передаётся `kind=query` и текст или `kind=open` и составной ключ. `POST /api/search/recent/clear` очищает запросы целиком. При переходе в `/api/search/visit` записываются `kind/key/title/subtitle/image/url`. |
+
+На AOSP API 28 Android открыл палитру с историей, отправил `GET /api/search?q=trump`, после касания «ещё 65» открыл `GET /api/search/full?q=trump&kind=traders&offset=0&record=1` и показал трейдера Alpha. [Сценарий](../../../research/ui_audit/browse-search-device.py) · [Журнал](browse-search-device.json)
