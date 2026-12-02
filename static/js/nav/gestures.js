@@ -1,6 +1,6 @@
 // Swipe on a row (M2), the sheet with three heights (N6), long press with a preview (M4), pull to refresh (M5).
 // 1.41 (wave 4, П21): a part of ui-nav.js, which re-exports everything; import from there.
-import { announce, icon, pageScope, render, sheetSwipe, toast } from "../core.js";
+import { announce, icon, pageScope, pushLayer, render, sheetSwipe, toast } from "../core.js";
 import { tbEsc } from "./bars.js";
 import { coarse, haptic, noSwipe, phone } from "./shared.js";
 
@@ -195,15 +195,18 @@ function lpMenu(el) {
   document.body.append(box);
   const outside = (e) => { if (!box.contains(e.target)) close(); };
   const onKey = (e) => { if (e.key === "Escape") close(); };
+  let doneLayer = null;
   const close = () => {
+    if (!box.isConnected) return;
+    doneLayer?.();
     document.removeEventListener("pointerdown", outside, true);
     document.removeEventListener("keydown", onKey);
-    removeEventListener("popstate", close);
     if (pop && box.matches(":popover-open")) box.hidePopover();
     box.remove();
     el.classList.remove("lp-lift");
   };
   sheetSwipe(box, close, { phoneOnly: false });   // 1.43: the card leaves when pulled down, like every other sheet
+  doneLayer = pushLayer(close, box);   // 1.45: the phone's back closes the card (it listened to popstate itself before)
   box.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-lp]");
     if (!b) return;
@@ -223,7 +226,6 @@ function lpMenu(el) {
   setTimeout(() => {
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("keydown", onKey);
-    addEventListener("popstate", close);
   }, 0);
   el.classList.add("lp-lift");
   box.querySelector("[data-lp]")?.focus({ preventScroll: true });

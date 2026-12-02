@@ -1,6 +1,6 @@
 // A card flows into its page (R2), «показать ещё N строк» (R4), dots under a rail (S5), a trader's card on hover (O6).
 // 1.41 (wave 4, П21): a part of ui-nav.js, which re-exports everything; import from there.
-import { icon } from "../core.js";
+import { icon, pushLayer } from "../core.js";
 import { tbEsc } from "./bars.js";
 import { reduce } from "./shared.js";
 
@@ -132,11 +132,26 @@ export function flipCards() {
     if (!card) return;
     e.preventDefault();
     const back = !card.classList.contains("flipped");
+    turn(card, back);
+    // 1.45: a turned card is a layer — the phone's back turns it face up again
+    if (back) card._layerDone = pushLayer(() => { card._layerDone = null; turn(card, false); }, card);
+    else { card._layerDone?.(); card._layerDone = null; }
+    if (back && !card._flipped) { card._flipped = true; card._onFlip?.(card, card.querySelector(".flip-back")); card.dispatchEvent(new CustomEvent("flip-open", { bubbles: true, detail: { back: card.querySelector(".flip-back") } })); }
+    (back ? card.querySelector(".flip-back") : card.querySelector(".flip-face"))?.querySelector("[data-flip]")?.focus({ preventScroll: true });
+  });
+  // 1.45: a <details> the person opened is a layer too (one opened by the page itself is not)
+  let touched = 0;
+  for (const k of ["pointerdown", "keydown"]) document.addEventListener(k, () => { touched = Date.now(); }, true);
+  document.addEventListener("toggle", (e) => {
+    const d = e.target;
+    if (!(d instanceof HTMLDetailsElement)) return;
+    if (d.open && Date.now() - touched < 1000 && !d._layerDone) d._layerDone = pushLayer(() => { d._layerDone = null; d.open = false; }, d);
+    else if (!d.open) { d._layerDone?.(); d._layerDone = null; }
+  }, true);
+}
+function turn(card, back) {
     card.classList.toggle("flipped", back);
     const face = card.querySelector(".flip-face"), rear = card.querySelector(".flip-back");
     face?.toggleAttribute("inert", back); rear?.toggleAttribute("inert", !back);
     face?.setAttribute("aria-hidden", String(back)); rear?.setAttribute("aria-hidden", String(!back));
-    if (back && !card._flipped) { card._flipped = true; card._onFlip?.(card, rear); card.dispatchEvent(new CustomEvent("flip-open", { bubbles: true, detail: { back: rear } })); }
-    (back ? rear : face)?.querySelector("[data-flip]")?.focus({ preventScroll: true });
-  });
 }

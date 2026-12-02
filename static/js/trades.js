@@ -1,6 +1,6 @@
 // Trades and bets in plain money: one row says who spent or received how much, the details open under the row.
 // Used by the copy-trading and autopilot activity tabs and the autopilot bets tab. On a phone the rows become cards.
-import { api, avatar, cents, dateTime, esc, icon, secs, shares as fmtShares, short, signedUsd, thumb, usd, yesNo } from "./core.js";
+import { api, avatar, cents, dateTime, esc, icon, pushLayer, secs, shares as fmtShares, short, signedUsd, thumb, usd, yesNo } from "./core.js";
 
 const WHEN = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const HM = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
@@ -76,7 +76,11 @@ export function bindRows(box, onOpen) {
   box.addEventListener("click", (e) => {
     const row = e.target.closest("tr.tx-row");
     if (!row || (e.target.closest("a, button, input, select") && !e.target.closest(".tx-toggle"))) return;
-    toggle(row, row.classList.contains("open") ? false : true);
+    const open = !row.classList.contains("open");
+    toggle(row, open);
+    // 1.45: an opened row is a layer — the phone's back folds it
+    if (open) row._layerDone = pushLayer(() => { row._layerDone = null; toggle(row, false); }, row);
+    else { row._layerDone?.(); row._layerDone = null; }
   });
   box.querySelectorAll("tr.tx-row").forEach((row) => opened.has(row.dataset.key) && toggle(row, true));
 }

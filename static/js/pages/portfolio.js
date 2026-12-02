@@ -1,7 +1,7 @@
 // Virtual account: value, day change, available cash, profit, Deposit/Withdraw, equity chart,
 // Positions (search, sort, sell) / Open orders (cancel) / History.
 import { holdUpConfirm, swipeRows, toolbar } from "../ui-nav.js";
-import { $, api, cents, confirmBox, spark, dateTime, delta, emptyBox, errorBox, esc, go, guardSubmit, icon, loadSession, modal, route, signedUsd,
+import { $, api, cents, confirmBox, pushLayer, spark, dateTime, delta, emptyBox, errorBox, esc, go, guardSubmit, icon, loadSession, modal, route, signedUsd,
   state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope, replaceQuery } from "../core.js";
 import { lineChart } from "../chart.js";
 import { aggregateVirtualAccounts } from "../finance.js";
@@ -155,6 +155,7 @@ function riskLight(p, total) {
 const track = (avg, now) => avg == null || now == null ? "" : `<span class="tp-track ${now >= avg ? "up" : "down"}" data-tip="Вход ${cents(avg)} → сейчас ${cents(now)}"><i style="width:${(Math.min(1, now) * 100).toFixed(1)}%"></i><em style="left:${(Math.min(1, avg) * 100).toFixed(1)}%"></em></span>`;
 // 1.37 (UI Lab 7, R3): open drawers survive background refreshes (the table is redrawn with them)
 const openDrawers = new Set();
+const drawerLayers = new Map();   // 1.45: drawer → closing its step of the history
 const drawerRow = (p, accountId) => `<tr class="pos-drawer" data-key="${esc(p.token)}:d"><td colspan="6"><div class="pd-in">
     <div class="pd-chart" data-key="pd-${esc(p.token)}" data-token="${esc(p.token)}" data-avg="${p.avg ?? ""}"><small class="muted">Цена за неделю</small></div>
     <div class="pd-acts"><button class="btn btn-sm" data-sell="${p.token}" data-cond="${p.condition}" data-acc="${accountId}" data-max="${p.shares}" data-title="${esc(p.title)}" data-outcome="${esc(yesNo(p.outcome))}">Продать</button>
@@ -291,7 +292,12 @@ async function positionsTab(host, aid, total = 0) {
       const t = ev.target.closest("[data-drawer]");
       if (!t) return;
       const k = t.dataset.drawer;
-      if (openDrawers.has(k)) openDrawers.delete(k); else openDrawers.add(k);
+      if (openDrawers.has(k)) { openDrawers.delete(k); drawerLayers.get(k)?.(); drawerLayers.delete(k); }
+      else {
+        openDrawers.add(k);
+        // 1.45: the phone's back folds the drawer
+        drawerLayers.set(k, pushLayer(() => { openDrawers.delete(k); drawerLayers.delete(k); draw(); }));
+      }
       draw();
     };
     // 1.36 (UI Lab 6, M2): on a phone an open position is sold by swiping its row to the left

@@ -5,6 +5,7 @@ import { $, agoHtml, api, avatar, CATEGORY_NAMES, compact, compactFull, errorBox
   sheetSwipe, starBtn, TAG_NAMES, withQuery, pageScope, replaceQuery } from "../core.js";
 import { patchHTML } from "../dom-update.js";
 import { railDots, swipeRows } from "../ui-nav.js";
+import { closeDropdown } from "../layout.js";
 
 // A view is a ready ordering of the same rating.
 export const VIEWS = [
@@ -151,14 +152,13 @@ export async function tradersPage(main) {
   };
   filtersPanel($("#fpanel"), data);
   // 1.44 (Ш4): on a phone the filters are a sheet from the bottom over a shade; pulled down, it closes
-  sheetSwipe($("#fpanel"), () => { const dd = main.querySelector(".filters-dd"); dd?.classList.remove("open"); dd?.querySelector(":scope > button")?.setAttribute("aria-expanded", "false"); });
+  sheetSwipe($("#fpanel"), () => { const dd = main.querySelector(".filters-dd"); if (dd) closeDropdown(dd); });
   // 1.37 (UI Lab 7, R5): the chip opens the filters with its field in focus; ✕ removes it
   main.querySelector(".tr-fchips")?.addEventListener("click", (ev) => {
     const c = ev.target.closest(".tr-fchip");
     if (!c || ev.target.closest("a")) return;
     const dd = main.querySelector(".filters-dd");
-    dd?.classList.add("open");
-    dd?.querySelector("button")?.setAttribute("aria-expanded", "true");
+    if (dd && !dd.classList.contains("open")) dd.querySelector(":scope > button")?.click();   // opens it as a layer (1.45)
     const k = c.dataset.edit, field = main.querySelector(`#fpanel [name="${CSS.escape(k)}"]`) || (k.startsWith("win") ? main.querySelector("#dw-lo") : null);
     field?.focus({ preventScroll: false });
   });
@@ -283,7 +283,7 @@ function filtersPanel(box, data) {
     const lo = Math.min(+$("#dw-lo").value, +$("#dw-hi").value), hi = Math.max(+$("#dw-lo").value, +$("#dw-hi").value);
     ch.win_min = lo > 0 ? lo : null;
     ch.win_max = hi < 100 ? hi : null;
-    box.parentElement.classList.remove("open");
+    closeDropdown(box.parentElement);
     go(withQuery(ch));
   };
   const dw = () => {

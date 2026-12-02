@@ -603,11 +603,21 @@ async function exercise(name, browserType, viewport, mobile) {
       await page.evaluate(() => document.querySelector("#cut-probe").remove());
     }
 
+    // 1.45: the phone's back closes the open dialog first; the page and its address stay
+    {
+      const before = page.url();
+      await page.locator("#main [data-deposit]").first().click();
+      await page.locator("dialog[open]").waitFor();
+      await page.goBack({ waitUntil: "commit" });
+      await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+      assert.equal(page.url(), before, "back closed the dialog but also left the page");
+    }
+
     assert.deepEqual(unknown, [], "all fixture endpoints must be declared");
     assert.deepEqual(errors, [], "browser errors");
     await context.tracing.stop();
-    results.push({ browser: name, viewport, checks: 25, status: "passed" });
-    console.log(`${name}: 25 UI regression scenarios passed`);
+    results.push({ browser: name, viewport, checks: 26, status: "passed" });
+    console.log(`${name}: 26 UI regression scenarios passed`);
   } catch (error) {
     diagnostics.failure = await scrollSnapshot().catch((snapshotError) => ({ error: snapshotError.message }));
     await mkdir(path.join(root, "test-results"), { recursive: true });

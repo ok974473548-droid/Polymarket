@@ -300,7 +300,33 @@ addEventListener("pagehide", () => history.replaceState({ ...history.state, nebu
 export function onRoute(fn) {
   listeners.push(fn);
 }
+// ------------------------------------------------------------ 1.45: the phone's «back» closes what is open first
+// Every layer the person opens (a dialog, a sheet, a menu, a turned card, an opened row) adds one step to the history
+// with the same address. The system back — the edge swipe or the Back button — closes the top layer and the page stays.
+// A layer closed by the page itself (✕, a swipe, Escape) takes its step back out, so no empty «back» is left behind.
+const layers = [];
+let layerSeq = 0, skipPops = 0, pendingGo = null;
+export function pushLayer(close, el = null) {
+  if (!globalThis.history) return () => {};   // no history (a test outside the browser): nothing to step back through
+  const entry = { id: ++layerSeq, close, alive: true, el };
+  layers.push(entry);
+  history.pushState({ ...history.state, nebulaLayer: entry.id }, "");
+  return () => {
+    if (!entry.alive) return;
+    entry.alive = false;
+    const i = layers.indexOf(entry);
+    if (i >= 0) layers.splice(i, 1);
+    if (history.state?.nebulaLayer === entry.id) { skipPops++; history.back(); }
+  };
+}
+const dropLayers = () => { for (const l of layers.splice(0)) l.alive = false; };
+
 export function go(url, { replace = false, keepScroll } = {}) {
+  // a layer that just closed is still taking its step out of the history: go once that is done
+  if (skipPops > 0) { pendingGo = [url, { replace, keepScroll }]; return; }
+  // a new page from inside a layer takes the layer's step: «back» then returns to the page under it
+  if (history.state?.nebulaLayer) replace = true;
+  dropLayers();
   const target = new URL(url, location.href);
   const samePage = target.pathname === location.pathname;
   const keep = keepScroll ?? samePage;
@@ -342,6 +368,16 @@ document.addEventListener("click", (ev) => {
   go(url.pathname + url.search, { keepScroll: a.hasAttribute("data-keep-scroll") || url.pathname === location.pathname });
 });
 addEventListener("popstate", (event) => {
+  if (skipPops > 0) {
+    skipPops--;
+    if (!skipPops && pendingGo) { const [u, o] = pendingGo; pendingGo = null; go(u, o); }
+    return;
+  }
+  // a layer whose element left the page (redrawn by fresh data) has nothing to close: skip it
+  let top = layers.pop(), stale = false;
+  while (top && top.el && !top.el.isConnected) { top.alive = false; stale = true; top = layers.pop(); }
+  if (top) { top.alive = false; top.close(); return; }   // the address did not change: only the layer closes
+  if (stale) { history.back(); return; }   // nothing visible was left to close: this «back» goes on to the page before
   historyKey = event.state?.nebulaKey || entryId();
   const point = scrollHistory.get(historyKey, event.state?.nebulaScroll || { x: 0, y: 0 });
   render({ keepScroll: true, scroll: point, reason: "history" });
@@ -552,6 +588,7 @@ export function modal(title, html, { wide = false, onClose, tall = false } = {})
   fitDialogViewport(d);
   sheetDrag(d, $(".modal-head", d), () => d.close());
   sheetSwipe(d, () => d.close());
+  d.addEventListener("close", pushLayer(() => d.close()), { once: true });   // 1.45: the phone's back closes it
   // 1.44 (Ш3): a long dialog opens on a phone at half the screen with the page still in sight; the grab opens it fully
   if (tall && window.matchMedia?.("(max-width: 760px)").matches) d.dataset.detent = "half";
   d.showModal();

@@ -4,7 +4,7 @@ import { patchHTML } from "./dom-update.js";
 import { haptic, hapticsOn, holdConfirm, privacyOn, setHaptics, setPrivacy, swipeRows } from "./ui-nav.js";
 import { installApp, togglePush } from "./pwa.js";
 import { failText, passkeysDialog, passkeysSupported, signInWithPasskey } from "./passkey.js";
-import { $, $$, ago, announce, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
+import { $, $$, ago, announce, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, thumb, toast, unwrap, usd, pushLayer } from "./core.js";
 
 export function brand() {
   return `<a href="/" class="brand" aria-label="Nebula — на главную"><span class="brand-mark">${icon("logo", 20)}</span><span class="brand-text"><small>Prediction studio</small><b>Nebula</b></span></a>`;
@@ -157,8 +157,10 @@ export async function hotStrip() {
 }
 
 // ------------------------------------------------------------ dropdowns
-function closeDropdown(dropdown, restoreFocus = false) {
+export function closeDropdown(dropdown, restoreFocus = false) {
   dropdown.classList.remove("open");
+  dropdown._layerDone?.();   // 1.45
+  dropdown._layerDone = null;
   const trigger = dropdown.querySelector(":scope > button");
   trigger?.setAttribute("aria-expanded", "false");
   if (restoreFocus) trigger?.focus({ preventScroll: true });
@@ -174,6 +176,9 @@ document.addEventListener("click", async (e) => {
     const d = btn.parentElement;
     const on = d.classList.toggle("open");
     btn.setAttribute("aria-expanded", on);
+    // 1.45: an open menu is a layer — the phone's back closes it
+    if (on) d._layerDone = pushLayer(() => closeDropdown(d), d);
+    else { d._layerDone?.(); d._layerDone = null; }
     if (on && d.classList.contains("bell")) loadBell(d.querySelector(".bell-menu"));
     if (on && d.classList.contains("acct")) {
       loadAccCard(d.querySelector("#acc-card"));

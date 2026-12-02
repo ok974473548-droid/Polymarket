@@ -1,7 +1,7 @@
 // Event card, modelled on polymarketanalytics.com/event/<slug>: header with tags and watchlist, Chart / Largest
 // holders / Trades tabs, period selector with a custom range, outcome rows with buy buttons, short rules,
 // Live News sidebar and the order ticket (Buy/Sell, Market/Limit, Yes/No, $ amount, To win).
-import { $, $$, ago, announce, api, modal, avatar, cents, compact, date, delta, errorBox, esc, go, hint, icon, loadSession, pct, route, short,
+import { $, $$, ago, announce, api, pushLayer, modal, avatar, cents, compact, date, delta, errorBox, esc, go, hint, icon, loadSession, pct, route, short,
   sheetSwipe, signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
 import { PALETTE } from "../chart.js";
 import { cryptoRound, liveFeed, stopLive } from "../livechart.js";
@@ -336,7 +336,10 @@ function openTicketSheet(root) {
   box.classList.add("sheet-open");
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-label", "Ставка");
+  let doneLayer = null;
   const close = () => {
+    if (!box.classList.contains("sheet-open")) return;
+    doneLayer?.();
     box.classList.remove("sheet-open");
     box.removeAttribute("role");
     box.removeAttribute("aria-label");
@@ -356,6 +359,7 @@ function openTicketSheet(root) {
   // 1.43: pulled down from anywhere on the form (scrolled to its top) the ticket closes too; the grab strip keeps resizing
   sheetSwipe(box, () => box.dispatchEvent(new CustomEvent("sheet-close")), { skip: (e) => !box.classList.contains("sheet-open") || e.touches[0].clientY - box.getBoundingClientRect().top < 46 });
   box.addEventListener("sheet-close", close, { once: true });
+  doneLayer = pushLayer(close);   // 1.45: the phone's back closes the ticket, the page stays
   box.focus?.({ preventScroll: true });
 }
 

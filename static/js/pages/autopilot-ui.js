@@ -1,7 +1,7 @@
 // Autopilot 2 (1.29.0): the pieces of the redesigned section. The bridge sits above every tab and answers
 // "how much, what now, is it safe"; the overview draws the capital curve with the autopilot's decisions on it,
 // the last day in four lines, the funnel of signals and each player's share of the result.
-import { api, avatar, cents, dateTime, esc, icon, nameOf, num, sheetSwipe, signedUsd, thumb, usd, withQuery, yesNo } from "../core.js";
+import { api, avatar, cents, dateTime, esc, icon, nameOf, num, pushLayer, sheetSwipe, signedUsd, thumb, usd, withQuery, yesNo } from "../core.js";
 
 const playerName = (p) => nameOf(p.name, p.wallet);
 const DAY = 86400;
@@ -384,7 +384,11 @@ export function betSheet(b, from, now) {
   const start = from?.getBoundingClientRect();
   requestAnimationFrame(() => box.classList.add("on"));
   flip(start, inner);
+  let doneLayer = null;
   const close = () => {
+    if (!box.isConnected || box.classList.contains("closing")) return;
+    box.classList.add("closing");
+    doneLayer?.();
     removeEventListener("keydown", onKey);
     box.classList.remove("on");
     const anim = from?.isConnected ? flip(from.getBoundingClientRect(), inner, true) : null;
@@ -394,7 +398,8 @@ export function betSheet(b, from, now) {
   const onKey = (e) => { if (e.key === "Escape") close(); };
   addEventListener("keydown", onKey);
   // 1.43: pulled down, the sheet leaves at once (it has already slid away; no folding back into the card)
-  sheetSwipe(inner, () => { removeEventListener("keydown", onKey); box.remove(); from?.focus?.({ preventScroll: true }); });
+  sheetSwipe(inner, () => { doneLayer?.(); removeEventListener("keydown", onKey); box.remove(); from?.focus?.({ preventScroll: true }); });
+  doneLayer = pushLayer(close);   // 1.45: the phone's back folds the bet back into its ticket
   box.addEventListener("click", (e) => { if (e.target === box || e.target.closest(".apf-x") || e.target.closest("a")) close(); });
   box.querySelector(".apf-x").focus({ preventScroll: true });
   // the price of the week, drawn at its real size
