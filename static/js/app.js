@@ -258,6 +258,25 @@ startNav();
 startPwa();
 startRum();
 footer();
-loadSession({ watch: location.pathname === "/watchlist" })
-  .catch(() => toast("Сервер недоступен", "bad"))
-  .finally(draw);
+// 1.42: the frame and a placeholder appear at once; the page waits for the session, so nobody signed in is ever shown
+// «Войдите». A failed session check is an error with a retry (the shared countdown), not a signed-out person.
+header();
+mobileBar();
+{
+  const main = $("#main");
+  main.setAttribute("aria-busy", "true");
+  main.innerHTML = '<div class="sk-block tall" aria-label="Загрузка страницы"></div>';
+}
+function boot() {
+  loadSession({ watch: location.pathname === "/watchlist" }).then(draw, (e) => {
+    if (state.sessionKnown) return draw();
+    const main = $("#main");
+    main.removeAttribute("aria-busy");
+    main.innerHTML = errorBox(e?.status ? e : new Error("Сервер недоступен — проверьте связь"));
+    main.querySelector("[data-retry]")?.setAttribute("data-boot", "");   // the shared countdown presses it by itself
+  });
+}
+document.addEventListener("click", (event) => {
+  if (!state.sessionKnown && event.target.closest("[data-boot]")) { event.stopImmediatePropagation(); boot(); }
+}, true);
+boot();

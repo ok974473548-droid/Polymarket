@@ -65,9 +65,28 @@ export function hideTip() {
   hideTimer = setTimeout(() => { if (tip) tip.hidden = true; }, 160);
 }
 const TIPPED = "[title], [data-tip]";
+// 1.42: text cut by an ellipsis or a line clamp shows itself in full in the same tip (names of traders, markets,
+// tags…): one rule here instead of a title on every truncated label. Only when it is really cut right now.
+function cutText(start) {
+  for (let el = start, i = 0; el && el.nodeType === 1 && i < 3; el = el.parentElement, i++) {
+    if (el.closest(TIPPED) || el.matches("input, textarea, select, svg, svg *")) return null;
+    const text = el.innerText?.trim();
+    if (!text || text.length > 400) continue;
+    const cs = getComputedStyle(el);
+    const wide = (cs.textOverflow === "ellipsis" || (cs.overflowX === "hidden" && cs.whiteSpace === "nowrap")) && el.scrollWidth > el.clientWidth + 1;
+    const tall = cs.webkitLineClamp !== "none" && cs.webkitLineClamp && el.scrollHeight > el.clientHeight + 1;
+    if (wide || tall) return el;
+  }
+  return null;
+}
+function tipCut(target) {
+  const el = cutText(target);
+  if (el) el.setAttribute("data-tip", el.innerText.trim().replace(/\s+/g, " "));
+}
 function startTips() {
   document.addEventListener("pointerover", (e) => {
     if (e.pointerType === "touch") return;
+    tipCut(e.target);
     const el = e.target.closest?.(TIPPED);
     if (!el || el === tipFor || el.closest("iframe, .nb-tip")) return;
     takeTitle(el);
@@ -79,6 +98,10 @@ function startTips() {
     if (el && !el.contains(e.relatedTarget)) hideTip();
   });
   document.addEventListener("focusin", (e) => {
+    if (e.target.matches?.("a, button") && !e.target.closest(TIPPED)) {
+      const cut = [...e.target.querySelectorAll("b, span, small, strong")].find((x) => cutText(x) === x);
+      if (cut) { tipCut(cut); if (e.target.matches(":focus-visible")) showTip(cut); return; }
+    }
     const el = e.target.closest?.(TIPPED);
     if (el && e.target.matches(":focus-visible")) showTip(el);
   });

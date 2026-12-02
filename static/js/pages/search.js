@@ -201,7 +201,7 @@ function traderRow(it) {
     <span class="s-col num"><small>${d.copy_wr != null && (d.copy_n || 0) >= 15 ? "Винрейт копии" : "Винрейт"}</small>${wr != null ? pct(wr / 100) : "—"}</span>
     <span class="s-col num"><small>Капитал</small>${d.networth != null ? compact(d.networth) : "—"}</span>
     <span class="s-col"><small>Стиль</small>${d.behaviour ? esc(BEHAVIOUR[d.behaviour] || d.behaviour) : "—"}</span>
-    <span class="s-acts">${badges(it)}<a class="btn btn-sm" href="/copy-trading/new?leader=${it.key}">${icon("copy", 13)}<span>Копировать</span></a>
+    <span class="s-acts">${badges(it)}<a class="btn btn-sm" href="/copy-trading/new?leader=${it.key}" aria-label="Копировать ${esc(it.title || "")}">${icon("copy", 13)}<span>Копировать</span></a>
       <button class="btn btn-sm" data-bench="${it.key}" data-name="${esc(it.title)}" title="На скамейку автопилота">${icon("pilot", 13)}</button>${starBtn("trader", it.key, it.title, it.image)}</span></div>`;
 }
 function plainRow(it) {

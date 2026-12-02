@@ -178,7 +178,10 @@ export async function marketsList(host, order, tag = "", { registerRefresh = tru
       if (!grid.children.length) grid.innerHTML = '<p class="muted pad">Активных рынков в этой категории нет.</p>';
     } catch (e) {
       if (!scope.active()) return;
-      grid.insertAdjacentHTML("afterend", errorBox(e, false));
+      // 1.42: one message under the list (not one more per failed «Загрузить ещё»), with its own retry
+      grid.parentElement.querySelector(":scope > .error-box")?.remove();
+      grid.insertAdjacentHTML("afterend", errorBox(e, "data-page-retry"));
+      grid.nextElementSibling.querySelector("[data-page-retry]").onclick = (ev) => { ev.currentTarget.closest(".error-box").remove(); page(); };
     }
     loading = false;
     more.disabled = false;

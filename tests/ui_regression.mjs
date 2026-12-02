@@ -577,11 +577,37 @@ async function exercise(name, browserType, viewport, mobile) {
     await page.locator("dialog[open] .modal-head [data-close]").click();
     moneyDelay = 0;
 
+    // 1.42: a loading placeholder is replaced, never turned into content (that was a layout shift on every first page)
+    assert.equal(await page.evaluate(async () => {
+      const { patchHTML } = await import("/static/js/dom-update.js");
+      const host = document.createElement("div");
+      host.innerHTML = '<div class="sk-block tall"></div>';
+      const placeholder = host.firstElementChild;
+      patchHTML(host, '<div class="card">Готово</div>');
+      return host.firstElementChild !== placeholder && host.firstElementChild.className === "card";
+    }), true, "patchHTML reused the loading placeholder as content");
+    // 1.42: the footer starts below the first screen, so a page that grows while loading does not push it down
+    assert.ok(await page.evaluate(() => document.querySelector("#foot").getBoundingClientRect().top + scrollY >= innerHeight - 1), "the footer is on the first screen");
+    // 1.42: text cut by an ellipsis shows itself in full in the shared tip (a mouse; a phone opens the item instead)
+    if (!mobile) {
+      await page.evaluate(() => {
+        const b = document.createElement("b");
+        b.id = "cut-probe";
+        b.style.cssText = "display:block;width:60px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;position:fixed;top:200px;left:200px;z-index:9";
+        b.textContent = "Очень длинное имя трейдера, которое не помещается";
+        document.body.append(b);
+      });
+      await page.locator("#cut-probe").hover();
+      await page.waitForFunction(() => document.querySelector("#nb-tip:not([hidden])")?.textContent === "Очень длинное имя трейдера, которое не помещается");
+      await page.mouse.move(5, 5);
+      await page.evaluate(() => document.querySelector("#cut-probe").remove());
+    }
+
     assert.deepEqual(unknown, [], "all fixture endpoints must be declared");
     assert.deepEqual(errors, [], "browser errors");
     await context.tracing.stop();
-    results.push({ browser: name, viewport, checks: 22, status: "passed" });
-    console.log(`${name}: 22 UI regression scenarios passed`);
+    results.push({ browser: name, viewport, checks: 25, status: "passed" });
+    console.log(`${name}: 25 UI regression scenarios passed`);
   } catch (error) {
     diagnostics.failure = await scrollSnapshot().catch((snapshotError) => ({ error: snapshotError.message }));
     await mkdir(path.join(root, "test-results"), { recursive: true });

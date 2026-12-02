@@ -199,11 +199,13 @@ export function tour(key, steps) {
     target.classList.add("coach-on");
     // the page is scrolled only after «Дальше», never on its own when the tour appears
     if (asked) target.scrollIntoView({ block: "center", behavior: reduce() ? "instant" : "smooth" });
+    box.style.visibility = "hidden";   // 1.42: shown only once placed next to its target, it does not jump there
     box.innerHTML = `<b>Шаг ${i + 1} из ${steps.length}</b><p>${text}</p><div><button type="button" class="btn btn-sm" data-skip>Пропустить</button><button type="button" class="btn btn-primary btn-sm" data-next>${i + 1 < steps.length ? "Дальше" : "Понятно"}</button></div>`;
     setTimeout(() => {
       const r = target.getBoundingClientRect();
       box.style.top = Math.min(innerHeight - box.offsetHeight - 12, r.bottom + 12) + "px";
       box.style.left = Math.max(12, Math.min(innerWidth - box.offsetWidth - 12, r.left)) + "px";
+      box.style.visibility = "";
     }, reduce() ? 0 : 350);
   };
   box.onclick = (e) => { if (e.target.closest("[data-skip]")) finish(); else if (e.target.closest("[data-next]")) { asked = true; if (++i < steps.length) show(); else finish(); } };

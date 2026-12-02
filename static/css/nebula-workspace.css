@@ -145,3 +145,7 @@
   .pl-grid { grid-template-columns:1fr; }
 }
 @media(prefers-reduced-motion:reduce){.nb-account-links a,.mcard,.pl-card{transition:none!important}}
+/* 1.42: the loading line keeps the height of the summary that replaces it, so the account below does not jump down */
+.nb-panel-loading { min-height: 181px; box-sizing: border-box; }
+@media (max-width: 1100px) { .nb-panel-loading { min-height: 255px; } }
+@media (max-width: 640px) { .nb-panel-loading { min-height: 375px; } }

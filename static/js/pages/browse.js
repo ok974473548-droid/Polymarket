@@ -1,6 +1,6 @@
 // Markets, tags (+ one tag), watchlist and search pages.
 import { $, api, avatar, CATEGORY_NAMES, compact, emptyBox, errorBox, esc, go, icon, num, route, short, starBtn, state, thumb,
-  unwrap, withQuery, pageScope, replaceQuery } from "../core.js";
+  unwrap, withQuery, pageScope, replaceQuery, loadSession } from "../core.js";
 import { marketCard } from "../cards.js";
 import { marketsList } from "./home.js";
 import { needLogin } from "../layout.js";
@@ -112,6 +112,12 @@ export async function watchlistPage(main) {
   const scope = pageScope(main);
   const $ = (selector) => main.querySelector(selector);
   if (!state.user) return needLogin(main, "Избранное", "Войдите, чтобы отмечать трейдеров, рынки и теги звёздочкой и видеть их здесь.");
+  if (state.watchFailed) {
+    // 1.42: the list itself did not load — say so (with a retry) instead of «Здесь пока пусто»
+    await loadSession({ watch: true }).catch(() => {});
+    if (!scope.active()) return;
+    if (state.watchFailed) return void (main.innerHTML = `<div class="page-head"><h1>${icon("star", 20)} Избранное</h1></div>${errorBox(state.watchFailed)}`);
+  }
   const q = route().q;
   const tab = ["traders", "markets", "tags"].includes(q.get("tab")) ? q.get("tab") : "traders";
   const kind = { traders: "trader", markets: "event", tags: "tag" }[tab];

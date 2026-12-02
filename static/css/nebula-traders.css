@@ -210,3 +210,7 @@
 .tp-stats dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 900px) { .tp-stats { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .tr-table td[data-label="Победы"] small { display: none; } }
+/* 1.42: the placeholders have the shape and height of the passports and two cards that replace them (no jump of the table) */
+.tr-pass.tr-skel { min-height: 396px; box-sizing: border-box; }
+.tr-pulse-card.tr-skel { min-height: 178px; box-sizing: border-box; }
+@media (max-width: 640px) { .tr-pass.tr-skel { min-height: 390px; } .tr-pulse-card.tr-skel { min-height: 198px; } }

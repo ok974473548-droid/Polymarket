@@ -231,6 +231,7 @@ export const unwrap = (r) => (r && "data" in r && "fetched" in r ? r.data : r);
 // ------------------------------------------------------------ app state
 export const state = {
   user: null,
+  sessionKnown: false,   // 1.42: until /api/session answers, nobody is shown as signed out
   account: null,
   setup: false,
   unread: 0,
@@ -245,6 +246,7 @@ async function loadWatchlist(epoch) {
     const rows = await api("/api/watchlist", undefined, { background: true });
     if (epoch !== sessionEpoch) return;
     state.watch = new Map(rows.map((r) => [r.kind + ":" + r.key, r]));
+    state.watchFailed = null;
     for (const button of $$("[data-star]")) {
       const on = state.watch.has(button.dataset.star + ":" + button.dataset.key);
       button.classList.toggle("on", on);
@@ -253,7 +255,10 @@ async function loadWatchlist(epoch) {
       const label = button.querySelector("span");
       if (label) label.textContent = on ? "В избранном" : "Избранное";
     }
-  } catch { /* A temporary failure must not erase an already loaded list. */ }
+  } catch (e) {
+    // A temporary failure must not erase an already loaded list; 1.42: but the page must not call a list it never got empty
+    if (epoch === sessionEpoch) state.watchFailed = e;
+  }
 }
 export async function loadSession({ watch = true } = {}) {
   const epoch = sessionEpoch;
@@ -266,6 +271,7 @@ export async function loadSession({ watch = true } = {}) {
   const s = await sessionPending;
   if (epoch !== sessionEpoch) return s;
   const changed = state.user?.id !== s.user?.id;
+  state.sessionKnown = true;
   state.user = s.user;
   state.setup = s.setup;
   state.account = s.account || null;
@@ -274,7 +280,7 @@ export async function loadSession({ watch = true } = {}) {
   if (state.user) {
     if (watch) await loadWatchlist(epoch);
     else if (changed) void loadWatchlist(epoch);
-  } else if (!state.user) state.watch = new Map();
+  } else if (!state.user) { state.watch = new Map(); state.watchFailed = null; }
   if (changed && epoch === sessionEpoch) document.dispatchEvent(new CustomEvent("nebula:session", { detail: { user: state.user?.id ?? null } }));
   return s;
 }
@@ -509,8 +515,12 @@ export function confirmBox(title, text, okText = "Подтвердить", dange
 export function loading(rows = 3) {
   return `<div class="skeleton">${'<div class="sk-line"></div>'.repeat(rows)}</div>`;
 }
+// retry: true — the page is drawn again (a whole-page error; the shared countdown presses it by itself);
+// a string — an attribute for the block's own retry button (1.42: a part of a page retries only itself); false — none.
 export function errorBox(e, retry = true) {
-  return `<div class="error-box">${icon("alert", 18)}<div><b>Не удалось загрузить данные</b><p>${esc(e?.message || e)}</p></div>${retry ? '<button class="btn btn-sm" data-retry>Повторить</button>' : ""}</div>`;
+  const button = retry === true ? '<button class="btn btn-sm" data-retry>Повторить</button>'
+    : retry ? `<button type="button" class="btn btn-sm" ${esc(retry)}>Повторить</button>` : "";
+  return `<div class="error-box" role="alert">${icon("alert", 18)}<div><b>Не удалось загрузить данные</b><p>${esc(e?.message || e)}</p></div>${button}</div>`;
 }
 // 1.27: an empty state with its own small nebula drawing, one line and, where it helps, an action.
 const EMPTY_ART = `<svg class="empty-art" viewBox="0 0 116 84" aria-hidden="true"><defs><radialGradient id="emptyCore"><stop offset="0" stop-color="#f5d0fe"/><stop offset=".45" stop-color="#9f7aea"/><stop offset="1" stop-color="#9f7aea" stop-opacity="0"/></radialGradient></defs>

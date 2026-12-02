@@ -112,7 +112,7 @@ export async function tradersPage(main) {
   const filtersOn = ["tag", "active", ...RANGES.flatMap(([k]) => [k + "_min", k + "_max"])].filter((k) => q.get(k)).length;
   main.innerHTML = `<header class="nb-page-head tr-head"><div><div class="nb-kicker">NEBULA / ТРЕЙДЕРЫ</div><h1>Трейдеры Polymarket</h1>
       <p>Прибыль, доходность и победы трейдеров Polymarket за выбранный период.</p></div></header>
-    <section class="tr-pulse" id="tr-pulse" aria-label="Подборки">${[0, 1, 2].map(() => '<div class="tr-pulse-card"><div class="sk-line"></div><div class="sk-line"></div><div class="sk-line"></div></div>').join("")}</section>
+    <section class="tr-pulse" id="tr-pulse" aria-label="Подборки"><div class="tr-pass tr-skel"><div class="sk-line"></div><div class="sk-line"></div></div>${[0, 1].map(() => '<div class="tr-pulse-card tr-skel"><div class="sk-line"></div><div class="sk-line"></div><div class="sk-line"></div></div>').join("")}</section>
     <div class="tr-controls">
       <nav class="seg tr-period" aria-label="Период" data-scrub>${PERIODS.map(([k, l]) => `<a href="${withQuery({ period: k === "all" ? null : k, page: null })}" class="${period === k ? "cur" : ""}" data-keep-scroll>${l}</a>`).join("")}</nav>
       <nav class="seg tr-views" aria-label="Вид рейтинга">${VIEWS.map(([k, l, ic, tip]) => `<a href="${withQuery({ sort: k === "pnl" ? null : k, dir: null, page: null, tab: null })}" class="${sort === k ? "cur" : ""}" title="${esc(tip)}" data-keep-scroll>${icon(ic, 14)} ${l}</a>`).join("")}</nav>

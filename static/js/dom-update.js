@@ -6,7 +6,11 @@ const keyOf = (node) => node.nodeType === 1
 // Decorations added by the interface itself (the sliding highlight of a switch) are not page data: keep them.
 const own = (node) => node?.nodeType === 1 && node.hasAttribute("data-ui-own");
 const skip = (node) => { while (own(node)) node = node.nextSibling; return node; };
-const compatible = (a, b) => a && a.nodeType === b.nodeType && a.nodeName === b.nodeName && keyOf(a) === keyOf(b);
+// 1.42: a loading placeholder is never turned into content — it is replaced, so the browser sees new content, not a
+// placeholder that moved and changed size (it counted as a layout shift on every first page).
+const placeholder = (node) => node.nodeType === 1 && /(^|\s)sk-/.test(node.getAttribute("class") || "");
+const compatible = (a, b) => a && a.nodeType === b.nodeType && a.nodeName === b.nodeName && keyOf(a) === keyOf(b)
+  && placeholder(a) === placeholder(b);
 
 export function patchHTML(host, html, { preserve = [] } = {}) {
   if (!host) return;

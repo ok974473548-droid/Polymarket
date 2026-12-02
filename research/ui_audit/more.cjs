@@ -1,0 +1,10 @@
+const { chromium } = require("playwright");
+(async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+ const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+ let fail = true; await p.route(/\/api\/markets\?/, (r) => fail ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"Сбой"}' }) : r.continue());
+ await p.goto("http://127.0.0.1:8799/markets"); await p.waitForTimeout(3000);
+ const n = () => p.evaluate(() => [document.querySelectorAll("#main .error-box").length, document.querySelectorAll("#main [data-page-retry]").length, document.querySelectorAll("#main .mc, #main .market-card, #main [data-key]").length]);
+ console.log("failed:", await n());
+ await p.locator("[data-page-retry]").click(); await p.waitForTimeout(1500); console.log("failed again:", await n());
+ fail = false; await p.locator("[data-page-retry]").click(); await p.waitForTimeout(3000); console.log("recovered:", await n());
+ console.log(errs); await b.close(); })();

@@ -428,7 +428,7 @@ async function newsBox(box, e) {
     const items = d.items || [];
     // 1.30: a week of news as dots on one line (hover a dot), then the list as a timeline
     const now = Date.now() / 1000, week = items.filter((n) => n.at && now - n.at < 7 * 86400);
-    const strip = week.length > 1 ? `<div class="news-strip" aria-label="Новости за неделю">${week.map((n) => `<a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer" style="left:${(100 - ((now - n.at) / (7 * 86400)) * 100).toFixed(1)}%" data-tip="${esc(n.title)} · ${ago(n.at)}"></a>`).join("")}<span>7 дней назад</span><span>сейчас</span></div>` : "";
+    const strip = week.length > 1 ? `<div class="news-strip" aria-label="Новости за неделю">${week.map((n) => `<a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(n.title)}, ${ago(n.at)}" style="left:${(100 - ((now - n.at) / (7 * 86400)) * 100).toFixed(1)}%" data-tip="${esc(n.title)} · ${ago(n.at)}"></a>`).join("")}<span>7 дней назад</span><span>сейчас</span></div>` : "";
     $(".news-list", box).classList.add("news-tl");
     $(".news-list", box).innerHTML = items.length ? strip + items.slice(0, 12).map((n) => `<a class="news-item" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">
       <small class="nt-when">${n.at ? ago(n.at) : ""}</small><b>${esc(n.title)}</b><small>${esc(n.source)} · ${n.provider === "bing" ? "Bing" : "Google"}</small></a>`).join("")

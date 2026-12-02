@@ -47,7 +47,7 @@ export function header() {
       </div>
     </nav>
     <div class="top-actions">
-      <a href="/watchlist" class="watch-link ${cur === "/watchlist" ? "cur" : ""}" ${cur === "/watchlist" ? 'aria-current="page"' : ""}>${icon("star", 15)}<span>Избранное</span></a>
+      <a href="/watchlist" aria-label="Избранное" class="watch-link ${cur === "/watchlist" ? "cur" : ""}" ${cur === "/watchlist" ? 'aria-current="page"' : ""}>${icon("star", 15)}<span>Избранное</span></a>
       <button class="search-box" data-palette aria-label="Умный поиск" aria-keyshortcuts="Control+K Meta+K /">
         ${icon("search", 15)}<span>Поиск рынков, трейдеров…</span>
       </button>
@@ -73,7 +73,7 @@ export function header() {
             <button class="danger" data-logout>${icon("logout", 15)} Выйти</button>
           </div>
         </div>`
-      : `<button class="btn btn-primary btn-sm" data-login>Войти</button>`}
+      : state.sessionKnown ? `<button class="btn btn-primary btn-sm" data-login>Войти</button>` : '<span class="sk-line acc-wait" aria-hidden="true"></span>'}
     </div>
   </div>`, { preserve: ["#acc-card", "#top-notifications"] });
 }

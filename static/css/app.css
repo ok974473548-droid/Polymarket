@@ -73,6 +73,7 @@
   --hover: rgba(255, 255, 255, .07); --border: rgba(235, 224, 255, .095); --border-strong: rgba(235, 224, 255, .18);
   --text: #faf7ff; --text2: #d6cfe1; --muted: #9b91aa;
   --green: #5ee7a0; --green-bg: rgba(94, 231, 160, .13); --red: #ff7186; --red-bg: rgba(255, 113, 134, .13);
+  --on-accent: #1a1024;   /* 1.42: text on the brand and red badges: white there was 2.6–3.3:1 */
   --primary: #9f7aea; --primary-h: #b69af4; --link: #d4c2ff; --gold: #f5c96a; --gold-bg: rgba(245, 201, 106, .13);
   --brand: #9f7aea; --brand-2: #ec4899; --brand-3: #67e8f9; --brand-grad: linear-gradient(125deg, #9f7aea 0%, #ec4899 54%, #67e8f9 118%);
   --brand-soft: rgba(159, 122, 234, .16); --brand-line: rgba(196, 165, 255, .36);
@@ -111,10 +112,11 @@ img { display: block; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: rgba(163, 148, 184, .22); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(157, 114, 232, .45); }
-.skip { position: absolute; left: -999px; top: 8px; z-index: 100; background: var(--primary); color: #fff; padding: 8px 12px; border-radius: 6px; }
+.skip { position: absolute; left: -999px; top: 8px; z-index: 100; background: var(--primary); color: var(--on-accent); font-weight: 700; padding: 8px 12px; border-radius: 6px; }
 .skip:focus { left: 8px; }
 .wrap { width: 100%; max-width: 1880px; margin: 0 auto; padding: 0 clamp(16px, 2.4vw, 44px); }
-.main { min-width: 0; flex: 1; padding-top: 24px; padding-bottom: 48px; outline: none; }
+.main { min-width: 0; flex: 1; padding-top: 24px; padding-bottom: 48px; outline: none; min-height: 100vh; min-height: 100svh; }
+/* 1.42: the page area is at least a screen tall, so the footer starts below the fold and is not pushed down while the page builds (CLS 0.1–0.7 on a desktop) */
 .ic { flex: none; vertical-align: -3px; }
 .muted { color: var(--muted); }
 .small { font-size: 12.5px; }
@@ -323,7 +325,7 @@ kbd { font: 600 10.5px ui-monospace, monospace; padding: 2px 5px; border-radius:
 .menu-head small { color: var(--muted); }
 .acct-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); padding: 4px; border-radius: 8px; }
 .acct-btn:hover { background: var(--hover); }
-.bell-btn .dot { position: absolute; top: 2px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.bell-btn .dot { position: absolute; top: 2px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--red); color: var(--on-accent); font-size: 10px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
 .bell-menu { width: 340px; max-height: 70vh; overflow: auto; }
 .note { flex-direction: column; align-items: flex-start !important; gap: 2px !important; }
 .note b { color: var(--text); font-size: 13px; }
@@ -703,7 +705,7 @@ kbd { font: 600 10.5px ui-monospace, monospace; padding: 2px 5px; border-radius:
 .steps li { display: flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; padding-right: 18px; }
 .steps li span { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-strong); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
 .steps li.cur { color: var(--text); }
-.steps li.cur span { background: var(--primary); border-color: var(--primary); color: #fff; }
+.steps li.cur span { background: var(--primary); border-color: var(--primary); color: var(--on-accent); }
 .steps li.done span { background: var(--green-bg); color: var(--green); border-color: transparent; }
 .wz-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 20vw, 400px); gap: 20px; align-items: start; }
 .wz-body { display: flex; flex-direction: column; gap: 14px; }
@@ -809,7 +811,7 @@ kbd { font: 600 10.5px ui-monospace, monospace; padding: 2px 5px; border-radius:
 .hs-item b { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------------------------------------------------------- autopilot */
-.hot-badge.new { background: var(--primary); color: #fff; }
+.hot-badge.new { background: var(--primary); color: var(--on-accent); }
 .badge-gold { background: var(--gold-bg); color: var(--gold); gap: 4px; }
 .btn-lg { height: 46px; padding: 0 22px; font-size: 15px; }
 .link-btn { border: 0; background: none; color: var(--link); padding: 0; font-size: inherit; }
@@ -1673,3 +1675,14 @@ input:focus, select:focus, textarea:focus {
   .search-mini { min-width: 0; }
   .search-mini input { min-width: 0; }
 }
+
+/* 1.42: small controls keep their look but get a hit area of at least 24–40 px (a star, an info mark, the dots under a
+   rail, text buttons). The invisible ::before extends the box; neighbours are far enough apart not to overlap. */
+.star-btn:not(.btn), .info, .rd-dots button, .link-btn, .pl-more > summary, .crumb-sib > summary { position: relative; }
+.star-btn:not(.btn)::before, .info::before, .rd-dots button::before, .link-btn::before, .pl-more > summary::before,
+.crumb-sib > summary::before { content: ""; position: absolute; inset: -6px; }
+.info::before { inset: -10px; }
+.rd-dots button::before { inset: -12px -3px; }
+@media (pointer: coarse) { .star-btn:not(.btn)::before, .link-btn::before, .pl-more > summary::before { inset: -10px; } }
+/* 1.42: the place of the account button while the session is being checked (neither «Войти» nor a stranger's card) */
+.acc-wait { display: inline-block; width: 72px; height: 32px; border-radius: 999px; margin: 0; }
