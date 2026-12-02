@@ -158,9 +158,13 @@ class PasskeyTest(unittest.TestCase):
         self.assertEqual(passkeys.asset_links({"KONTUR_ANDROID_CERTS": "aa:bb, cc:dd"})[0]["target"]["sha256_cert_fingerprints"], ["AA:BB", "CC:DD"])
 
     def test_android_app_origin_is_accepted_only_for_our_certificate(self):
-        """1.45.2: inside the Android app the origin is the app's certificate hash, not the site."""
-        app = "android:apk-key-hash:" + passkeys.b64u(bytes.fromhex(passkeys.ANDROID_CERTS.replace(":", "")))
-        self.assertIn(app, passkeys.app_origins({}))
+        """1.45.2: inside the Android app the origin is the app's certificate hash, not the site.
+        1.48.2: two certificates — the release key of the native app 2.5 and the debug key of test builds."""
+        certs = [c.strip() for c in passkeys.ANDROID_CERTS.split(",")]
+        self.assertEqual(len(certs), 2)
+        apps = ["android:apk-key-hash:" + passkeys.b64u(bytes.fromhex(c.replace(":", ""))) for c in certs]
+        self.assertEqual(set(apps), passkeys.app_origins({}))
+        app = apps[0]
         opts = passkeys.register_options(self.db, self.user, HEADERS)
         self.assertEqual(len(passkeys.register(self.db, self.user, self.dev.create(opts, origin=app), HEADERS)["keys"]), 1)
         token = passkeys.login(self.db, self.dev.get(passkeys.login_options(self.db, HEADERS), origin=app), HEADERS)

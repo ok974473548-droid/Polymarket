@@ -234,7 +234,9 @@ def login(db, body, headers):
 # certificate here. The fingerprint is public (it is printed by `keytool -list`); KONTUR_ANDROID_CERTS replaces the default
 # with a comma-separated list, e.g. when the app is signed with a release key.
 ANDROID_PACKAGE = "com.kontur.market"
-ANDROID_CERTS = "6E:75:0E:D1:DD:B9:AA:E7:26:A7:85:71:F3:95:09:94:D4:30:DC:63:C1:73:3C:65:FC:B2:24:1A:CA:99:1D:EF"
+# 2.5 (1.48.2): the release key of the native app first, the debug key of the test builds second
+ANDROID_CERTS = ("26:70:B7:47:8B:FA:C8:11:7C:48:40:EE:59:DD:51:4B:57:40:74:A8:CB:C8:47:64:DB:DE:B8:5E:21:1A:11:3E,"
+                 "6E:75:0E:D1:DD:B9:AA:E7:26:A7:85:71:F3:95:09:94:D4:30:DC:63:C1:73:3C:65:FC:B2:24:1A:CA:99:1D:EF")
 
 
 def asset_links(env=None):

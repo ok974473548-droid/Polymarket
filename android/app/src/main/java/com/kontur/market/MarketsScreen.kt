@@ -49,7 +49,7 @@ internal fun yesPrice(c: JSONObject): Double = c.optJSONArray("outcomes")?.optJS
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MarketsScreen(api: Api, onSignedOut: () -> Unit, openEvent: (String) -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, openSearch: () -> Unit = {}) {
+fun MarketsScreen(api: Api, onSignedOut: () -> Unit, openEvent: (String) -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, openSearch: () -> Unit = {}, tag: String? = null, title: String = "Рынки") {
     var order by rememberSaveable { mutableStateOf("oi") }
     val rows = remember(order) { mutableStateListOf<JSONObject>() }
     var error by remember(order) { mutableStateOf<String?>(null) }
@@ -62,7 +62,7 @@ fun MarketsScreen(api: Api, onSignedOut: () -> Unit, openEvent: (String) -> Unit
         if (busy || (end && !reset)) return
         busy = true
         try {
-            val res = api.obj("/api/markets?order=$order&offset=${if (reset) 0 else rows.size}")
+            val res = api.obj("/api/markets?order=$order&offset=${if (reset) 0 else rows.size}" + (tag?.let { "&tag=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: ""))
             val got = res.optJSONArray("data").list()
             if (reset) rows.clear()
             val have = rows.map { it.optString("id") }.toSet()
@@ -81,7 +81,7 @@ fun MarketsScreen(api: Api, onSignedOut: () -> Unit, openEvent: (String) -> Unit
     val nearEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= list.layoutInfo.totalItemsCount - 4 } }
     LaunchedEffect(nearEnd, rows.size) { if (nearEnd && rows.isNotEmpty()) more(reset = false) }
 
-    MarketsBody(rows, order, { order = it }, error, busy, { nonce++ }, list, openEvent, buy, openSearch)
+    MarketsBody(rows, order, { order = it }, error, busy, { nonce++ }, list, openEvent, buy, openSearch, title, showSearch = tag == null)
 }
 
 /** The catalog drawn from data — also used by the screenshot tests. */
@@ -90,12 +90,12 @@ fun MarketsScreen(api: Api, onSignedOut: () -> Unit, openEvent: (String) -> Unit
 internal fun MarketsBody(
     rows: List<JSONObject>, order: String, setOrder: (String) -> Unit, error: String?, busy: Boolean, refresh: () -> Unit,
     list: androidx.compose.foundation.lazy.LazyListState, openEvent: (String) -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit,
-    openSearch: () -> Unit = {},
+    openSearch: () -> Unit = {}, title: String = "Рынки", showSearch: Boolean = true,
 ) {
     PullToRefreshBox(isRefreshing = busy && rows.isNotEmpty(), onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
-            item { Eyebrow("Рынки"); Gap(6) }
-            item {
+            item { Eyebrow(title); Gap(6) }
+            if (showSearch) item {
                 androidx.compose.material3.Surface(onClick = openSearch, shape = RoundedCornerShape(14.dp), color = Nb.bg2,
                     border = androidx.compose.foundation.BorderStroke(1.dp, Nb.line), modifier = Modifier.fillMaxWidth()) {
                     Text("Поиск событий, трейдеров и тегов", color = Nb.muted, fontSize = 15.sp, modifier = Modifier.padding(16.dp))

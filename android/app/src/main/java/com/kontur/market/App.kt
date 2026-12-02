@@ -142,8 +142,8 @@ private fun Main(activity: FragmentActivity, api: Api, web: WebHost, st: AppStat
     val openWeb: (String) -> Unit = { st.overlay = "web:$it" }
     val buy: (org.json.JSONObject, org.json.JSONObject, Int) -> Unit = { e, c, i -> ticket = TicketFor(e, c, i) }
     // 2.2: a trader's profile is native too
-    val native = setOf("/copy", "/search", "/watchlist", "/notify")
-    val isWeb = { key: String -> key.startsWith("web:") || !(key.startsWith("/event/") || key in native || key.startsWith("/ap/") || Regex("^/traders/0x[0-9a-fA-F]{40}").containsMatchIn(key)) }
+    val native = setOf("/copy", "/search", "/watchlist", "/notify", "/tags", "/app-settings")
+    val isWeb = { key: String -> key.startsWith("web:") || !(key.startsWith("/event/") || key.substringBefore('?') in native || key.startsWith("/tags/") || key.startsWith("/ap/") || Regex("^/traders/0x[0-9a-fA-F]{40}").containsMatchIn(key)) }
     // 2.4: a site link (a notification, the search) that has a native screen opens it: a tab or a native page
     LaunchedEffect(st.overlay) {
         val key = st.overlay ?: return@LaunchedEffect
@@ -203,11 +203,18 @@ private fun Main(activity: FragmentActivity, api: Api, web: WebHost, st: AppStat
             ) { key ->
                 if (!key.startsWith("tab:")) {
                     Column(Modifier.fillMaxSize()) {
-                        TopBar(if (isWeb(key)) "Nebula" else if (key.startsWith("/traders/")) "Трейдер" else if (key == "/copy") "Копирование" else if (key == "/search") "Поиск" else if (key == "/watchlist") "Избранное" else if (key == "/notify") "Уведомления" else if (key.startsWith("/ap/")) "Автопилот" else "Событие") { st.overlay = null }
+                        TopBar(if (isWeb(key)) "Nebula" else if (key.startsWith("/traders/")) "Трейдер" else if (key == "/copy") "Копирование" else if (key.startsWith("/tags")) "Теги" else if (key == "/app-settings") "Настройки" else if (key == "/search") "Поиск" else if (key == "/watchlist") "Избранное" else if (key == "/notify") "Уведомления" else if (key.startsWith("/ap/")) "Автопилот" else "Событие") { st.overlay = null }
                         if (isWeb(key)) WebPane(web, key.removePrefix("web:"), Modifier.weight(1f))
                         else if (key == "/ap/rules") Box(Modifier.weight(1f)) { RulesScreen(api, signedOut, openWeb) }
                         else if (key == "/ap/team") Box(Modifier.weight(1f)) { TeamScreen(api, signedOut) { w -> open("/traders/$w") } }
                         else if (key == "/ap/journal") Box(Modifier.weight(1f)) { JournalScreen(api, signedOut) { w -> open("/traders/$w") } }
+                        else if (key.substringBefore('?') == "/tags") Box(Modifier.weight(1f)) { TagsScreen(api, signedOut, open) }
+                        else if (key.startsWith("/tags/")) Box(Modifier.weight(1f)) {
+                            val slug = key.removePrefix("/tags/").substringBefore('?')
+                            val label = java.net.URLDecoder.decode(key.substringAfter("?l=", slug), "UTF-8")
+                            MarketsScreen(api, signedOut, { s -> open("/event/$s") }, buy, tag = slug, title = label)
+                        }
+                        else if (key == "/app-settings") Box(Modifier.weight(1f)) { SettingsScreen(api, signedOut, openWeb) }
                         else if (key == "/search") Box(Modifier.weight(1f)) { SearchScreen(api, signedOut, open) }
                         else if (key == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, open) }
                         else if (key == "/notify") Box(Modifier.weight(1f)) { NotificationsScreen(api, signedOut, open) }
@@ -218,7 +225,7 @@ private fun Main(activity: FragmentActivity, api: Api, web: WebHost, st: AppStat
                 } else when (Tab.valueOf(key.removePrefix("tab:"))) {
                     Tab.PORTFOLIO -> PortfolioScreen(api, signedOut, open)
                     Tab.AUTOPILOT -> AutopilotScreen(api, signedOut, open)
-                    Tab.MARKETS -> MarketsScreen(api, signedOut, { slug -> open("/event/$slug") }, buy) { open("/search") }
+                    Tab.MARKETS -> MarketsScreen(api, signedOut, { slug -> open("/event/$slug") }, buy, openSearch = { open("/search") })
                     Tab.TRADERS -> TradersScreen(api, signedOut) { w -> open("/traders/$w") }
                     Tab.MORE -> MoreScreen(activity, api, st, open)
                 }
@@ -243,8 +250,8 @@ private fun MoreScreen(activity: FragmentActivity, api: Api, st: AppState, open:
     val scope = rememberCoroutineScope()
     var lock by remember { mutableStateOf(Prefs.lockOn(ctx)) }
     val links = listOf(
-        "Уведомления" to "/notify", "Поиск" to "/search", "Избранное" to "/watchlist", "Копирование" to "/copy", "Главная сайта" to "web:/",
-        "Теги" to "/tags", "Настройки сайта" to "/settings",
+        "Уведомления" to "/notify", "Поиск" to "/search", "Избранное" to "/watchlist", "Копирование" to "/copy",
+        "Теги" to "/tags", "Настройки" to "/app-settings",
     )
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
         item { Eyebrow("Ещё"); Gap(6); Text(st.user, color = Nb.text, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
