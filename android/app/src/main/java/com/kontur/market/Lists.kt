@@ -41,47 +41,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val GROUPS = listOf("mine" to "Моё", "events" to "События", "traders" to "Трейдеры", "tags" to "Теги")
-
-/**
- * 2.4: native search — the site's smart search (/api/search: Russian words, typos, a keyboard in the wrong layout,
- * «до $» and dates in the phrase). Results by group; an event or a trader opens natively, a tag — the site's page.
- */
 @Composable
-fun SearchScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var q by rememberSaveable { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    LaunchedEffect(text) { delay(250); q = text.trim() }
-    val st = rememberLoad("search", q, everySec = 600, onSignedOut = onSignedOut) {
-        if (q.isEmpty()) JSONObject() else api.obj("/api/search?q=" + URLEncoder.encode(q, "UTF-8")).optJSONObject("groups") ?: JSONObject()
-    }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
-        item {
-            OutlinedTextField(
-                text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), placeholder = { Text("Событие, трейдер или тег — можно по-русски") },
-                singleLine = true, shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            )
-        }
-        val g = st.data
-        if (q.isEmpty()) { item { Empty("Например: «биткоин до 100 тыс», «выборы 2028», «трамп».") }; return@LazyColumn }
-        if (g == null) { item { if (st.error != null) ErrorCard(st.error!!) { st.refresh() } else Placeholder(200) }; return@LazyColumn }
-        var any = false
-        GROUPS.forEach { (key, title) ->
-            val rows = g.optJSONObject(key)?.optJSONArray("rows").list()
-            if (rows.isEmpty()) return@forEach
-            any = true
-            item(key = "h$key") { SectionTitle(title, "${rows.size}") }
-            items(rows, key = { key + it.optString("kind") + it.optString("key") }) { r -> ResultRow(r) { open(r.optString("url")) } }
-        }
-        if (!any) item { Empty("Ничего не нашли по «$q».") }
-        item { Gap(24) }
-    }
-}
-
-@Composable
-private fun ResultRow(r: JSONObject, onClick: () -> Unit) {
+internal fun ResultRow(r: JSONObject, onClick: () -> Unit) {
     val d = r.optJSONObject("data") ?: JSONObject()
     NbCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -176,7 +137,10 @@ fun WatchlistScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
 fun NotificationsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
     val st = rememberLoad("notify", everySec = 60, onSignedOut = onSignedOut) { api.obj("/api/notifications") }
     LaunchedEffect(st.data != null) { if (st.data != null) runCatching { api.post("/api/notifications/read") } }
-    val fmt = SimpleDateFormat("d MMM, HH:mm", Locale("ru"))
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    val fmt = SimpleDateFormat("HH:mm", Locale("ru"))
+    val day = SimpleDateFormat("d MMMM yyyy", Locale("ru"))
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
         item { Eyebrow("Уведомления"); Gap(6) }
         val d = st.data
@@ -194,9 +158,14 @@ fun NotificationsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Uni
         }
         val rows = d.optJSONArray("rows").list()
         if (rows.isEmpty()) item { Empty("Уведомлений нет.") }
-        items(rows, key = { "n" + it.optLong("id") }) { r ->
+        rows.groupBy { day.format(Date(it.optLong("at") * 1000)) }.forEach { (date, entries) ->
+        item { SectionTitle(date) }
+        items(entries, key = { "n" + it.optLong("id") }) { r ->
             val link = r.optString("link")
-            NbCard(onClick = if (link.isNotBlank()) ({ open(link) }) else null) {
+            SwipeRemove({ scope.launch {
+                try { api.post("/api/notifications/hide", JSONObject().put("id", r.getLong("id"))); st.refresh() }
+                catch (_: SignedOut) { onSignedOut() } catch (e: Exception) { Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show() }
+            } }) { NbCard(onClick = if (link.isNotBlank()) ({ open(link) }) else null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(Fmt.cleanNames(r.optString("title")), color = Nb.text, fontSize = 15.sp, fontWeight = if (r.optInt("read") == 0) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier.weight(1f))
@@ -205,6 +174,7 @@ fun NotificationsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Uni
                 r.optString("body").takeIf { it.isNotBlank() }?.let { Gap(4); Text(Fmt.cleanNames(it), color = Nb.text2, fontSize = 13.5.sp) }
             }
         }
+        } }
         item { Gap(24) }
     }
 }

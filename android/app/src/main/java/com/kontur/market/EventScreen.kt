@@ -21,9 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,10 +60,8 @@ import java.util.Locale
 private val WINDOWS = listOf("1h" to "1Ч", "6h" to "6Ч", "1d" to "1Д", "1w" to "1Н", "1m" to "1М", "max" to "ВСЕ")
 
 /** One line of the chart: who, colour, points (time, price). */
-internal class Line(val name: String, val color: Color, val points: List<Pair<Long, Double>>)
+internal class Line(val name: String, val color: Color, val points: List<Pair<Long, Double>>, val previous: Boolean = false)
 
-/** The chart kinds the native page draws; a crypto round and a coin price stay on the site's page (live charts). */
-fun nativeView(kind: String?) = kind == null || kind in setOf("single", "multi", "match", "none", "round")
 
 private fun color(hex: String?, i: Int): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrElse {
     listOf(Nb.brand, Nb.brand3, Nb.brand2, Nb.green)[i % 4]
@@ -74,18 +69,39 @@ private fun color(hex: String?, i: Int): Color = runCatching { Color(android.gra
 
 /**
  * 2.1: the native event page — title, the chance chart with the site's periods (1Ч…ВСЕ, touch to read a moment),
- * every outcome with «Да»/«Нет» (the native ticket), the rules. A crypto round or a coin price opens the site's page.
+ * every outcome with «Да»/«Нет» (the native ticket), the rules.
  */
 @Composable
-fun EventScreen(api: Api, slug: String, onSignedOut: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, openWeb: (String) -> Unit, open: (String) -> Unit = openWeb) {
+fun EventScreen(api: Api, slug: String, onSignedOut: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, open: (String) -> Unit) {
     var window by rememberSaveable(slug) { mutableStateOf("1w") }
     val ev = rememberLoad(slug, everySec = 30, onSignedOut = onSignedOut) { api.obj("/api/event?slug=$slug").optJSONObject("data") ?: JSONObject() }
     val e = ev.data
     val view = e?.optJSONObject("view")
-    LaunchedEffect(view?.optString("kind")) {
-        if (view != null && !nativeView(view.optString("kind"))) openWeb("/event/$slug")
+    val tokens = e?.optJSONArray("contracts").list().flatMap { c -> c.optJSONArray("outcomes").list().map { it.optString("token") } }.filter { it.isNotBlank() }.distinct().take(40)
+    val quotes = remember(slug) { androidx.compose.runtime.mutableStateMapOf<String, Double>() }
+    val coin = remember(slug) { androidx.compose.runtime.mutableStateListOf<Pair<Long, Double>>() }
+    val symbol = if (view?.optString("kind") == "asset") view.optString("symbol") else ""
+    LaunchedEffect(slug, tokens, symbol) {
+        if ((tokens.isNotEmpty() || symbol.isNotEmpty()) && view?.optString("kind") != "round") {
+            liveFeed(api, "/api/live?tokens=" + tokens.joinToString(",") + "&crypto=" + android.net.Uri.encode(symbol)).collect { msg ->
+                val data = msg.data
+                if (msg.kind == "price") data.optDouble("p").takeIf(Double::isFinite)?.let { quotes[data.optString("t")] = it }
+                if (msg.kind == "crypto") data.optDouble("v").takeIf(Double::isFinite)?.let { price ->
+                    coin.add(data.optLong("t") to price); if (coin.size > 600) coin.removeAt(0)
+                }
+            }
+        }
     }
-    val lines = rememberLoad(slug, window, view?.optJSONArray("lines")?.length(), everySec = 60, onSignedOut = onSignedOut) {
+    val live = remember(e, quotes.toMap()) { e?.let { event ->
+        if (quotes.isEmpty()) return@let event
+        val copy = JSONObject(event.toString())
+        copy.optJSONArray("contracts").list().forEach { c -> c.optJSONArray("outcomes").list().forEach { o ->
+            quotes[o.optString("token")]?.let { o.put("price", it) }
+        } }
+        copy
+    } }
+    var compare by rememberSaveable(slug, window) { mutableStateOf(false) }
+    val lines = rememberLoad(slug, window, compare, view?.optJSONArray("lines")?.length(), everySec = 60, onSignedOut = onSignedOut) {
         val ls = view?.optJSONArray("lines").list().take(4)
         coroutineScope {
             ls.mapIndexed { i, l ->
@@ -93,16 +109,26 @@ fun EventScreen(api: Api, slug: String, onSignedOut: () -> Unit, buy: (JSONObjec
                     val pts = runCatching { api.obj("/api/prices?token=${l.optString("token")}&window=$window").optJSONArray("data") }.getOrNull()
                     Line(l.optString("name"), color(l.optString("color"), i), points(pts))
                 }
-            }.awaitAll()
+            }.awaitAll().let { current ->
+                val span = mapOf("1h" to 3600L, "6h" to 21600L, "1d" to 86400L, "1w" to 604800L, "1m" to 2592000L)[window]
+                val token = ls.firstOrNull()?.optString("token")
+                if (!compare || span == null || token.isNullOrBlank()) current else {
+                    val now = System.currentTimeMillis() / 1000
+                    val previous = api.obj("/api/prices?token=$token&start=" + (now - 2 * span) + "&end=" + (now - span))
+                    current + Line("Прошлый период", Nb.muted, points(previous.optJSONArray("data")).map { (t, price) -> t + span to price }, true)
+                }
+            }
         }
     }
     // 2.4: a crypto round has its own native page (live price against the target)
-    if (view?.optString("kind") == "round" && e != null) return RoundScreen(api, e, onSignedOut, buy, open)
+    if (e != null && view?.optString("kind") == "round") return RoundScreen(api, e, onSignedOut, buy, open)
     val watch = rememberWatch(api, "event", slug)
-    EventBody(e, ev.error, { ev.refresh() }, lines.data, window, { window = it }, buy, openWeb, watch)
+    EventBody(live, ev.error, ev::refresh, lines.data, window, { window = it }, buy, watch, coin.toList(), compare, { compare = !compare }) {
+        if (e != null) EventDetails(api, e, onSignedOut, open)
+    }
 }
 
-private fun points(a: JSONArray?): List<Pair<Long, Double>> =
+internal fun points(a: JSONArray?): List<Pair<Long, Double>> =
     (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONArray(it) }.filter { it.length() >= 2 }.map { it.optLong(0) to it.optDouble(1) }
 
 /** The event page drawn from data — also used by the screenshot tests. */
@@ -110,7 +136,7 @@ private fun points(a: JSONArray?): List<Pair<Long, Double>> =
 @Composable
 internal fun EventBody(
     e: JSONObject?, error: String?, refresh: () -> Unit, lines: List<Line>?, window: String, setWindow: (String) -> Unit,
-    buy: (JSONObject, JSONObject, Int) -> Unit, openWeb: (String) -> Unit, watch: Watch? = null,
+    buy: (JSONObject, JSONObject, Int) -> Unit, watch: Watch? = null, coin: List<Pair<Long,Double>> = emptyList(), compare: Boolean = false, toggleCompare: () -> Unit = {}, details: @Composable () -> Unit = {},
 ) {
     var rules by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
@@ -119,11 +145,17 @@ internal fun EventBody(
             if (error == null) item { Placeholder(260) }
             return@LazyColumn
         }
+        item { EventBroadcast(e) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RemoteImage(e.optString("image"), 52.dp, 14.dp)
                 Spacer(Modifier.width(12.dp))
                 Text(e.optString("title"), color = Nb.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            }
+            if (e.optJSONObject("view")?.optString("kind") == "match") {
+                val teams = e.optJSONArray("teams").list().map { it.optString("name") }
+                Text(teams.joinToString(" · "), color = Nb.text2)
+                e.optString("score").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, style = Big) }
             }
             watch?.let { WatchButton(it) }
             Gap(4)
@@ -136,14 +168,13 @@ internal fun EventBody(
         }
         if (e.optJSONObject("view")?.optString("kind") != "none") item {
             NbCard {
-                if (lines == null) Placeholder(200) else Chart(lines)
+                if (e.optJSONObject("view")?.optString("kind") == "asset") {
+                    Figure("Цена " + e.optJSONObject("view")?.optString("symbol")?.uppercase(), coin.lastOrNull()?.second?.let(Fmt::usd) ?: "Ожидаем котировку")
+                    EquityCurve(coin)
+                } else if (lines == null) Placeholder(200) else Chart(lines)
                 Gap(10)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    WINDOWS.forEachIndexed { i, (k, l) ->
-                        SegmentedButton(window == k, { setWindow(k) }, SegmentedButtonDefaults.itemShape(i, WINDOWS.size), icon = {},
-                            colors = SegmentedButtonDefaults.colors(activeContainerColor = Nb.brandSoft, activeContentColor = Nb.text)) { Text(l, fontSize = 11.sp, maxLines = 1) }
-                    }
-                }
+                if (e.optJSONObject("view")?.optString("kind") != "asset") SiteOptions(WINDOWS, window) { choice -> setWindow(choice) }
+                if (window != "max" && e.optJSONObject("view")?.optString("kind") != "asset") TextButton(toggleCompare) { Text(if (compare) "Убрать прошлый период" else "Сравнить с прошлым периодом") }
             }
         }
         val contracts = e.optJSONArray("contracts").list().let { cs -> if (cs.size > 1) cs.sortedByDescending { if (it.optBoolean("closed")) -1.0 else yesPrice(it) } else cs }
@@ -174,7 +205,7 @@ internal fun EventBody(
             }
         }
         item {
-            TextButton({ openWeb("/event/" + e.optString("slug")) }) { Text("Стакан, держатели, сделки и новости — на странице сайта") }
+            details()
             Gap(24)
         }
     }
@@ -182,7 +213,7 @@ internal fun EventBody(
 
 /** The chance chart: lines in the outcomes' colours, the % axis at the right, a finger shows the moment and values. */
 @Composable
-private fun Chart(lines: List<Line>) {
+internal fun Chart(lines: List<Line>) {
     val shown = lines.filter { it.points.size >= 2 }
     if (shown.isEmpty()) {
         Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp)).background(Nb.bg2), contentAlignment = Alignment.Center) {

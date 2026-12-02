@@ -1,0 +1,505 @@
+{
+  "events": [
+    {
+      "label": "Категория",
+      "options": [
+        {
+          "key": "category",
+          "value": "politics",
+          "label": "Политика"
+        },
+        {
+          "key": "category",
+          "value": "sports",
+          "label": "Спорт"
+        },
+        {
+          "key": "category",
+          "value": "crypto",
+          "label": "Крипто"
+        },
+        {
+          "key": "category",
+          "value": "economy",
+          "label": "Экономика"
+        },
+        {
+          "key": "category",
+          "value": "finance",
+          "label": "Финансы"
+        },
+        {
+          "key": "category",
+          "value": "tech",
+          "label": "Технологии"
+        },
+        {
+          "key": "category",
+          "value": "culture",
+          "label": "Культура"
+        },
+        {
+          "key": "category",
+          "value": "geopolitics",
+          "label": "Геополитика"
+        },
+        {
+          "key": "category",
+          "value": "elections",
+          "label": "Выборы"
+        },
+        {
+          "key": "category",
+          "value": "esports",
+          "label": "Киберспорт"
+        },
+        {
+          "key": "category",
+          "value": "weather",
+          "label": "Погода"
+        }
+      ]
+    },
+    {
+      "label": "Окончание",
+      "options": [
+        {
+          "key": "end_days",
+          "value": "1",
+          "label": "В ближайшие сутки"
+        },
+        {
+          "key": "end_days",
+          "value": "7",
+          "label": "За неделю"
+        },
+        {
+          "key": "end_days",
+          "value": "30",
+          "label": "За месяц"
+        },
+        {
+          "key": "end_days",
+          "value": "90",
+          "label": "За 3 месяца"
+        }
+      ]
+    },
+    {
+      "label": "Цена лидера",
+      "options": [
+        {
+          "key": "price_max",
+          "value": "0.2",
+          "label": "до $0,20"
+        },
+        {
+          "key": "price_max",
+          "value": "0.5",
+          "label": "до $0,50"
+        },
+        {
+          "key": "price_min",
+          "value": "0.8",
+          "label": "от $0,80"
+        },
+        {
+          "key": "price_min",
+          "value": "0.95",
+          "label": "от $0,95"
+        }
+      ]
+    },
+    {
+      "label": "Объём",
+      "options": [
+        {
+          "key": "volume_min",
+          "value": "10000",
+          "label": "от $10 тыс."
+        },
+        {
+          "key": "volume_min",
+          "value": "100000",
+          "label": "от $100 тыс."
+        },
+        {
+          "key": "volume_min",
+          "value": "1000000",
+          "label": "от $1 млн"
+        }
+      ]
+    },
+    {
+      "label": "Новые",
+      "options": [
+        {
+          "key": "new",
+          "value": "1",
+          "label": "За последние 7 дней"
+        }
+      ]
+    },
+    {
+      "label": "Сортировка",
+      "options": [
+        {
+          "key": "sort",
+          "value": "",
+          "label": "По релевантности"
+        },
+        {
+          "key": "sort",
+          "value": "hot",
+          "label": "Горячие (24 ч)"
+        },
+        {
+          "key": "sort",
+          "value": "volume",
+          "label": "По объёму"
+        },
+        {
+          "key": "sort",
+          "value": "liquidity",
+          "label": "По ликвидности"
+        },
+        {
+          "key": "sort",
+          "value": "end",
+          "label": "Скоро закончатся"
+        },
+        {
+          "key": "sort",
+          "value": "new",
+          "label": "Новые"
+        }
+      ]
+    }
+  ],
+  "traders": [
+    {
+      "label": "Рейтинг категории",
+      "options": [
+        {
+          "key": "category",
+          "value": "politics",
+          "label": "Политика"
+        },
+        {
+          "key": "category",
+          "value": "sports",
+          "label": "Спорт"
+        },
+        {
+          "key": "category",
+          "value": "crypto",
+          "label": "Крипто"
+        },
+        {
+          "key": "category",
+          "value": "economy",
+          "label": "Экономика"
+        },
+        {
+          "key": "category",
+          "value": "finance",
+          "label": "Финансы"
+        }
+      ]
+    },
+    {
+      "label": "Винрейт",
+      "options": [
+        {
+          "key": "wr_min",
+          "value": "55",
+          "label": "от 55%"
+        },
+        {
+          "key": "wr_min",
+          "value": "65",
+          "label": "от 65%"
+        },
+        {
+          "key": "wr_min",
+          "value": "75",
+          "label": "от 75%"
+        }
+      ]
+    },
+    {
+      "label": "Прибыль",
+      "options": [
+        {
+          "key": "pnl_min",
+          "value": "10000",
+          "label": "от $10 тыс."
+        },
+        {
+          "key": "pnl_min",
+          "value": "100000",
+          "label": "от $100 тыс."
+        },
+        {
+          "key": "pnl_min",
+          "value": "1000000",
+          "label": "от $1 млн"
+        }
+      ]
+    },
+    {
+      "label": "Капитал",
+      "options": [
+        {
+          "key": "networth_min",
+          "value": "100000",
+          "label": "от $100 тыс."
+        },
+        {
+          "key": "networth_min",
+          "value": "1000000",
+          "label": "от $1 млн (киты)"
+        }
+      ]
+    },
+    {
+      "label": "Активность",
+      "options": [
+        {
+          "key": "active",
+          "value": "1",
+          "label": "Есть открытые позиции"
+        }
+      ]
+    },
+    {
+      "label": "Стиль",
+      "options": [
+        {
+          "key": "behaviour",
+          "value": "directional",
+          "label": "Направленный"
+        },
+        {
+          "key": "behaviour",
+          "value": "short_crypto",
+          "label": "Короткая крипта"
+        },
+        {
+          "key": "behaviour",
+          "value": "market_maker",
+          "label": "Маркет-мейкер"
+        },
+        {
+          "key": "behaviour",
+          "value": "sniper",
+          "label": "Снайпер"
+        },
+        {
+          "key": "behaviour",
+          "value": "hft",
+          "label": "Высокочастотный"
+        },
+        {
+          "key": "behaviour",
+          "value": "scalper",
+          "label": "Скальпер"
+        },
+        {
+          "key": "behaviour",
+          "value": "thin",
+          "label": "Мало данных"
+        }
+      ]
+    },
+    {
+      "label": "Метки",
+      "options": [
+        {
+          "key": "tag",
+          "value": "sniper",
+          "label": "Снайпер"
+        },
+        {
+          "key": "tag",
+          "value": "hot",
+          "label": "В ударе"
+        },
+        {
+          "key": "tag",
+          "value": "rookie",
+          "label": "Новичок"
+        },
+        {
+          "key": "tag",
+          "value": "top10",
+          "label": "Топ-10"
+        }
+      ]
+    },
+    {
+      "label": "Сортировка",
+      "options": [
+        {
+          "key": "sort",
+          "value": "",
+          "label": "По релевантности"
+        },
+        {
+          "key": "sort",
+          "value": "pnl",
+          "label": "По прибыли"
+        },
+        {
+          "key": "sort",
+          "value": "wr",
+          "label": "По винрейту"
+        },
+        {
+          "key": "sort",
+          "value": "networth",
+          "label": "По капиталу"
+        }
+      ]
+    }
+  ],
+  "trades": [
+    {
+      "label": "Сумма сделки",
+      "options": [
+        {
+          "key": "amount_min",
+          "value": "1000",
+          "label": "от $1 тыс."
+        },
+        {
+          "key": "amount_min",
+          "value": "10000",
+          "label": "от $10 тыс. (киты)"
+        },
+        {
+          "key": "amount_min",
+          "value": "50000",
+          "label": "от $50 тыс."
+        }
+      ]
+    },
+    {
+      "label": "Сторона",
+      "options": [
+        {
+          "key": "side",
+          "value": "BUY",
+          "label": "Покупки"
+        },
+        {
+          "key": "side",
+          "value": "SELL",
+          "label": "Продажи"
+        }
+      ]
+    },
+    {
+      "label": "Исход",
+      "options": [
+        {
+          "key": "outcome",
+          "value": "Yes",
+          "label": "Да"
+        },
+        {
+          "key": "outcome",
+          "value": "No",
+          "label": "Нет"
+        }
+      ]
+    },
+    {
+      "label": "Период",
+      "options": [
+        {
+          "key": "period_h",
+          "value": "1",
+          "label": "Час"
+        },
+        {
+          "key": "period_h",
+          "value": "24",
+          "label": "Сутки"
+        },
+        {
+          "key": "period_h",
+          "value": "168",
+          "label": "Неделя"
+        }
+      ]
+    },
+    {
+      "label": "Категория",
+      "options": [
+        {
+          "key": "category",
+          "value": "politics",
+          "label": "Политика"
+        },
+        {
+          "key": "category",
+          "value": "sports",
+          "label": "Спорт"
+        },
+        {
+          "key": "category",
+          "value": "crypto",
+          "label": "Крипто"
+        },
+        {
+          "key": "category",
+          "value": "economy",
+          "label": "Экономика"
+        },
+        {
+          "key": "category",
+          "value": "finance",
+          "label": "Финансы"
+        },
+        {
+          "key": "category",
+          "value": "tech",
+          "label": "Технологии"
+        }
+      ]
+    }
+  ],
+  "mine": [
+    {
+      "label": "Раздел",
+      "options": [
+        {
+          "key": "mine",
+          "value": "positions",
+          "label": "Позиции"
+        },
+        {
+          "key": "mine",
+          "value": "orders",
+          "label": "Заявки"
+        },
+        {
+          "key": "mine",
+          "value": "watchlist",
+          "label": "Избранное"
+        },
+        {
+          "key": "mine",
+          "value": "copies",
+          "label": "Копирование"
+        },
+        {
+          "key": "mine",
+          "value": "autopilot",
+          "label": "Автопилот"
+        }
+      ]
+    }
+  ]
+}

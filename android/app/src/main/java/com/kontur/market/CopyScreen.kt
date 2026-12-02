@@ -39,13 +39,9 @@ import org.json.JSONObject
 /** A copy profile and whom it copies. */
 internal class CopyProfile(val account: JSONObject, val trades: List<JSONObject>)
 
-/**
- * 2.2: native «Копирование» — each copy profile (its money and result) and the traders it copies: how big a copy is,
- * how many trades were copied, a pause switch and «Перестать копировать». Creating profiles and money transfers stay
- * on the site's page («Пополнить и настроить на сайте»).
- */
+/** Copy profiles and their followed traders. */
 @Composable
-fun CopyScreen(api: Api, onSignedOut: () -> Unit, openTrader: (String) -> Unit, openWeb: (String) -> Unit) {
+fun CopyScreen(api: Api, onSignedOut: () -> Unit, openTrader: (String) -> Unit, openProfile: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val st = rememberLoad("copy", everySec = 60, onSignedOut = onSignedOut) {
@@ -67,21 +63,25 @@ fun CopyScreen(api: Api, onSignedOut: () -> Unit, openTrader: (String) -> Unit, 
             dismissButton = { TextButton({ stopping = null }) { Text("Отмена") } },
         )
     }
-    CopyBody(st.data, st.error, st.busy, { st.refresh() }, openTrader, openWeb,
+    var editing by remember { mutableStateOf<JSONObject?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    if (creating) ProfileName(api, null, { creating = false }, { st.refresh() }, onSignedOut)
+    editing?.let { c -> CopySheet(api, JSONObject().put("wallet", c.getString("leader")).put("stats", JSONObject().put("name", c.optString("leader_name", c.optString("nickname")))), { editing = null; st.refresh() }, onSignedOut, c) }
+    CopyBody(st.data, st.error, st.busy, { st.refresh() }, openTrader, openProfile,
         pause = { c, on -> act("/api/copy/trade/pause", JSONObject().put("id", c.optInt("id")).put("paused", on), if (on) "Копирование на паузе" else "Копирование продолжено") },
-        stop = { stopping = it })
+        stop = { stopping = it }, create = { creating = true }, edit = { editing = it })
 }
 
 /** The copy profiles drawn from data — also used by the screenshot tests. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CopyBody(
-    data: List<CopyProfile>?, error: String?, busy: Boolean, refresh: () -> Unit, openTrader: (String) -> Unit, openWeb: (String) -> Unit,
-    pause: (JSONObject, Boolean) -> Unit, stop: (JSONObject) -> Unit,
+    data: List<CopyProfile>?, error: String?, busy: Boolean, refresh: () -> Unit, openTrader: (String) -> Unit, openProfile: (String) -> Unit,
+    pause: (JSONObject, Boolean) -> Unit, stop: (JSONObject) -> Unit, create: () -> Unit = {}, edit: (JSONObject) -> Unit = {},
 ) {
     PullToRefreshBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
-            item { Eyebrow("Копирование"); Gap(6) }
+            item { SectionTitle("Копирование"); TextButton(create) { Text("Создать профиль") } }
             if (data == null) {
                 item { if (error != null) ErrorCard(error, refresh) else Placeholder(140) }
                 return@LazyColumn
@@ -102,11 +102,11 @@ internal fun CopyBody(
                             Figure("Свободно", Fmt.usd(a.optDouble("cash", 0.0)), Modifier.weight(1f))
                             Figure("Прибыль", Fmt.signedUsd(pr), Modifier.weight(1f), Nb.sign(pr))
                         }
-                        TextButton({ openWeb("/copy-trading?profile=" + a.optInt("id")) }) { Text("Пополнить и настроить на сайте") }
+                        TextButton({ openProfile("/copy-trading?profile=" + a.optInt("id")) }) { Text("Управление профилем") }
                     }
                 }
                 if (p.trades.isEmpty()) item(key = "e" + a.optInt("id")) { Empty("Этот профиль пока никого не копирует.") }
-                items(p.trades, key = { "c" + it.optInt("id") }) { c -> CopyRow(c, { openTrader(c.optString("leader")) }, pause, stop) }
+                items(p.trades, key = { "c" + it.optInt("id") }) { c -> CopyRow(c, { openTrader(c.optString("leader")) }, pause, stop, edit) }
             }
             item { Gap(24) }
         }
@@ -114,7 +114,7 @@ internal fun CopyBody(
 }
 
 @Composable
-private fun CopyRow(c: JSONObject, open: () -> Unit, pause: (JSONObject, Boolean) -> Unit, stop: (JSONObject) -> Unit) {
+private fun CopyRow(c: JSONObject, open: () -> Unit, pause: (JSONObject, Boolean) -> Unit, stop: (JSONObject) -> Unit, edit: (JSONObject) -> Unit) {
     val paused = c.optBoolean("paused")
     NbCard(onClick = open) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -135,6 +135,7 @@ private fun CopyRow(c: JSONObject, open: () -> Unit, pause: (JSONObject, Boolean
             }
         }
         c.optString("last_error").takeIf { it.isNotBlank() }?.let { Gap(6); Text(it, color = Nb.brand2, fontSize = 12.5.sp) }
+        TextButton({ edit(c) }) { Text("Изменить условия") }
         TextButton({ stop(c) }) { Text("Перестать копировать", color = Nb.red, fontSize = 13.sp) }
     }
 }

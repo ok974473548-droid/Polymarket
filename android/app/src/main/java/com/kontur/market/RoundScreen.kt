@@ -52,8 +52,32 @@ private val coin = DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale("ru")).
 @Composable
 fun RoundScreen(api: Api, event: JSONObject, onSignedOut: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, open: (String) -> Unit) {
     val slug = event.optString("slug")
-    val round = rememberLoad("round", slug, everySec = 2, onSignedOut = onSignedOut) { api.obj("/api/crypto-round?slug=$slug") }
-    RoundBody(event, round.data, round.error, { round.refresh() }, buy, open)
+    val round = rememberLoad("round", slug, everySec = 10, onSignedOut = onSignedOut) { api.obj("/api/crypto-round?slug=" + android.net.Uri.encode(slug)) }
+    val data = round.data
+    val symbol = data?.optString("symbol").orEmpty()
+    val live = remember(slug) { androidx.compose.runtime.mutableStateMapOf<Long, Double>() }
+    LaunchedEffect(slug, symbol, data?.optBoolean("finished")) {
+        if (symbol.isNotBlank() && data?.optBoolean("finished") == false) {
+            liveFeed(api, "/api/live?crypto=" + android.net.Uri.encode(symbol) + "&round=" + android.net.Uri.encode(slug)).collect { message ->
+                if (message.kind == "crypto") {
+                    val t = message.data.optLong("t")
+                    val v = message.data.optDouble("v")
+                    if (v.isFinite() && t in data.optLong("start")..data.optLong("end")) {
+                        live[t] = v
+                        if (live.size > 3600) live.keys.minOrNull()?.let { live.remove(it) }
+                    }
+                }
+            }
+        }
+    }
+    val fresh = remember(data, live.toMap()) {
+        if (data == null || live.isEmpty() || data.optBoolean("finished")) data else {
+            val series = java.util.TreeMap<Long, Double>()
+            points(data.optJSONArray("points")).forEach { (t, v) -> series[t] = v }; series.putAll(live)
+            JSONObject(data.toString()).put("points", org.json.JSONArray().apply { series.forEach { (t, v) -> put(org.json.JSONArray().put(t).put(v)) } })
+        }
+    }
+    RoundBody(event, fresh, round.error, round::refresh, buy, open)
 }
 
 /** The round drawn from data — also used by the screenshot tests. */

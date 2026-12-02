@@ -1,5 +1,7 @@
 package com.kontur.market
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,6 +47,12 @@ fun TagsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
     val st = rememberLoad("tags", q, everySec = 600, onSignedOut = onSignedOut) {
         api.obj("/api/tags?q=" + URLEncoder.encode(q, "UTF-8")).optJSONArray("rows").list()
     }
+    val stars = rememberLoad("tag-stars", everySec = 600, onSignedOut = onSignedOut) {
+        api.arr("/api/watchlist").list().filter { it.optString("kind") == "tag" }.map { it.optString("key") }.toSet()
+    }
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    val pending = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
         item { Eyebrow("Теги"); Gap(6) }
         item {
@@ -53,11 +61,20 @@ fun TagsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
         val rows = st.data
         if (rows == null) { item { if (st.error != null) ErrorCard(st.error!!) { st.refresh() } else Placeholder(200) }; return@LazyColumn }
         if (rows.isEmpty()) item { Empty("Тегов не нашли.") }
-        items(rows.filter { it.optString("slug") != "hide-from-new" }, key = { it.optString("slug") }) { t ->
+        items(rows.take(300), key = { it.optString("slug") }) { t ->
             NbCard(onClick = { open("/tags/" + t.optString("slug") + "?l=" + URLEncoder.encode(t.optString("label"), "UTF-8")) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(t.optString("label"), color = Nb.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     Text("${t.optInt("count")}", color = Nb.muted, fontSize = 13.sp)
+                    val slug = t.getString("slug")
+                    val on = stars.data?.contains(slug) == true
+                    TextButton({
+                        pending[slug] = true
+                        scope.launch { try {
+                            api.post("/api/watchlist", JSONObject().put("kind", "tag").put("key", slug).put("label", t.getString("label")).put("on", !on))
+                            stars.data = if (on) stars.data.orEmpty() - slug else stars.data.orEmpty() + slug
+                        } catch (_: SignedOut) { onSignedOut() } catch (e: Exception) { Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show() } finally { pending.remove(slug) } }
+                    }, enabled = stars.data != null && pending[slug] != true) { Text(if (on) "★" else "☆", modifier = Modifier.semantics { contentDescription = if (on) "Убрать из избранного" else "В избранное" }) }
                 }
             }
         }
@@ -70,7 +87,7 @@ fun TagsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
  * keys of the site (adding one needs the site's own page: WebAuthn), and the app's version and server.
  */
 @Composable
-fun SettingsScreen(api: Api, onSignedOut: () -> Unit, openWeb: (String) -> Unit) {
+fun SettingsScreen(activity: android.app.Activity, api: Api, onSignedOut: () -> Unit, device: @Composable () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var current by remember { mutableStateOf("") }
@@ -101,12 +118,19 @@ fun SettingsScreen(api: Api, onSignedOut: () -> Unit, openWeb: (String) -> Unit)
                 }
             }
         }
-        SectionTitle("Вход по отпечатку на сайте")
+        SectionTitle("Отображение и отклик")
         NbCard {
-            Text("Ключи доступа (вход без пароля) добавляются и удаляются на странице настроек сайта: этого требует сам стандарт WebAuthn.",
-                color = Nb.text2, fontSize = 13.5.sp)
-            TextButton({ openWeb("/settings") }) { Text("Открыть ключи доступа") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Скрывать суммы", Modifier.weight(1f))
+                androidx.compose.material3.Switch(DisplayPrefs.hideMoney, { DisplayPrefs.hideMoney = it; DisplayPrefs.save(ctx) })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Вибрация при нажатии", Modifier.weight(1f))
+                androidx.compose.material3.Switch(DisplayPrefs.vibration, { DisplayPrefs.vibration = it; DisplayPrefs.save(ctx) })
+            }
         }
+        PasskeySettings(activity, api, onSignedOut)
+        device()
         SectionTitle("Приложение")
         NbCard {
             Text("Nebula ${BuildConfig.VERSION_NAME}", color = Nb.text, fontSize = 15.sp)

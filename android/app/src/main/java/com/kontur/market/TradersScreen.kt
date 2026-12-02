@@ -18,9 +18,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -60,11 +57,32 @@ fun TradersScreen(api: Api, onSignedOut: () -> Unit, openTrader: (String) -> Uni
     var search by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(search) { delay(400); query = search.trim() }
-    val st = rememberLoad(view, period, cat, query, everySec = 120, onSignedOut = onSignedOut) {
-        val q = if (query.isNotEmpty()) "&search=" + URLEncoder.encode(query, "UTF-8") else ""
-        api.obj("/api/traders?sort=$view&period=$period&category=$cat&size=30$q").optJSONArray("rows").list()
+    var page by rememberSaveable(view, cat, query, period) { mutableStateOf(1) }
+    var dir by rememberSaveable { mutableStateOf("desc") }
+    var filters by rememberSaveable { mutableStateOf("{}") }
+    val st = rememberLoad(view, period, cat, query, page, filters, dir, everySec = 120, onSignedOut = onSignedOut) {
+        val uri = android.net.Uri.parse("/api/traders").buildUpon().appendQueryParameter("sort", view).appendQueryParameter("dir", dir)
+            .appendQueryParameter("period", period).appendQueryParameter("category", cat).appendQueryParameter("size", "25")
+            .appendQueryParameter("search", query).appendQueryParameter("page", page.toString())
+        val params = JSONObject(filters)
+        params.keys().forEach { uri.appendQueryParameter(it, params.getString(it)) }
+        api.obj(uri.toString())
     }
-    TradersBody(st.data, st.error, st.busy, { st.refresh() }, view, { view = it }, period, { period = it }, cat, { cat = it }, search, { search = it }, openTrader)
+    TradersBody(st.data?.optJSONArray("rows")?.list(), st.error, st.busy, st::refresh, view, { view = it; dir = "desc"; page = 1 }, period, { period = it }, cat, { cat = it }, search, { search = it }, openTrader,
+        controls = {
+            val sorts = listOf("pnl" to "Прибыль", "roi" to "ROI", "pwin" to "Победы", "volume" to "Объём", "last" to "Последняя")
+            Chips(sorts.map { it.first to (it.second + if (it.first == view) if (dir == "desc") " ↓" else " ↑" else "") }, view) { next ->
+                dir = if (view == next && dir == "desc") "asc" else "desc"; view = next; page = 1
+            }
+            TraderRanges(filters, st.data?.optJSONObject("hist")?.optJSONArray("win")) { filters = it; page = 1 }
+        }, pager = {
+            if ((st.data?.optInt("total") ?: 0) > 25) Row {
+                androidx.compose.material3.TextButton({ page-- }, enabled = page > 1) { Text("Назад") }
+                Text("Страница $page")
+                androidx.compose.material3.TextButton({ page++ }, enabled = page * 25 < (st.data?.optInt("total") ?: 0)) { Text("Далее") }
+            }
+        }, first = (page - 1) * 25)
+
 }
 
 /** The rating drawn from data — also used by the screenshot tests. */
@@ -73,7 +91,7 @@ fun TradersScreen(api: Api, onSignedOut: () -> Unit, openTrader: (String) -> Uni
 internal fun TradersBody(
     rows: List<JSONObject>?, error: String?, busy: Boolean, refresh: () -> Unit,
     view: String, setView: (String) -> Unit, period: String, setPeriod: (String) -> Unit, cat: String, setCat: (String) -> Unit,
-    search: String, setSearch: (String) -> Unit, openTrader: (String) -> Unit,
+    search: String, setSearch: (String) -> Unit, openTrader: (String) -> Unit, controls: @Composable () -> Unit = {}, pager: @Composable () -> Unit = {}, first: Int = 0,
 ) {
     PullToRefreshBox(isRefreshing = busy && rows != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
@@ -86,22 +104,18 @@ internal fun TradersBody(
             }
             item { Chips(VIEWS, view, setView) }
             item {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    PERIODS_T.forEachIndexed { i, (k, l) ->
-                        SegmentedButton(period == k, { setPeriod(k) }, SegmentedButtonDefaults.itemShape(i, PERIODS_T.size), icon = {},
-                            colors = SegmentedButtonDefaults.colors(activeContainerColor = Nb.brandSoft, activeContentColor = Nb.text)) { Text(l, fontSize = 12.sp, maxLines = 1) }
-                    }
-                }
+                SiteOptions(PERIODS_T, period) { choice -> setPeriod(choice) }
             }
             item { Chips(CATEGORIES, cat, setCat) }
+            item { controls() }
             if (rows == null) {
                 item { if (error != null) ErrorCard(error, refresh) else Placeholder(80) }
                 if (error == null) items(5) { Placeholder(80) }
                 return@LazyColumn
             }
             if (rows.isEmpty()) item { Empty(if (search.isNotBlank()) "Никого не нашли по «$search»." else "Рейтинг ещё собирается — загляните через минуту.") }
-            itemsIndexed(rows, key = { _, r -> "t" + r.optString("wallet") }) { i, r -> TraderRow(r, i + 1, view) { openTrader(r.optString("wallet")) } }
-            item { Gap(24) }
+            itemsIndexed(rows, key = { _, r -> "t" + r.optString("wallet") }) { i, r -> TraderRow(r, first + i + 1, view) { openTrader(r.optString("wallet")) } }
+            item { pager(); Gap(24) }
         }
     }
 }
@@ -119,7 +133,7 @@ private fun Chips(options: List<Pair<String, String>>, value: String, set: (Stri
 }
 
 @Composable
-private fun TraderRow(r: JSONObject, place: Int, view: String, onClick: () -> Unit) {
+internal fun TraderRow(r: JSONObject, place: Int, view: String, onClick: () -> Unit) {
     val pnl = r.optDouble("pnl", 0.0)
     NbCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {

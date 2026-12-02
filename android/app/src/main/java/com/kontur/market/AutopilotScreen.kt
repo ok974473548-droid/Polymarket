@@ -21,9 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -55,11 +52,14 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun pilotResult(summary: JSONObject, period: String) = if (period == "all") summary.optDouble("profit")
+    else summary.optJSONObject("periods")?.optJSONObject(period)?.optDouble("total") ?: Double.NaN
+
 internal class Pilot(val summary: JSONObject, val state: JSONObject)
 
 private fun JSONArray?.objs(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
-private val PERIODS = listOf("1d" to "День", "7d" to "Неделя", "30d" to "Месяц", "all" to "Всё время")
+private val PERIODS = listOf("all" to "Всё", "30d" to "30 дн.", "7d" to "7 дн.", "1d" to "Сутки")
 
 /**
  * Native autopilot overview: on/off, the result by period (net of deposits, as the site counts it), the curve,
@@ -77,6 +77,7 @@ fun AutopilotScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
 
     // 1.44 on the site, 2.3 in the app: «off» can be a pause for some hours — the autopilot switches itself back on
     fun setOn(on: Boolean, hours: Int? = null) {
+        if (switching) return
         switching = true
         scope.launch {
             try {
@@ -121,10 +122,9 @@ internal fun AutopilotBody(
     data: Pilot?, error: String?, busy: Boolean, refresh: () -> Unit, open: (String) -> Unit,
     switching: Boolean = false, onToggle: (Boolean) -> Unit = {}, onMoney: () -> Unit = {},
 ) {
-    var period by rememberSaveable { mutableStateOf("7d") }
+    var period by rememberSaveable { mutableStateOf("all") }
     PullToRefreshBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
-            item { Eyebrow("Автопилот"); Gap(6) }
             val p = data
             if (p == null) {
                 item { if (error != null) ErrorCard(error, refresh) else Placeholder(170) }
@@ -138,8 +138,8 @@ internal fun AutopilotBody(
                 NbCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("На счёте автопилота", color = Nb.muted, fontSize = 13.sp)
-                            Text(Fmt.usd(s.optDouble("equity", 0.0)), style = Big, color = Nb.text)
+                            SectionTitle("Автопилот")
+                            Text(if (enabled) "Включён · игроков " + p.state.optJSONObject("players")?.optJSONArray("active").list().size else "Выключен", color = Nb.muted, fontSize = 13.sp)
                         }
                         Switch(
                             checked = enabled, enabled = !switching,
@@ -147,14 +147,8 @@ internal fun AutopilotBody(
                             colors = SwitchDefaults.colors(checkedTrackColor = Nb.brand),
                         )
                     }
-                    Text(
-                        when {
-                            enabled -> "Включён: копирует сделки игроков команды"
-                            pause > 0 -> "На паузе до ${java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("ru")).format(java.util.Date((pause * 1000).toLong()))}"
-                            else -> "Выключен: новые сделки не копируются"
-                        },
-                        color = if (enabled) Nb.green else Nb.muted, fontSize = 13.sp,
-                    )
+                    Figure("Капитал", p.state.optJSONObject("account")?.amount("total") ?: s.amount("equity"))
+                    if (!enabled && pause > 0) Text("На паузе до " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("ru")).format(java.util.Date((pause * 1000).toLong())), color = Nb.muted)
                     Gap(10)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         androidx.compose.material3.FilledTonalButton(onMoney) { Text("Деньги") }
@@ -165,38 +159,30 @@ internal fun AutopilotBody(
             }
             item {
                 val per = s.optJSONObject("periods")?.optJSONObject(period) ?: JSONObject()
-                val total = per.optDouble("total", 0.0)
+                val total = pilotResult(s, period)
                 NbCard(Modifier.animateContentSize()) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        PERIODS.forEachIndexed { i, (key, label) ->
-                            SegmentedButton(
-                                selected = period == key, onClick = { period = key },
-                                shape = SegmentedButtonDefaults.itemShape(i, PERIODS.size),
-                                colors = SegmentedButtonDefaults.colors(activeContainerColor = Nb.brandSoft, activeContentColor = Nb.text),
-                                icon = {},
-                            ) { Text(label, fontSize = 12.sp, maxLines = 1) }
-                        }
-                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text("Итог", color = Nb.muted, modifier = Modifier.weight(.23f)); SiteOptions(PERIODS, period, Modifier.weight(.77f)) { choice -> period = choice } }
                     Gap(12)
-                    Text("Итог за период", color = Nb.muted, fontSize = 13.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(Fmt.signedUsd(total), color = Nb.sign(total), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Text(if (total.isFinite()) Fmt.signedUsd(total) else "—", color = Nb.sign(total), fontSize = 28.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(10.dp))
                         if (!per.isNull("pct")) Text(Fmt.signedPct(per.optDouble("pct", 0.0)), color = Nb.sign(total), fontSize = 15.sp, modifier = Modifier.padding(bottom = 4.dp))
                     }
-                    Text("Без пополнений и выводов", color = Nb.muted, fontSize = 12.sp)
+                    if (period == "all" && total.isFinite()) {
+                        val openResult = s.optJSONArray("open").list().sumOf { it.optDouble("result", 0.0) }
+                        Text("К внесённому · закрыто " + Fmt.signedUsd(total - openResult) + " · открыто " + Fmt.signedUsd(openResult), color = Nb.muted, fontSize = 12.sp)
+                    } else Text("К капиталу за период", color = Nb.muted, fontSize = 12.sp)
                     Gap(10)
-                    Row(Modifier.fillMaxWidth()) {
-                        val closed = per.optInt("closed", 0)
-                        Figure("Закрыто ставок", "$closed", Modifier.weight(1f))
-                        Figure("Выиграно", "${per.optInt("wins", 0)}", Modifier.weight(1f))
-                        Figure("Доля побед", if (per.isNull("wr")) "—" else Fmt.pctPlain(per.optDouble("wr", 0.0)), Modifier.weight(1f))
-                    }
-                    Gap(14)
-                    Curve(s.optJSONArray("curve"))
+                    val days = period.removeSuffix("d").toIntOrNull()
+                    val since = days?.let { s.optLong("at") - it * 86400L }
+                    Curve(s.optJSONArray("curve"), since)
+                    val risk = p.state.optJSONObject("risk")
+                    val drawdown = if (risk != null && risk.optDouble("updated", 0.0) > 0 && !risk.optBoolean("data_paused")) risk.amount("drawdown_pct") { Fmt.shares(it) + "%" } else "ждём оценку"
+                    Figure("Спад", drawdown)
                 }
             }
-            val attention = s.optJSONArray("attention").objs()
+            item { PilotOverviewTiles(s, p.state, period, open) }
+            val attention = s.optJSONArray("attention").objs().filter { it.optString("kind") == "leader_out" }
             if (attention.isNotEmpty()) {
                 item { SectionTitle("Требует внимания", "${attention.size}") }
                 items(attention) { a ->
@@ -212,16 +198,27 @@ internal fun AutopilotBody(
             if (bets.isEmpty()) item { Empty("Открытых ставок нет: автопилот ждёт сделок игроков.") }
             items(bets, key = { "b" + it.optInt("id") }) { b -> BetRow(b) { b.optString("event_slug").takeIf { it.isNotBlank() }?.let { open("/event/$it") } } }
 
-            val team = p.state.optJSONObject("players")?.optJSONArray("active").objs().sortedByDescending { it.optDouble("score", 0.0) }
-            item { SectionTitle("Команда", if (team.isEmpty()) null else "${team.size}") }
-            if (team.isEmpty()) item { Empty("В команде пока никого: автопилот подбирает игроков.") }
-            items(team, key = { "t" + it.optString("wallet") }) { pl -> PlayerRow(pl) { open("/traders/" + pl.optString("wallet")) } }
+            val players = p.state.optJSONObject("players")
+            val team = (players?.optJSONArray("active").list() + players?.optJSONArray("retired").list()).mapNotNull { player ->
+                val copies = player.optJSONObject("copies_lifetime") ?: player.optJSONObject("copies")
+                val pnl = copies?.optDouble("pnl") ?: Double.NaN
+                if (kotlin.math.abs(pnl) >= .005) player to pnl else null
+            }.sortedByDescending { it.second }.take(8)
+            item { SectionTitle("Кто принёс") }
+            if (team.isEmpty()) item { Empty("Результатов копий пока нет.") }
+            items(team, key = { "t" + it.first.optString("wallet") }) { (player, pnl) ->
+                NbCard(onClick = { open("/traders/" + player.optString("wallet")) }) {
+                    Row { Text(Fmt.nameOf(player.optString("name"), player.optString("wallet")), Modifier.weight(1f))
+                        Text(Fmt.signedUsd(pnl), color = Nb.sign(pnl)) }
+                }
+            }
+            item { SectionTitle("По дням"); ResultDays(s.optJSONArray("daily")) }
             item {
                 Gap(8)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton({ open("/ap/team") }) { Text("Вся команда") }
                     TextButton({ open("/ap/journal") }) { Text("Журнал") }
-                    TextButton({ open("web:/autopilot?tab=bets") }) { Text("Все ставки на сайте") }
+                    TextButton({ open("/ap/bets") }) { Text("Все ставки") }
                 }
                 Gap(24)
             }
@@ -231,8 +228,11 @@ internal fun AutopilotBody(
 
 /** The result curve: a line in the brand gradient that draws itself in (600 ms) on first show. */
 @Composable
-private fun Curve(raw: JSONArray?) {
-    val pts = (0 until (raw?.length() ?: 0)).mapNotNull { raw!!.optJSONArray(it) }.filter { it.length() >= 2 }.map { it.optDouble(1) }
+private fun Curve(raw: JSONArray?, since: Long?) {
+    val all = points(raw)
+    val window = if (since == null) all else listOfNotNull(all.lastOrNull { it.first < since }?.let { since to it.second }) + all.filter { it.first >= since }
+    val base = if (since == null) 0.0 else window.firstOrNull()?.second ?: 0.0
+    val pts = window.map { it.second - base }
     if (pts.size < 2) {
         Box(Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)).background(Nb.bg2), contentAlignment = Alignment.Center) {
             Text("Кривая появится после первых сделок", color = Nb.muted, fontSize = 13.sp)
@@ -244,23 +244,25 @@ private fun Curve(raw: JSONArray?) {
     var shown by remember { mutableStateOf(still) }
     val k by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "curve")
     androidx.compose.runtime.LaunchedEffect(Unit) { shown = true }
-    val lo = pts.min()
-    val hi = pts.max().let { if (it - lo < 1e-9) lo + 1 else it }
+    val lo = minOf(0.0, pts.min())
+    val hi = maxOf(0.0, pts.max()).let { if (it - lo < 1e-9) lo + 1 else it }
     Canvas(Modifier.fillMaxWidth().height(110.dp)) {
         val n = (pts.size * k).toInt().coerceAtLeast(2).coerceAtMost(pts.size)
-        val dx = size.width / (pts.size - 1)
+        val duration = (window.last().first - window.first().first).coerceAtLeast(1L)
+        fun x(i: Int) = size.width * ((window[i].first - window.first().first).toDouble() / duration).toFloat()
         val y = { v: Double -> (size.height - 6f - ((v - lo) / (hi - lo)).toFloat() * (size.height - 12f)) }
         val line = Path()
-        pts.take(n).forEachIndexed { i, v -> if (i == 0) line.moveTo(0f, y(v)) else line.lineTo(i * dx, y(v)) }
-        val fill = Path().apply { addPath(line); lineTo((n - 1) * dx, size.height); lineTo(0f, size.height); close() }
-        drawPath(fill, Brush.verticalGradient(listOf(Nb.brand.copy(alpha = .28f), Nb.brand.copy(alpha = 0f))))
-        drawPath(line, Nb.grad, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(Nb.brand3, 3.5.dp.toPx(), Offset((n - 1) * dx, y(pts[n - 1])))
+        pts.take(n).forEachIndexed { i, v -> if (i == 0) line.moveTo(0f, y(v)) else line.lineTo(x(i), y(v)) }
+        val fill = Path().apply { addPath(line); lineTo(x(n - 1), size.height); lineTo(0f, size.height); close() }
+        val color = if (pts.last() >= 0) Nb.green else Nb.red
+        drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = .22f), color.copy(alpha = 0f))))
+        drawPath(line, color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(color, 3.5.dp.toPx(), Offset(x(n - 1), y(pts[n - 1])))
     }
 }
 
 @Composable
-private fun BetRow(b: JSONObject, onClick: () -> Unit) {
+internal fun BetRow(b: JSONObject, onClick: () -> Unit) {
     val res = b.optDouble("result", 0.0)
     NbCard(onClick = onClick) {
         Text(b.optString("title"), color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -281,27 +283,17 @@ private fun BetRow(b: JSONObject, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PlayerRow(pl: JSONObject, onClick: () -> Unit) {
-    val prof = pl.optJSONObject("profile") ?: JSONObject()
-    NbCard(onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(Fmt.nameOf(pl.optString("name"), pl.optString("wallet")), color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(pl.optString("kind_label"), color = Nb.muted, fontSize = 12.5.sp)
-            }
-            if (pl.optBoolean("pinned")) { Pill("закреплён"); Spacer(Modifier.width(6.dp)) }
-            if (pl.optBoolean("frozen")) { Pill("только продажи", Nb.muted); Spacer(Modifier.width(6.dp)) }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("${pl.optDouble("score", 0.0).toInt()}", color = Nb.brand3, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("балл", color = Nb.muted, fontSize = 11.sp)
-            }
-        }
-        if (prof.has("wr")) {
-            Gap(6)
-            Text(
-                "Побед ${Fmt.pctPlain(prof.optDouble("wr", 0.0))} · ставок ${prof.optInt("n", 0)} · новых за 14 дней ${prof.optInt("new_14d", 0)}",
-                color = Nb.text2, fontSize = 12.5.sp,
-            )
+private fun ResultDays(raw: JSONArray?) {
+    val days = points(raw)
+    if (days.isEmpty()) { Empty("Данных по дням пока нет."); return }
+    Text("${days.size} дн. · ${days.count { it.second > 0 }} в плюс", color = Nb.muted)
+    Canvas(Modifier.fillMaxWidth().height(64.dp)) {
+        val peak = days.maxOf { kotlin.math.abs(it.second) }.coerceAtLeast(.01)
+        val w = size.width / days.size
+        days.forEachIndexed { i, (_, v) ->
+            val h = (kotlin.math.abs(v) / peak).toFloat() * (size.height / 2 - 2)
+            drawRect(Nb.sign(v), androidx.compose.ui.geometry.Offset(i * w, if (v > 0) size.height / 2 - h else size.height / 2),
+                androidx.compose.ui.geometry.Size(w * .8f, h.coerceAtLeast(1f)))
         }
     }
 }
