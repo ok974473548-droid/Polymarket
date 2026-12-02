@@ -347,7 +347,7 @@ function rulesCheck(host, d) {
   const st = d.stats;
   host.className = "ap-rules-check";
   host.innerHTML = `<section class="card"><div class="ap2-head"><h2>Сравнение</h2><span class="muted small">доходность на ставку</span></div><div id="ap-bench-cmp"><div class="sk-line"></div></div></section>
-    <details class="card ap-bt-wrap"><summary><b>Проверка правил на истории</b> <span class="muted small">приближённая, не прогноз</span></summary><div id="ap-analytics-body"></div></details>`;
+    <details class="card ap-bt-wrap"><summary><b>Проверка правил на истории</b> <span class="muted small">на дату, без заглядывания вперёд</span></summary><div id="ap-analytics-body"></div></details>`;
   api("/api/autopilot/backtest", undefined, { signal: pageScope(host).signal }).then(({ result: r }) => {
     if (!pageScope(host).active()) return;
     const mine = st.closed ? (st.roi ?? null) : null;
@@ -357,7 +357,7 @@ function rulesCheck(host, d) {
       ["Ничего не делать", 0, "деньги лежат"]];
     const m = Math.max(0.01, ...items.map(([, v]) => Math.abs(v || 0)));
     patchHTML($("#ap-bench-cmp"), `<div class="ap-cmp">${items.map(([l, v, n]) => `<div><span>${l}<small>${n}</small></span><span class="neg">${v != null && v < 0 ? `<i style="width:${((-v / m) * 100).toFixed(0)}%"></i>` : ""}</span><span class="pos">${v != null && v > 0 ? `<i style="width:${((v / m) * 100).toFixed(0)}%"></i>` : ""}</span><b class="${tone(v, 0.0001, 0)}">${v == null ? "—" : sp100(v)}</b></div>`).join("")}</div>
-      <p class="muted small">История — приближённая проверка правил и завышена (кандидаты взяты из сегодняшних рейтингов). Решает работа на виртуальных деньгах.</p>`);
+      <p class="muted small">${r?.point_in_time ? "Отбор сделан только по тому, что было известно на дату проверки; сравнивайте состав с кандидатами — набор кошельков сегодняшний." : "История — приближённая проверка правил и завышена (кандидаты взяты из сегодняшних рейтингов)."} Решает работа на виртуальных деньгах.</p>`);
   }).catch(() => patchHTML($("#ap-bench-cmp"), '<div class="ap-empty-inline">Проверка на истории ещё не считалась.</div>'));
   $(".ap-bt-wrap").addEventListener("toggle", (e) => { if (e.target.open && !$("#ap-analytics-body").childElementCount) historyTab($("#ap-analytics-body"), d); });
 }
@@ -1044,9 +1044,9 @@ async function historyTab(host, d) {
   const block = (title, x, note) => `<div class="bt-col"><h3>${title}</h3>${x && x.bets ? `<dl>
       <div><dt>Решённых ставок</dt><dd>${num(x.bets)}</dd></div><div><dt>Выиграно</dt><dd class="${tone(x.wr, d.settings.min_wr / 100, 0.55)}">${p100(x.wr, 1)}</dd></div>
       <div><dt>Доходность на ставку</dt><dd class="${tone(x.roi, 0.0001, 0)}">${sp100(x.roi)}</dd></div><div><dt>Ещё открыто</dt><dd>${num(x.open)} <small>${sp100(x.open_roi)} по рынку</small></dd></div></dl>` : '<p class="muted">Нет данных</p>'}<small class="muted">${note}</small></div>`;
-  host.innerHTML = `<section class="card bt"><div class="list-head"><h2>Приближённая проверка истории · ${res ? res.days : 60} дней</h2>
+  host.innerHTML = `<section class="card bt"><div class="list-head"><h2>Проверка на истории · ${res ? res.days : 60} дней</h2>
       <button class="btn btn-sm" id="bt-run">${icon("clock", 14)} Пересчитать</button></div>
-    <p class="muted">Используются сохранённые сегодня позиции и кандидаты. Ограничение по дате завершения не восстанавливает всю информацию, доступную в прошлом: возможны поздние докупки и неполная история. Расчёт помогает исследовать правила, но не доказывает доходность стратегии.</p>
+    <p class="muted">${res?.point_in_time ? "Игроки выбраны только по тому, что было известно на дату: позиции, открытые позже, не видны, закрытые позже считаются открытыми без итога и цены. Потом их копии сравниваются со всеми кандидатами той даты." : "Используются сохранённые сегодня позиции и кандидаты."} Расчёт помогает исследовать правила, но не доказывает доходность стратегии.</p>
     ${res ? `<div class="bt-grid">${block("Состав по правилам", res.roster, `${res.players.length} игроков из ${res.eligible} прошедших отбор на ${new Date(res.as_of * 1000).toLocaleDateString("ru-RU")}`)}
       ${block("Все кандидаты без отбора", res.baseline, "Для сравнения: все проверенные игроки")}</div>
       ${res.players.length ? `<div class="tablewrap"><table class="table"><thead><tr><th>Игрок</th><th class="num">Балл тогда</th><th class="num">До: ставок</th><th class="num">До: выигрыши</th><th class="num">После: ставок</th><th class="num">После: выигрыши</th><th class="num">После: доходность</th></tr></thead><tbody>
@@ -1054,7 +1054,8 @@ async function historyTab(host, d) {
           <td class="num">${Math.round(p.score)}</td><td class="num">${num(p.before.n)}</td><td class="num">${p100(p.before.wr)}</td>
           <td class="num">${num(p.after?.bets)}</td><td class="num ${tone(p.after?.wr, d.settings.min_wr / 100, 0.55)}">${p100(p.after?.wr)}</td>
           <td class="num ${tone(p.after?.roi, 0.0001, 0)}">${sp100(p.after?.roi)}</td></tr>`).join("")}</tbody></table></div>` : ""}
-      <p class="note-line">${icon("alert", 14)} Оценка завышена: кандидаты берутся из сегодняшних рейтингов, куда трейдеры попали в том числе благодаря успехам после этой даты. Решающая проверка — работа автопилота на виртуальных деньгах. Посчитано ${ago(res.now)}.</p>`
+      ${res.roster?.roi != null && res.baseline?.roi != null ? `<p class="note-line"><b>Вклад отбора: ${sp100(res.roster.roi - res.baseline.roi)}</b> на ставку против копирования всех кандидатов.</p>` : ""}
+      <p class="note-line">${icon("alert", 14)} ${(res.limitations || ["Оценка завышена: кандидаты берутся из сегодняшних рейтингов."]).map(esc).join(". ")}. Решающая проверка — работа автопилота на виртуальных деньгах. Посчитано ${ago(res.now)}.</p>`
       : `<p class="muted">Проверка ещё не считалась. Для неё нужно хотя бы 20 проверенных игроков (сейчас ${num(d.scout.profiled)}).</p>`}</section>`;
   $("#bt-run").onclick = async (e) => {
     e.target.disabled = true;

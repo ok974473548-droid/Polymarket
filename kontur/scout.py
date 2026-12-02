@@ -1112,75 +1112,22 @@ def status(db):
 # ---------------------------------------------------------------- history check (walk-forward)
 
 def backtest(db, settings, count, days_back=60, now=None):
-    """Approximate retrospective check, not a fully point-in-time execution replay.
+    """History check of the selection, point in time (1.39, kontur/backtest.py): the players are chosen from what
+    was known `days_back` days ago only, then their copies since are compared with every candidate of that date.
 
-    Outcomes are filtered as of selection, but the available wallet universe, behaviour classification and
-    slippage were collected later. Those limitations are returned with every result rather than hidden.
-    """
+    Before 1.39 the check took the behaviour type, the slippage and the profile window from today's profiles, so it
+    partly knew how the players did after the date."""
+    from . import backtest as bt
     now = now or time.time()
     as_of = now - days_back * DAY
-    picks, pool_after, known = [], [], []
-    for row in store.rows(db.execute("SELECT wallet, name, image, kind, metrics FROM scout_wallets WHERE metrics IS NOT NULL")):
-        bets = stored_bets(db, row["wallet"])
-        if not bets:
-            continue
-        cur = json.loads(row["metrics"])
-        slip = cur.get("slip") or DEFAULT_SLIP
-        past = profile_metrics(bets, slip=slip, now=now, as_of=as_of, target_wr=settings.get("min_wr", 70),
-                               partial=cur.get("partial", False))
-        past["slip_measured"] = cur.get("slip_measured")
-        past = metric_view(past, settings)
-        after = _after(bets, slip, as_of, now)
-        pool_after.extend(after)
-        known.append((row, past, after))
-    # skill is judged against every candidate known then, as it is today
-    cut = bh_cut([p["skill"]["p"] for r, p, _ in known if r["kind"] == "directional" and p.get("skill")])
-    ccut = bh_cut([c["p"] for r, p, _ in known if r["kind"] == "directional"
-                  for c in (p.get("cats") or {}).values() if c["n_ev"] >= settings.get("cat_min_events", DEFAULTS["cat_min_events"])])
-    for row, past, after in known:
-        if row["kind"] != "directional":
-            continue
-        verdict = judge(past, row["kind"], settings, cut, ccut)
-        if verdict["passed"]:
-            picks.append({"wallet": row["wallet"], "name": row["name"], "image": row["image"], "score": verdict["score"],
-                          "before": {"n": past["n"], "wr": past["wr"], "roi": past["roi"]}, "after_bets": after})
-    picks.sort(key=lambda p: -p["score"])
+    rows = {r["wallet"]: r for r in store.rows(db.execute("SELECT wallet, name, image FROM scout_wallets WHERE metrics IS NOT NULL"))}
+    full = {w: stored_bets(db, w) for w in rows}
+    picks, candidates = bt.select_at({w: bt.known_at(b, as_of) for w, b in full.items()}, as_of, settings, None)
     chosen = picks[:count]
-    picked_bets = [b for p in chosen for b in p["after_bets"]]
-    for i, p in enumerate(picks):
-        items = p.pop("after_bets")
-        if i < count:
-            p["after"] = _summary(items)
+    players = [{"wallet": w, "name": rows[w]["name"], "image": rows[w]["image"], "score": score, "before": before,
+                "after": bt.summary(bt.outcome(full[w], as_of, now))} for w, score, before in chosen]
     return {"as_of": as_of, "days": days_back, "now": now, "count": count, "eligible": len(picks),
-            "roster": _summary(picked_bets) if chosen else None, "baseline": _summary(pool_after),
-            "players": chosen, "approximate": True,
-            "limitations": ["Пул игроков и тип поведения взяты из текущих профилей",
-                            "Историческое исполнение и комиссии оценочные; старого стакана нет",
-                            "Проскальзывание измерено позже даты исторического отбора"]}
-
-
-def _after(bets, slip, as_of, now):
-    out = []
-    for b in bets:
-        if b["opened"] < as_of or b["short"] or not PRICE_MIN <= b["entry"] <= PRICE_MAX or b["entry"] * b["size"] < MIN_COST:
-            continue
-        if b["state"] == "open":
-            if b["mark"] is None:
-                continue
-            r, _ = copy_result(b["entry"], b["mark"], slip, False)
-            out.append({"r": r, "decided": False})
-        else:
-            x, paid = decided_exit(b)
-            r, _ = copy_result(b["entry"], x, slip, paid)
-            if abs(r) >= PUSH:
-                out.append({"r": r, "decided": True})
-    return out
-
-
-def _summary(items):
-    decided = [x for x in items if x["decided"]]
-    wins = sum(1 for x in decided if x["r"] > 0)
-    open_ = [x for x in items if not x["decided"]]
-    return {"bets": len(decided), "wins": wins, "wr": wins / len(decided) if decided else None,
-            "roi": sum(x["r"] for x in decided) / len(decided) if decided else None,
-            "open": len(open_), "open_roi": sum(x["r"] for x in open_) / len(open_) if open_ else None}
+            "roster": bt.summary([x for w, _, _ in chosen for x in bt.outcome(full[w], as_of, now)]) if chosen else None,
+            "baseline": bt.summary([x for w in candidates for x in bt.outcome(full[w], as_of, now)]),
+            "players": players, "candidates": len(candidates), "approximate": True, "point_in_time": True,
+            "limitations": bt.LIMITS}
