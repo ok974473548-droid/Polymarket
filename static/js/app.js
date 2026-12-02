@@ -1,6 +1,7 @@
 // Page modules load on demand. A navigation owns one mounted main element and scope.
 import { $, announce, errorBox, loadSession, onRoute, pageScope, render, route, state, toast } from "./core.js";
 import { footer, header, hotStrip, mobileBar, setupPage } from "./layout.js";
+import { lockFirstRun, lockNeeded, lockScreen, watchLock } from "./passkey.js";
 import { startMotion } from "./ui-motion.js";
 import { startShell } from "./ui-shell.js";
 import { morphSwap, startNav } from "./ui-nav.js";
@@ -269,7 +270,12 @@ mobileBar();
   main.innerHTML = '<div class="sk-block tall" aria-label="Загрузка страницы"></div>';
 }
 function boot() {
-  loadSession({ watch: location.pathname === "/watchlist" }).then(draw, (e) => {
+  loadSession({ watch: location.pathname === "/watchlist" }).then(async () => {
+    // 1.46: with the fingerprint lock on, nothing of the account is drawn before the device confirms the person
+    await lockFirstRun();
+    if (lockNeeded()) { await lockScreen(); await loadSession({ watch: false }).catch(() => {}); }
+    draw();
+  }, (e) => {
     if (state.sessionKnown) return draw();
     const main = $("#main");
     main.removeAttribute("aria-busy");
@@ -281,3 +287,4 @@ document.addEventListener("click", (event) => {
   if (!state.sessionKnown && event.target.closest("[data-boot]")) { event.stopImmediatePropagation(); boot(); }
 }, true);
 boot();
+watchLock(() => loadSession({ watch: false }).catch(() => {}));   // 1.46: locks again after 5 minutes away

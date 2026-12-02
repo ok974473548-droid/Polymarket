@@ -3,7 +3,7 @@
 // the speed people see (moved here from «Пользователи»). The rows reuse the account menu's buttons and handlers.
 import { $, ago, api, errorBox, esc, icon, pageScope, state, toast, usd } from "../core.js";
 import { needLogin } from "../layout.js";
-import { addPasskey, failText, passkeysSupported } from "../passkey.js";
+import { addPasskey, failText, lockOn, passkeysSupported, setLock } from "../passkey.js";
 import { menuRows, paintPushState } from "../pwa.js";
 import { hapticsOn, privacyOn } from "../ui-nav.js";
 
@@ -67,6 +67,8 @@ async function passkeys(main, scope) {
       ${keys.length ? `<div class="adm-list">${keys.map((k) => `<div class="adm-row"><div class="adm-main"><b>${esc(k.name)}</b>
         <small>добавлен ${ago(k.created)}${k.used ? " · вход " + ago(k.used) : ""}</small></div>
         <button class="btn btn-sm btn-danger-ghost" data-pk-del="${esc(k.id)}" aria-label="Удалить ключ ${esc(k.name)}">${icon("trash", 14)}</button></div>`).join("")}</div>` : ""}
+      ${keys.length ? `<div class="set-list"><button type="button" id="pk-lock">${icon("key", 15)} <span>Отпечаток при открытии приложения</span><em class="acc-on">${lockOn() ? "вкл" : "выкл"}</em></button></div>
+        <p class="muted small">${lockOn() ? "Приложение открывается только после отпечатка и снова просит его, если было свёрнуто дольше 5 минут." : "Приложение открывается сразу; отпечаток — только для входа вместо пароля."}</p>` : ""}
       <button class="btn ${keys.length ? "" : "btn-primary"} btn-block" id="pk-add">${icon("plus", 14)} ${keys.length ? "Добавить ещё одно устройство" : "Включить вход по отпечатку"}</button>`;
   };
   try { paint(await api("/api/passkeys", undefined, { signal: scope.signal })); }
@@ -74,13 +76,19 @@ async function passkeys(main, scope) {
   box.addEventListener("click", async (e) => {
     const add = e.target.closest("#pk-add");
     const del = e.target.closest("[data-pk-del]");
+    if (e.target.closest("#pk-lock")) {
+      setLock(!lockOn());
+      toast(lockOn() ? "Теперь приложение открывается по отпечатку" : "Приложение открывается без отпечатка");
+      try { paint(await api("/api/passkeys")); } catch { /* the toggle is saved anyway */ }
+      return;
+    }
     if (add) {
       add.disabled = true;
-      try { paint((await addPasskey()).keys); toast("Готово: теперь можно входить отпечатком пальца"); }
+      try { const r = await addPasskey(); setLock(true); paint(r.keys); toast("Готово: теперь приложение открывается по отпечатку"); }
       catch (err) { toast(failText(err), "bad"); add.disabled = false; }
     } else if (del) {
       del.disabled = true;
-      try { paint((await api("/api/passkey/delete", { id: del.dataset.pkDel })).keys); toast("Ключ удалён"); }
+      try { const r = await api("/api/passkey/delete", { id: del.dataset.pkDel }); if (!r.keys.length) setLock(false); paint(r.keys); toast("Ключ удалён"); }
       catch (err) { toast(err.message, "bad"); del.disabled = false; }
     }
   });

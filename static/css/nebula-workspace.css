@@ -165,3 +165,13 @@
 .set-note { display: flex; gap: 10px; padding: 12px; border-radius: 12px; background: var(--well); color: var(--text2); font-size: 13.5px; line-height: 1.45; }
 .set-note p { margin: 0; }
 .set-note > svg { flex: none; margin-top: 2px; color: var(--brand-3); }
+
+/* 1.46: the lock screen — nothing of the account behind it */
+html.locked body > *:not(.nb-lock):not(.toast-box):not(#toasts) { visibility: hidden; }
+.nb-lock { position: fixed; inset: 0; z-index: 5000; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  background: radial-gradient(600px 400px at 50% 20%, rgba(159, 122, 234, .22), transparent 70%), #0e0918; }
+.nbl-in { width: min(360px, 100%); display: grid; gap: 14px; justify-items: center; text-align: center; }
+.nbl-mark { width: 72px; height: 72px; border-radius: 24px; display: grid; place-items: center; color: #fff; background: var(--brand-grad); box-shadow: 0 18px 40px -16px rgba(236, 72, 153, .6); }
+.nbl-in h2 { margin: 4px 0 0; font-size: 26px; }
+.nbl-in p { margin: 0; }
+.nbl-err { color: #ffb3bf; font-size: 14px; }
