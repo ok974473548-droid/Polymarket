@@ -89,6 +89,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.min
 
 internal enum class SheetDetent { Expanded, Half, Peek, Closed }
+internal enum class SheetPull { Scroll, Surface, Disabled }
 
 internal fun ticketSheetRelease(position: Float, velocity: Float, expanded: Float, half: Float,
                                 peek: Float, closed: Float, fling: Float): SheetDetent {
@@ -126,6 +127,7 @@ internal fun NbSheet(
     enterFromBottom: Boolean = true,
     ticketDetents: Boolean = false,
     onDismissRequest: (() -> Unit)? = null,
+    pull: SheetPull = SheetPull.Scroll,
     footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -134,7 +136,7 @@ internal fun NbSheet(
     val layer: @Composable () -> Unit = {
         SheetLayer(title, onClose, tall, fullScreen, scrollBody, canDismiss, hideHeader, startExpanded,
             modifier, containerColor, headerColor, fillHeight, bodyPadding, titleSize, bodyScrollState, bodySpacing,
-            enterFromBottom, ticketDetents, onDismissRequest, dismiss, footer, content)
+            enterFromBottom, ticketDetents, onDismissRequest, pull, dismiss, footer, content)
     }
     // Paparazzi captures a single window; use the same layer in its snapshot frame.
     if (still) {
@@ -186,6 +188,7 @@ private fun SheetLayer(
     enterFromBottom: Boolean,
     ticketDetents: Boolean,
     onDismissRequest: (() -> Unit)?,
+    pull: SheetPull,
     dismissAction: SheetDismiss,
     footer: (@Composable () -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
@@ -345,12 +348,19 @@ private fun SheetLayer(
             val sheetShape = if (edgeToEdge) RoundedCornerShape(0.dp) else shape
             val heightModifier = if (fillHeight || fullScreen) Modifier.height(maxSheetHeight)
                 else Modifier.heightIn(max = maxSheetHeight)
+            val pullModifier = when (pull) {
+                SheetPull.Scroll -> Modifier.nestedScroll(connection)
+                SheetPull.Surface -> Modifier.nestedScroll(connection)
+                    .draggable(rememberDraggableState { dragLatest(it, false) }, Orientation.Vertical,
+                        onDragStopped = { finishLatest(it, false) })
+                SheetPull.Disabled -> Modifier
+            }
             Column(
                 modifier.align(Alignment.BottomCenter).fillMaxWidth().then(heightModifier)
                     .onSizeChanged { sheetHeight = it.height.toFloat() }
                     .graphicsLayer { translationY = translation + if (enterFromBottom) entrance.value * sheetHeight else 0f }
                     .clip(sheetShape).background(containerColor).then(if (edgeToEdge) Modifier else Modifier.sheetEdge())
-                    .nestedScroll(connection)
+                    .then(pullModifier)
                     .pointerInput(scrollBody, bodyScroll) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

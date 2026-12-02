@@ -2,7 +2,6 @@ package com.kontur.market
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,7 +26,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -116,7 +114,7 @@ internal fun SearchPalette(
     }
     val flat = remember(entries) { entries.mapNotNull(PaletteEntry::row) }
     val selectedRow = flat.getOrNull(selected)
-    LaunchedEffect(result) {
+    LaunchedEffect(query, attempt, result != null) {
         selected = 0
         if (entries.isNotEmpty()) listState.requestScrollToItem(0)
     }
@@ -139,6 +137,7 @@ internal fun SearchPalette(
 
     NbSheet("Умный поиск", close, fullScreen = compact, scrollBody = false, hideHeader = true,
         startExpanded = true, fillHeight = true, containerColor = Color(0xFF1A1621), bodySpacing = 0.dp,
+        pull = if (compact) SheetPull.Surface else SheetPull.Disabled,
         modifier = if (compact) Modifier else Modifier.widthIn(max = 920.dp)) {
         val keyboard = LocalSoftwareKeyboardController.current
         val fill: (String) -> Unit = {
@@ -171,7 +170,6 @@ internal fun SearchPalette(
         }
         val dismiss = LocalNbSheetDismiss.current
         val closeAnimated: () -> Unit = { keyboard?.hide(); dismiss(null) }
-        val closeLatest by rememberUpdatedState(closeAnimated)
         MarketCardHost(api, guest, signedOut) {
             Column(Modifier.fillMaxSize().onPreviewKeyEvent { key ->
                 if (!key.nativeKeyEvent.isPaletteShortcut()) false else {
@@ -179,14 +177,7 @@ internal fun SearchPalette(
                     true
                 }
             }) {
-                val headerSwipe = if (!compact) Modifier else Modifier.pointerInput(Unit) {
-                    var distance = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { distance = 0f },
-                        onDragEnd = { if (distance > 90.dp.toPx()) closeLatest() },
-                    ) { change, delta -> change.consume(); distance += delta }
-                }
-                Column(Modifier.fillMaxWidth().background(Nb.cardTop).then(headerSwipe)) {
+                Column(Modifier.fillMaxWidth().background(Nb.cardTop)) {
                     Row(Modifier.fillMaxWidth().padding(9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         BrowseField(input, { input = it },
@@ -262,7 +253,9 @@ internal fun SearchPalette(
                                         PaletteRow(row, query, selected == entry.index, canForget, !compact,
                                             hover = { selected = entry.index }, choose = { choose(row) }, fill = fill, forget = { forget(row) })
                                     }
-                                    if (canForget && !guest && compact) SwipeRow("Удалить", { forget(row) }, "", {}, content = item) else item()
+                                    if (canForget && !guest && compact) {
+                                        SwipeRow("Удалить", { forget(row) }, "", {}, backClosesReveal = false, content = item)
+                                    } else item()
                                 }
                             }
                         }
@@ -409,9 +402,12 @@ private fun PalettePreview(
             if (end.isNotBlank()) PalettePreviewMetric("Окончание", searchDate(end))
             if (data.optInt("count") > 1) PalettePreviewMetric("Исходов", data.optString("count"))
             val tags = data.optJSONArray("tag_labels").searchStrings().take(4)
-            if (tags.isNotEmpty()) PaletteChips(tags)
+            if (tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                for (tag in tags) BrowseChip(tag)
+            }
         } else if (kind == "trader") {
-            SearchTagChips(data.optJSONArray("tags").searchStrings() + listOfNotNull(data.optString("behaviour").takeIf(String::isNotBlank)?.let { searchStyles[it] ?: it }))
+            val behaviour = data.optString("behaviour").takeIf(String::isNotBlank)?.let { searchStyles[it] ?: it }
+            SearchTagChips(data.optJSONArray("tags").searchStrings(), Modifier, detail = behaviour)
             val pnl = browseFinite(data, "pnl")
             PalettePreviewMetric("Прибыль", pnl?.let { browseCompact(it, true) } ?: "—", if (pnl != null && pnl < 0) Nb.red else Nb.green)
             searchWinRate(data)?.let { PalettePreviewMetric(if (it.copied) "Винрейт копии" else "Винрейт", formatSearchPercent(it.value)) }

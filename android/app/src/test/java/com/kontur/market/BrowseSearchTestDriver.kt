@@ -124,14 +124,29 @@ internal class BrowseSearchTestDriver {
             if (bounds.isEmpty || view.width <= 0) return false
             val start = (if (rightward) .12f else .88f) * view.width
             val end = (if (rightward) .82f else .18f) * view.width
+            return stroke(start, bounds.center.y, end, bounds.center.y, 145)
+        }
+
+        fun drag(label: String, xDelta: Float = 0f, yDelta: Float = 0f, millis: Long = 500): Boolean {
+            val bounds = nodes.firstOrNull { label in it.labels() }?.boundsInRoot ?: return false
+            if (bounds.isEmpty) return false
+            val start = bounds.center
+            val end = start + androidx.compose.ui.geometry.Offset(xDelta, yDelta)
+            if (end.x !in 0f..<view.width.toFloat() || end.y !in 0f..<view.height.toFloat()) return false
+            return stroke(start.x, start.y, end.x, end.y, millis)
+        }
+
+        private fun stroke(startX: Float, startY: Float, endX: Float, endY: Float, millis: Long): Boolean {
             val now = android.os.SystemClock.uptimeMillis()
             fun touch(action: Int, progress: Float, elapsed: Long) {
-                val event = MotionEvent.obtain(now, now + elapsed, action, start + (end - start) * progress, bounds.center.y, 0)
+                val x = startX + (endX - startX) * progress
+                val y = startY + (endY - startY) * progress
+                val event = MotionEvent.obtain(now, now + elapsed, action, x, y, 0)
                 try { view.dispatchTouchEvent(event) } finally { event.recycle() }
             }
             touch(MotionEvent.ACTION_DOWN, 0f, 0)
-            for (point in 1..8) touch(MotionEvent.ACTION_MOVE, point / 8f, point * 16L)
-            touch(MotionEvent.ACTION_UP, 1f, 145)
+            for (point in 1..8) touch(MotionEvent.ACTION_MOVE, point / 8f, point * (millis - 17) / 8)
+            touch(MotionEvent.ACTION_UP, 1f, millis)
             return true
         }
     }

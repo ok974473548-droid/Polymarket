@@ -54,6 +54,7 @@ internal fun SwipeRow(
     onRight: () -> Unit,
     enabled: Boolean = true,
     initialReveal: SwipeReveal? = null,
+    backClosesReveal: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -80,7 +81,7 @@ internal fun SwipeRow(
     var rowWidth by remember { mutableFloatStateOf(0f) }
     val settled = row.settledValue
     val open = settled == SwipeAnchor.OpenLeft || settled == SwipeAnchor.OpenRight
-    BackHandler(open) { scope.launch { row.animateTo(SwipeAnchor.Rest) } }
+    BackHandler(open && backClosesReveal) { scope.launch { row.animateTo(SwipeAnchor.Rest) } }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).onSizeChanged { measured ->
         if (measured.width <= 1 || measured.width.toFloat() == rowWidth) return@onSizeChanged
         val width = measured.width.toFloat()

@@ -91,8 +91,8 @@ internal fun SearchBadges(row: JSONObject) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SearchTagChips(tags: List<String>) {
-    if (tags.isNotEmpty()) FlowRow(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+internal fun SearchTagChips(tags: List<String>, modifier: Modifier = Modifier.padding(top = 3.dp), detail: String? = null) {
+    if (tags.isNotEmpty() || detail != null) FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (tag in tags) {
             val (fill, ink) = searchTagColors[tag] ?: (Color(0x299886B0) to Nb.text2)
@@ -100,6 +100,7 @@ internal fun SearchTagChips(tags: List<String>) {
                 .padding(horizontal = 6.dp, vertical = 1.dp), color = ink, fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
+        detail?.let { BrowseChip(it) }
     }
 }
 
