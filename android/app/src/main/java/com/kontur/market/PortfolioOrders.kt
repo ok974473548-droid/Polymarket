@@ -180,13 +180,18 @@ private fun PortfolioValue(name: String, value: String, color: Color = Nb.text, 
 internal fun PortfolioCancelOrder(api: Api, order: JSONObject, close: () -> Unit, onDone: () -> Unit, signedOut: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    var sending by remember { mutableStateOf(false) }
-    if (!sending) PortfolioCancelPrompt(close) {
+    val id = order.optInt("id")
+    var sending by remember(id) { mutableStateOf(false) }
+    var failure by remember(id) { mutableStateOf<String?>(null) }
+    PortfolioCancelPrompt(close, sending = sending, failure = failure, canDismiss = { !sending }, confirm = {
         if (!sending) {
             sending = true
+            failure = null
             scope.launch {
+                var completed = false
                 try {
                     api.post("/api/order/cancel", JSONObject().put("id", order.getInt("id")))
+                    completed = true
                     Toast.makeText(ctx, "Заявка отменена", Toast.LENGTH_SHORT).show()
                     onDone()
                     close()
@@ -195,20 +200,33 @@ internal fun PortfolioCancelOrder(api: Api, order: JSONObject, close: () -> Unit
                 } catch (_: SignedOut) {
                     signedOut()
                 } catch (error: Exception) {
-                    Toast.makeText(ctx, error.message, Toast.LENGTH_LONG).show()
-                    close()
+                    failure = error.message ?: "Не удалось отменить заявку"
                 } finally {
-                    sending = false
+                    if (!completed) sending = false
                 }
             }
         }
-    }
+    })
 }
 
 @Composable
-internal fun PortfolioCancelPrompt(close: () -> Unit, confirm: () -> Unit) = NbConfirmSheet(
-    "Отменить заявку?", "Зарезервированные средства вернутся на счёт.", close,
-    confirmText = "Отменить заявку", danger = true, onConfirm = confirm,
-)
+@OptIn(ExperimentalLayoutApi::class)
+internal fun PortfolioCancelPrompt(
+    close: () -> Unit,
+    confirm: () -> Unit,
+    sending: Boolean = false,
+    failure: String? = null,
+    canDismiss: () -> Boolean = { !sending },
+) = NbSheet("Отменить заявку?", close, canDismiss = canDismiss) {
+        val dismiss = LocalNbSheetDismiss.current
+        Text("Зарезервированные средства вернутся на счёт.", color = Nb.muted, fontSize = 14.sp, lineHeight = 21.sp)
+        failure?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
+        FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            NbSheetButton("Отмена", Modifier.weight(1f), enabled = !sending, primary = false) { dismiss(null) }
+            NbSheetButton(if (sending) "Отменяем…" else "Отменить заявку", Modifier.weight(1f), enabled = !sending,
+                danger = true, onClick = confirm)
+        }
+    }
 
 private fun portfolioDate(epoch: Long) = if (epoch > 0) pilotDate(epoch, "dd.MM.yyyy, HH:mm:ss") else "—"

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import java.util.Locale
 
@@ -88,7 +89,9 @@ internal fun SearchScreen(
                     replace("/search")
                     return@LaunchedEffect
                 }
-                val row = pageReads.trackRead { api.obj("/api/search/saved") }.optJSONArray("rows").list().firstOrNull { it.optString("id") == saved }
+                val data = pageReads.trackRead { api.requireObject("/api/search/saved") }
+                ensureActive()
+                val row = data.optJSONArray("rows").list().firstOrNull { it.optString("id") == saved }
                 if (row == null) {
                     notice("Сохранённый поиск не найден")
                     replace("/search")
@@ -97,19 +100,23 @@ internal fun SearchScreen(
                     replace(searchSavedRoute(row))
                 }
             } else if (request.home) {
-                val refreshed = pageReads.trackRead { api.obj("/api/search/home") }
+                val refreshed = pageReads.trackRead { api.requireObject("/api/search/home") }
+                ensureActive()
                 if (history.homeRevision == homeRevision) response = refreshed
             } else {
                 val record = history.record(request.phrase, guest)
-                val data = pageReads.trackRead { api.obj(request.endpoint(record)) }
+                val data = pageReads.trackRead { api.requireObject(request.endpoint(record)) }
+                ensureActive()
                 val link = searchSafeRoute(data.optString("go"))
                 if (link != null) replace(link) else response = data
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: SignedOut) {
+            ensureActive()
             signedOut()
         } catch (failure: Exception) {
+            ensureActive()
             if (request.home && request.saved == null) response = JSONObject()
             else error = failure.message ?: "Не удалось загрузить результаты поиска"
         }

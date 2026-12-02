@@ -113,6 +113,10 @@ internal fun Modifier.pressSlideMenu(state: NbPressSlideState, label: String, op
                     if (!change.pressed) {
                         // Android delivers ACTION_CANCEL as an already-consumed release.
                         if (!change.isConsumed) {
+                            // A fast lift can land beyond the last move. A stationary hold only opens the menu.
+                            if (state.highlighted != null || change.position != change.previousPosition) {
+                                state.move(origin[0] + change.position)
+                            }
                             change.consume()
                             state.release()?.invoke()
                         }

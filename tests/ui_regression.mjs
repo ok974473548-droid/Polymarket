@@ -11,15 +11,16 @@ import { chromium, webkit } from "playwright";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const settings = JSON.parse(execFileSync("python3", ["-c", "import json; from kontur.autopilot import SETTINGS; print(json.dumps(SETTINGS))"], { cwd: root, encoding: "utf8" }));
 const version = execFileSync("python3", ["-c", "from kontur import VERSION; print(VERSION)"], { cwd: root, encoding: "utf8" }).trim();
-const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".png": "image/png" };
 const server = createServer(async (req, res) => {
   const pathname = new URL(req.url, "http://local").pathname;
-  const relative = pathname.startsWith("/static/") ? pathname.slice(1) : pathname === "/favicon.ico" ? "static/favicon.svg" : "static/index.html";
+  const mapped = { "/favicon.ico": "static/favicon.svg", "/manifest.webmanifest": "static/manifest.webmanifest", "/sw.js": "static/sw.js" };
+  const relative = pathname.startsWith("/static/") ? pathname.slice(1) : mapped[pathname] || "static/index.html";
   const file = path.resolve(root, relative);
   if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
   try {
     let body = await readFile(file);
-    if (relative.endsWith("index.html")) body = Buffer.from(body.toString().replaceAll("{{VERSION}}", version));
+    if (relative === "static/index.html" || relative === "static/sw.js") body = Buffer.from(body.toString().replaceAll("{{VERSION}}", version));
     res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-cache" });
     res.end(body);
   } catch { res.writeHead(404).end(); }
@@ -36,15 +37,17 @@ const wallet = (i) => "0x" + i.toString(16).padStart(40, "0");
 const now = Math.floor(Date.now() / 1000);
 const account = (id, kind, name) => ({ id, kind, name, total: 2000, cash: 1500, positions: 500, invested: 400, unrealized: 100, profit: 100, reserved: 0, day_change: 25, day_change_pct: 1.25, paused: false });
 const selectedBrowser = process.env.UI_BROWSER;
+const statesOnly = process.argv.includes("--route-states");
 if (selectedBrowser && !["chromium", "webkit"].includes(selectedBrowser)) throw new Error("UI_BROWSER must be chromium or webkit");
 
 async function exercise(name, browserType, viewport, mobile) {
   const executablePath = browserType === chromium ? process.env.UI_CHROMIUM_PATH : undefined;
   const browser = await browserType.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
-  const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
+  const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, serviceWorkers: "block" });
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   const errors = [], unknown = [], requests = [], counts = new Map(), diagnostics = {};
+  const expectedHttpErrors = new Set(), consoleErrors = [], consoleWarnings = [];
   const startedAt = Date.now();
   diagnostics.lifecycle = [];
   const lifecycle = (event, details = {}) => diagnostics.lifecycle.push({ at: Date.now() - startedAt, event, ...details });
@@ -58,6 +61,10 @@ async function exercise(name, browserType, viewport, mobile) {
   page.on("console", (message) => {
     const value = message.text();
     if (value.startsWith("UI_LIFECYCLE ") && diagnostics.lifecycle.length < 200) lifecycle("window-lifecycle", { message: value.slice(13, 2000) });
+    const url = message.location().url;
+    const expected = expectedHttpErrors.has(url) && /Failed to load resource.*status of (400|503)/.test(value);
+    if (message.type() === "error" && !expected) consoleErrors.push({ url, value });
+    if (message.type() === "warning" && value !== "Service Worker registration blocked by Playwright") consoleWarnings.push({ url, value });
   });
   page.on("dialog", async (dialog) => {
     lifecycle("native-dialog", { type: dialog.type(), message: dialog.message() });
@@ -71,6 +78,7 @@ async function exercise(name, browserType, viewport, mobile) {
   await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
   let priceRevision = 0, apDelay = 0, writes = 0, riskPaused = false, riskDataPaused = false;
   let pilotEnabled = true, trialExhausted = false, delayedSearch = false, paletteDelay = 0, moneyDelay = 0, noPositions = false;
+  let readOverride = null;
   const mainAccount = account(1, "main", "Основной счёт"), pilotAccount = account(2, "copy", "Автопилот"), copyAccount = account(3, "copy", "Политика");
   const positions = Array.from({ length: 60 }, (_, i) => ({ token: String(i + 1), condition: String(i + 100), event_slug: `fixture-${i}`, title: `Тестовый рынок ${i + 1}: произойдёт ли событие?`, outcome: "Yes", image: "", avg: .4, price: .5, shares: 20, cost: 8, value: 10, pnl: 2, to_win: 20, updated: now - i }));
   const analysis = { requested: "auto", selected_days: 90, reason: "За 90 дней достаточно завершённых событий", events: 32, sufficient: true, pending: false, cohort_basis: "opened_at", cohort_label: "По дате открытия позиции", partial: false, as_of: now,
@@ -97,6 +105,7 @@ async function exercise(name, browserType, viewport, mobile) {
       case "/api/passkeys": return [];   // 1.46: the lock asks once whether this person has keys
       case "/api/session": return { user: { id: 1, username: "fixture", is_admin: true }, setup: false, account: mainAccount, unread: 0 };
       case "/api/watchlist": case "/api/hot": return [];
+      case "/api/first-steps": return { bet: true, watch: true, copy: true, autopilot: true };
       case "/api/notifications": return { rows: [], unread: 0 };
       case "/api/autopilot": return pilot();
       case "/api/autopilot/backtest": return { result: null };
@@ -180,16 +189,19 @@ async function exercise(name, browserType, viewport, mobile) {
     if (route.request().method() !== "GET") {
       writes++;
       if (url.pathname === "/api/account/deposit" && moneyDelay) await sleep(moneyDelay);
+      expectedHttpErrors.add(url.href);
       return route.fulfill({ status: 400, json: { error: "Mutations are disabled in UI fixtures" } });
     }
-    const body = JSON.stringify(fixture(url));
+    const override = readOverride?.(url);
+    const response = override ? await override : { json: fixture(url) };
+    if (response.status >= 400) expectedHttpErrors.add(url.href);
     if (url.pathname === "/api/autopilot" && apDelay) await sleep(apDelay);
     if (url.pathname === "/api/search" && paletteDelay) await sleep(paletteDelay);
     if (delayedSearch && ["/api/traders", "/api/tags", "/api/autopilot/candidates"].includes(url.pathname)) {
       const phrase = url.searchParams.get("search") || url.searchParams.get("q");
       if (phrase) await sleep(phrase === "альфа" ? 1000 : 70);
     }
-    try { await route.fulfill({ status: 200, contentType: "application/json", body }); } catch { /* navigation can cancel a delayed fixture */ }
+    try { await route.fulfill(response); } catch { /* navigation can cancel a delayed fixture */ }
   });
   const ready = () => page.waitForFunction(() => document.querySelector("#main h1") && !document.querySelector("#main").hasAttribute("aria-busy"));
   const navigate = async (url) => { await page.evaluate(async (url) => (await import("/static/js/core.js")).go(url), url); await ready(); };
@@ -204,7 +216,109 @@ async function exercise(name, browserType, viewport, mobile) {
       snap: getComputedStyle(element).scrollSnapType,
     })),
   }));
+  async function routeStates() {
+    const error = { status: 503, json: { error: "Проверка чтения" } };
+    const holds = new Map();
+    const defer = pathname => {
+      const request = Promise.withResolvers();
+      holds.set(pathname, request);
+      return request.resolve;
+    };
+    const go = url => page.goto(base + url, { waitUntil: "domcontentloaded" });
+    const issues = [];
+    readOverride = url => holds.get(url.pathname)?.promise;
+    try {
+      const session = defer("/api/session");
+      await go("/watchlist");
+      await page.getByLabel("Загрузка страницы").waitFor();
+      assert.equal(await page.locator("#main .gate").count(), 0);
+      holds.delete("/api/session");
+      session(error);
+      const retry = page.locator("#main [data-boot]");
+      await retry.waitFor();
+      await retry.click();
+      await page.getByText("Здесь пока пусто", { exact: true }).waitFor();
+
+      const home = defer("/api/home");
+      await go("/");
+      await page.locator("#featured .sk-block").waitFor();
+      await page.locator("#home-list .mcard").first().waitFor();
+      holds.delete("/api/home");
+      home(error);
+      await page.locator("#featured .error-box").waitFor();
+      if (await page.locator("#kpis .sk-block").count()) issues.push("home KPI still loading after the overview request failed");
+      await page.locator("#featured [data-retry]").click();
+      await page.getByText("Нет данных о событиях.", { exact: true }).waitFor();
+
+      const markets = defer("/api/markets");
+      await go("/markets?category=politics");
+      await page.locator("#mgrid").waitFor({ state: "attached" });
+      if (!await page.getByLabel("Загрузка рынков").isVisible()) issues.push("market catalog has no initial loading state");
+      holds.delete("/api/markets");
+      markets(error);
+      await page.locator("#m-list .error-box").waitFor();
+      await refresh();
+      await page.locator("#mgrid .mcard").first().waitFor();
+      if (await page.locator("#m-list .error-box").count()) issues.push("market catalog kept a stale error after a successful refresh");
+
+      readOverride = url => {
+        if (url.pathname === "/api/markets") return { json: { data: [], fetched: now } };
+        if (url.pathname === "/api/tags") return { json: { rows: [], at: now, events: 0 } };
+        if (url.pathname === "/api/account/positions") return { json: [] };
+      };
+      for (const [url, empty] of [["/markets", "Активных рынков в этой категории нет."], ["/tags?q=нет", "Теги не найдены"],
+        ["/search?q=нет&kind=events", "Ничего не найдено"], ["/portfolio", "Нет открытых позиций"]]) {
+        await go(url);
+        await page.locator("#main").getByText(empty, { exact: true }).waitFor();
+      }
+
+      readOverride = url => holds.get(url.pathname)?.promise;
+      await go("/markets");
+      await ready();
+      await page.locator("#mgrid .mcard").first().waitFor();
+      await page.evaluate(() => scrollTo(0, 800));
+      await page.waitForFunction(() => scrollY === 800);
+      const traders = defer("/api/traders"), accounts = defer("/api/accounts/summary");
+      const trigger = async (to, endpoint) => {
+        const sent = page.waitForRequest(request => new URL(request.url()).pathname === endpoint);
+        await page.evaluate(async url => (await import("/static/js/core.js")).go(url), to);
+        await sent;
+      };
+      await trigger("/traders", "/api/traders");
+      await trigger("/portfolio", "/api/accounts/summary");
+      await navigate("/tags");
+      traders({ json: fixture(new URL("/api/traders", base)) });
+      accounts({ json: fixture(new URL("/api/accounts/summary", base)) });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator("main").count(), 1);
+      assert.equal(await page.locator("main.leaving, main[data-next]").count(), 0);
+      assert.equal(await page.locator("#main h1").textContent(), "Теги");
+      assert.equal(new URL(page.url()).pathname, "/tags");
+      // A fresh, settled route gets its prior scroll position after browser Back.
+      readOverride = null;
+      await go("/markets");
+      await ready();
+      await page.evaluate(() => scrollTo(0, 800));
+      await page.waitForFunction(() => scrollY === 800);
+      await navigate("/tags");
+      await page.goBack({ waitUntil: "commit" });
+      await page.waitForFunction(() => location.pathname === "/markets" && scrollY === 800);
+      assert.deepEqual(issues, []);
+    } finally {
+      readOverride = null;
+      for (const pending of holds.values()) pending.resolve(error);
+    }
+  }
   try {
+    if (statesOnly) {
+      await routeStates();
+      assert.deepEqual(consoleErrors, [], "unexpected console errors");
+      assert.deepEqual(errors, [], "browser errors");
+      assert.deepEqual(unknown, [], "all fixture endpoints must be declared");
+      await context.tracing.stop();
+      console.log(`${name}: route states, retry, quick navigation and Back passed, ${consoleWarnings.length} console warnings`);
+      return;
+    }
     await page.goto(base + "/autopilot?tab=team");
     await ready();
     assert.equal(await page.locator(".pl-card").count(), 20);
@@ -614,16 +728,18 @@ async function exercise(name, browserType, viewport, mobile) {
       assert.equal(page.url(), before, "back closed the dialog but also left the page");
     }
 
+    await routeStates();
     assert.deepEqual(unknown, [], "all fixture endpoints must be declared");
+    assert.deepEqual(consoleErrors, [], "unexpected console errors");
     assert.deepEqual(errors, [], "browser errors");
     await context.tracing.stop();
-    results.push({ browser: name, viewport, checks: 26, status: "passed" });
-    console.log(`${name}: 26 UI regression scenarios passed`);
+    results.push({ browser: name, viewport, checks: 31, consoleWarnings, status: "passed" });
+    console.log(`${name}: 31 UI regression scenarios passed, ${consoleWarnings.length} console warnings`);
   } catch (error) {
     diagnostics.failure = await scrollSnapshot().catch((snapshotError) => ({ error: snapshotError.message }));
     await mkdir(path.join(root, "test-results"), { recursive: true });
     await context.tracing.stop({ path: path.join(root, "test-results", `${name}-trace.zip`) }).catch((traceError) => { diagnostics.traceError = traceError.message; });
-    const report = { browser: name, error: error.stack, diagnostics, errors, unknown, requests };
+    const report = { browser: name, error: error.stack, diagnostics, errors, consoleErrors, consoleWarnings, unknown, requests };
     console.error("UI_REGRESSION_FAILURE " + JSON.stringify(report));
     await page.screenshot({ path: path.join(root, "test-results", `${name}-failure.png`), fullPage: true }).catch(() => {});
     await writeFile(path.join(root, "test-results", `${name}-failure.json`), JSON.stringify(report, null, 2));
@@ -636,5 +752,5 @@ try {
   if (!selectedBrowser || selectedBrowser === "webkit") await exercise("webkit-mobile", webkit, { width: 390, height: 844 }, true);
   if (!selectedBrowser || selectedBrowser === "chromium") await exercise("chromium-desktop", chromium, { width: 1440, height: 900 }, false);
   await mkdir(path.join(root, "test-results"), { recursive: true });
-  await writeFile(path.join(root, "test-results", "ui-regression.json"), JSON.stringify(results, null, 2));
+  if (!statesOnly) await writeFile(path.join(root, "test-results", "ui-regression.json"), JSON.stringify(results, null, 2));
 } finally { await new Promise((resolve) => server.close(resolve)); }

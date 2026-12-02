@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +33,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +54,7 @@ import kotlin.math.floor
 internal fun PilotIntro(
     api: Api, state: JSONObject, main: JSONObject?, onDone: () -> Unit, signedOut: () -> Unit,
 ) {
-    var show by remember { mutableStateOf(false) }
+    var show by rememberSaveable { mutableStateOf(false) }
     val count = state.optJSONObject("defaults")?.optInt("active_count") ?: 0
     PilotIntroBody(count) { show = true }
     if (show) PilotEnableSheet(api, state, main, { show = false }, onDone, signedOut)
@@ -99,22 +102,25 @@ internal fun PilotEnableSheet(
     val cash = main?.optDouble("cash", 0.0) ?: 0.0
     val settings = state.optJSONObject("settings") ?: state.optJSONObject("defaults") ?: JSONObject()
     val choices = listOf("3", "5", "8", "10", "12", "15", "20")
-    var count by remember { mutableStateOf((initialCount ?: settings.optInt("active_count", 3)).toString().takeIf { it in choices } ?: "3") }
-    var budget by remember { mutableStateOf(floor(cash / 2).toLong().toString()) }
-    val value = budget.pilotDecimal()
+    var count by rememberSaveable { mutableStateOf((initialCount ?: settings.optInt("active_count", 3)).toString().takeIf { it in choices } ?: "3") }
+    var budget by rememberSaveable { mutableStateOf(floor(cash / 2).toLong().toString()) }
     var error by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
 
+    fun amount() = if (budget.isBlank()) 0.0 else budget.pilotDecimal()?.takeIf { it >= 0 }
     fun enable() {
-        val amount = value ?: if (budget.isBlank()) 0.0 else return
-        if (sending || amount < 0) return
+        if (sending) return
+        val value = amount() ?: return
+        val players = count.toInt()
         sending = true
         error = null
         scope.launch {
+            var completed = false
             try {
-                enablePilotWithBudget(count.toInt(), amount, api::post)
+                enablePilotWithBudget(players, value, api::post)
+                completed = true
                 Toast.makeText(ctx, "Автопилот включён. Идёт поиск игроков", Toast.LENGTH_SHORT).show()
                 onDone()
                 close()
@@ -123,9 +129,9 @@ internal fun PilotEnableSheet(
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: Exception) {
-                error = e.message
+                error = e.message ?: "Не удалось включить автопилот"
             } finally {
-                sending = false
+                if (!completed) sending = false
             }
         }
     }
@@ -133,17 +139,17 @@ internal fun PilotEnableSheet(
     NbSheet("Включить автопилот", close, canDismiss = { !sending }) {
         Text("Автопилот работает на отдельном бюджете. Переведите на него деньги с основного счёта (свободно ${Fmt.usd(cash)}).",
             color = Nb.muted, fontSize = 14.sp, lineHeight = 21.sp)
-        PilotAmountInput("Бюджет, $", budget, !sending, { budget = it }, ::enable)
-        PilotAmountChips(cash, !sending, selected = null) { budget = it }
+        PilotAmountInput("Бюджет, $", budget, !sending, { if (!sending) budget = it }, ::enable)
+        PilotAmountChips(cash, !sending, selected = null) { if (!sending) budget = it }
         Column(Modifier.zIndex(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("Игроков в составе", color = Nb.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            NbSelect(choices.map { it to it }, count, { count = it }, enabled = !sending,
+            NbSelect(choices.map { it to it }, count, { if (!sending) count = it }, enabled = !sending,
                 initiallyOpen = showCountOptions, label = "Игроков в составе")
         }
         Text("Остальные параметры можно поменять в настройках. Копия ставки — ${Fmt.shares(settings.optDouble("copy_pct", 0.0))}% доли игрока.",
             color = Nb.muted, fontSize = 12.sp, lineHeight = 18.sp)
         error?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
-        NbSheetButton("Включить", Modifier.fillMaxWidth(), enabled = !sending && ((value ?: 0.0) >= 0)) { enable() }
+        NbSheetButton("Включить", Modifier.fillMaxWidth(), enabled = !sending && amount() != null, onClick = ::enable)
     }
 
 }
@@ -168,21 +174,23 @@ internal fun PilotMoneySheet(
             // The session snapshot is already available when the sheet opens.
         }
     }
-    var mode by remember(initialMode) { mutableStateOf(if (initialMode == "out") "out" else "in") }
-    var newMoney by remember(initialMode) { mutableStateOf(initialMode == "deposit") }
-    var amountText by remember { mutableStateOf("") }
+    var mode by rememberSaveable(initialMode) { mutableStateOf(if (initialMode == "out") "out" else "in") }
+    var newMoney by rememberSaveable(initialMode) { mutableStateOf(initialMode == "deposit") }
+    var amountText by rememberSaveable(account.optInt("id"), initialMode) { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val amount = amountText.pilotDecimal()
-    val withdraw = mode == "out"
     fun send() {
-        val value = amount?.takeIf { it >= .01 } ?: return
         if (busy) return
+        val value = amountText.pilotDecimal()?.takeIf { it >= .01 } ?: return
+        val withdraw = mode == "out"
+        val deposit = newMoney
         busy = true
         error = null
         scope.launch {
+            var completed = false
             try {
-                movePilotMoney(account.optInt("id"), value, withdraw, newMoney, api::post)
+                movePilotMoney(account.optInt("id"), value, withdraw, deposit, api::post)
+                completed = true
                 val result = if (withdraw) "Выведено на основной счёт: ${Fmt.usd(value)}" else "Автопилот пополнен на ${Fmt.usd(value)}"
                 Toast.makeText(ctx, result, Toast.LENGTH_SHORT).show()
                 onDone()
@@ -192,16 +200,16 @@ internal fun PilotMoneySheet(
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: Exception) {
-                error = e.message
+                error = e.message ?: "Не удалось выполнить операцию"
             } finally {
-                busy = false
+                if (!completed) busy = false
             }
         }
     }
 
     PilotMoneyBody(PilotMoneyForm(mode, newMoney, amountText, apFree, mainFree, total, busy, error), close,
         selectMode = { if (!busy) mode = it }, selectSource = { if (!busy) newMoney = it },
-        changeAmount = { if (!busy) amountText = it }, onSubmit = ::send)
+        changeAmount = { if (!busy) amountText = it }, onSubmit = ::send, canDismiss = { !busy })
 }
 
 internal data class PilotMoneyForm(
@@ -224,7 +232,8 @@ internal fun PilotMoneyBody(
     changeAmount: (String) -> Unit,
     onSubmit: () -> Unit,
     holdProgress: Float? = null,
-) = NbSheet("Деньги автопилота", close, canDismiss = { !form.busy }) {
+    canDismiss: () -> Boolean = { !form.busy },
+) = NbSheet("Деньги автопилота", close, canDismiss = canDismiss) {
     val withdraw = form.mode == "out"
     val amount = form.amountText.pilotDecimal()
     val available = !form.busy
@@ -327,6 +336,7 @@ internal fun PilotAmountInput(
         BasicTextField(text, { if (decimalInput.matches(it)) change(it) },
             Modifier.fillMaxWidth().then(ring).heightIn(min = 38.dp).clip(shape).background(Color(0xFF100E17))
                 .border(1.dp, if (autoFocus && (focused || still)) Nb.brand else Nb.line, shape)
+                .semantics { contentDescription = label }
                 .focusRequester(focus).onFocusChanged { focused = it.isFocused },
             enabled = enabled, singleLine = true, cursorBrush = SolidColor(Nb.brand),
             textStyle = LocalTextStyle.current.copy(color = Nb.text2, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),

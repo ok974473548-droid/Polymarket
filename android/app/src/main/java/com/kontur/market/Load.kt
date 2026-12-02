@@ -2,12 +2,19 @@ package com.kontur.market
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /** What a screen shows: the last good data (kept while refreshing), an error, and whether a load is running. */
 class Loaded<T> {
@@ -15,33 +22,53 @@ class Loaded<T> {
     var error by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
     internal var nonce by mutableIntStateOf(0)
+    private var generation = 0
     fun refresh() { nonce++ }
+
+    internal suspend fun read(onSignedOut: () -> Unit, load: suspend () -> T): Boolean {
+        val request = ++generation
+        val context = currentCoroutineContext()
+        busy = true
+        try {
+            val result = load()
+            context.ensureActive()
+            if (generation == request) {
+                data = result
+                error = null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SignedOut) {
+            context.ensureActive()
+            if (generation == request) onSignedOut()
+            return false
+        } catch (e: Exception) {
+            context.ensureActive()
+            if (generation == request) error = e.message ?: "Ошибка"
+        } finally {
+            if (generation == request) busy = false
+        }
+        return generation == request
+    }
 }
 
 /**
- * Loads at once, again on refresh() and every [everySec] seconds while the screen is shown. A failed refresh keeps the
- * figures on screen (the error shows only when there is nothing to show), as the site does. Signed out → [onSignedOut].
+ * Loads on foreground entry, on refresh(), and every [everySec] seconds while started. A failed refresh keeps the
+ * last good data. Signed out → [onSignedOut].
  */
 @Composable
 fun <T> rememberLoad(vararg keys: Any?, everySec: Int = 30, onSignedOut: () -> Unit, retained: Loaded<T>? = null, load: suspend () -> T): Loaded<T> {
     val st = remember(*keys, retained) { retained ?: Loaded<T>() }
     val page = LocalSitePageReads.current
-    LaunchedEffect(st, st.nonce, page?.revision) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
+    val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    val read by rememberUpdatedState(load)
+    val signedOut by rememberUpdatedState(onSignedOut)
+    LaunchedEffect(st, st.nonce, page, page?.revision, lifecycle, started) {
+        if (!started) return@LaunchedEffect
         while (true) {
-            st.busy = true
-            try {
-                st.data = page.trackRead(load)
-                st.error = null
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: SignedOut) {
-                onSignedOut()
-                return@LaunchedEffect
-            } catch (e: Exception) {
-                st.error = e.message ?: "Ошибка"
-            } finally {
-                st.busy = false
-            }
+            if (!st.read({ signedOut() }) { page.trackRead(read) }) return@LaunchedEffect
             delay(everySec * 1000L)
         }
     }

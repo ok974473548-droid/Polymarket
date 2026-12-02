@@ -45,7 +45,10 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
@@ -65,30 +68,49 @@ class AppState {
     var offline by mutableStateOf("")
     var locked by mutableStateOf(false)
     var overlay by mutableStateOf<String?>(null)
+
+    fun replacePage(current: String, next: String) {
+        // An outgoing screen can still receive a response during the crossfade.
+        if ((overlay ?: "/") == current) overlay = next
+    }
+}
+
+internal suspend fun checkStartupSession(st: AppState, load: suspend () -> JSONObject) {
+    if (st.stage != Stage.CHECKING) return
+    val session = try {
+        load()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        currentCoroutineContext().ensureActive()
+        if (st.stage == Stage.CHECKING) {
+            st.offline = e.message ?: "Нет связи"
+            st.stage = Stage.OFFLINE
+        }
+        return
+    }
+    currentCoroutineContext().ensureActive()
+    // The server shortcut can change the stage before Compose disposes the checking screen.
+    if (st.stage != Stage.CHECKING) return
+    val user = session.optJSONObject("user")
+    st.account = session.optJSONObject("account")
+    st.unread = session.optInt("unread")
+    st.setup = user == null && session.optBoolean("setup")
+    if (user == null) {
+        st.stage = Stage.LOGIN
+    } else {
+        st.user = user.optString("username")
+        st.admin = user.optBoolean("is_admin")
+        st.stage = Stage.MAIN
+    }
 }
 
 /** Native navigation, session and device lock. */
 @Composable
 fun NebulaApp(activity: FragmentActivity, st: AppState) {
     val api = remember(activity) { DisplayPrefs.load(activity); SettingsDensity.load(activity); Api(activity) }
-    val scope = rememberCoroutineScope()
     val sessionCommands = remember(api) { SiteSessionCommands(api) }
-
-    suspend fun check() {
-        st.stage = Stage.CHECKING
-        try {
-            val s = api.obj("/api/session")
-            val u = s.optJSONObject("user")
-            st.account = s.optJSONObject("account")
-            st.unread = s.optInt("unread")
-            st.setup = u == null && s.optBoolean("setup")
-            if (u == null) st.stage = Stage.LOGIN else { st.user = u.optString("username"); st.admin = u.optBoolean("is_admin"); st.stage = Stage.MAIN }
-        } catch (e: Exception) {
-            st.offline = e.message ?: "Нет связи"
-            st.stage = Stage.OFFLINE
-        }
-    }
-    LaunchedEffect(Unit) { if (st.stage == Stage.CHECKING) check() }
+    val check = { st.stage = Stage.CHECKING }
     val signedOut: () -> Unit = {
         st.user = ""
         st.admin = false
@@ -113,21 +135,31 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                                 signedOut()
                             },
                         )
-                        st.stage == Stage.CHECKING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nebula", color = Nb.muted, fontSize = 22.sp) }
+                        st.stage == Stage.CHECKING -> {
+                            LaunchedEffect(api, st) { checkStartupSession(st) { api.obj("/api/session") } }
+                            Column(Modifier.fillMaxSize().padding(16.dp),
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("Проверяем сессию…", color = Nb.text, fontSize = 18.sp)
+                                androidx.compose.material3.TextButton({ st.stage = Stage.SERVER }) {
+                                    Text("Сменить сервер", color = Nb.text2)
+                                }
+                            }
+                        }
                         st.stage == Stage.OFFLINE -> Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-                            ErrorCard(st.offline) { scope.launch { check() } }
+                            ErrorCard(st.offline, check)
                             Gap()
                             androidx.compose.material3.TextButton({ st.stage = Stage.SERVER }) { Text("Сменить сервер", color = Nb.text2) }
                         }
                         st.stage == Stage.LOGIN && st.setup -> InitialAccountScreen(api) {
                             st.overlay = null
-                            scope.launch { check() }
+                            check()
                         }
-                        st.stage == Stage.LOGIN -> GuestRoutes(api, st, signedIn = { scope.launch { check() } },
+                        st.stage == Stage.LOGIN -> GuestRoutes(api, st, signedIn = check,
                             passkey = { st.stage = Stage.PASSKEY })
-                        st.stage == Stage.SERVER -> LoginScreen(api, onSignedIn = { scope.launch { check() } },
+                        st.stage == Stage.SERVER -> LoginScreen(api, onSignedIn = check,
                             onPasskey = { st.stage = Stage.PASSKEY }, editAddress = true)
-                        st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = { scope.launch { check() } })
+                        st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = check)
                         else -> SignedInRoutes(api, st, sessionCommands, signedOut) { open ->
                             NativeSettingsScreen(activity, api, signedOut, st.admin, open)
                         }
@@ -294,6 +326,7 @@ internal fun SignedInRoutes(
                 if (!key.startsWith("tab:")) {
                     Column(Modifier.fillMaxSize()) {
                         val path = key.substringBefore('?')
+                        val replace: (String) -> Unit = { next -> st.replacePage(key, next) }
                         val uri = android.net.Uri.parse(key)
                         val heading = when {
                             path.startsWith("/traders/") -> "Трейдер"
@@ -321,16 +354,16 @@ internal fun SignedInRoutes(
                             uri.getQueryParameter("profile")?.toIntOrNull() ?: 0, signedOut, open, route = key,
                             mainCash = st.account?.optDouble("cash", 0.0) ?: 0.0, onAccountChanged = ::refreshAccount)
                         else if (path == "/tags") Box(Modifier.weight(1f)) {
-                            BrowseTagsScreen(api, key, { st.overlay = it }, open, signedOut)
+                            BrowseTagsScreen(api, key, replace, open, signedOut)
                         }
                         else if (path.startsWith("/tags/")) Box(Modifier.weight(1f)) {
-                            BrowseMarketsScreen(api, key, { st.overlay = it }, open, signedOut)
+                            BrowseMarketsScreen(api, key, replace, open, signedOut)
                         }
                         else if (path == "/app-settings") Box(Modifier.weight(1f)) {
                             settings(open)
                         }
-                        else if (key.substringBefore('?') == "/search") Box(Modifier.weight(1f)) { SearchScreen(api, signedOut, open, key, replace = { st.overlay = it }, session = searchSession) }
-                        else if (path == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, open, key, { st.overlay = it }) }
+                        else if (key.substringBefore('?') == "/search") Box(Modifier.weight(1f)) { SearchScreen(api, signedOut, open, key, replace = replace, session = searchSession) }
+                        else if (path == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, open, key, replace) }
                         else if (key == "/notify") Box(Modifier.weight(1f)) { NotificationsScreen(api, signedOut, open) { st.unread = 0 } }
                         else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key, st.user, false, signedOut, headerOpen, { accountMenu = true }) }
                         else if (path.startsWith("/event/")) Box(Modifier.weight(1f)) { EventScreen(api, key, signedOut, headerOpen, username = st.user, menu = { accountMenu = true }) }

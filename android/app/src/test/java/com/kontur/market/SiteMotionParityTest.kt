@@ -43,6 +43,14 @@ class SiteMotionParityTest {
         assertEquals(10, nextDrumPosition(5f, 0))
     }
 
+    @Test fun stationaryDigitsSkipTweenButRollInAndPriceChangesStillMove() {
+        assertNull(drumAnimationTarget(4f, 4))
+        assertNull(drumAnimationTarget(-1f, 9))
+        assertEquals(-1f, drumAnimationTarget(0f, 9))
+        assertEquals(10f, drumAnimationTarget(9f, 0))
+        assertEquals(10f, drumAnimationTarget(9.8f, 0))
+    }
+
     @Test fun tooltipUsesTopWhenClearAndPlacesItBelowTheHeaderOtherwise() {
         assertEquals(142, siteTipY(190, 212, 40, 840, 8, 64))
         assertEquals(108, siteTipY(80, 100, 40, 840, 8, 64))

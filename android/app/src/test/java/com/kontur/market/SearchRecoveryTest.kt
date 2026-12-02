@@ -6,11 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
 
 class SearchRecoveryTest {
     private val ui = BrowseSearchTestDriver()
@@ -35,6 +41,41 @@ class SearchRecoveryTest {
         assertEquals(original + ("record" to "1"), queries[0])
         assertEquals(original, queries[1])
         assertEquals(original + mapOf("price_max" to "none", "price_min" to "0.8", "offset" to "0"), queries[2])
+    }
+
+    @Test
+    fun anUnexpectedSearchRootShowsAnErrorAndCanBeRetried() {
+        val api = FixtureApi()
+        api.nextSearchResponse = JSONArray()
+        ui.interact(
+            { SearchScreen(api, {}, {}, "/search?q=fixture&kind=events") },
+            { it.visible("Сервер вернул неожиданный ответ") && it.click("Повторить") },
+            { api.requests("/api/search/full").size == 2 && it.visible("Цена лидера, до $0,20") },
+        )
+    }
+
+    @Test
+    fun aLateRedirectFromAnOldSearchIsIgnoredAfterChangingTheQuery() {
+        val api = FixtureApi()
+        var late: Continuation<Any>? = null
+        api.fullRead = { path ->
+            if (siteQuery(path)["q"] == "old") suspendCoroutine { late = it } else null
+        }
+        var route by mutableStateOf("/search?q=old&kind=events")
+        val redirects = mutableListOf<String>()
+        ui.interact(
+            { SearchScreen(api, {}, {}, route, replace = { redirects += it }) },
+            { if (late == null) false else { route = "/search?q=new&kind=events"; true } },
+            {
+                if (!it.visible("Цена лидера, до $0,20")) false else {
+                    late!!.resume(JSONObject().put("go", "/event/old"))
+                    true
+                }
+            },
+            { it.editable("Поиск") == "new" && it.visible("Цена лидера, до $0,20") },
+        )
+        assertTrue(redirects.isEmpty())
+        assertEquals(listOf("old", "new"), api.requests("/api/search/full").map { siteQuery(it)["q"] })
     }
 
     @Test
@@ -163,6 +204,61 @@ class SearchRecoveryTest {
         assertTrue(api.requests("/api/markets").all { siteQuery(it).entries.containsAll(mapOf("tag" to "crypto", "order" to "volume").entries) })
     }
 
+    @Test
+    fun catalogueRetryRefreshesOffsetZeroEvenAfterAnEmptyPage() {
+        val api = FixtureApi()
+        var reads = 0
+        api.marketRead = {
+            when (++reads) {
+                1 -> JSONArray()
+                2 -> throw ApiError("Временная ошибка")
+                else -> JSONArray().put(api.market("recovered", "Рынок после повтора"))
+            }
+        }
+        ui.interact(
+            { BrowseMarketsScreen(api, "/markets?category=crypto", {}, {}, {}, guest = true) },
+            { it.visible("Активных рынков в этой категории нет.") && it.drag("Рынки Polymarket", yDelta = 270f) },
+            { it.visible("Временная ошибка") && it.clickTwice("Повторить") },
+            { it.visible("Рынок после повтора") && !it.visible("Повторить") },
+        )
+        assertEquals(listOf("0", "0", "0"), api.requests("/api/markets").map { siteQuery(it)["offset"] })
+    }
+
+    @Test
+    fun changingCatalogueFilterCancelsManualPaginationAndIgnoresItsLateSignOut() {
+        val api = FixtureApi()
+        var late: Continuation<JSONArray>? = null
+        var oldRequest: Job? = null
+        api.marketRead = { path ->
+            val query = siteQuery(path)
+            when {
+                query["tag"] == "politics" -> JSONArray().put(api.market("politics", "Рынок нового фильтра"))
+                query["offset"] == "0" -> JSONArray((1..20).map { api.market("market-$it", "Рынок $it") })
+                else -> {
+                    oldRequest = currentCoroutineContext()[Job]
+                    suspendCoroutine { late = it }
+                }
+            }
+        }
+        var route by mutableStateOf("/markets?category=crypto")
+        var signedOut = 0
+        ui.interact(
+            { BrowseMarketsScreen(api, route, { route = it }, {}, { signedOut++ }) },
+            { it.scrollTo(24) },
+            { it.click("Загрузить ещё") },
+            { if (late == null) false else { route = "/markets?category=politics"; true } },
+            {
+                if (!it.visible("Рынок нового фильтра")) false else {
+                    assertTrue(oldRequest?.isCancelled == true)
+                    late!!.resumeWithException(SignedOut())
+                    true
+                }
+            },
+            { it.visible("Рынок нового фильтра") && !it.visible("Войдите заново") },
+        )
+        assertEquals(0, signedOut)
+    }
+
     private inner class FixtureApi : Api(paparazzi.context) {
         private val data = JSONObject(javaClass.getResource("/fixtures/search_parity.json")!!.readText())
         private val gets = mutableListOf<String>()
@@ -170,6 +266,9 @@ class SearchRecoveryTest {
         var holdClear: CompletableDeferred<Unit>? = null
         var failNextGet: String? = null
         var failMarketPage = false
+        var nextSearchResponse: Any? = null
+        var fullRead: (suspend (String) -> Any?)? = null
+        var marketRead: (suspend (String) -> Any)? = null
 
         fun requests(path: String) = gets.filter { it.substringBefore('?') == path }
 
@@ -179,6 +278,11 @@ class SearchRecoveryTest {
             if (endpoint == failNextGet) {
                 failNextGet = null
                 throw ApiError("Временная ошибка")
+            }
+            if (endpoint == "/api/markets") marketRead?.let { return it(path) }
+            if (endpoint == "/api/search/full") {
+                nextSearchResponse?.let { nextSearchResponse = null; return it }
+                fullRead?.invoke(path)?.let { return it }
             }
             val result = JSONObject(data.getJSONObject("result").toString())
             return when (endpoint) {
@@ -207,6 +311,6 @@ class SearchRecoveryTest {
             return JSONObject().put("ok", true)
         }
 
-        private fun market(slug: String, title: String) = JSONObject().put("slug", slug).put("title", title)
+        fun market(slug: String, title: String) = JSONObject().put("slug", slug).put("title", title)
     }
 }

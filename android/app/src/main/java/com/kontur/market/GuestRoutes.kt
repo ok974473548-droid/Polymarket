@@ -24,7 +24,6 @@ internal fun GuestRoutes(api: Api, st: AppState, signedIn: () -> Unit, passkey: 
             st.overlay = next
         }
     }
-    val replace: (String) -> Unit = { st.overlay = it }
     val headerOpen: (String) -> Unit = { if (it == "/search") palette = true else open(it) }
     SiteKeyHost(enabled = !login && !menu && !palette, openSearch = { palette = true }, open = open)
     val dockSection = siteDockSection(path)
@@ -42,6 +41,7 @@ internal fun GuestRoutes(api: Api, st: AppState, signedIn: () -> Unit, passkey: 
                     SitePageBar("", null, headerOpen, showLogin) {}
                 Box(Modifier.weight(1f)) {
                     MarketPageTransition(route) { page ->
+                        val replace: (String) -> Unit = { next -> st.replacePage(page, next) }
                         val path = page.substringBefore('?')
                         val uri = remember(page) { Uri.parse(page) }
                         when {

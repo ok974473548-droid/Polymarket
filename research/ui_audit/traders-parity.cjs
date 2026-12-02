@@ -92,7 +92,10 @@ async function main() {
 
     if (desktopDisclosures) {
       await load();
+      await page.locator(".nb-coach [data-skip]").click();
       const trader = result.first().locator('a[href^="/traders/0x"]').first();
+      await trader.scrollIntoViewIfNeeded();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await trader.hover();
       await page.locator(".th-card.on").waitFor();
       const briefCount = () => calls.filter(([key]) => key === "/api/trader/brief").length;

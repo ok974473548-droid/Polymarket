@@ -36,6 +36,8 @@ open class Api(private val ctx: Context) {
 
     suspend fun obj(path: String): JSONObject = get(path) as? JSONObject ?: JSONObject()
     suspend fun arr(path: String): JSONArray = get(path) as? JSONArray ?: JSONArray()
+    internal suspend fun requireObject(path: String): JSONObject =
+        get(path) as? JSONObject ?: throw ApiError("Сервер вернул неожиданный ответ")
 
     private suspend fun call(method: String, path: String, body: JSONObject?): Any = withContext(Dispatchers.IO) {
         exchange(method, path, body, showErrorBody=false)
@@ -57,9 +59,9 @@ open class Api(private val ctx: Context) {
 
     private fun exchange(method: String, path: String, body: JSONObject?, showErrorBody: Boolean,
                          connected: (HttpURLConnection)->Unit = {}): Any {
-        val url = base + path
+        val server = base
         val c = try {
-            URL(url).openConnection() as HttpURLConnection
+            URL(server + path).openConnection() as HttpURLConnection
         } catch (e: Exception) {
             throw ApiError("Неверный адрес сервера")
         }
@@ -71,7 +73,8 @@ open class Api(private val ctx: Context) {
             c.setRequestProperty("Accept", "application/json")
             c.setRequestProperty("Accept-Encoding", "gzip")
             c.setRequestProperty("User-Agent", USER_AGENT)
-            val cookies = CookieManager.getInstance().getCookie(base)
+            val cookieManager = CookieManager.getInstance()
+            val cookies = cookieManager.getCookie(server)
             if (!cookies.isNullOrEmpty()) c.setRequestProperty("Cookie", cookies)
             if (body != null) {
                 c.doOutput = true
@@ -79,8 +82,12 @@ open class Api(private val ctx: Context) {
                 c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             }
             val code = c.responseCode
-            c.headerFields["Set-Cookie"]?.forEach { CookieManager.getInstance().setCookie(base, it) }
-            CookieManager.getInstance().flush()
+            val receivedCookies = c.headerFields.entries.filter { (name, _) -> name?.equals("Set-Cookie", ignoreCase = true) == true }
+                .flatMap { it.value }
+            if (receivedCookies.isNotEmpty()) {
+                receivedCookies.forEach { cookieManager.setCookie(server, it) }
+                cookieManager.flush()
+            }
             val stream = (if (code >= 400) c.errorStream else c.inputStream)
             val raw = stream?.let { s ->
                 (if (c.contentEncoding == "gzip") GZIPInputStream(s) else s).bufferedReader(Charsets.UTF_8).use { it.readText() }

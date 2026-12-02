@@ -66,7 +66,7 @@ internal fun PortfolioScreen(
     var query by rememberSaveable(route) { mutableStateOf(uri.getQueryParameter("q").orEmpty()) }
     var sort by rememberSaveable(route) { mutableStateOf(uri.getQueryParameter("sort")?.takeIf { it in portfolioSorts } ?: "value") }
     var money by rememberSaveable { mutableStateOf<AccountMoneyAction?>(null) }
-    var sell by remember { mutableStateOf<JSONObject?>(null) }
+    val sale = rememberSaveable(route, api.base, saver = PortfolioSaleDraft.Saver) { PortfolioSaleDraft() }
     var cancel by remember { mutableStateOf<JSONObject?>(null) }
     val drafts = rememberSaveable(api.base, saver = AccountMoneyDrafts.Saver) { AccountMoneyDrafts() }
     val accounts = rememberLoad(api.base, onSignedOut = signedOut) { api.obj("/api/accounts/summary") }
@@ -106,14 +106,15 @@ internal fun PortfolioScreen(
             }
         },
         money = { money = if (it == "out") AccountMoneyAction.Withdraw else AccountMoneyAction.Deposit },
-        inspect = { sell = it }, open = open, actionError = null, cancel = { cancel = it },
+        inspect = { row -> id?.let { sale.open(it, row) } }, open = open, actionError = null, cancel = { cancel = it },
         extras = PortfolioBodyExtras(api, signedOut, query, { query = it }, sort, { sort = it }, allocation.data, onHeaderAmount),
         list = list, hotStrip = { SiteHotStrip(api, open) },
     )
     money?.let { action ->
         AccountMoneyDialog(api, action, accountId = null, drafts = drafts, close = { money = null }, onDone = ::refresh, signedOut = signedOut)
     }
-    if (id != null) sell?.let { PortfolioSale(api, id, it, { sell = null }, ::refresh, signedOut) }
+    PortfolioSaleDraftSheet(sale, api, id, accounts.data != null,
+        if (section == "positions" && positionStatus == "open") rows.data else emptyList(), ::refresh, signedOut)
     cancel?.let { PortfolioCancelOrder(api, it, { cancel = null }, ::refresh, signedOut) }
 }
 

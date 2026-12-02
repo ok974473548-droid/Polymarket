@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
@@ -58,10 +59,10 @@ internal fun SearchPalette(
     val compact = width <= 760
     var input by rememberSaveable(initial) { mutableStateOf(initial) }
     val query = input.trim()
-    var result by remember(query) { mutableStateOf<PaletteData?>(null) }
-    var failure by remember(query) { mutableStateOf<String?>(null) }
-    var attempt by remember(query) { mutableIntStateOf(0) }
-    var selected by remember(query, attempt) { mutableIntStateOf(0) }
+    var result by remember(api, guest, query) { mutableStateOf<PaletteData?>(null) }
+    var failure by remember(api, guest, query) { mutableStateOf<String?>(null) }
+    var attempt by remember(api, guest, query) { mutableIntStateOf(0) }
+    var selected by remember(api, guest, query, attempt) { mutableIntStateOf(0) }
     var scrollSelection by remember { mutableIntStateOf(0) }
     var hidden by remember { mutableStateOf(emptySet<String>()) }
     val listState = rememberLazyListState()
@@ -74,22 +75,29 @@ internal fun SearchPalette(
             query.startsWith(">") -> result = PaletteData(listOf(PaletteSection("Команды", paletteCommands(query.drop(1)))).filter { it.rows.isNotEmpty() })
             query.isBlank() -> {
                 try {
-                    result = paletteHome(searchSession.paletteHome(api, guest), guest)
+                    val data = searchSession.paletteHome(api, guest)
+                    ensureActive()
+                    result = paletteHome(data, guest)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
+                    ensureActive()
                     result = paletteHome(JSONObject(), guest)
                 }
             }
             else -> {
                 if (query != initial.trim() && attempt == 0) delay(140)
                 try {
-                    result = paletteResults(api.obj(paletteEndpoint(query)), query, guest)
+                    val data = api.requireObject(paletteEndpoint(query))
+                    ensureActive()
+                    result = paletteResults(data, query, guest)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: SignedOut) {
+                    ensureActive()
                     signedOut()
                 } catch (error: Exception) {
+                    ensureActive()
                     failure = error.message ?: "Не удалось выполнить поиск"
                 }
             }

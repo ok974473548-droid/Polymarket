@@ -31,6 +31,11 @@ internal fun nextDrumPosition(current: Float, digit: Int): Int {
     return shown + if (steps > 5) steps - 10 else steps
 }
 
+internal fun drumAnimationTarget(current: Float, digit: Int): Float? {
+    val target = nextDrumPosition(current, digit).toFloat()
+    return target.takeUnless { it == current }
+}
+
 @Composable
 internal fun RollText(
     text: String,
@@ -58,8 +63,10 @@ internal fun RollText(
 private fun DrumDigit(digit: Int, style: TextStyle, color: Color, slot: Dp, rollIn: Boolean) {
     val position = remember { Animatable(if (rollIn) 0f else digit.toFloat()) }
     LaunchedEffect(digit) {
-        position.animateTo(nextDrumPosition(position.value, digit).toFloat(), tween(600, easing = drumEasing))
-        position.snapTo(digit.toFloat())
+        drumAnimationTarget(position.value, digit)?.let { target ->
+            position.animateTo(target, tween(600, easing = drumEasing))
+        }
+        if (position.value != digit.toFloat()) position.snapTo(digit.toFloat())
     }
     val current = floor(position.value).toInt()
     val fraction = position.value - current

@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +49,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -492,24 +495,32 @@ internal fun PortfolioSale(
     close: () -> Unit,
     onDone: () -> Unit,
     signedOut: () -> Unit,
+    onSubmissionChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val maxShares = row.portfolioValue("shares") ?: 0.0
     val token = row.optString("token")
-    var shares by rememberSaveable(token, accountId) { mutableStateOf(portfolioDecimal(maxShares)) }
-    var selected by rememberSaveable(token, accountId) { mutableStateOf<Int?>(null) }
-    var quote by remember(token, accountId) { mutableStateOf<JSONObject?>(null) }
-    var quoteError by remember(token, accountId) { mutableStateOf<String?>(null) }
-    var actionError by remember(token, accountId) { mutableStateOf<String?>(null) }
+    val condition = row.optString("condition")
     var sending by remember { mutableStateOf(false) }
-    LaunchedEffect(token, accountId, shares) {
-        quote = null
-        quoteError = null
+    var shares by rememberSaveable(token, accountId,
+        stateSaver = Saver<String, String>(save = { it.takeUnless { sending } }, restore = { it }),
+    ) { mutableStateOf(portfolioDecimal(maxShares)) }
+    var selected by rememberSaveable(token, accountId,
+        stateSaver = Saver<Int?, Int>(save = { it.takeUnless { sending } }, restore = { it }),
+    ) { mutableStateOf<Int?>(null) }
+    val quantity = validPortfolioSaleShares(shares, maxShares)
+    var quoteAttempt by remember(api, token, condition, accountId) { mutableIntStateOf(0) }
+    var quote by remember(api, token, condition, accountId, quantity, quoteAttempt) { mutableStateOf<JSONObject?>(null) }
+    var quoteError by remember(api, token, condition, accountId, quantity, quoteAttempt) { mutableStateOf<String?>(null) }
+    var actionError by remember(token, accountId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(api, token, condition, accountId, quantity, quoteAttempt) {
+        val value = quantity ?: return@LaunchedEffect
         delay(250)
         try {
-            val previewShares = shares.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it != 0.0 } ?: 1.0
-            quote = api.post("/api/quote", portfolioSalePayload(accountId, row, previewShares)) as? JSONObject
+            val response = api.post("/api/quote", portfolioSalePayload(accountId, row, value)) as? JSONObject
+            quote = response?.takeIf { it.portfolioValue("receive") != null }
+                ?: throw ApiError("Сервер вернул неожиданный ответ")
         } catch (e: CancellationException) {
             throw e
         } catch (_: SignedOut) {
@@ -522,11 +533,15 @@ internal fun PortfolioSale(
     fun send() {
         if (sending) return
         val value = validPortfolioSaleShares(shares, maxShares) ?: return
+        if (value != quantity || quote == null) return
         sending = true
+        onSubmissionChanged(true)
         actionError = null
         scope.launch {
+            var completed = false
             try {
                 val result = api.post("/api/order", portfolioSalePayload(accountId, row, value)) as? JSONObject
+                completed = true
                 Toast.makeText(context, "Продано ${portfolioShares(result?.portfolioValue("filled"))} акц. по ${portfolioPrice(result?.portfolioValue("avg"))}",
                     Toast.LENGTH_SHORT).show()
                 onDone()
@@ -538,15 +553,38 @@ internal fun PortfolioSale(
             } catch (e: Exception) {
                 actionError = e.message ?: "Не удалось продать позицию"
             } finally {
-                sending = false
+                if (!completed && currentCoroutineContext().isActive) {
+                    sending = false
+                    onSubmissionChanged(false)
+                }
             }
         }
     }
 
     PortfolioSaleSheet(
-        row, shares, { shares = it; selected = null; actionError = null }, selected,
-        { fraction -> shares = portfolioDecimal(saleShares(maxShares, fraction)); selected = fraction; actionError = null },
+        row, shares, {
+            if (!sending) {
+                shares = it
+                selected = null
+                actionError = null
+            }
+        }, selected,
+        { fraction ->
+            if (!sending) {
+                shares = portfolioDecimal(saleShares(maxShares, fraction))
+                selected = fraction
+                actionError = null
+            }
+        },
         quote, quoteError, actionError, sending, close, ::send,
+        ready = quote != null, quoting = quantity != null && quote == null && quoteError == null,
+        retryQuote = {
+            if (quoteError != null) {
+                quoteError = null
+                quoteAttempt++
+            }
+        },
+        canDismiss = { !sending },
     )
 }
 
@@ -563,9 +601,13 @@ internal fun PortfolioSaleSheet(
     sending: Boolean,
     close: () -> Unit,
     sell: () -> Unit,
-) = NbSheet("Продать позицию", close, canDismiss = { !sending }, bodySpacing = 12.dp) {
+    ready: Boolean = true,
+    quoting: Boolean = false,
+    retryQuote: (() -> Unit)? = null,
+    canDismiss: () -> Boolean = { !sending },
+) = NbSheet("Продать позицию", close, canDismiss = canDismiss, bodySpacing = 12.dp) {
     val max = row.portfolioValue("shares") ?: 0.0
-    val valid = validPortfolioSaleShares(shares, max) != null
+    val canSell = ready && !sending && validPortfolioSaleShares(shares, max) != null
     val heading = androidx.compose.ui.text.buildAnnotatedString {
         pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold))
         append(row.optString("title"))
@@ -579,10 +621,10 @@ internal fun PortfolioSaleSheet(
         val shape = RoundedCornerShape(13.dp)
         BasicTextField(shares, editShares, Modifier.fillMaxWidth().height(38.dp).clip(shape)
             .background(Color(0xFF110E17)).border(1.dp, Nb.line, shape).semantics { contentDescription = caption },
-            singleLine = true, cursorBrush = SolidColor(Nb.brand),
+            enabled = !sending, singleLine = true, cursorBrush = SolidColor(Nb.brand),
             textStyle = TextStyle(color = Nb.text, fontSize = 16.sp, fontWeight = FontWeight.Medium),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (valid && !sending) sell() }),
+            keyboardActions = KeyboardActions(onDone = { if (canSell) sell() }),
             decorationBox = { field -> Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) { field() } },
         )
     }
@@ -590,13 +632,17 @@ internal fun PortfolioSaleSheet(
         listOf(25, 50, 75, 100).forEach { part ->
             Box(Modifier.height(44.dp).clip(CircleShape)
                 .background(if (part == selected) Color(0x19FFFFFF) else Color(0xFF17121E))
-                .border(1.dp, Nb.line, CircleShape).clickable(role = Role.Button) { fraction(part) }
+                .border(1.dp, Nb.line, CircleShape).clickable(enabled = !sending, role = Role.Button) { fraction(part) }
                 .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                 Text(if (part == 100) "Макс." else "$part%", color = Nb.text2, fontSize = 12.sp)
             }
         }
     }
-    if (quoteError != null) Text(quoteError, color = Nb.red, fontSize = 13.sp)
+    if (quoting) Text("Рассчитываем продажу…", color = Nb.muted, fontSize = 13.sp)
+    if (quoteError != null) {
+        Text(quoteError, color = Nb.red, fontSize = 13.sp)
+        if (retryQuote != null) NbSheetButton("Повторить расчёт", primary = false, onClick = retryQuote)
+    }
     if (quote != null) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         PortfolioSaleFigure("Ср. цена", portfolioPrice(quote.portfolioValue("avg")))
         val fees = quote.portfolioValue("fees")
@@ -604,7 +650,7 @@ internal fun PortfolioSaleSheet(
         PortfolioSaleFigure("Вы получите", portfolioMoney(quote.portfolioValue("receive")), strong = true)
     }
     if (actionError != null) Text(actionError, color = Nb.red, fontSize = 13.sp)
-    NbSheetButton("Продать по рынку", Modifier.fillMaxWidth(), enabled = valid && !sending, onClick = sell)
+    NbSheetButton("Продать по рынку", Modifier.fillMaxWidth(), enabled = canSell, onClick = sell)
 }
 
 @Composable

@@ -11,7 +11,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,9 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -53,6 +55,22 @@ internal fun siteMood(change: Double?): SiteMood = when {
 
 private val skyEase = CubicBezierEasing(.42f, 0f, .58f, 1f)
 
+private class SkyGlow(private val origin: Offset, private val radius: Float, color: Color) {
+    private val brush = Brush.radialGradient(listOf(color, Color.Transparent), origin, radius)
+
+    fun draw(scope: DrawScope, extent: Float, t: Float) {
+        val second = t >= .5f
+        val fraction = if (second) (t - .5f) * 2 else t * 2
+        val x = if (second) .04f - .07f * fraction else .04f * fraction
+        val y = if (second) .03f + .02f * fraction else .03f * fraction
+        val factor = if (second) 1.08f - .12f * fraction else 1f + .08f * fraction
+        scope.withTransform({
+            translate(x * extent, y * extent)
+            scale(factor, factor, origin)
+        }) { drawCircle(brush, radius, origin) }
+    }
+}
+
 /** Three subtle radial glows move on the same paths as the mobile website. */
 @Composable
 internal fun SiteSky(dayChange: Double?, modifier: Modifier = Modifier) {
@@ -68,23 +86,19 @@ internal fun SiteSky(dayChange: Double?, modifier: Modifier = Modifier) {
         SiteMood.Down -> Nb.red.copy(alpha = .07f)
         SiteMood.Calm -> Nb.brand3.copy(alpha = .05f)
     }, tween(if (still) 0 else 2000, easing = siteEnter), label = "account result tint")
-    Canvas(modifier.clipToBounds()) {
-        val scale = maxOf(size.width, size.height)
-        if (scale <= 0f) return@Canvas
-        fun glow(center: Offset, baseRadius: Float, color: Color, t: Float) {
-            val second = t >= .5f
-            val fraction = if (second) (t - .5f) * 2 else t * 2
-            val x = if (second) .04f - .07f * fraction else .04f * fraction
-            val y = if (second) .03f + .02f * fraction else .03f * fraction
-            val factor = if (second) 1.08f - .12f * fraction else 1f + .08f * fraction
-            val point = center + Offset(x * scale, y * scale)
-            val radius = baseRadius * scale * factor
-            drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), point, radius), radius, point)
+    Spacer(modifier.clipToBounds().drawWithCache {
+        val extent = maxOf(size.width, size.height)
+        if (extent <= 0f) return@drawWithCache onDrawBehind { }
+
+        val violetGlow = SkyGlow(Offset(.13f * extent, .07f * extent), .31f * extent, Nb.brand.copy(alpha = .14f))
+        val pinkGlow = SkyGlow(Offset(size.width - .11f * extent, .15f * extent), .27f * extent, Nb.brand2.copy(alpha = .08f))
+        val tealGlow = SkyGlow(Offset(.49f * extent, size.height + .05f * extent), .29f * extent, mood)
+        onDrawBehind {
+            violetGlow.draw(this, extent, violet?.value ?: 0f)
+            pinkGlow.draw(this, extent, pink?.value ?: 0f)
+            tealGlow.draw(this, extent, teal?.value ?: 0f)
         }
-        glow(Offset(.13f * scale, .07f * scale), .31f, Nb.brand.copy(alpha = .14f), violet?.value ?: 0f)
-        glow(Offset(size.width - .11f * scale, .15f * scale), .27f, Nb.brand2.copy(alpha = .08f), pink?.value ?: 0f)
-        glow(Offset(.49f * scale, size.height + .05f * scale), .29f, mood, teal?.value ?: 0f)
-    }
+    })
 }
 
 internal data class SiteCapsuleFigure(val label: String, val value: String, val color: Color = Nb.text)

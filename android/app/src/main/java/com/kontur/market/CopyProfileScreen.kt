@@ -186,7 +186,7 @@ internal fun CopyProfileBody(
     var hidden by remember { mutableStateOf(privacy.getBoolean("hideCopy", false)) }
     var dialog by rememberSaveable(id) { mutableStateOf("") }
     var deleting by rememberSaveable(id) { mutableStateOf<Int?>(null) }
-    var sale by remember(id) { mutableStateOf<JSONObject?>(null) }
+    val sale = rememberSaveable(id, api.base, saver = PortfolioSaleDraft.Saver) { PortfolioSaleDraft() }
     val drafts = rememberSaveable(saver = AccountMoneyDrafts.Saver) { AccountMoneyDrafts() }
     val data = profiles.data
     val profile = data?.let { copySelectedProfile(it, id) }
@@ -219,7 +219,7 @@ internal fun CopyProfileBody(
             }
         }
     }
-    val profileVisible = dialog.isEmpty() && deleting == null && sale == null
+    val profileVisible = dialog.isEmpty() && deleting == null && sale.target == null
     if (profileVisible && tab == "positions") drawers.BackLayers()
     if (profileVisible && tab == "activity") SiteRevealRows(activity) { activity.remove(it) }
     SitePullBox(isRefreshing = data != null && (profiles.busy || rows.busy), onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) {
@@ -290,7 +290,7 @@ internal fun CopyProfileBody(
                     NbCard {
                         PortfolioOpenPosition(
                             row, api, signedOut, profile.optDouble("total", 0.0), System.currentTimeMillis() / 1000,
-                            drawers, { sale = row }, open, initialSwipe = null,
+                            drawers, { sale.open(profileId, row) }, open, initialSwipe = null,
                         )
                     }
                 }
@@ -342,7 +342,8 @@ internal fun CopyProfileBody(
             mutate(copyDelete(CopyRecord.Trade, rowId), "Копия удалена")
         }
     }
-    sale?.let { row -> PortfolioSale(api, profileId, row, { sale = null }, ::accountChanged, signedOut) }
+    PortfolioSaleDraftSheet(sale, api, profileId, data != null, if (tab == "positions") rows.data else emptyList(),
+        ::accountChanged, signedOut)
 }
 
 @Composable

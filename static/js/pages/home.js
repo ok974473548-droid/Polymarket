@@ -71,6 +71,7 @@ export async function homePage(main) {
   } catch (e) {
     if (!scope.active()) return;
     $("#featured").innerHTML = errorBox(e);
+    $("#kpis").replaceChildren();
     return;
   }
   renderKpis($("#kpis"), data);
@@ -160,15 +161,19 @@ export async function marketsList(host, order, tag = "", { registerRefresh = tru
   const card = (row) => marketCard(row).replace('class="mcard"', `class="mcard" data-key="${esc(row.slug)}"`);
   host.innerHTML = '<div class="mgrid" id="mgrid"></div><div class="center"><button class="btn" id="more" hidden>Загрузить ещё</button></div>';
   const grid = $("#mgrid", host), more = $("#more", host);
+  const clearError = () => host.querySelector(":scope > .error-box")?.remove();
   async function page() {
     if (loading || !scope.active()) return;
     loading = true;
     more.disabled = true;
     more.textContent = "Загрузка…";
+    if (!entries.length) grid.innerHTML = '<div class="sk-block tall" role="status" aria-label="Загрузка рынков"></div>';
     try {
       let rows = unwrap(await api(`/api/markets?order=${order}&tag=${encodeURIComponent(tag)}&offset=${offset}`, undefined, { signal: scope.signal }));
       if (!scope.active()) return;
       if (teaser) rows = rows.slice(0, CAP);
+      clearError();
+      if (!entries.length) grid.replaceChildren();
       entries.push(...rows);
       grid.insertAdjacentHTML("beforeend", rows.map(card).join(""));
       offset += 20;
@@ -177,7 +182,8 @@ export async function marketsList(host, order, tag = "", { registerRefresh = tru
     } catch (e) {
       if (!scope.active()) return;
       // 1.42: one message under the list (not one more per failed «Загрузить ещё»), with its own retry
-      grid.parentElement.querySelector(":scope > .error-box")?.remove();
+      if (!entries.length) grid.replaceChildren();
+      clearError();
       grid.insertAdjacentHTML("afterend", errorBox(e, "data-page-retry"));
       grid.nextElementSibling.querySelector("[data-page-retry]").onclick = (ev) => { ev.currentTarget.closest(".error-box").remove(); page(); };
     }
@@ -192,7 +198,12 @@ export async function marketsList(host, order, tag = "", { registerRefresh = tru
     if (teaser) rows = rows.slice(0, CAP);
     // Keep the reader's order and already loaded pages; only update matching cards.
     const fresh = new Map(rows.map((row) => [row.slug, row]));
-    if (!entries.length) { entries.push(...rows); offset = 20; more.hidden = teaser || rows.length < 20; }
+    if (!entries.length) {
+      clearError();
+      entries.push(...rows);
+      offset = 20;
+      more.hidden = teaser || rows.length < 20;
+    }
     for (let i = 0; i < entries.length; i++) if (fresh.has(entries[i].slug)) entries[i] = fresh.get(entries[i].slug);
     patchHTML(grid, entries.map(card).join("") || '<p class="muted pad">Активных рынков в этой категории нет.</p>');
   };

@@ -3,6 +3,8 @@ package com.kontur.market
 import androidx.compose.runtime.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -142,7 +144,8 @@ internal class SearchSession internal constructor(private val scope: CoroutineSc
     suspend fun paletteHome(api: Api, guest: Boolean): JSONObject {
         cachedHome?.takeIf { cachedApi === api && cachedGuest == guest }?.let { return it }
         val revision = homeRevision
-        return api.obj("/api/search/home").also { fetched ->
+        return api.requireObject("/api/search/home").also { fetched ->
+            currentCoroutineContext().ensureActive()
             if (homeRevision == revision) {
                 cachedApi = api
                 cachedGuest = guest

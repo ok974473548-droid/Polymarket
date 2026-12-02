@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -60,8 +62,8 @@ internal fun BrowseMarketsScreen(
     var catalog by rememberMarketSource("catalog", api to query) { mutableStateOf(BrowseCatalog()) }
     var loading by remember(api, query) { mutableStateOf(false) }
     var refreshing by remember(api, query) { mutableStateOf(false) }
-    var error by remember(api, query) { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    var error by remember(api, query) { mutableStateOf<BrowseMarketFailure?>(null) }
+    val scope = key(api, query) { rememberCoroutineScope() }
     val grid = key(query) { rememberLazyGridState() }
     val slug = query.slug
     val label = rememberLoad(api, slug, guest, everySec = 600, onSignedOut = signedOut) {
@@ -75,14 +77,17 @@ internal fun BrowseMarketsScreen(
         val hadCards = catalog.cards.isNotEmpty()
         try {
             val page = browseMarketPage(api.get(query.endpoint(if (refresh) 0 else catalog.nextOffset)))
+            currentCoroutineContext().ensureActive()
             catalog = if (refresh) catalog.refresh(page) else catalog.append(page)
             if (!refresh || !hadCards) error = null
         } catch (_: SignedOut) {
+            currentCoroutineContext().ensureActive()
             if (!guest) signedOut() else login()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            if (!refresh || catalog.cards.isEmpty()) error = failure.message ?: "Не удалось загрузить данные"
+            currentCoroutineContext().ensureActive()
+            if (!refresh || catalog.cards.isEmpty()) error = BrowseMarketFailure(failure.message ?: "Не удалось загрузить данные", refresh)
         } finally {
             loading = false
             refreshing = false
@@ -151,8 +156,12 @@ internal fun BrowseMarketsScreen(
                     if (loading || catalog.nextOffset == 0) Placeholder(146)
                     else Text("Активных рынков в этой категории нет.", Modifier.padding(16.dp), color = Nb.muted)
                 }
-                error?.let { message ->
-                    item(key = "error", span = fullWidth) { ErrorCard(message) { scope.launch { load(false) } } }
+                error?.let { failure ->
+                    item(key = "error", span = fullWidth) {
+                        ErrorCard(failure.message) {
+                            scope.launch { if (error === failure) load(failure.refresh) }
+                        }
+                    }
                 }
                 if (catalog.cards.isNotEmpty() && catalog.hasMore) item(key = "more", span = fullWidth) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -165,6 +174,8 @@ internal fun BrowseMarketsScreen(
         }
     }
 }
+
+private data class BrowseMarketFailure(val message: String, val refresh: Boolean)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -238,13 +249,17 @@ internal fun BrowseTagsScreen(
         }
         suspend fun refresh(visibleError: Boolean) {
             try {
-                data = pageReads.trackRead { api.obj(sitePath("/api/tags", mapOf("q" to phrase))) }
+                val fetched = pageReads.trackRead { api.requireObject(sitePath("/api/tags", mapOf("q" to phrase))) }
+                ensureActive()
+                data = fetched
                 error = null
             } catch (_: SignedOut) {
+                ensureActive()
                 if (!guest) signedOut() else login()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                ensureActive()
                 if (visibleError) error = failure.message ?: "Не удалось загрузить данные"
             }
         }

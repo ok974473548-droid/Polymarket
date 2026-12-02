@@ -3,7 +3,6 @@ package com.kontur.market
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
-import android.webkit.CookieManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -87,7 +86,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onPause() {
         foreground = false
-        CookieManager.getInstance().flush()
         super.onPause()
     }
 

@@ -16,17 +16,23 @@ class RouteGestureParityTest {
     private val driver = SurfaceInteractionDriver()
     @get:Rule val paparazzi = driver.paparazzi
 
-    @Test fun aHeldMarketOpensItsMenuAndReleasingOnTheCommandNavigatesOnce() = marketPress(cancel = false)
-    @Test fun cancellationOnAHighlightedMarketCommandDoesNotNavigate() = marketPress(cancel = true)
+    private enum class Drop { Open, Cancel, Outside, Favorite }
 
-    private fun marketPress(cancel: Boolean) {
+    @Test fun aHeldMarketOpensItsMenuAndReleasingOnTheCommandNavigatesOnce() = marketPress(Drop.Open)
+    @Test fun cancellationOnAHighlightedMarketCommandDoesNotNavigate() = marketPress(Drop.Cancel)
+
+    @Test fun liftingOutsideTheHighlightedCommandKeepsTheMenuOpen() = marketPress(Drop.Outside)
+    @Test fun liftingOverADifferentCommandRunsOnlyTheFinalCommand() = marketPress(Drop.Favorite)
+
+    private fun marketPress(drop: Drop) {
         val opened = mutableListOf<String>()
+        var loginRequests = 0
         val market = JSONObject().put("title", "Рынок для проверки").put("slug", "gesture-market")
         var down = 0L
         var target = Offset.Zero
         driver.interact({
             MarketCardHost(null, true, {}) {
-                Box(Modifier.padding(top = 80.dp)) { MarketCard(market, null, true, { opened += it }, {}, {}) }
+                Box(Modifier.padding(top = 80.dp)) { MarketCard(market, null, true, { opened += it }, { loginRequests++ }, {}) }
             }
         },
             { nodes ->
@@ -41,12 +47,18 @@ class RouteGestureParityTest {
                 nodes.finger(MotionEvent.ACTION_MOVE, target, down)
             },
             { nodes ->
-                nodes.finger(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, target, down)
+                val release = when (drop) {
+                    Drop.Outside -> Offset(target.x, 20f)
+                    Drop.Favorite -> nodes.boundsWithText("В избранное")?.center ?: return@interact false
+                    else -> target
+                }
+                nodes.finger(if (drop == Drop.Cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, release, down)
                 true
             },
-            { nodes -> if (cancel) nodes.visible("Открыть рынок") else opened.size == 1 && !nodes.visible("Открыть рынок") },
+            { nodes -> nodes.visible("Открыть рынок") == (drop == Drop.Cancel || drop == Drop.Outside) },
         )
-        assertEquals(if (cancel) emptyList() else listOf("/event/gesture-market"), opened)
+        assertEquals(if (drop == Drop.Open) listOf("/event/gesture-market") else emptyList(), opened)
+        assertEquals(if (drop == Drop.Favorite) 1 else 0, loginRequests)
     }
 
     @Test fun pullAtTopRefreshesTheNotificationReadWithoutNavigating() {
