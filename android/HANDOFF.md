@@ -248,6 +248,7 @@ cd android && ANDROID_HOME=/opt/android-sdk gradle assembleRelease        # вы
 
 - `android/HANDOFF.md` — этот план.
 - `android/docs/API_ROUTES.md` — все 107 маршрутов сервера.
+- `android/docs/PARITY_PROMPT.md` — **главное задание: перенести абсолютно всё с сайта**; договор — перечень `android/docs/WEB_INVENTORY.md` (547 пунктов).
 - `android/docs/UI_PROMPT.md` — задание по интерфейсу и новым способам взаимодействия; живые примеры — `android/docs/ui-proposals.html` (открыть в браузере).
 - `CLAUDE.md`, `README.md`, `AUTOPILOT.md` — договорённости, история версий, устройство автопилота.
 - `static/js/**`, `static/css/**` — эталон интерфейса и поведения (таблица модулей — в `CLAUDE.md`, раздел «Карта»).
