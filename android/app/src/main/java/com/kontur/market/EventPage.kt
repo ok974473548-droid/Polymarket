@@ -142,6 +142,17 @@ internal fun EventHeader(
                 fontSize = 12.sp,
             )
             if (e.optBoolean("closed")) Text("Закрыто", color = Nb.red)
+            marketThinReason(e)?.let { reason ->
+                val shape = RoundedCornerShape(11.dp)
+                Row(Modifier.height(22.dp).clip(shape).background(PilotGold.copy(alpha = .1f))
+                    .border(1.dp, PilotGold.copy(alpha = .28f), shape)
+                    .siteDataTip("event-thin:" + e.optString("slug"), reason)
+                    .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(6.dp).background(PilotGold.copy(alpha = .8f), shape))
+                    Text("мало сделок", color = PilotGold, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
+                }
+            }
         }
     }
     Row(

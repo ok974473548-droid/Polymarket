@@ -466,6 +466,8 @@ internal fun EventNewsPanel(
                         Box(
                             Modifier.offset(x = (maxWidth - 16.dp) * fraction)
                                 .size(18.dp)
+                                .siteDataTip("event-news:$target", r.optString("title") + " · " +
+                                    historyAgo(r.getLong("at").toDouble(), now.toDouble()), tap = false)
                                 .clickable(onClickLabel = r.optString("title")) {
                                     if (
                                         target.startsWith("https://") ||

@@ -35,6 +35,12 @@ async function run() {
     let mode = "", lastQuote, comparisons = 0;
     function currentEvent() {
       if (mode === "round") return roundEvent;
+      if (mode === "hints") {
+        const e = structuredClone(event);
+        e.volume24h = 120;
+        e.calibration = {bins: [{lo:0, hi:1, won:.46, n:12345}]};
+        return e;
+      }
       if (!["single","match","asset","closed"].includes(mode)) return event;
       const e = structuredClone(event);
       if (mode === "closed") {
@@ -82,6 +88,24 @@ async function run() {
       await page.goto(base+"/event/"+currentEvent().slug+query,{waitUntil:"domcontentloaded"});
       await page.locator(state==="loading"?"#ev-main .sk-block":state==="error"?"#ev-main .error-box":".ev-head").waitFor();
     };
+    if (process.argv.includes("--tooltips")) {
+      await fresh("", "hints");
+      const thin = page.locator(".ev-head .thin-badge");
+      assert.equal(await thin.innerText(), "мало сделок");
+      assert.match(await thin.getAttribute("data-tip"), /За сутки сделок на/);
+      await page.locator('[data-pick="' + event.contracts[0].condition + '"][data-o="0"]').first().click();
+      const calibration = page.locator(".sheet-open .tk-cal");
+      assert.match(await calibration.innerText(), /0–100¢ сбывались в 46% случаев/);
+      const why = calibration.locator(".qh");
+      await why.click();
+      const help = await why.getAttribute("data-qhint") ?? await why.getAttribute("title") ?? "";
+      const tip = await page.locator("body").innerText();
+      assert.match(help + tip, /По 12[\s\u00a0\u202f]345 решённым ставкам/);
+      assert.equal(await calibration.locator(".tk-cal-bar i").evaluate(el => el.style.left), "50%");
+      assert.equal(await calibration.locator(".tk-cal-bar b").evaluate(el => el.style.left), "46%");
+      console.log("PASS low volume explanation, calibration 50% and 46%, explanation based on 12 345 bets");
+      return;
+    }
     const shot=async(name,sel,wait=280)=>{
       if (sel) await page.locator(sel).first().evaluate(el => {
         const sheet = el.closest(".sheet-open");

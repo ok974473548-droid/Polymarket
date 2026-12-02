@@ -1,5 +1,10 @@
 package com.kontur.market
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,35 +91,25 @@ internal fun TicketSummary(
             }
         Text(parts.joinToString(" · ") + impact, color = Nb.muted, fontSize = 12.sp)
     }
-    if (buy && fallback != null) {
-        val bin =
-            ticket.event.optJSONObject("calibration")?.optJSONArray("bins").list().find {
-                fallback >= it.optDouble("lo") - 1e-9 &&
-                    fallback < it.optDouble("hi") + if (it.optDouble("hi") >= 1) 1e-9 else 0.0
+    val calibration = if (buy) ticketCalibration(ticket.event, fallback) else null
+    if (calibration != null) {
+        Canvas(Modifier.fillMaxWidth().height(16.dp)) {
+            val y = size.height / 2
+            drawLine(Brush.horizontalGradient(listOf(Nb.brand.copy(alpha = .12f), Nb.brand.copy(alpha = .3f))),
+                Offset(3.dp.toPx(), y), Offset((size.width - 3.dp.toPx()).coerceAtLeast(0f), y),
+                strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
+            fun marker(fraction: Double, color: Color, width: Float) {
+                val x = size.width * fraction.toFloat().coerceIn(0f, 1f)
+                drawLine(color, Offset(x, y - 4.5.dp.toPx()), Offset(x, y + 4.5.dp.toPx()),
+                    strokeWidth = width.dp.toPx(), cap = StrokeCap.Round)
             }
-        if (bin != null) {
-            val lo = bin.getDouble("lo")
-            val hi = bin.getDouble("hi")
-            val won = bin.getDouble("won")
-            val diff = ((won - (lo + hi) / 2) * 100).roundToInt()
-            val say =
-                when {
-                    abs(diff) < 4 -> "цена честная"
-                    diff > 0 -> "сбываются чаще цены на ~$diff п. п."
-                    else -> "сбываются реже цены на ~${-diff} п. п."
-                }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Исходы по ${(lo*100).roundToInt()}–${(hi*100).roundToInt()}¢ сбывались в ${(won*100).roundToInt()}% случаев — $say",
-                    Modifier.weight(1f),
-                    color = Nb.text2,
-                    fontSize = 12.sp,
-                )
-                NbHint(
-                    "ticket-calibration",
-                    "По ${bin.optInt("n")} решённым ставкам игроков, которых изучает автопилот: доля выигравших среди купленных по такой цене. Ставки, проданные до итога, не учитываются. Это история, а не обещание.",
-                )
-            }
+            marker(calibration.midpoint, Nb.muted, 3f)
+            marker(calibration.won, Nb.green.copy(alpha = .2f), 7f)
+            marker(calibration.won, Nb.green, 3f)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(calibration.summary, Modifier.weight(1f), color = Nb.text2, fontSize = 12.sp)
+            NbHint("ticket-calibration", calibration.explanation)
         }
     }
     if (quote != null && !guest) {
@@ -147,6 +142,31 @@ internal fun TicketSummary(
                     }
         }
     } else if (guest && entered) SummaryRow("Цена", portfolioPrice(fallback))
+}
+
+internal data class TicketCalibration(val midpoint: Double, val won: Double, val summary: String, val explanation: String)
+
+internal fun ticketCalibration(event: JSONObject, price: Double?): TicketCalibration? {
+    if (price == null || !price.isFinite()) return null
+    val bins = event.optJSONObject("calibration")?.optJSONArray("bins").list()
+    val bin = bins.firstOrNull {
+        val hi = it.optDouble("hi")
+        price >= it.optDouble("lo") - 1e-9 && price < hi + if (hi >= 1.0) 1e-9 else 0.0
+    } ?: return null
+    val lo = bin.getDouble("lo")
+    val hi = bin.getDouble("hi")
+    val won = bin.optDouble("won").takeIf(Double::isFinite) ?: return null
+    val midpoint = (lo + hi) / 2
+    val diff = marketJsRound((won - midpoint) * 100)
+    val description = when {
+        abs(diff) < 4 -> "цена честная"
+        diff > 0 -> "сбываются чаще цены на ~$diff п. п."
+        else -> "сбываются реже цены на ~${-diff} п. п."
+    }
+    val summary = "Исходы по ${marketJsRound(lo * 100)}–${marketJsRound(hi * 100)}¢ сбывались в ${marketJsRound(won * 100)}% случаев — $description"
+    val count = browseInteger(bin.optInt("n"))
+    val note = "По $count решённым ставкам игроков, которых изучает автопилот: доля выигравших среди купленных по такой цене. Ставки, проданные до итога, не учитываются. Это история, а не обещание."
+    return TicketCalibration(midpoint, won, summary, note)
 }
 
 @Composable
