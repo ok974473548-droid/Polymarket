@@ -15,17 +15,50 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-private suspend fun usePasskey(activity: Activity, api: Api) {
-    val options = api.post("/api/passkey/login/options") as JSONObject
-    val request = GetCredentialRequest(listOf(GetPublicKeyCredentialOption(options.toString())))
-    val credential = CredentialManager.create(activity).getCredential(activity, request).credential as? PublicKeyCredential
-        ?: throw ApiError("Не удалось получить ключ доступа")
-    val answer = JSONObject(credential.authenticationResponseJson)
+internal suspend fun passkeyAuthenticate(
+    post: suspend (String, JSONObject) -> Any,
+    obtain: suspend (JSONObject) -> JSONObject,
+) {
+    val options = post("/api/passkey/login/options", JSONObject()) as JSONObject
+    val answer = obtain(options)
     val response = answer.getJSONObject("response")
-    api.post("/api/passkey/login", JSONObject().put("id", answer.getString("id"))
+    post("/api/passkey/login", JSONObject().put("id", answer.getString("id"))
         .put("clientDataJSON", response.getString("clientDataJSON"))
-        .put("authenticatorData", response.getString("authenticatorData")).put("signature", response.getString("signature")))
+        .put("authenticatorData", response.getString("authenticatorData"))
+        .put("signature", response.getString("signature")))
 }
+
+internal suspend fun passkeyRegister(
+    post: suspend (String, JSONObject) -> Any,
+    make: suspend (JSONObject) -> JSONObject,
+): JSONObject {
+    val options = post("/api/passkey/register/options", JSONObject()) as JSONObject
+    val answer = make(options).getJSONObject("response")
+    return post("/api/passkey/register", JSONObject().put("name", "Android")
+        .put("clientDataJSON", answer.getString("clientDataJSON"))
+        .put("attestationObject", answer.getString("attestationObject"))) as JSONObject
+}
+
+internal suspend fun deleteAndroidPasskey(
+    id: String,
+    post: suspend (String, JSONObject) -> Any,
+): List<JSONObject> = (post("/api/passkey/delete", JSONObject().put("id", id)) as JSONObject).getJSONArray("keys").list()
+
+private suspend fun usePasskey(activity: Activity, api: Api) {
+    passkeyAuthenticate(api::post) { options ->
+        val request = GetCredentialRequest(listOf(GetPublicKeyCredentialOption(options.toString())))
+        val credential = CredentialManager.create(activity).getCredential(activity, request).credential as? PublicKeyCredential
+            ?: throw ApiError("Не удалось получить ключ доступа")
+        JSONObject(credential.authenticationResponseJson)
+    }
+}
+
+internal suspend fun registerAndroidPasskey(activity: Activity, api: Api): JSONObject =
+    passkeyRegister(api::post) { options ->
+        val result = CredentialManager.create(activity).createCredential(activity, CreatePublicKeyCredentialRequest(options.toString()))
+            as? CreatePublicKeyCredentialResponse ?: throw ApiError("Не удалось создать ключ доступа")
+        JSONObject(result.registrationResponseJson)
+    }
 
 @Composable
 internal fun PasskeyLogin(activity: Activity, api: Api, onBack: () -> Unit, onDone: () -> Unit) {
@@ -75,18 +108,11 @@ internal fun PasskeySettings(activity: Activity, api: Api, signedOut: () -> Unit
                 TextButton({ deleting = key }, enabled = !pending) { Text("Удалить", color = Nb.red) }
             }
         }
-        TextButton({ action {
-            val options = api.post("/api/passkey/register/options") as JSONObject
-            val result = CredentialManager.create(activity).createCredential(activity, CreatePublicKeyCredentialRequest(options.toString()))
-                as? CreatePublicKeyCredentialResponse ?: throw ApiError("Не удалось создать ключ доступа")
-            val response = JSONObject(result.registrationResponseJson).getJSONObject("response")
-            api.post("/api/passkey/register", JSONObject().put("name", "Android")
-                .put("clientDataJSON", response.getString("clientDataJSON")).put("attestationObject", response.getString("attestationObject")))
-        } }, enabled = !pending) { Text("Добавить ключ доступа") }
+        TextButton({ action { registerAndroidPasskey(activity, api) } }, enabled = !pending) { Text("Добавить ключ доступа") }
         error?.let { Text(it, color = Nb.red) }
     }
     deleting?.let { key -> AlertDialog({ deleting = null }, title = { Text("Удалить ключ доступа?") },
         text = { Text(key.optString("name")) }, confirmButton = { TextButton({ deleting = null; action {
-            api.post("/api/passkey/delete", JSONObject().put("id", key.getString("id")))
+            deleteAndroidPasskey(key.getString("id"), api::post)
         } }) { Text("Удалить") } }, dismissButton = { TextButton({ deleting = null }) { Text("Отмена") } }) }
 }

@@ -70,15 +70,17 @@ fun LockScreen(activity: FragmentActivity, onUnlocked: () -> Unit, onPassword: (
     var note by remember { mutableStateOf<String?>(null) }
     var tries by remember { mutableStateOf(0) }
     LaunchedEffect(tries) {
-        Lock.ask(activity, "Nebula", onUnlocked) { note = it }
+        val unavailable = Lock.unavailable(activity)
+        if (unavailable != null) note = unavailable
+        else Lock.ask(activity, "Nebula", onUnlocked) { note = it }
     }
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(84.dp).clip(CircleShape).background(Nb.grad))
             Text("Nebula", color = Nb.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Приложите палец, чтобы открыть приложение", color = Nb.text2, fontSize = 15.sp, textAlign = TextAlign.Center)
+            Text("Приложите палец или посмотрите в камеру, чтобы открыть приложение.", color = Nb.text2, fontSize = 15.sp, textAlign = TextAlign.Center)
             note?.let { Text(it, color = Nb.muted, fontSize = 13.sp, textAlign = TextAlign.Center) }
-            BrandButton("Приложить палец", Modifier.fillMaxWidth()) { note = null; tries++ }
+            BrandButton("Открыть по отпечатку", Modifier.fillMaxWidth()) { note = null; tries++ }
             TextButton(onPassword) { Text("Войти паролем", color = Nb.text2) }
         }
     }
