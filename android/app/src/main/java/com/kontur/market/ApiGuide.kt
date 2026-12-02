@@ -180,7 +180,7 @@ internal fun ApiGuideBody(
                 item(group.title) { GuideTable(group, i, tableOffset, onTry) }
             }
             if (sample.isNotBlank()) item("response") { GuideResponse(sample, result, close) }
-            item("footer") { GuideFooter(open, year) }
+            item("footer") { SiteFooter(open, year) }
         }
     }
 }
@@ -334,7 +334,7 @@ private fun GuideResponse(path: String, result: String?, close: () -> Unit) {
 }
 
 @Composable
-private fun GuideFooter(open: (String) -> Unit, year: Int) {
+internal fun SiteFooter(open: (String) -> Unit, year: Int) {
     Column(
         Modifier.fillMaxWidth().padding(top = 92.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),

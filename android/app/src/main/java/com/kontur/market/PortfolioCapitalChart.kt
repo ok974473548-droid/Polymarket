@@ -84,7 +84,7 @@ internal fun PortfolioCapitalChart(
             Text("График показывает стоимость счёта, включая денежные переводы. Не является графиком торговой доходности.",
                 color = Nb.muted, fontSize = 10.5.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
             Gap(8)
-            PortfolioPlot(history, period, selectedPoint)
+            MoneyHistoryPlot(history, period, selectedPoint)
         }
     }
 }
@@ -127,11 +127,16 @@ private fun PortfolioPeriodBar(period: String, select: (String) -> Unit) {
 }
 
 @Composable
-private fun PortfolioPlot(raw: List<Pair<Long, Double>>?, period: String, initialPoint: Int?) {
+internal fun MoneyHistoryPlot(
+    raw: List<Pair<Long, Double>>?, period: String, initialPoint: Int? = null,
+    label: String = "Стоимость", empty: String = "История появится после первых сделок",
+    height: androidx.compose.ui.unit.Dp = 200.dp, tint: Color = Nb.brand,
+    description: String = "График стоимости счёта",
+) {
     val points = remember(raw) { raw.orEmpty().filter { it.second.isFinite() }.associate { it }.toSortedMap().toList() }
     if (points.isEmpty()) {
-        Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-            Text(if (raw == null) "Загрузка графика…" else "История появится после первых сделок", color = Nb.muted, fontSize = 12.sp)
+        Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
+            Text(if (raw == null) "Загрузка графика…" else empty, color = Nb.muted, fontSize = 12.sp)
         }
         return
     }
@@ -147,12 +152,12 @@ private fun PortfolioPlot(raw: List<Pair<Long, Double>>?, period: String, initia
     val count = ((top - bottom) / step).roundToInt()
     val selected = cursor?.coerceIn(points.indices)
     BackHandler(selected != null) { cursor = null }
-    BoxWithConstraints(Modifier.fillMaxWidth().height(200.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
         val chartWidth = maxWidth - 49.dp
         val plotWidth = (chartWidth - 31.dp).coerceAtLeast(1.dp)
         fun pick(x: Float, total: Int): Int = (((x - total * .05f) / (total * .80f).coerceAtLeast(1f)) * points.lastIndex)
             .roundToInt().coerceIn(points.indices)
-        Canvas(Modifier.fillMaxSize().semantics { contentDescription = "График стоимости счёта" }
+        Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }
             .pointerInput(points) {
                 detectTapGestures(onTap = { cursor = pick(it.x, size.width).takeIf { p -> p != cursor } },
                     onLongPress = { cursor = pick(it.x, size.width) })
@@ -182,14 +187,14 @@ private fun PortfolioPlot(raw: List<Pair<Long, Double>>?, period: String, initia
             val line = Path()
             points.forEachIndexed { i, (_, value) -> if (i == 0) line.moveTo(x(i), y(value)) else line.lineTo(x(i), y(value)) }
             val area = Path().apply { addPath(line); lineTo(x(points.lastIndex), chartBottom); lineTo(x(0), chartBottom); close() }
-            drawPath(area, Brush.verticalGradient(listOf(Nb.brand.copy(alpha = .25f), Nb.brand.copy(alpha = .02f)), startY = chartTop, endY = chartBottom))
-            drawPath(line, Nb.brand, style = Stroke(2.dp.toPx()))
-            drawCircle(Nb.brand, 6.dp.toPx(), Offset(x(points.lastIndex), y(points.last().second)))
+            drawPath(area, Brush.verticalGradient(listOf(tint.copy(alpha = .25f), tint.copy(alpha = .02f)), startY = chartTop, endY = chartBottom))
+            drawPath(line, tint, style = Stroke(2.dp.toPx()))
+            drawCircle(tint, 6.dp.toPx(), Offset(x(points.lastIndex), y(points.last().second)))
             if (selected != null) {
                 val sx = x(selected)
                 drawLine(Color(0xFF415473), Offset(sx, 0f), Offset(sx, chartBottom))
                 drawCircle(Nb.bg2, 6.dp.toPx(), Offset(sx, y(points[selected].second)))
-                drawCircle(Nb.brand, 4.dp.toPx(), Offset(sx, y(points[selected].second)))
+                drawCircle(tint, 4.dp.toPx(), Offset(sx, y(points[selected].second)))
             }
         }
         if (selected != null) {
@@ -201,7 +206,7 @@ private fun PortfolioPlot(raw: List<Pair<Long, Double>>?, period: String, initia
             Column(Modifier.offset(x = left, y = 8.dp).width(cardWidth).clip(RoundedCornerShape(10.dp)).background(Nb.bg2)
                 .border(1.dp, Nb.line, RoundedCornerShape(10.dp)).padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(pilotDate(item.first, "d MMM yyyy, HH:mm"), color = Nb.muted, fontSize = 10.sp)
-                Text("●  Стоимость   ${axisMoney(item.second)}", Modifier.peekAmount(), color = Nb.text2, fontSize = 11.sp)
+                Text("●  $label   ${axisMoney(item.second)}", Modifier.peekAmount(), color = Nb.text2, fontSize = 11.sp)
             }
         }
     }

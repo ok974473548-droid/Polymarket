@@ -98,8 +98,7 @@ class ScreensTest {
 
     @Test
     fun trader() = paparazzi.snapshot {
-        val curve = JSONArray(text("trader_curve.json")).let { a -> (0 until a.length()).map { a.getDouble(it) } }
-        Frame { TraderBody(TraderData(JSONObject(text("trader.json")), curve, JSONArray(text("trader_positions.json")).list()), null, {}, "OPEN", {}, {}, {}) }
+        Frame { TraderProfileBody(TraderPanelData(profile = JSONObject(text("trader.json"))), ProfileRequest(), TraderActions(), user = "Orion") }
     }
 
     @Test

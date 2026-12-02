@@ -102,6 +102,16 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                     }
                     if (form) PilotLoginSheet(api,{form=false},{scope.launch {check()}},{st.stage=Stage.PASSKEY})
                 }
+                st.stage == Stage.LOGIN && st.overlay?.startsWith("/traders/") == true -> {
+                    var form by rememberSaveable { mutableStateOf(false) }
+                    val showLogin = { form = true }
+                    BackHandler { st.overlay = null }
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f)) { TraderScreen(api, st.overlay!!, "", true, showLogin, { st.overlay = it }, showLogin) }
+                        SiteDock(Tab.TRADERS, false, {}, { st.overlay = it.path }, showLogin, { st.overlay = "/search" })
+                    }
+                    if (form) PilotLoginSheet(api, { form = false }, { scope.launch { check() } }, { st.stage = Stage.PASSKEY })
+                }
                 st.stage == Stage.LOGIN && st.overlay?.startsWith("/event/")==true -> {
                     val route=st.overlay!!
                     var form by rememberSaveable { mutableStateOf(false) }
@@ -226,7 +236,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
             }
         },
         bottomBar = {
-            SiteDock(if (pageOverlay?.startsWith("/event/") == true) Tab.MARKETS else tab, if (tab == Tab.AUTOPILOT && pageOverlay == null) pilotChrome.dockCompact else compact,
+            SiteDock(when { pageOverlay?.startsWith("/event/") == true -> Tab.MARKETS; pageOverlay?.startsWith("/traders/") == true -> Tab.TRADERS; else -> tab }, if (tab == Tab.AUTOPILOT && pageOverlay == null) pilotChrome.dockCompact else compact,
                 { compact = false; pilotChrome.dockCompact = false },
                 { tab = it; st.overlay = null; trail = arrayListOf(); compact = false; pilotChrome.dockCompact = false },
                 menu = { menu = true }, search = { open("/search") })
@@ -274,7 +284,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                             path.startsWith("/event/") -> "Событие"
                             else -> "Nebula"
                         }
-                        if (path != "/api" && !path.startsWith("/event/")) TopBar(heading, ::back)
+                        if (path != "/api" && !path.startsWith("/event/") && !path.startsWith("/traders/")) TopBar(heading, ::back)
                         if (path == "/api") ApiGuide(api, st.user, open, {menu=true})
                         else if (path == "/admin") { if (st.admin) AdminScreen(api, signedOut) else Empty("Только для администратора.") }
                         else if (path == "/copy-trading/new") CopyLink(api, uri, signedOut, ::back)
@@ -291,7 +301,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                         else if (key == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, open) }
                         else if (key == "/notify") Box(Modifier.weight(1f)) { NotificationsScreen(api, signedOut, open) }
                         else if (key == "/copy") Box(Modifier.weight(1f)) { CopyScreen(api, signedOut, { w -> open("/traders/$w") }, open) }
-                        else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key.removePrefix("/traders/").take(42), signedOut) { slug -> open("/event/$slug") } }
+                        else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key, st.user, false, signedOut, open, { menu = true }) }
                         else if (path.startsWith("/event/")) Box(Modifier.weight(1f)) { EventScreen(api, key, signedOut, open, username=st.user, menu={menu=true}) }
                         else if (path !in Tab.entries.map { it.path } && path !in setOf("/settings", "/notifications", "/copy-trading"))
                             Empty("Раздел по этой ссылке не найден.")

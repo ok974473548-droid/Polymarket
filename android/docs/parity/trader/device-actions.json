@@ -1,0 +1,103 @@
+{
+  "android_api": "28",
+  "viewport": "Physical size: 824x1678",
+  "density": "Physical density: 320",
+  "session": "Orion (local fixture)",
+  "device_ui_apk_sha256": "94b9688868e2c5a4f95c6ef49933071b871f924e159344a88bc0dd14ba49908e",
+  "final_apk_sha256": "032838f5d1ec6c8bacccf0e4578ea8ec839f1936ea285eeb4f8486c5e4a30577",
+  "read_fixture": "http://127.0.0.1:18804",
+  "write_fixture": "http://127.0.0.1:18805",
+  "first_run": {
+    "actions": [
+      "open profile with w=1m",
+      "tap a statistic hint",
+      "read monthly return",
+      "swipe to positions",
+      "select profitable first",
+      "tap closed positions"
+    ],
+    "observed_queries": [
+      {
+        "method": "GET",
+        "path": "/api/trader/pnl",
+        "query": {
+          "wallet": "0xad5353afe30c2da57709e2704ef3ccdcf67eef24",
+          "window": "1m"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/trader/positions",
+        "query": {
+          "wallet": "0xad5353afe30c2da57709e2704ef3ccdcf67eef24",
+          "status": "OPEN",
+          "sort": "CURRENT_VALUE",
+          "limit": "50"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/trader/positions",
+        "query": {
+          "wallet": "0xad5353afe30c2da57709e2704ef3ccdcf67eef24",
+          "status": "OPEN",
+          "sort": "TOTAL_PNL",
+          "limit": "50"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/trader/positions",
+        "query": {
+          "wallet": "0xad5353afe30c2da57709e2704ef3ccdcf67eef24",
+          "status": "CLOSED",
+          "sort": "TIMESTAMP",
+          "limit": "50"
+        }
+      }
+    ],
+    "monthly_change": 2536.278724,
+    "closed_stake": 10.8,
+    "closed_received": 18,
+    "closed_result": 7.2
+  },
+  "final_build": {
+    "actions": [
+      "open profile with w=1m",
+      "star from toolbar",
+      "restore retired player",
+      "read refreshed active status",
+      "read all four period changes on final APK"
+    ],
+    "writes": [
+      {
+        "method": "POST",
+        "path": "/api/watchlist",
+        "body": {
+          "kind": "trader",
+          "key": "0xad5353afe30c2da57709e2704ef3ccdcf67eef24",
+          "on": true,
+          "label": "xtxpleasecallme",
+          "image": ""
+        },
+        "response": {
+          "on": true
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/api/autopilot/action",
+        "body": {
+          "wallet": "0xad5353afe30c2da57709e2704ef3ccdcf67eef24",
+          "action": "restore"
+        },
+        "response": {
+          "card": {
+            "state": "active"
+          }
+        }
+      }
+    ],
+    "monthly_display": "+$2 536"
+  }
+}

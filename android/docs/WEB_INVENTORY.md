@@ -8,7 +8,7 @@
 Как отмечать: `[x]` — сделано и проверено снимком; рядом — файл приложения, где это сделано.
 
 
-Сверка текущего этапа описана в отчётах об [автопилоте](parity/autopilot.md), [портфеле](parity/portfolio.md), [событии](parity/event.md) и [справочнике API](parity/api.md). В отмеченных строках указаны исходник Android и пара состояний. Чтение и запись проверялись на фикстурах. В пояснениях указано, где дополнительно использован Android-эмулятор.
+Сверка текущего этапа описана в отчётах об [автопилоте](parity/autopilot.md), [портфеле](parity/portfolio.md), [событии](parity/event.md), [справочнике API](parity/api.md) и [профиле трейдера](parity/trader.md). В отмеченных строках указаны исходник Android и пара состояний. Чтение и запись проверялись на фикстурах. В пояснениях указано, где дополнительно использован Android-эмулятор.
 
 ## `static/js/pages/admin.js`
 
@@ -583,55 +583,56 @@ _Статус: для этого раздела ещё нет отдельной
 
 ## `static/js/pages/trader.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Маршруты, числовая сверка за месяц, снимки и результаты на эмуляторе собраны в [отчёте о профиле](parity/trader.md).
 
 **Механизмы интерфейса**
 
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] подсказка «?» — `hint()`
-- [ ] мини-полоса — `minibar()`
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
-- [ ] звёздочка «в избранное» — `starBtn()`
-- [ ] чипы тегов — `tagChips()`
-- [ ] панель действий над доком — `toolbar()`
+- [x] ошибка с «Повторить» — `errorBox()` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-error.png) и [Android](parity/trader/app-error.png).
+- [x] подсказка «?» — `hint()` — [TraderHeader.kt](../app/src/main/java/com/kontur/market/TraderHeader.kt), [сайт](parity/trader/web-hint.png) и [Android](parity/trader/app-hint.png). [Эмулятор](parity/trader/device-hint.png).
+- [ ] мини-полоса — `minibar()` — Функция используется полной таблицей сделок. Мобильная вкладка профиля передаёт compactView и выводит карточки.
+- [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — [TraderVerdict.kt](../app/src/main/java/com/kontur/market/TraderVerdict.kt), [сайт](parity/trader/web-compare-result.png) и [Android](parity/trader/app-compare-result.png).
+- [x] звёздочка «в избранное» — `starBtn()` — [TraderHeader.kt](../app/src/main/java/com/kontur/market/TraderHeader.kt), [сайт](parity/trader/web-watched.png) и [Android](parity/trader/app-watched.png). [Эмулятор](parity/trader/device-watched.png).
+- [x] чипы тегов — `tagChips()` — [TraderHeader.kt](../app/src/main/java/com/kontur/market/TraderHeader.kt), [сайт](parity/trader/web-main.png) и [Android](parity/trader/app-main.png).
+- [x] панель действий над доком — `toolbar()` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-main.png) и [Android](parity/trader/app-main.png).
 
 **Живые элементы разметки**
 
-- [ ] сжатая шапка с суммой — `data-head-figure`
-- [ ] цифры-барабаны — `data-roll`
-- [ ] свайп вкладок — `data-swipe-pane`
-- [ ] свайп вкладок — `data-swipe-tabs`
-- [ ] подсказка при наведении — `data-tip`
+- [x] сжатая шапка с суммой — `data-head-figure` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-stats.png) и [Android](parity/trader/app-stats.png). [Эмулятор](parity/trader/device-month.png).
+- [ ] цифры-барабаны — `data-roll` — Начало и конец изменения суммы не записаны одним прогоном на устройстве. Статичная сумма и капсула проверены.
+- [x] свайп вкладок — `data-swipe-pane` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-positions.png) и [Android](parity/trader/app-positions.png). [Эмулятор](parity/trader/device-positions.png).
+- [ ] свайп вкладок — `data-swipe-tabs` — Панель меняет раздел после отпускания. На сайте индикатор за пальцем перемещается до отпускания.
+- [ ] подсказка при наведении — `data-tip` — Гистограмма Android отвечает на касание текстом внутри карточки. Всплывающее объяснение выигрышей и проигрышей ещё расходится с сайтом.
 
 **Элементы ввода**
 
-- [ ] ползунок (range)
-- [ ] раскрывающийся блок (details)
-- [ ] выпадающий список
-- [ ] переключатели
+- [x] ползунок (range) — [TraderVerdict.kt](../app/src/main/java/com/kontur/market/TraderVerdict.kt), [сайт](parity/trader/web-slider.png) и [Android](parity/trader/app-slider.png).
+- [x] раскрывающийся блок (details) — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-crumbs.png) и [Android](parity/trader/app-crumbs.png).
+- [x] выпадающий список — [TraderBets.kt](../app/src/main/java/com/kontur/market/TraderBets.kt), [сайт](parity/trader/web-positions.png) и [Android](parity/trader/app-positions.png). [Эмулятор](parity/trader/device-sort.png).
+- [x] переключатели — [TraderVerdict.kt](../app/src/main/java/com/kontur/market/TraderVerdict.kt), [сайт](parity/trader/web-compare-diff.png) и [Android](parity/trader/app-compare-diff.png).
 
 **Окна и шторки**
 
-- [ ] «Сравнить игроков»
+- [x] «Сравнить игроков» — [TraderVerdict.kt](../app/src/main/java/com/kontur/market/TraderVerdict.kt), [сайт](parity/trader/web-compare.png) и [Android](parity/trader/app-compare.png).
 
 **Кнопки (подписи)**
 
-- [ ] «Вернуть в состав»
-- [ ] «На скамейку»
-- [ ] «Показать ещё»
-- [ ] «Почему так»
-- [ ] «Сравнить»
+- [x] «Вернуть в состав» — [TraderVerdict.kt](../app/src/main/java/com/kontur/market/TraderVerdict.kt), [сайт](parity/trader/web-restore.png) и [Android](parity/trader/app-restore.png).
+- [x] «На скамейку» — [TraderVerdict.kt](../app/src/main/java/com/kontur/market/TraderVerdict.kt), [сайт](parity/trader/web-bench.png) и [Android](parity/trader/app-bench.png).
+- [x] «Показать ещё» — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-load-more.png) и [Android](parity/trader/app-load-more.png).
+- [ ] «Почему так» — Сайт показывает ошибку playerDialog is not a function. В Android открывается «Оценка игрока». См. парные снимки why.
+- [x] «Сравнить» — [TraderHeader.kt](../app/src/main/java/com/kontur/market/TraderHeader.kt), [сайт](parity/trader/web-compare-result.png) и [Android](parity/trader/app-compare-result.png).
 
 **Данные с сервера**
 
-- [ ] `/api/autopilot/action`
-- [ ] `/api/autopilot/player`
-- [ ] `/api/trader`
-- [ ] `/api/trader/categories`
-- [ ] `/api/trader/pnl`
-- [ ] `/api/trader/positions`
-- [ ] `/api/trader/trades`
-- [ ] `/api/traders`
+- [x] `/api/autopilot/action` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-restore.png) и [Android](parity/trader/app-restore.png).
+- [x] `/api/autopilot/player` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-verdict.png) и [Android](parity/trader/app-verdict.png).
+- [x] `/api/trader` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-main.png) и [Android](parity/trader/app-main.png).
+- [x] `/api/trader/categories` — [TraderCategories.kt](../app/src/main/java/com/kontur/market/TraderCategories.kt), [сайт](parity/trader/web-categories.png) и [Android](parity/trader/app-categories.png).
+- [x] `/api/trader/pnl` — [TraderChart.kt](../app/src/main/java/com/kontur/market/TraderChart.kt), [сайт](parity/trader/web-returns.png) и [Android](parity/trader/app-returns.png).
+- [x] `/api/trader/positions` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-more.png) и [Android](parity/trader/app-more.png).
+- [x] `/api/trader/trades` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-trades.png) и [Android](parity/trader/app-trades.png).
+- [x] `/api/traders` — [TraderVerdict.kt](../app/src/main/java/com/kontur/market/TraderVerdict.kt), [сайт](parity/trader/web-compare-result.png) и [Android](parity/trader/app-compare-result.png).
+
 
 ## `static/js/pages/traders.js`
 

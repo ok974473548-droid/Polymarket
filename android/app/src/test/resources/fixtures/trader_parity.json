@@ -1,0 +1,265 @@
+{
+  "month": [
+    {
+      "t": 1793491200,
+      "pnl": 306743.05301,
+      "realized": 205
+    },
+    {
+      "t": 1793577600,
+      "pnl": 349211.041376,
+      "realized": 210
+    },
+    {
+      "t": 1793664000,
+      "pnl": 293977.093205,
+      "realized": 205
+    },
+    {
+      "t": 1793750400,
+      "pnl": 297297.950017,
+      "realized": 208
+    },
+    {
+      "t": 1793836800,
+      "pnl": 286083.301289,
+      "realized": 212
+    },
+    {
+      "t": 1793923200,
+      "pnl": 283521.020881,
+      "realized": 204
+    },
+    {
+      "t": 1794009600,
+      "pnl": 279080.010221,
+      "realized": 210
+    },
+    {
+      "t": 1794096000,
+      "pnl": 277211.627224,
+      "realized": 205
+    },
+    {
+      "t": 1794182400,
+      "pnl": 275172.3648,
+      "realized": 210
+    },
+    {
+      "t": 1794268800,
+      "pnl": 278827.879437,
+      "realized": 205
+    },
+    {
+      "t": 1794355200,
+      "pnl": 269162.469288,
+      "realized": 208
+    },
+    {
+      "t": 1794441600,
+      "pnl": 268607.892876,
+      "realized": 212
+    },
+    {
+      "t": 1794528000,
+      "pnl": 276032.619239,
+      "realized": 204
+    },
+    {
+      "t": 1794614400,
+      "pnl": 287929.157116,
+      "realized": 210
+    },
+    {
+      "t": 1794700800,
+      "pnl": 291837.764185,
+      "realized": 205
+    },
+    {
+      "t": 1794787200,
+      "pnl": 310373.533023,
+      "realized": 210
+    },
+    {
+      "t": 1794873600,
+      "pnl": 333391.264708,
+      "realized": 205
+    },
+    {
+      "t": 1794960000,
+      "pnl": 349541.003965,
+      "realized": 208
+    },
+    {
+      "t": 1795046400,
+      "pnl": 315568.445906,
+      "realized": 212
+    },
+    {
+      "t": 1795132800,
+      "pnl": 324484.513939,
+      "realized": 204
+    },
+    {
+      "t": 1795219200,
+      "pnl": 327541.517626,
+      "realized": 210
+    },
+    {
+      "t": 1795305600,
+      "pnl": 326543.443726,
+      "realized": 205
+    },
+    {
+      "t": 1795392000,
+      "pnl": 328669.7943,
+      "realized": 210
+    },
+    {
+      "t": 1795478400,
+      "pnl": 331996.234033,
+      "realized": 205
+    },
+    {
+      "t": 1795564800,
+      "pnl": 349931.827883,
+      "realized": 208
+    },
+    {
+      "t": 1795651200,
+      "pnl": 371824.46513,
+      "realized": 212
+    },
+    {
+      "t": 1795737600,
+      "pnl": 337809.884028,
+      "realized": 204
+    },
+    {
+      "t": 1795824000,
+      "pnl": 358179.799375,
+      "realized": 210
+    },
+    {
+      "t": 1795910400,
+      "pnl": 317079.335815,
+      "realized": 205
+    },
+    {
+      "t": 1795996800,
+      "pnl": 301656.05026,
+      "realized": 210
+    },
+    {
+      "t": 1796083200,
+      "pnl": 309279.331734,
+      "realized": 205
+    }
+  ],
+  "closed": [
+    {
+      "token_id": "settled-1",
+      "condition_id": "settled-c",
+      "outcome": "No",
+      "outcome_index": 1,
+      "title": "Test market",
+      "event_slug": "test-market",
+      "total_size": 18,
+      "avg_price": 0.6,
+      "current_price": 1,
+      "total_pnl": 7.2,
+      "last_event_at": 1796083200
+    }
+  ],
+  "categories": {
+    "rows": [
+      {
+        "category": "politics",
+        "pnl": 1456.2,
+        "volume": 104522,
+        "rank": 8,
+        "gains": 2799,
+        "losses": -1342.8,
+        "positions": 17,
+        "active": 5,
+        "win_rate": 65
+      },
+      {
+        "category": "sports",
+        "pnl": -230.6,
+        "volume": 7200,
+        "rank": 780,
+        "gains": 500,
+        "losses": -730.6,
+        "positions": 12,
+        "active": 2,
+        "win_rate": 41
+      },
+      {
+        "category": "crypto",
+        "pnl": 451.2,
+        "volume": 45800,
+        "rank": 30,
+        "positions": 5,
+        "active": 1,
+        "win_rate": 60
+      }
+    ],
+    "detail_ready": true
+  },
+  "trades": [
+    {
+      "title": "Will Delcy Rodríguez be the leader of Venezuela end of 2026?",
+      "icon": "",
+      "condition_id": "0xa01d48a973e40770719dab42faf1aeae5da4376d9eca46e77265c7551d1be0f7",
+      "event_slug": "venezuela-leader-end-of-2026",
+      "token_id": "6638895201070039547671726076818069674458322142629985177641367819559425166288",
+      "timestamp": 1796082700,
+      "side": "BUY",
+      "outcome": "No",
+      "outcome_index": 1,
+      "size": 20,
+      "price": 0.7
+    },
+    {
+      "title": "Will Ding Xuexiang be the next General Secretary of the Chinese Communist Party?",
+      "icon": "",
+      "condition_id": "0x814352caea7146564ed0764748ad26e9501ce5a2642531512d24153cbe85aeea",
+      "event_slug": "next-general-secretary-of-the-chinese-communist-party",
+      "token_id": "19505393232615627332713528463495655341837454084994481235058660800983860930442",
+      "timestamp": 1796082000,
+      "side": "SELL",
+      "outcome": "Yes",
+      "outcome_index": 0,
+      "size": 15,
+      "price": 0.33
+    }
+  ],
+  "extraPositions": [
+    {
+      "token_id": "next-1",
+      "condition_id": "0xa01d48a973e40770719dab42faf1aeae5da4376d9eca46e77265c7551d1be0f7",
+      "outcome": "No",
+      "outcome_index": 1,
+      "title": "Second fixture page",
+      "slug": "will-delcy-rodrguez-be-the-leader-of-venezuela-end-of-2026",
+      "event_slug": "venezuela-leader-end-of-2026",
+      "icon": "https://polymarket-upload.s3.us-east-2.amazonaws.com/venezuela-leader-end-of-2026-lOfqbUxiKAsg.png",
+      "avg_price": 0.9133,
+      "current_price": 0.915,
+      "current_size": 5,
+      "current_value": 3,
+      "total_cost_usdc": 2,
+      "total_size": 5652.6149,
+      "realized_pnl": -1111.6175,
+      "unrealized_pnl": 3.8154,
+      "total_pnl": -1107.8021,
+      "percent_pnl": 0.1761,
+      "status": "OPEN",
+      "redeemable": false,
+      "end_date": "2027-01-01",
+      "last_event_at": 1796064144,
+      "first_entry_at": 1771082875
+    }
+  ]
+}

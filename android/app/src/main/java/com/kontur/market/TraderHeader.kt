@@ -1,0 +1,360 @@
+package com.kontur.market
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.*
+import org.json.JSONObject
+
+internal fun traderNumber(v: Double?, digits: Int = 0): String =
+    v?.let {
+        NumberFormat.getNumberInstance(Locale.forLanguageTag("ru-RU"))
+            .apply { maximumFractionDigits = digits }
+            .format(it)
+    } ?: "—"
+
+internal fun traderValue(d: JSONObject): Double =
+    listOf("profile", "overall", "stats").firstNotNullOfOrNull {
+        d.optJSONObject(it)?.portfolioValue("pnl")
+    } ?: 0.0
+
+internal fun traderName(d: JSONObject): String {
+    val name = d.optJSONObject("stats")?.optString("name").orEmpty()
+    val w = d.optString("wallet")
+    return if (
+        name.isBlank() || Regex("^0x[0-9a-f]{16,}", RegexOption.IGNORE_CASE).containsMatchIn(name)
+    )
+        w.take(6) + "…" + w.takeLast(4)
+    else name
+}
+
+internal fun traderCapital(d: JSONObject) =
+    d.portfolioValue("networth") ?: d.optJSONObject("stats")?.portfolioValue("networth")
+
+internal val traderTags =
+    mapOf(
+        "whale" to "Кит",
+        "sniper" to "Снайпер",
+        "active" to "Активный",
+        "rookie" to "Новичок",
+        "hot" to "В ударе",
+        "top10" to "Топ-10",
+        "loser" to "Серия убытков",
+        "big" to "Крупная сделка",
+    )
+
+@Composable
+internal fun TraderLead(
+    d: JSONObject,
+    watch: Watch,
+    copy: () -> Unit,
+    compare: () -> Unit,
+    bets: () -> Unit,
+) {
+    val s = d.optJSONObject("stats") ?: JSONObject()
+    val w = d.optString("wallet")
+    val name = traderName(d)
+    val short = w.take(6) + "…" + w.takeLast(4)
+    val clipboard = LocalClipboardManager.current
+    val uri = LocalUriHandler.current
+    val rank = d.optJSONObject("overall")?.optInt("rank") ?: 0
+    val ready = !s.isNull("stats_at")
+    val pnl = traderValue(d)
+    val inPlay = traderCapital(d) ?: 0.0
+    NbCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TeamAvatar(
+                JSONObject().put("wallet", w).put("name", name).put("image", s.optString("image")),
+                58.dp,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    name + (if (rank in 1..100) "  #$rank" else ""),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Nb.text,
+                )
+                Text(
+                    if (name == short) "Скопировать адрес  ▢" else "$short  ▢",
+                    Modifier.clickable { clipboard.setText(AnnotatedString(w)) }
+                        .padding(vertical = 5.dp),
+                    fontSize = 12.sp,
+                    color = Nb.muted,
+                )
+                val start =
+                    d.optJSONObject("profile")?.portfolioValue("join_date")
+                        ?: s.portfolioValue("join_date")
+                start?.let {
+                    Text(
+                        "на Polymarket с " + pilotDate(it.toLong(), "MMMM yyyy"),
+                        fontSize = 12.sp,
+                        color = Nb.muted,
+                    )
+                }
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    d.optJSONObject("scout")
+                        ?.optString("kind_label")
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { Pill(it, Nb.brand) }
+                    val tags = s.optJSONArray("tags")
+                    repeat(minOf(tags?.length() ?: 0, 3)) {
+                        val t = tags!!.optString(it)
+                        Pill(traderTags[t] ?: t, Nb.green)
+                    }
+                }
+            }
+        }
+        Gap(12)
+        PilotButton(
+            "Копировать",
+            Modifier.fillMaxWidth(),
+            primary = true,
+            glyph = "▢",
+            onClick = copy,
+        )
+        Gap(6)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PilotButton(
+                if (watch.on) "В избранном" else "Избранное",
+                Modifier.weight(1f),
+                glyph = if (watch.on) "★" else "☆",
+                onClick = watch.toggle,
+            )
+            PilotButton("Сравнить", Modifier.weight(1f), glyph = "⇆", onClick = compare)
+            PilotButton("Открыть на Polymarket", glyph = "↗", iconOnly = true) {
+                uri.openUri("https://polymarket.com/profile/$w")
+            }
+        }
+        Gap(12)
+        NbCard {
+            Text(
+                if (pnl < 0) "Потерял за всё время" else "Заработал за всё время",
+                fontSize = 12.sp,
+                color = Nb.muted,
+            )
+            RollText(
+                if (abs(pnl) >= 1e5) Fmt.wholeMoney(pnl, true) else Fmt.signedUsd(pnl),
+                Nb.sign(pnl),
+                Big,
+            )
+            if (ready && !s.isNull("gains")) {
+                TraderWonLost(s.optDouble("gains"), s.optDouble("losses", 0.0))
+                Text(
+                    "выиграно +" +
+                        eventCompact(s.optDouble("gains")).removePrefix("$") +
+                        " · проиграно −" +
+                        eventCompact(abs(s.optDouble("losses", 0.0))).removePrefix("$"),
+                    color = Nb.muted,
+                    fontSize = 11.sp,
+                )
+            } else if (!ready) Text("статистика считается", color = Nb.muted, fontSize = 12.sp)
+        }
+        Gap(8)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NbCard(Modifier.weight(1f)) {
+                val v = s.optDouble("pnl_15d", 0.0)
+                Text("За 15 дней", color = Nb.muted, fontSize = 12.sp)
+                Text(
+                    if (!ready) "считается" else if (v == 0.0) "0" else traderMoney(v, true),
+                    color = Nb.sign(v),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 19.sp,
+                )
+                if (ready)
+                    Text(
+                        if (v == 0.0) "за 15 дней без изменений"
+                        else
+                            s.portfolioValue("pct_15d")?.let {
+                                (if (it >= 0) "+" else "") + traderNumber(it, 1) + "% к капиталу"
+                            } ?: "форма сейчас",
+                        color = Nb.muted,
+                        fontSize = 11.sp,
+                    )
+            }
+            NbCard(Modifier.weight(1f)) {
+                Text("Выигрыши", color = Nb.muted, fontSize = 12.sp)
+                val wr = s.portfolioValue("win_rate")
+                if (ready && wr != null)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(contentAlignment = Alignment.Center) {
+                            RatioRing(wr / 100, Nb.green, 40)
+                            Text("${wr.roundToInt()}%", fontSize = 10.sp)
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            traderNumber(s.portfolioValue("wins")) +
+                                " из " +
+                                traderNumber(
+                                    d.optJSONObject("pstats")
+                                        ?.optJSONObject("all")
+                                        ?.portfolioValue("n") ?: s.portfolioValue("positions")
+                                ) +
+                                (if (s.optInt("partial") == 1 || s.optBoolean("partial")) "+"
+                                else "") +
+                                " решённых",
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
+                            color = Nb.muted,
+                        )
+                    }
+                else Text("считается", color = Nb.muted)
+            }
+        }
+        Gap(8)
+        NbCard(onClick = bets) {
+            Figure("Сейчас в игре", if (inPlay > .5) traderMoney(inPlay) else "$0")
+            Text(
+                if (inPlay > .5)
+                    (if (ready) traderNumber(s.portfolioValue("active")) + " открытых ставок · "
+                    else "") + "смотреть"
+                else "сейчас ставок нет",
+                fontSize = 12.sp,
+                color = Nb.muted,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun TraderWonLost(gains: Double, losses: Double) {
+    val scale = maxOf(abs(losses), gains, 1.0)
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).height(5.dp).background(Nb.bg2)) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            Spacer(
+                Modifier.fillMaxWidth((abs(losses) / scale).toFloat())
+                    .fillMaxHeight()
+                    .background(Nb.red)
+            )
+        }
+        Box(Modifier.weight(1f)) {
+            Spacer(
+                Modifier.fillMaxWidth((gains.coerceAtLeast(0.0) / scale).toFloat())
+                    .fillMaxHeight()
+                    .background(Nb.green)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun TraderStats(d: JSONObject) {
+    if (d.isNull("pstats") && d.isNull("history")) return
+    val s = d.optJSONObject("stats") ?: JSONObject()
+    val ps = d.optJSONObject("pstats") ?: JSONObject()
+    val h = d.optJSONObject("history") ?: JSONObject()
+    val p = d.optJSONObject("profile") ?: JSONObject()
+    @Composable
+    fun stat(label: String, value: String, tone: Color = Nb.text, hint: String = "") {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontSize = 12.sp, color = Nb.muted)
+                if (hint.isNotBlank()) NbHint(label, hint)
+            }
+            Text(value, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = tone)
+        }
+    }
+    fun cash(x: Double?, signed: Boolean = false) = x?.let { Fmt.wholeMoney(it, signed) } ?: "—"
+    val roi = ps.portfolioValue("roi_all")
+    val best = ps.portfolioValue("best") ?: p.portfolioValue("biggest_win")
+    val worst = ps.portfolioValue("worst")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NbCard {
+            SectionTitle("Результат")
+            stat(
+                "ROI · всё время",
+                roi?.let { (if (it > 0) "+" else "") + traderNumber(it * 100, 1) + "%" } ?: "—",
+                Nb.sign(roi ?: 0.0),
+                "Прибыль всех ставок к деньгам, вложенным в них. Открытые ставки — по цене рынка.",
+            )
+            stat("Лучшая ставка", cash(best, true), Nb.sign(best ?: 0.0))
+            stat("Худшая ставка", cash(worst, true), Nb.sign(worst ?: 0.0))
+            stat("Объём · всё время", p.portfolioValue("volume")?.let(::eventCompact) ?: "—")
+            d.optJSONObject("overall")?.portfolioValue("rank")?.let {
+                stat("Место в рейтинге", "#" + traderNumber(it))
+            }
+        }
+        NbCard {
+            SectionTitle("Качество")
+            val all = ps.optJSONObject("all")
+            val n = all?.optDouble("n", 0.0) ?: 0.0
+            val wins = all?.optDouble("wins", 0.0) ?: 0.0
+            stat(
+                "Победы",
+                if (n > 0)
+                    "${(100*wins/n).roundToInt()}% · ${traderNumber(wins)} из ${traderNumber(n)}"
+                else "—",
+            )
+            val losses = s.optDouble("losses", 0.0)
+            val pf =
+                s.portfolioValue("gains")?.takeIf { it != 0.0 && losses != 0.0 }?.div(abs(losses))
+            stat(
+                "Выигрыш к проигрышу",
+                pf?.let { "×" + traderNumber(it, 2) } ?: "—",
+                if (pf == null) Nb.text else if (pf >= 1) Nb.green else Nb.red,
+                "Сумма выигрышей к сумме проигрышей. Больше 1 — трейдер в плюсе.",
+            )
+            val dd = h.portfolioValue("max_dd")
+            stat(
+                "Макс. спад",
+                cash(dd),
+                if ((dd ?: 0.0) < 0) Nb.red else Nb.text,
+                "Самое большое падение итога от лучшего значения до следующего дна.",
+            )
+            stat(
+                "Месяцев в плюс",
+                if (h.optInt("months") > 0) "${h.optInt("months_up")} из ${h.optInt("months")}"
+                else "—",
+                hint = "Сколько из последних месяцев итог вырос.",
+            )
+            stat(
+                "Средняя цена входа",
+                ps.portfolioValue("avg_entry")?.let { "${round(it*100).toInt()}¢" } ?: "—",
+                hint =
+                    "Средняя цена, по которой трейдер покупает исходы. Около 90¢ — ставит на почти решённое.",
+            )
+        }
+        NbCard {
+            SectionTitle("Как играет")
+            stat(
+                "Ставок в неделю",
+                ps.portfolioValue("per_week")?.let {
+                    "≈ " + traderNumber(it, if (it < 10) 1 else 0)
+                } ?: "—",
+            )
+            stat("Средняя ставка", cash(ps.portfolioValue("avg_bet")))
+            stat(
+                "Держит ставку",
+                ps.portfolioValue("hold_days")?.let {
+                    "≈ " + traderNumber(it, if (it < 3) 1 else 0) + " дн."
+                } ?: "—",
+                hint = "Сколько дней в середине проходит от первой покупки до закрытия ставки.",
+            )
+            stat(
+                "Последняя сделка",
+                ps.portfolioValue("last")?.let {
+                    historyAgo(it, System.currentTimeMillis() / 1000.0)
+                } ?: "—",
+            )
+            (s.portfolioValue("join_date") ?: p.portfolioValue("join_date"))?.let {
+                stat("На Polymarket с", pilotDate(it.toLong(), "LLLL yyyy 'г.'"))
+            }
+        }
+    }
+}

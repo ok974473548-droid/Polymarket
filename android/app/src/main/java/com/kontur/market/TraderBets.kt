@@ -1,0 +1,359 @@
+package com.kontur.market
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import kotlin.math.*
+import org.json.JSONObject
+
+internal data class TraderBet(
+    val shares: Double,
+    val stake: Double,
+    val value: Double,
+    val result: Double,
+    val payout: Double,
+    val fate: String,
+)
+
+internal fun traderBet(r: JSONObject, open: Boolean): TraderBet {
+    val shares = r.optDouble(if (open) "current_size" else "total_size", 0.0)
+    val entry = r.optDouble("avg_price", 0.0)
+    val stake = if (open) r.portfolioValue("total_cost_usdc") ?: entry * shares else entry * shares
+    val price = r.portfolioValue("current_price")
+    if (open) {
+        val value = r.optDouble("current_value", 0.0)
+        val fate =
+            when {
+                price != null && price >= .995 -> "won"
+                price != null && price <= .005 -> "lost"
+                else -> "live"
+            }
+        return TraderBet(
+            shares,
+            stake,
+            value,
+            value - stake,
+            if (fate == "lost") 0.0 else shares,
+            fate,
+        )
+    }
+    val pnl = r.portfolioValue("total_pnl") ?: r.optDouble("realized_pnl", 0.0)
+    val fate =
+        when {
+            price != null && price >= .99 -> "won"
+            price != null && price <= .01 -> "lost"
+            else -> "sold"
+        }
+    return TraderBet(shares, stake, maxOf(0.0, stake + pnl), pnl, 0.0, fate)
+}
+
+@Composable
+internal fun TraderSearch(value: String, set: (String) -> Unit, placeholder: String) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.fillMaxWidth()
+            .background(Nb.bg2, shape)
+            .border(1.dp, Nb.line, shape)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        if (value.isEmpty()) Text(placeholder, color = Nb.muted, fontSize = 14.sp)
+        BasicTextField(
+            value,
+            set,
+            Modifier.fillMaxWidth(),
+            singleLine = true,
+            textStyle = TextStyle(color = Nb.text, fontSize = 14.sp),
+            cursorBrush = SolidColor(Nb.brand),
+        )
+    }
+}
+
+@Composable
+internal fun TraderBetControls(
+    status: String,
+    setStatus: (String) -> Unit,
+    filter: String,
+    setFilter: (String) -> Unit,
+    sort: String,
+    setSort: (String) -> Unit,
+) {
+    SiteOptions(listOf("OPEN" to "Открытые", "CLOSED" to "Закрытые"), status, select = setStatus)
+    Gap(6)
+    TraderSearch(filter, setFilter, "Найти рынок")
+    Gap(4)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Сначала", color = Nb.muted, fontSize = 12.sp)
+        Spacer(Modifier.width(8.dp))
+        NbSelect(
+            listOf(
+                "CURRENT_VALUE" to if (status == "OPEN") "дорогие сейчас" else "крупные",
+                "TOTAL_PNL" to "прибыльные",
+                "TIMESTAMP" to "новые",
+            ),
+            sort,
+            setSort,
+            label = "Сначала",
+        )
+    }
+}
+
+@Composable
+internal fun TraderEmpty(title: String, body: String) {
+    NbCard {
+        SectionTitle(title)
+        Text(body, color = Nb.muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun TraderCell(
+    label: String,
+    value: String,
+    detail: String = "",
+    tone: androidx.compose.ui.graphics.Color = Nb.text,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.padding(4.dp)) {
+        Text(label, color = Nb.muted, fontSize = 11.sp, lineHeight = 14.sp)
+        Text(
+            value,
+            color = tone,
+            fontSize = 15.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.sp,
+        )
+        if (detail.isNotEmpty())
+            Text(detail, color = Nb.muted, fontSize = 10.sp, lineHeight = 13.sp)
+    }
+}
+
+internal fun traderTimes(x: Double) = "×" + traderNumber(x, if (x >= 10) 0 else 1)
+
+@Composable
+internal fun TraderBetSummary(rows: List<JSONObject>, open: Boolean, more: Boolean) {
+    if (rows.isEmpty()) return
+    val figs = rows.map { traderBet(it, open) }
+    val stake = figs.sumOf { it.stake }
+    val value = figs.sumOf { it.value }
+    val result = figs.sumOf { it.result }
+    val payout = figs.sumOf { it.payout }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NbCard(Modifier.weight(1f)) {
+                TraderCell(
+                    "Поставлено",
+                    traderMoney(stake),
+                    "${rows.size}${if(more)"+" else ""} ${if(open)"открытых" else "закрытых"}",
+                )
+            }
+            NbCard(Modifier.weight(1f)) {
+                TraderCell(
+                    if (open) "Стоит сейчас" else "Получено",
+                    traderMoney(value),
+                    if (open) traderMoney(value - stake, true) + " к поставленному"
+                    else "${figs.count{it.fate=="won"}} из ${figs.size} сыграли",
+                )
+            }
+        }
+        NbCard {
+            TraderCell(
+                if (open) "При выигрыше" else "Итог",
+                if (open) traderMoney(payout) else traderMoney(result, true),
+                if (open)
+                    "если сыграют все нерешённые исходы" +
+                        (if (stake > 0 && payout > 0) " · " + traderTimes(payout / stake) else "")
+                else if (stake > 0) Fmt.signedPct(result / stake) + " к поставленному" else "",
+                if (open) Nb.text else Nb.sign(result),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun TraderEntryHistogram(rows: List<JSONObject>) {
+    val bins = IntArray(10)
+    rows.forEach { r ->
+        r.portfolioValue("avg_price")?.let { bins[(it * 10).toInt().coerceIn(0, 9)]++ }
+    }
+    val count = bins.sum()
+    if (count < 5) return
+    val label =
+        when {
+            bins.drop(7).sum() > .55 * count -> "чаще берёт фаворитов 70–99¢"
+            bins.take(3).sum() > .45 * count -> "часто ставит на аутсайдеров до 30¢"
+            else -> "входит по разным ценам"
+        }
+    var selected by remember { mutableStateOf<Int?>(null) }
+    NbCard {
+        Text("Цена входа · $label", color = Nb.muted, fontSize = 12.sp)
+        Row(
+            Modifier.fillMaxWidth().height(54.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            bins.forEachIndexed { i, n ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clickable {
+                        selected = if (selected == i) null else i
+                    },
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Spacer(
+                        Modifier.fillMaxWidth()
+                            .fillMaxHeight(n.toFloat() / bins.max())
+                            .background(if (i >= 7) Nb.brand else Nb.brand3)
+                    )
+                }
+            }
+        }
+        Row {
+            Text("0¢", Modifier.weight(1f), fontSize = 11.sp)
+            Text("50¢", Modifier.weight(1f), fontSize = 11.sp)
+            Text("$1", fontSize = 11.sp)
+        }
+        selected?.let { Text("${it*10}–${it*10+10}¢: ${bins[it]}", fontSize = 12.sp) }
+    }
+}
+
+@Composable
+internal fun TraderBetRow(r: JSONObject, open: Boolean, event: (String) -> Unit) {
+    val f = traderBet(r, open)
+    val price = r.portfolioValue("current_price")
+    val entry = r.portfolioValue("avg_price")
+    NbCard(onClick = { r.optString("event_slug").takeIf(String::isNotBlank)?.let(event) }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RemoteImage(r.optString("icon"), 40.dp, 9.dp)
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(r.optString("title"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    eventOutcome(r.optString("outcome")) +
+                        "   " +
+                        Fmt.shares(f.shares) +
+                        " акций · вход " +
+                        (entry?.let(Fmt::cents) ?: "—") +
+                        (if (open) " · сейчас " + (price?.let(Fmt::cents) ?: "—")
+                        else
+                            r.portfolioValue("last_event_at")?.let {
+                                " · закрыта " + historyAgo(it, System.currentTimeMillis() / 1000.0)
+                            } ?: ""),
+                    fontSize = 11.sp,
+                    color = Nb.muted,
+                )
+                if (open && price != null && entry != null)
+                    Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+                        val y = size.height / 2
+                        drawLine(
+                            Nb.line,
+                            androidx.compose.ui.geometry.Offset(0f, y),
+                            androidx.compose.ui.geometry.Offset(size.width, y),
+                            3.dp.toPx(),
+                        )
+                        drawLine(
+                            if (price >= entry) Nb.green else Nb.red,
+                            androidx.compose.ui.geometry.Offset(0f, y),
+                            androidx.compose.ui.geometry.Offset(
+                                size.width * price.coerceIn(0.0, 1.0).toFloat(),
+                                y,
+                            ),
+                            3.dp.toPx(),
+                        )
+                        val x = size.width * entry.coerceIn(0.0, 1.0).toFloat()
+                        drawLine(
+                            Nb.text,
+                            androidx.compose.ui.geometry.Offset(x, 0f),
+                            androidx.compose.ui.geometry.Offset(x, size.height),
+                        )
+                    }
+            }
+        }
+        Gap(6)
+        Row {
+            TraderCell("Поставлено", traderMoney(f.stake), modifier = Modifier.weight(1f))
+            val fate =
+                when (f.fate) {
+                    "won" -> "Сыграла"
+                    "lost" -> "Не сыграла"
+                    else -> "Продана"
+                }
+            TraderCell(
+                if (open) "Стоит сейчас" else "Получено",
+                traderMoney(f.value),
+                if (open) traderMoney(f.result, true) else fate,
+                modifier = Modifier.weight(1f),
+            )
+            TraderCell(
+                if (!open) "Итог" else if (f.fate == "won") "Выплата" else "При выигрыше",
+                if (!open) traderMoney(f.result, true)
+                else if (f.fate == "lost") "—" else traderMoney(f.payout),
+                if (!open && f.stake > 0) Fmt.signedPct(f.result / f.stake) + " к ставке"
+                else if (open && f.fate != "live") fate
+                else if (open && f.stake > 0 && f.payout > 0)
+                    traderTimes(f.payout / f.stake) + " к ставке"
+                else "",
+                if (open) Nb.green else Nb.sign(f.result),
+                Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun TraderTradeRow(r: JSONObject, position: JSONObject?, event: (String) -> Unit) {
+    val buy = r.optString("side") == "BUY"
+    val shares = r.optDouble("size", 0.0)
+    val v = shares * r.optDouble("price", 0.0)
+    val marked = position?.portfolioValue("current_price")?.times(shares)
+    NbCard(onClick = { r.optString("event_slug").takeIf(String::isNotBlank)?.let(event) }) {
+        Text(pilotDate(r.optLong("timestamp"), "HH:mm"), color = Nb.muted, fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RemoteImage(r.optString("icon"), 32.dp, 8.dp)
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(r.optString("title"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    (if (buy) "Купил" else "Продал") +
+                        "   " +
+                        eventOutcome(r.optString("outcome")) +
+                        "   " +
+                        Fmt.shares(shares) +
+                        " акций по " +
+                        Fmt.cents(r.optDouble("price", 0.0)),
+                    fontSize = 12.sp,
+                    color = if (buy) Nb.green else Nb.red,
+                )
+            }
+        }
+        Row {
+            TraderCell(
+                if (buy) "Поставлено" else "Получено при продаже",
+                traderMoney(v),
+                modifier = Modifier.weight(1f),
+            )
+            if (buy) {
+                TraderCell(
+                    "Стоит сейчас",
+                    marked?.let { traderMoney(it) } ?: "—",
+                    marked?.let { traderMoney(it - v, true) } ?: "",
+                    modifier = Modifier.weight(1f),
+                )
+                TraderCell(
+                    "При выигрыше",
+                    traderMoney(shares),
+                    if (v > 0) traderTimes(shares / v) + " к ставке" else "",
+                    Nb.green,
+                    Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
