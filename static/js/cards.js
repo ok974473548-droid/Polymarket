@@ -130,7 +130,6 @@ if (typeof document !== "undefined") {
       const tk = chip.closest(".mc-tk"), b = tk.closest(".mcard").querySelector(`.mc-btn[data-o="${tk.dataset.o}"]`);
       tk.dataset.amount = chip.dataset.amt;
       tk.innerHTML = tkHtml(b, Number(chip.dataset.amt));
-      slideConfirm(tk.querySelector(".mc-tk-go"));
       return;
     }
     const go = ev.target.closest?.(".mc-tk-go");
@@ -176,8 +175,7 @@ if (typeof document !== "undefined") {
     card.classList.add("has-tk");
     tk.dataset.o = b.dataset.o;
     tk.dataset.amount = tk.dataset.amount || "10";
-    tk.innerHTML = tkHtml(b, Number(tk.dataset.amount));
-    slideConfirm(tk.querySelector(".mc-tk-go"));
+    tk.innerHTML = tkHtml(b, Number(tk.dataset.amount));   // 1.47: a plain button, one tap buys
   }, true); // capture: the router follows links on the way up, the card decides first
 }
 

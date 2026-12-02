@@ -219,11 +219,7 @@ function sellDialog(d0) {
     }, 250);
   };
   f.shares.oninput = quote;
-  // 1.37 (UI Lab 7, H1): selling every share on a touch screen — hold, read, pull up
-  holdUpConfirm(f.querySelector("button.btn-primary"), {
-    when: () => Number(f.shares.value) >= max - 1e-6,
-    summary: () => `<b>Продать все акции</b><p class="muted small" style="margin:4px 0 0">${esc(d0.title)} · ${esc(d0.outcome)}</p>${$("#sell-sum", d).innerHTML ? `<div class="tk-summary">${$("#sell-sum", d).innerHTML}</div>` : ""}`,
-  });
+  // 1.47: selling is one tap on the button (the hold-and-pull was removed on request)
   f.addEventListener("click", (e) => {
     const c = e.target.closest("[data-part]");
     if (!c) return;

@@ -303,3 +303,5 @@ body { background-color: transparent; }
   .modal[open][data-detent="half"] { max-height: 62dvh !important; }
   .modal[open][data-detent] { transition: max-height .3s cubic-bezier(.2, .9, .25, 1); }
 }
+/* 1.47: the ticket sheet never scrolls sideways (a sideways scrollbar and its corner showed at the bottom) */
+@media (max-width: 760px) { .ticket.sheet-open { overflow-x: hidden; } .ticket.sheet-open > * { max-width: 100%; } }

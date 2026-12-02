@@ -662,28 +662,13 @@ function ticket(main, e, cands) {
   }
 
 
-  // 1.35: on a touch screen a purchase is a slide to the end (UI Lab 5, C2); 1.37 (UI Lab 7, H1): from $100 —
-  // hold the button to read what will happen and pull the finger up to confirm. Selling every share works the same.
-  let bigGo = null;
-  function armGo(force = false) {
+  // 1.47: buying and selling are one plain tap on the button — no slide, no hold-and-pull (they were removed on request);
+  // a double tap cannot send two orders (the ticket's submit is guarded)
+  function armGo() {
     const goBtn = $("#tk-go", box);
     if (!goBtn) return;
-    const buy = st.side === "buy" && st.type === "market";
-    const big = buy ? Number(st.amount) >= 100 : st.side === "sell" && st.type === "market";
-    if (!force && big === bigGo) return;
-    bigGo = big;
     goBtn._holdUp?.();
     unslide(goBtn);
-    if (big) holdUpConfirm(goBtn, {
-      when: () => (st.side === "buy" ? Number(st.amount) >= 100 : (Number(st.shares) || 0) >= (st.info?.available_shares || Infinity) - 1e-6),
-      summary: () => {
-        const r = st.info || {};
-        return st.side === "buy"
-          ? `<b>${esc(goBtn.textContent.replace(/удерживайте.*$/, "").trim())} · ${usd(Number(st.amount))}</b><dl class="hu-kv"><dt>Акций</dt><dd>${r.to_win ? fmtShares(r.to_win) : "—"}</dd><dt>Ср. цена</dt><dd>${r.avg != null ? cents(r.avg) : "—"}</dd><dt>Комиссия</dt><dd>${usd(r.fees || 0)}</dd><dt>При выигрыше</dt><dd class="up">${r.to_win ? usd(r.to_win) : "—"}</dd></dl>`
-          : `<b>Продать все акции</b><dl class="hu-kv"><dt>Акций</dt><dd>${fmtShares(Number(st.shares) || 0)}</dd><dt>Ср. цена</dt><dd>${r.avg != null ? cents(r.avg) : "—"}</dd><dt>Вы получите</dt><dd class="up">${r.receive != null ? usd(r.receive) : "—"}</dd></dl>`;
-      },
-    });
-    else if (buy) slideConfirm(goBtn, `Протяните: ${goBtn.textContent.trim().toLowerCase()}`);
   }
 
   function body() {
