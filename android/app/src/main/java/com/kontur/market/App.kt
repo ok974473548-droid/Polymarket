@@ -93,6 +93,15 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                     Gap()
                     androidx.compose.material3.TextButton({ st.stage = Stage.LOGIN }) { Text("Сменить сервер", color = Nb.text2) }
                 }
+                st.stage == Stage.LOGIN && st.overlay?.substringBefore('?') == "/api" -> {
+                    var form by rememberSaveable { mutableStateOf(false) }
+                    BackHandler { st.overlay=null }
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f)) { ApiGuide(api, "", {st.overlay=it}, {form=true}) }
+                        SiteDock(Tab.HOME, false, {}, { st.overlay = it.path }, menu = { form = true }, search = { st.overlay = "/search" })
+                    }
+                    if (form) PilotLoginSheet(api,{form=false},{scope.launch {check()}},{st.stage=Stage.PASSKEY})
+                }
                 st.stage == Stage.LOGIN && st.overlay?.startsWith("/event/")==true -> {
                     val route=st.overlay!!
                     var form by rememberSaveable { mutableStateOf(false) }
@@ -265,8 +274,8 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                             path.startsWith("/event/") -> "Событие"
                             else -> "Nebula"
                         }
-                        if (!path.startsWith("/event/")) TopBar(heading, ::back)
-                        if (path == "/api") ApiGuide(api, signedOut)
+                        if (path != "/api" && !path.startsWith("/event/")) TopBar(heading, ::back)
+                        if (path == "/api") ApiGuide(api, st.user, open, {menu=true})
                         else if (path == "/admin") { if (st.admin) AdminScreen(api, signedOut) else Empty("Только для администратора.") }
                         else if (path == "/copy-trading/new") CopyLink(api, uri, signedOut, ::back)
                         else if (path == "/copy-trading" && uri.getQueryParameter("profile")?.toIntOrNull() != null)

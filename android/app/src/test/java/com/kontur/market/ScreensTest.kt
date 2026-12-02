@@ -184,7 +184,7 @@ class ScreensTest {
     @Test fun tags() = paparazzi.snapshot { Frame { TagsScreen(fixtureApi(), {}, {}) } }
     @Test fun overviewTiles() = paparazzi.snapshot { Frame { OverviewTiles(JSONObject(text("ap_parity_summary.json")), JSONObject(text("ap_parity_state.json")), "7d", {}) } }
 
-    @Test fun serviceGuide() = paparazzi.snapshot { Frame { ApiGuide(fixtureApi(), {}) } }
+    @Test fun serviceGuide() = paparazzi.snapshot { Frame { ApiGuide(fixtureApi(), "Orion", {}, {}) } }
     @Test fun admin() = paparazzi.snapshot { Frame { AdminScreen(fixtureApi(), {}) } }
     @Test fun copyProfile() = paparazzi.snapshot { Frame { CopyProfileScreen(fixtureApi(), JSONArray(text("copy_profiles.json")).getJSONObject(0).getInt("id"), {}, {}) } }
 }

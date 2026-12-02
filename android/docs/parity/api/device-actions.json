@@ -1,0 +1,31 @@
+{
+  "android_api": "28",
+  "viewport": "Physical size: 824x1678",
+  "density": "Physical density: 320",
+  "route": "/api",
+  "session": "guest",
+  "fixture_origin": "http://127.0.0.1:18803",
+  "tested_apk_sha256": "6bf484fdaa8c2df93759f75deb9eb5042c0b99b46d749923b804410b6743532a",
+  "actions": [
+    "open /api",
+    "scroll first table horizontally",
+    "tap first example",
+    "read inline JSON",
+    "close response"
+  ],
+  "example_requests": [
+    {
+      "method": "GET",
+      "path": "/api/markets?order=oi"
+    }
+  ],
+  "response": {
+    "data": [
+      {
+        "title": "Presidential Election Winner 2028",
+        "closed": false
+      }
+    ],
+    "fetched": 1796212800
+  }
+}

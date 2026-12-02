@@ -1,9 +1,16 @@
 package com.kontur.market
 
 import android.content.Context
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.StringReader
+import kotlinx.coroutines.CancellationException
 import android.webkit.CookieManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -31,13 +38,33 @@ open class Api(private val ctx: Context) {
     suspend fun arr(path: String): JSONArray = get(path) as? JSONArray ?: JSONArray()
 
     private suspend fun call(method: String, path: String, body: JSONObject?): Any = withContext(Dispatchers.IO) {
+        exchange(method, path, body, showErrorBody=false)
+    }
+
+    /** The reference page displays the JSON returned by a public example, including an HTTP error body. */
+    suspend fun guideExample(path: String): Any = withContext(Dispatchers.IO) {
+        suspendCancellableCoroutine { result ->
+            try {
+                result.resume(exchange("GET", path, null, showErrorBody=true) { connection ->
+                    result.invokeOnCancellation { connection.disconnect() }
+                    if (!result.isActive) throw CancellationException()
+                })
+            } catch (error: Exception) {
+                if (result.isActive) result.resumeWithException(error)
+            }
+        }
+    }
+
+    private fun exchange(method: String, path: String, body: JSONObject?, showErrorBody: Boolean,
+                         connected: (HttpURLConnection)->Unit = {}): Any {
         val url = base + path
         val c = try {
             URL(url).openConnection() as HttpURLConnection
         } catch (e: Exception) {
             throw ApiError("Неверный адрес сервера")
         }
-        try {
+        return try {
+            connected(c)
             c.requestMethod = method
             c.connectTimeout = 12000
             c.readTimeout = 25000
@@ -58,13 +85,27 @@ open class Api(private val ctx: Context) {
             val raw = stream?.let { s ->
                 (if (c.contentEncoding == "gzip") GZIPInputStream(s) else s).bufferedReader(Charsets.UTF_8).use { it.readText() }
             } ?: ""
+            if (showErrorBody) {
+                if (raw.isBlank()) throw ApiError("SyntaxError: Failed to execute 'json' on 'Response': Unexpected end of JSON input")
+                // JsonReader in strict mode accepts scalar roots when enclosed in a one-item array.
+                try {
+                    JsonReader(StringReader("[$raw]")).use { reader ->
+                        reader.beginArray()
+                        reader.skipValue()
+                        reader.endArray()
+                        check(reader.peek() == JsonToken.END_DOCUMENT)
+                    }
+                } catch (_: Exception) {
+                    throw ApiError("SyntaxError: Некорректный JSON")
+                }
+            }
             val parsed: Any = if (raw.isBlank()) JSONObject() else try {
                 JSONTokener(raw).nextValue()
             } catch (_: org.json.JSONException) {
-                if (code < 400) throw ApiError("Сервер вернул неожиданный ответ") else JSONObject()
+                if (code < 400 || showErrorBody) throw ApiError("Сервер вернул неожиданный ответ") else JSONObject()
             }
-            if (code == 401) throw SignedOut()
-            if (code >= 400) {
+            if (code == 401 && !showErrorBody) throw SignedOut()
+            if (code >= 400 && !showErrorBody) {
                 val msg = (parsed as? JSONObject)?.optString("error")?.takeIf { it.isNotBlank() } ?: "Ошибка сервера ($code)"
                 throw ApiError(msg)
             }
@@ -76,7 +117,7 @@ open class Api(private val ctx: Context) {
         } catch (e: ApiError) {
             throw e
         } catch (e: Exception) {
-            throw ApiError("Нет связи с сервером. Проверьте интернет.")
+            throw ApiError(if (showErrorBody) "TypeError: Failed to fetch" else "Нет связи с сервером. Проверьте интернет.")
         } finally {
             c.disconnect()
         }

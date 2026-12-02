@@ -15,36 +15,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-@Composable
-internal fun ApiGuide(api: Api, signedOut: () -> Unit) {
-    val ctx = LocalContext.current
-    val groups = remember { JSONArray(ctx.assets.open("api-guide.json").bufferedReader().use { it.readText() }) }
-    var example by rememberSaveable { mutableStateOf("") }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
-        item { SectionTitle("Справочник API") }
-        for (i in 0 until groups.length()) {
-            val group = groups.getJSONArray(i)
-            item { SectionTitle(group.getString(0)) }
-            val routes = group.getJSONArray(1)
-            items(routes.length()) { n ->
-                val row = routes.getJSONArray(n)
-                NbCard {
-                    Text(row.getString(0) + " " + row.getString(1), color = Nb.brand3)
-                    Text(row.getString(3)); if (row.getString(2).isNotBlank()) Text(row.getString(2), color = Nb.muted)
-                    if (row.getString(0) == "GET" && row.optString(4).startsWith("/api/")) TextButton({ example = row.getString(4) }) { Text("Попробовать") }
-                }
-            }
-        }
-    }
-    if (example.isNotEmpty()) {
-        val response = rememberLoad(example, everySec = 3600, onSignedOut = signedOut) { when (val raw = api.get(example)) {
-            is JSONObject -> raw.toString(2); is JSONArray -> raw.toString(2); else -> raw.toString()
-        }.take(20000) }
-        AlertDialog(onDismissRequest = { example = "" }, title = { Text(example) }, text = { SelectionContainer { Text(response.data ?: response.error ?: "Загрузка…", Modifier.verticalScroll(rememberScrollState())) } },
-            confirmButton = { TextButton({ example = "" }) { Text("Закрыть") } })
-    }
-}
-
 private data class AdminAction(val title: String, val explanation: String, val path: String, val body: JSONObject)
 
 @Composable
