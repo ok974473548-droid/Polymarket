@@ -94,6 +94,7 @@ async function exercise(name, browserType, viewport, mobile) {
     scout: { profiled: 5000, total: 5000 }, swaps_today: 1, reviewed: now });
   const fixture = (url) => {
     switch (url.pathname) {
+      case "/api/passkeys": return [];   // 1.46: the lock asks once whether this person has keys
       case "/api/session": return { user: { id: 1, username: "fixture", is_admin: true }, setup: false, account: mainAccount, unread: 0 };
       case "/api/watchlist": case "/api/hot": return [];
       case "/api/notifications": return { rows: [], unread: 0 };
