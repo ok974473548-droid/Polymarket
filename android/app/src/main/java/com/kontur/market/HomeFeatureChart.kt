@@ -1,7 +1,6 @@
 package com.kontur.market
 
 import android.graphics.Paint
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -14,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -34,14 +34,28 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 
-internal fun homeChartCursor(times: List<Long>, fraction: Float): Long? {
-    val first = times.firstOrNull() ?: return null
-    val last = times.last()
+internal fun homeChartCursor(sortedTimes: List<Long>, fraction: Float): Long? {
+    val first = sortedTimes.firstOrNull() ?: return null
+    val last = sortedTimes.last()
     val target = first + (last - first) * fraction.coerceIn(0f, 1f).toDouble()
-    return times.minByOrNull { abs(it - target) }
+    if (target.isNaN() || target <= first) return first
+    if (target >= last) return last
+
+    var lower = 1
+    var upper = sortedTimes.lastIndex
+    while (lower < upper) {
+        val middle = lower + (upper - lower) / 2
+        if (sortedTimes[middle] < target) lower = middle + 1 else upper = middle
+    }
+    val before = sortedTimes[lower - 1]
+    val after = sortedTimes[lower]
+    return if (target - before <= after - target) before else after
 }
+
+// homePrices keeps the last finite sample at each timestamp before sorting.
+internal fun homeChartPrice(sortedPoints: List<Pair<Long, Double>>, time: Long): Double? =
+    sortedPoints.getOrNull(sortedPoints.binarySearchBy(time) { it.first })?.second
 
 private val homeAxisColor = Color(0xFF8696B0)
 private fun homeChartPercent(ratio: Double): String = NumberFormat.getNumberInstance(Locale.forLanguageTag("ru-RU")).apply {
@@ -50,82 +64,131 @@ private fun homeChartPercent(ratio: Double): String = NumberFormat.getNumberInst
 
 @Composable
 internal fun HomeFeatureChart(labels: List<String>, colors: List<Color>, history: List<List<Pair<Long, Double>>>?) {
-    val usable = history?.mapIndexedNotNull { i, points -> points.takeIf { it.isNotEmpty() }?.let { i to it } }.orEmpty()
-    val times = remember(history) { usable.flatMap { (_, points) -> points.map { it.first } }.distinct().sorted() }
+    val usable = remember(history) {
+        history?.mapIndexedNotNull { i, points -> points.takeIf { it.isNotEmpty() }?.let { i to it } }.orEmpty()
+    }
     if (history == null || usable.isEmpty()) {
         Box(Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) {
             Text(if (history == null) "Загрузка графика…" else "Нет истории цен за выбранный период", color = Nb.muted, fontSize = 13.sp)
         }
         return
     }
+    val times = remember(usable) { usable.flatMap { (_, points) -> points.map { it.first } }.distinct().sorted() }
     val start = times.first()
     val span = (times.last() - start).coerceAtLeast(1)
-    val minimum = usable.minOf { (_, points) -> points.minOf { it.second } }.coerceIn(0.0, 1.0)
-    val maximum = usable.maxOf { (_, points) -> points.maxOf { it.second } }.coerceIn(0.0, 1.0)
-    val margin = ((maximum - minimum) * .08).coerceAtLeast(.01)
-    val lo = (minimum - margin).coerceAtLeast(0.0)
-    val hi = (maximum + margin).coerceAtMost(1.0)
-    var cursor by remember(history) { mutableStateOf<Float?>(null) }
-    val at = cursor?.let { homeChartCursor(times, it) }
-    val tooltip = at?.let { ts -> usable.mapNotNull { (i, points) -> points.firstOrNull { it.first == ts }?.second?.let { i to it } }
-        .sortedByDescending { it.second } }.orEmpty()
+    val (lo, hi) = remember(usable) {
+        val minimum = usable.minOf { (_, points) -> points.minOf { it.second } }.coerceIn(0.0, 1.0)
+        val maximum = usable.maxOf { (_, points) -> points.maxOf { it.second } }.coerceIn(0.0, 1.0)
+        val margin = ((maximum - minimum) * .08).coerceAtLeast(.01)
+        (minimum - margin).coerceAtLeast(0.0) to (maximum + margin).coerceAtMost(1.0)
+    }
+    val cursor = remember(history) { mutableStateOf<Float?>(null) }
+    val selectedTime = remember(cursor, times) {
+        derivedStateOf(structuralEqualityPolicy()) { cursor.value?.let { homeChartCursor(times, it) } }
+    }
+    val selectedPoint = remember(usable, selectedTime) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            selectedTime.value?.let { time ->
+                time to buildMap {
+                    usable.forEach { (i, points) ->
+                        homeChartPrice(points, time)?.let { put(i, it) }
+                    }
+                }
+            }
+        }
+    }
     val dateFormat = remember { SimpleDateFormat("d MMM", Locale.forLanguageTag("ru-RU")) }
     val detailFormat = remember { SimpleDateFormat("d MMM yyyy, HH:mm", Locale.forLanguageTag("ru-RU")) }
     val density = LocalDensity.current
     val axis = with(density) { 41.dp.toPx() }
-    BoxWithConstraints(Modifier.fillMaxWidth().height(250.dp)) {
-        Canvas(Modifier.fillMaxSize().handlesOwnPull().pointerInput(history, axis) {
-            detectTapGestures(onPress = { p ->
-                cursor = (p.x / (size.width - axis).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                tryAwaitRelease()
-                cursor = null
-            })
-        }.pointerInput(history, axis) {
-            detectHorizontalDragGestures(onDragEnd = { cursor = null }, onDragCancel = { cursor = null }) { change, _ ->
-                cursor = (change.position.x / (size.width - axis).coerceAtLeast(1f)).coerceIn(0f, 1f)
-            }
-        }.pointerInput(history, axis) {
-            awaitPointerEventScope {
-                while (true) {
-                    val mouse = awaitPointerEvent()
-                    if (mouse.type == PointerEventType.Exit) cursor = null
-                    else if (mouse.type == PointerEventType.Move && mouse.changes.firstOrNull()?.type == PointerType.Mouse) {
-                        val x = mouse.changes.first().position.x
-                        cursor = (x / (size.width - axis).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                    }
-                }
-            }
-        }) {
+    val drawing = remember(usable, colors, start, span, lo, hi, dateFormat, axis, selectedPoint) {
+        Modifier.drawWithCache {
             val w = (size.width - axis).coerceAtLeast(1f)
             val bottom = size.height - 21.dp.toPx()
             val top = 11.dp.toPx()
             fun x(t: Long) = w * (t - start).toFloat() / span
             fun y(v: Double) = bottom - ((v - lo) / (hi - lo)).toFloat() * (bottom - top)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = homeAxisColor.toArgb(); textSize = 10.sp.toPx() }
-            val canvas = drawContext.canvas.nativeCanvas
-            repeat(6) { i ->
-                val v = lo + (hi - lo) * i / 5
-                val y = y(v)
-                drawLine(Color(0x8C29374E), Offset.Zero.copy(y = y), Offset(w, y), 1f)
-                canvas.drawText(homeChartPercent(v), w + 5.dp.toPx(), y + 3.dp.toPx(), paint)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = homeAxisColor.toArgb()
+                textSize = 10.sp.toPx()
             }
-            repeat(4) { i ->
+            val percentLabels = List(6) { i ->
+                val v = lo + (hi - lo) * i / 5
+                homeChartPercent(v) to y(v)
+            }
+            val percentX = w + 5.dp.toPx()
+            val percentOffset = 3.dp.toPx()
+            val dateLabels = List(4) { i ->
                 val time = start + span * i / 3
                 val text = dateFormat.format(Date(time * 1000))
-                canvas.drawText(text, (w * i / 3 - paint.measureText(text) / 2).coerceIn(0f, (w - paint.measureText(text)).coerceAtLeast(0f)),
-                    size.height - 4.dp.toPx(), paint)
+                val textWidth = paint.measureText(text)
+                val x = (w * i / 3 - textWidth / 2).coerceIn(0f, (w - textWidth).coerceAtLeast(0f))
+                text to x
             }
-            usable.forEach { (i, points) ->
+            val dateY = size.height - 4.dp.toPx()
+            val paths = usable.map { (i, points) ->
                 val path = Path()
-                points.forEachIndexed { j, (t, v) -> if (j == 0) path.moveTo(x(t), y(v)) else path.lineTo(x(t), y(v)) }
-                drawPath(path, colors[i], style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                points.forEachIndexed { j, (t, v) ->
+                    if (j == 0) path.moveTo(x(t), y(v)) else path.lineTo(x(t), y(v))
+                }
                 val end = points.last()
-                drawCircle(colors[i], 3.dp.toPx(), Offset(x(end.first), y(end.second)))
-                at?.let { ts -> points.firstOrNull { it.first == ts }?.let { drawCircle(colors[i], 4.dp.toPx(), Offset(x(ts), y(it.second))) } }
+                Triple(i, path, Offset(x(end.first), y(end.second)))
             }
-            at?.let { drawLine(Color(0xFF415473), Offset(x(it), 0f), Offset(x(it), bottom), 1.dp.toPx()) }
+            val lineStroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val endRadius = 3.dp.toPx()
+            val markerRadius = 4.dp.toPx()
+            val cursorWidth = 1.dp.toPx()
+            onDrawBehind {
+                val canvas = drawContext.canvas.nativeCanvas
+                percentLabels.forEach { (text, y) ->
+                    drawLine(Color(0x8C29374E), Offset(0f, y), Offset(w, y), 1f)
+                    canvas.drawText(text, percentX, y + percentOffset, paint)
+                }
+                dateLabels.forEach { (text, x) -> canvas.drawText(text, x, dateY, paint) }
+                // Observe the cursor in the draw pass so it does not invalidate the paths and axis labels.
+                val active = selectedPoint.value
+                val cursorX = active?.let { x(it.first) }
+                val prices = active?.second.orEmpty()
+                paths.forEach { (i, path, end) ->
+                    drawPath(path, colors[i], style = lineStroke)
+                    drawCircle(colors[i], endRadius, end)
+                    if (cursorX != null) {
+                        prices[i]?.let { drawCircle(colors[i], markerRadius, Offset(cursorX, y(it))) }
+                    }
+                }
+                if (cursorX != null) {
+                    drawLine(Color(0xFF415473), Offset(cursorX, 0f), Offset(cursorX, bottom), cursorWidth)
+                }
+            }
         }
-        if (at != null && tooltip.isNotEmpty()) {
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().height(250.dp)) {
+        Spacer(Modifier.fillMaxSize().handlesOwnPull().pointerInput(history, axis) {
+            detectTapGestures(onPress = { p ->
+                cursor.value = (p.x / (size.width - axis).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                tryAwaitRelease()
+                cursor.value = null
+            })
+        }.pointerInput(history, axis) {
+            detectHorizontalDragGestures(onDragEnd = { cursor.value = null }, onDragCancel = { cursor.value = null }) { change, _ ->
+                cursor.value = (change.position.x / (size.width - axis).coerceAtLeast(1f)).coerceIn(0f, 1f)
+            }
+        }.pointerInput(history, axis) {
+            awaitPointerEventScope {
+                while (true) {
+                    val mouse = awaitPointerEvent()
+                    if (mouse.type == PointerEventType.Exit) cursor.value = null
+                    else if (mouse.type == PointerEventType.Move && mouse.changes.firstOrNull()?.type == PointerType.Mouse) {
+                        val x = mouse.changes.first().position.x
+                        cursor.value = (x / (size.width - axis).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    }
+                }
+            }
+        }.then(drawing))
+        val active = selectedPoint.value
+        if (active != null && active.second.isNotEmpty()) {
+            val (at, prices) = active
+            val tooltip = remember(prices) { prices.entries.sortedByDescending { it.value } }
             val horizontal = (maxWidth - 41.dp).coerceAtLeast(0.dp) * ((at - start).toFloat() / span)
             val width = minOf(maxWidth, 174.dp)
             val startX = (if (horizontal + width + 15.dp <= maxWidth) horizontal + 15.dp else horizontal - width - 15.dp)

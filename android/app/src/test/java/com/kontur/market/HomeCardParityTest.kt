@@ -5,6 +5,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.Instant
+import kotlin.math.abs
 
 class HomeCardParityTest {
     private fun fixture(name: String) = requireNotNull(javaClass.getResource("/fixtures/$name.json")).readText()
@@ -58,11 +59,65 @@ class HomeCardParityTest {
 
     @Test
     fun priceHistorySortsDropsUnavailableSamplesAndSnapsToActualTimestamp() {
-        assertEquals(listOf(7L to .20, 15L to .75, 20L to .30), homePrices(
-            listOf(20L to .30, 15L to .70, 8L to Double.NaN, 7L to .20, 15L to .75)))
+        val prices = homePrices(listOf(20L to .30, 15L to .70, 8L to Double.NaN, 7L to .20, 15L to .75, 15L to Double.NaN))
+        assertEquals(listOf(7L to .20, 15L to .75, 20L to .30), prices)
+        assertEquals(.75, homeChartPrice(prices, 15L))
+        assertNull(homeChartPrice(prices, 8L))
+        assertNull(homeChartPrice(emptyList(), 15L))
         assertEquals(15L, homeChartCursor(listOf(7L, 15L, 20L), .5f))
         assertEquals(20L, homeChartCursor(listOf(7L, 15L, 20L), 1.7f))
+        assertEquals(10L, homeChartCursor(listOf(10L, 20L), .5f))
+        assertEquals(10L, homeChartCursor(listOf(10L, 20L), Float.NaN))
+        assertEquals(7L, homeChartCursor(listOf(7L), .5f))
         assertNull(homeChartCursor(emptyList(), .5f))
+    }
+
+    @Test
+    fun chartCursorMatchesLinearSearchWithAtMostSixteenReadsPerMove() {
+        val times = List(4096) { 1_700_000_000L + it * 60L + it % 3 }
+        val linear = CountingChartList(times)
+        val binary = CountingChartList(times)
+        val moves = 257
+        repeat(moves) { step ->
+            val fraction = step.toFloat() / (moves - 1)
+            val first = linear.first()
+            val target = first + (linear.last() - first) * fraction.toDouble()
+            val expected = linear.minByOrNull { abs(it - target) }
+            val previousReads = binary.reads
+            assertEquals(expected, homeChartCursor(binary, fraction))
+            assertTrue(binary.reads - previousReads <= 16)
+        }
+        assertEquals(moves * (times.size + 2), linear.reads)
+        assertTrue(binary.reads <= moves * 16)
+    }
+
+    @Test
+    fun chartPriceMatchesLinearLookupOnSparseSeriesWithAtMostTwelveReads() {
+        val start = 1_700_000_000L
+        val series = List(4) { offset -> List(1024) { index -> start + index * 4L + offset to index / 1024.0 } }
+        val linear = series.map(::CountingChartList)
+        val binary = series.map(::CountingChartList)
+        val moves = 257
+        repeat(moves) { step ->
+            val time = start + step * 16L + step % series.size
+            linear.zip(binary).forEach { (baseline, optimized) ->
+                val expected = baseline.firstOrNull { it.first == time }?.second
+                val previousReads = optimized.reads
+                assertEquals(expected, homeChartPrice(optimized, time))
+                assertTrue(optimized.reads - previousReads <= 12)
+            }
+        }
+        assertTrue(binary.sumOf { it.reads } * 50 < linear.sumOf { it.reads })
+    }
+
+    private class CountingChartList<T>(private val items: List<T>) : AbstractList<T>() {
+        var reads = 0
+            private set
+        override val size: Int get() = items.size
+        override fun get(index: Int): T {
+            reads++
+            return items[index]
+        }
     }
 
     @Test

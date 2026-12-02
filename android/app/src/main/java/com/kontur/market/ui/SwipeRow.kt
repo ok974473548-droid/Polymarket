@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,8 +80,11 @@ internal fun SwipeRow(
         )
     }
     var rowWidth by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(row, enabled) {
+        if (!enabled) row.snapTo(SwipeAnchor.Rest)
+    }
     val settled = row.settledValue
-    val open = settled == SwipeAnchor.OpenLeft || settled == SwipeAnchor.OpenRight
+    val open = enabled && (settled == SwipeAnchor.OpenLeft || settled == SwipeAnchor.OpenRight)
     BackHandler(open && backClosesReveal) { scope.launch { row.animateTo(SwipeAnchor.Rest) } }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).onSizeChanged { measured ->
         if (measured.width <= 1 || measured.width.toFloat() == rowWidth) return@onSizeChanged
