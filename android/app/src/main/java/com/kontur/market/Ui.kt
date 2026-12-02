@@ -229,7 +229,7 @@ fun Empty(text: String, note: String? = null) {
         Text(text, color = if (note == null) Nb.muted else Nb.text, fontSize = if (note == null) 14.sp else 16.sp,
             fontWeight = if (note == null) FontWeight.Normal else FontWeight.SemiBold,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (note != null) {
+        if (!note.isNullOrBlank()) {
             Gap(8)
             Text(note, color = Nb.muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }

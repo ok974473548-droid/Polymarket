@@ -1,81 +1,8 @@
 package com.kontur.market
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
-
-private data class AdminAction(val title: String, val explanation: String, val path: String, val body: JSONObject)
-
-@Composable
-internal fun AdminScreen(api: Api, signedOut: () -> Unit) {
-    var action by remember { mutableStateOf<AdminAction?>(null) }
-    var inviting by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf("") }
-    var days by remember { mutableStateOf("7") }
-    var link by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val users = rememberLoad(api.base, everySec = 120, onSignedOut = signedOut) { api.arr("/api/admin/users").list() }
-    val invites = rememberLoad(api.base, everySec = 120, onSignedOut = signedOut) { api.arr("/api/admin/invites").list() }
-    fun run(path: String, body: JSONObject) {
-        if (busy) return
-        busy = true
-        scope.launch { try {
-            val result = api.post(path, body)
-            if (path == "/api/admin/invite") { link = api.base + "/join?invite=" + android.net.Uri.encode((result as JSONObject).getString("token")); inviting = false }
-            error = null; users.refresh(); invites.refresh()
-        } catch (_: SignedOut) { signedOut() } catch (e: Exception) { error = e.message } finally { busy = false } }
-    }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
-        item { SectionTitle("Приглашения"); TextButton({ inviting = true; note = ""; days = "7" }) { Text("Пригласить") } }
-        if (invites.data == null) item { if (invites.error == null) Placeholder(90) else ErrorCard(invites.error!!, invites::refresh) }
-        if (invites.data?.isEmpty() == true) item { Empty("Приглашений пока нет.") }
-        items(invites.data.orEmpty()) { i -> NbCard {
-            Text(i.optString("note").ifBlank { "Приглашение №" + i.getInt("id") })
-            Text(when (i.optString("status")) { "open" -> "Ждёт"; "used" -> "Использовано"; "revoked" -> "Отозвано"; else -> "Истекло" }, color = Nb.muted)
-            if (i.optString("status") == "open") TextButton({ action = AdminAction("Отозвать приглашение?", "Ссылка перестанет работать.", "invite/revoke", JSONObject().put("id", i.getInt("id"))) }) { Text("Отозвать") }
-        } }
-        item { SectionTitle("Все пользователи") }
-        if (users.data == null) item { if (users.error == null) Placeholder(90) else ErrorCard(users.error!!, users::refresh) }
-        items(users.data.orEmpty()) { u -> NbCard {
-            val name = u.optString("username")
-            Text(name); Figure("Всего на счетах", u.amount("equity"))
-            if (u.optBoolean("is_admin")) Pill("Администратор")
-            if (u.optBoolean("me")) Pill("Это вы")
-            if (!u.optBoolean("is_admin") && !u.optBoolean("me")) {
-                val block = !u.optBoolean("blocked")
-                val label = if (block) "Заблокировать" else "Разблокировать"
-                TextButton({ action = AdminAction("$label $name?", if (block) "Вход и копирование остановятся." else "Пользователь снова сможет войти.",
-                    "user/block", JSONObject().put("id", u.getInt("id")).put("blocked", block)) }) { Text(label) }
-                TextButton({ action = AdminAction("Удалить $name?", "Будут удалены аккаунт и все его данные. Восстановить их нельзя.",
-                    "user/delete", JSONObject().put("id", u.getInt("id"))) }) { Text("Удалить", color = Nb.red) }
-            }
-        } }
-        error?.let { item { Text(it, color = Nb.red) } }
-    }
-    if (inviting) AlertDialog(onDismissRequest = { inviting = false }, title = { Text("Пригласить") }, text = { Column {
-        OutlinedTextField(note, { note = it }, label = { Text("Для кого") })
-        SiteOptions(listOf("1" to "Сутки", "7" to "7 дней", "30" to "30 дней"), days) { days = it }
-        error?.let { Text(it, color = Nb.red) }
-    } }, confirmButton = { TextButton({ run("/api/admin/invite", JSONObject().put("note", note).put("days", days.toInt())) }, enabled = !busy) { Text("Создать ссылку") } },
-        dismissButton = { TextButton({ inviting = false }) { Text("Отмена") } })
-    if (link.isNotEmpty()) AlertDialog(onDismissRequest = { link = "" }, title = { Text("Одноразовая ссылка") }, text = { SelectionContainer { Text(link) } }, confirmButton = { TextButton({ link = "" }) { Text("Закрыть") } })
-    action?.let { a -> AlertDialog(onDismissRequest = { action = null }, title = { Text(a.title) }, text = { Text(a.explanation) },
-        confirmButton = { TextButton({ action = null; run("/api/admin/" + a.path, a.body) }, enabled = !busy) { Text("Подтвердить") } },
-        dismissButton = { TextButton({ action = null }) { Text("Отмена") } }) }
-}
 
 @Composable
 internal fun ServiceStatus(api: Api, signedOut: () -> Unit) {

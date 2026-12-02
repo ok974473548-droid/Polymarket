@@ -1,0 +1,108 @@
+{
+  "android_api": 28,
+  "device_px": [
+    824,
+    1678
+  ],
+  "density_dpi": 320,
+  "apk_sha256": "3328b46c949c7fe681af5420b13cc13a1df40a277c3ffbce78922797975f6f91",
+  "fixture": "admin_parity.json, loopback only",
+  "join": [
+    {
+      "method": "GET",
+      "path": "/api/auth/invite",
+      "query": {
+        "token": "fixture+invite/42"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/register",
+      "body": {
+        "invite": "fixture+invite/42",
+        "username": "Polaris"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/session"
+    }
+  ],
+  "admin": [
+    {
+      "method": "GET",
+      "path": "/api/admin/users"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/invites"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/invite",
+      "body": {
+        "note": "Fixture",
+        "days": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/invites"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/invite/revoke",
+      "body": {
+        "id": 42
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/invites"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/user/block",
+      "body": {
+        "id": 2,
+        "blocked": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/user/block",
+      "body": {
+        "id": 2,
+        "blocked": false
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/user/delete",
+      "body": {
+        "id": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/invites"
+    }
+  ],
+  "clipboard": "http://127.0.0.1:18806/join?invite=fixture%2Binvite%2F42"
+}

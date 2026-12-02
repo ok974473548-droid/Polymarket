@@ -1,0 +1,15 @@
+{
+  "now": 1796212800,
+  "invites": [
+    {"id": 41, "status": "open", "note": "Для команды", "created": 1796126400, "expires": 1796731200},
+    {"id": 40, "status": "used", "note": "", "created": 1796036400, "used_at": 1796209200, "used_by_name": "Vega"},
+    {"id": 39, "status": "expired", "note": "Осенний набор", "created": 1793448000},
+    {"id": 38, "status": "revoked", "note": "Отозванное приглашение", "created": 1793361600}
+  ],
+  "users": [
+    {"id": 1, "username": "Orion", "is_admin": true, "me": true, "blocked": false, "created": 1793448000, "last_login": 1796212680, "copies": 2, "autopilot": true, "equity": 979.458228},
+    {"id": 2, "username": "Vega", "is_admin": false, "me": false, "blocked": false, "created": 1796036400, "last_login": 1796209200, "copies": 1, "autopilot": true, "equity": 1007.2},
+    {"id": 3, "username": "Luna", "is_admin": false, "me": false, "blocked": true, "created": 1795867200, "last_login": null, "copies": 0, "autopilot": false, "equity": 1000}
+  ],
+  "issued": {"token":"fixture+invite/42", "expires":1796472000}
+}

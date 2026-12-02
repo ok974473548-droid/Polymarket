@@ -132,35 +132,9 @@ internal fun ApiGuideBody(
     Column(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))
     ) {
-        if (user.isBlank() && !compact) {
-            Row(
-                Modifier.fillMaxWidth().background(Nb.bg).padding(7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Image(
-                    painterResource(R.drawable.nebula_mark),
-                    null,
-                    Modifier.size(35.dp).clickable { open("/") },
-                )
-                Text("Nebula", color = Nb.text, fontWeight = FontWeight.Bold)
-                PilotButton("Поиск рынков и трейдеров", Modifier.weight(1f), glyph = "⌕") {
-                    open("/search")
-                }
-                PilotButton("Войти", primary = true, onClick = menu)
-            }
-        } else
-            EventTop(
-                user,
-                if (compact) "API" else null,
-                null,
-                { open("/") },
-                { open("/search") },
-                { open("/notify") },
-                menu,
-            ) {
-                scope.launch { list.animateScrollToItem(0) }
-            }
+        SitePageBar(user, if (compact) "API" else null, open, menu) {
+            scope.launch { list.animateScrollToItem(0) }
+        }
         LazyColumn(
             state = list,
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 24.dp),
@@ -183,6 +157,41 @@ internal fun ApiGuideBody(
             item("footer") { SiteFooter(open, year) }
         }
     }
+}
+
+@Composable
+internal fun SitePageBar(
+    user: String, compactTitle: String?, open: (String) -> Unit, menu: () -> Unit, toTop: () -> Unit,
+) {
+        if (user.isBlank() && compactTitle == null) {
+            Row(
+                Modifier.fillMaxWidth().background(Nb.bg).padding(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Image(
+                    painterResource(R.drawable.nebula_mark),
+                    null,
+                    Modifier.size(35.dp).clickable { open("/") },
+                )
+                Text("Nebula", color = Nb.text, fontWeight = FontWeight.Bold)
+                PilotButton("Поиск рынков и трейдеров", Modifier.weight(1f), glyph = "⌕") {
+                    open("/search")
+                }
+                PilotButton("Войти", primary = true, onClick = menu)
+            }
+        } else
+            EventTop(
+                user,
+                compactTitle,
+                null,
+                { open("/") },
+                { open("/search") },
+                { open("/notify") },
+                menu,
+            ) {
+                toTop()
+            }
 }
 
 @Composable

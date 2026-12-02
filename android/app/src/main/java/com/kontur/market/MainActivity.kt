@@ -50,6 +50,13 @@ class MainActivity : FragmentActivity() {
     private fun route(i: Intent?) {
         when {
             i?.action == ACTION_CHANGE_SERVER -> app.stage = Stage.LOGIN
+            i?.action == Intent.ACTION_VIEW -> {
+                val link = i.data ?: return
+                val configured = android.net.Uri.parse(Prefs.server(this) ?: Prefs.DEFAULT_SERVER)
+                if (link.scheme == configured.scheme && link.encodedAuthority == configured.encodedAuthority && link.path == "/join") {
+                    app.overlay = "/join" + (link.encodedQuery?.let { "?$it" } ?: "")
+                }
+            }
             else -> i?.getStringExtra(EXTRA_LINK)?.let { path ->
                 app.overlay = if (path.startsWith("/")) path else "/$path"
             }

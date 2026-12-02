@@ -18,6 +18,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -116,15 +118,20 @@ internal fun PilotLoginSheet(api: Api, onClose: () -> Unit, onSignedIn: () -> Un
 }
 
 @Composable
-private fun PilotLoginField(label: String, value: String, change: (String) -> Unit, password: Boolean, enabled: Boolean, submit: () -> Unit) {
+internal fun PilotLoginField(label: String, value: String, change: (String) -> Unit, password: Boolean, enabled: Boolean, submit: () -> Unit,
+    hint: String = "", ime: ImeAction = if (password) ImeAction.Done else ImeAction.Next) {
     Text(label, color = Nb.text2, fontSize = 13.sp)
     Gap(6)
     val shape = RoundedCornerShape(12.dp)
-    BasicTextField(value, change, Modifier.fillMaxWidth().clip(shape).background(Color(0xFF110E17))
+    BasicTextField(value, change, Modifier.fillMaxWidth().semantics { contentDescription = label }.clip(shape).background(Color(0xFF110E17))
         .border(1.dp, Nb.line, shape).padding(12.dp), enabled = enabled, singleLine = true,
         textStyle = TextStyle(color = Nb.text, fontSize = 16.sp), cursorBrush = SolidColor(Nb.brand),
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text,
-            imeAction = if (password) ImeAction.Done else ImeAction.Next),
+            imeAction = ime),
         keyboardActions = KeyboardActions(onDone = { submit() }),
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None)
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        decorationBox = { field -> Box {
+            if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = Nb.muted, fontSize = 15.sp)
+            field()
+        } })
 }

@@ -46,3 +46,20 @@ internal fun TableSkeleton() {
             }
         })
 }
+
+
+/** Plain sk-block used while a section is waiting for its first API response. */
+@Composable
+internal fun SiteLoadingBlock(height: Int) {
+    val phase = if (LocalStill.current) 0f else {
+        val animation = rememberInfiniteTransition(label = "loading block")
+        val progress by animation.animateFloat(-1f, 1f,
+            infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "loading highlight")
+        progress
+    }
+    val color = androidx.compose.ui.graphics.Color(0xFF38294E)
+    Box(Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(8.dp)).drawBehind {
+        drawRect(Brush.linearGradient(listOf(color.copy(alpha=.35f),color.copy(alpha=.60f),color.copy(alpha=.35f)),
+            start = Offset(size.width * (phase - 1),0f), end = Offset(size.width * (phase + 1),0f)))
+    })
+}

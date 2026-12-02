@@ -1,0 +1,50 @@
+[
+  {
+    "path": "/api/admin/invite",
+    "body": {
+      "note": "Для команды",
+      "days": 3
+    }
+  },
+  {
+    "path": "/api/admin/invite",
+    "body": {
+      "note": "Для команды",
+      "days": 3
+    }
+  },
+  {
+    "path": "/api/admin/invite/revoke",
+    "body": {
+      "id": 41
+    }
+  },
+  {
+    "path": "/api/admin/user/block",
+    "body": {
+      "id": 2,
+      "blocked": true
+    }
+  },
+  {
+    "path": "/api/admin/user/block",
+    "body": {
+      "id": 2,
+      "blocked": false
+    }
+  },
+  {
+    "path": "/api/admin/user/delete",
+    "body": {
+      "id": 3
+    }
+  },
+  {
+    "path": "/api/auth/register",
+    "username": "Polaris"
+  },
+  {
+    "path": "/api/auth/register",
+    "username": "Polaris"
+  }
+]

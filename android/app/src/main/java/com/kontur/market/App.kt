@@ -93,6 +93,26 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                     Gap()
                     androidx.compose.material3.TextButton({ st.stage = Stage.LOGIN }) { Text("Сменить сервер", color = Nb.text2) }
                 }
+                st.stage == Stage.LOGIN && st.overlay?.substringBefore('?') in setOf("/join", "/admin") -> {
+                    val path = st.overlay.orEmpty()
+                    var form by rememberSaveable(path) { mutableStateOf(false) }
+                    val login = { form = true }
+                    val openGuest: (String) -> Unit = { st.overlay = it.takeUnless { route -> route == "/" } }
+                    val finish = { st.overlay = null; scope.launch { check() }; Unit }
+                    BackHandler { st.overlay = null }
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f)) {
+                            if (path.substringBefore('?') == "/join")
+                                JoinScreen(api, android.net.Uri.parse(path).getQueryParameter("invite").orEmpty(), openGuest, login, finish)
+                            else PeopleAccess("", openGuest, login)
+                        }
+                        SiteDock(Tab.HOME, false, {}, { openGuest(it.path) }, menu = login, search = { openGuest("/search") })
+                    }
+                    if (form) PilotLoginSheet(api, { form = false }, {
+                        form = false
+                        scope.launch { check() }
+                    }, { st.stage = Stage.PASSKEY })
+                }
                 st.stage == Stage.LOGIN && st.overlay?.substringBefore('?') == "/api" -> {
                     var form by rememberSaveable { mutableStateOf(false) }
                     BackHandler { st.overlay=null }
@@ -284,9 +304,13 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                             path.startsWith("/event/") -> "Событие"
                             else -> "Nebula"
                         }
-                        if (path != "/api" && !path.startsWith("/event/") && !path.startsWith("/traders/")) TopBar(heading, ::back)
+                        if (path !in setOf("/api", "/admin", "/join") && !path.startsWith("/event/") && !path.startsWith("/traders/")) TopBar(heading, ::back)
                         if (path == "/api") ApiGuide(api, st.user, open, {menu=true})
-                        else if (path == "/admin") { if (st.admin) AdminScreen(api, signedOut) else Empty("Только для администратора.") }
+                        else if (path == "/admin") {
+                            if (st.admin) AdminScreen(api, signedOut, st.user, open, { menu = true })
+                            else PeopleAccess(st.user, open, { menu = true })
+                        }
+                        else if (path == "/join") PeopleAccess(st.user, open, { menu = true }, join = true)
                         else if (path == "/copy-trading/new") CopyLink(api, uri, signedOut, ::back)
                         else if (path == "/copy-trading" && uri.getQueryParameter("profile")?.toIntOrNull() != null)
                             CopyProfileScreen(api, uri.getQueryParameter("profile")!!.toInt(), signedOut, open)
@@ -296,7 +320,13 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                             val label = java.net.URLDecoder.decode(key.substringAfter("?l=", slug), "UTF-8")
                             MarketsScreen(api, signedOut, { s -> open("/event/$s") }, buy, tag = slug, title = label)
                         }
-                        else if (key == "/app-settings") Box(Modifier.weight(1f)) { SettingsScreen(activity, api, signedOut, device = { DeviceLock(activity); if (st.admin) ServiceStatus(api, signedOut) }) }
+                        else if (key == "/app-settings") Box(Modifier.weight(1f)) { SettingsScreen(activity, api, signedOut, device = {
+                            DeviceLock(activity)
+                            if (st.admin) {
+                                ServiceStatus(api, signedOut)
+                                PilotButton("Пользователи и приглашения", icon = Ic.People) { open("/admin") }
+                            }
+                        }) }
                         else if (key.substringBefore('?') == "/search") Box(Modifier.weight(1f)) { SearchScreen(api, signedOut, open, key) }
                         else if (key == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, open) }
                         else if (key == "/notify") Box(Modifier.weight(1f)) { NotificationsScreen(api, signedOut, open) }

@@ -39,6 +39,7 @@ object Ic {
     val Swap = line("swap", "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", 1.8f)
     val Trophy = line("trophy", "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3a3 3 0 0 1-3 4M7 6H4a3 3 0 0 0 3 4", 1.8f)
     val Pause = line("pause", "M7 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm8 0h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", 1.8f)
+    val Trash = line("trash", "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7", 1.8f)
     val Shield = line("shield", "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z", 1.8f)
     val Play = line("play", "M7 5v14l12-7z", 1.8f)
     val Check = line("check", "m5 12 5 5 9-10", 1.8f)

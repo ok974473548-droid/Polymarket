@@ -8,49 +8,50 @@
 Как отмечать: `[x]` — сделано и проверено снимком; рядом — файл приложения, где это сделано.
 
 
-Сверка текущего этапа описана в отчётах об [автопилоте](parity/autopilot.md), [портфеле](parity/portfolio.md), [событии](parity/event.md), [справочнике API](parity/api.md), [профиле трейдера](parity/trader.md) и [общих жестах](parity/nav-shared.md). В отмеченных строках указаны исходник Android и пара состояний. Чтение и запись проверялись на фикстурах. В пояснениях указано, где дополнительно использован Android-эмулятор.
+Сверка текущего этапа описана в отчётах об [автопилоте](parity/autopilot.md), [портфеле](parity/portfolio.md), [событии](parity/event.md), [справочнике API](parity/api.md), [профиле трейдера](parity/trader.md), [общих жестах](parity/nav-shared.md) и [пользователях и приглашениях](parity/admin.md). В отмеченных строках указаны исходник Android и пара состояний. Чтение и запись проверялись на фикстурах. В пояснениях указано, где дополнительно использован Android-эмулятор.
 
 ## `static/js/pages/admin.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Роли, действия, регистрация и сверка снимков описаны в [отчёте о пользователях и приглашениях](parity/admin.md).
 
 **Механизмы интерфейса**
 
-- [ ] окно подтверждения — `confirmBox()`
-- [ ] пустое состояние с рисунком — `emptyBox()`
-- [ ] ошибка с «Повторить» — `errorBox()`
-- [ ] окно/шторка (modal, на телефоне — шторка снизу) — `modal()`
+- [x] окно подтверждения — `confirmBox()` — [AdminPage.kt](../app/src/main/java/com/kontur/market/AdminPage.kt), [сайт](parity/admin/web-block.png) и [Android](parity/admin/app-block.png).
+- [x] пустое состояние с рисунком — `emptyBox()` — [AdminPage.kt](../app/src/main/java/com/kontur/market/AdminPage.kt), [сайт](parity/admin/web-empty-users.png) и [Android](parity/admin/app-empty-users.png).
+- [ ] ошибка с «Повторить» — `errorBox()` — обе карточки сайта передают `false`, и кнопки «Повторить» в этих двух состояниях нет. Перенесён текст ошибки. [Сайт](parity/admin/web-error.png) · [Android](parity/admin/app-error.png).
+- [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — [AdminInvitations.kt](../app/src/main/java/com/kontur/market/AdminInvitations.kt), [сайт](parity/admin/web-invite.png) и [Android](parity/admin/app-invite.png).
 
 **Элементы ввода**
 
-- [ ] выпадающий список
+- [x] выпадающий список — [AdminInvitations.kt](../app/src/main/java/com/kontur/market/AdminInvitations.kt), [сайт](parity/admin/web-invite-options.png) и [Android](parity/admin/app-invite-options.png).
 
 **Окна и шторки**
 
-- [ ] «Заблокировать ${bl.dataset.name}?»
-- [ ] «Отозвать приглашение?»
-- [ ] «Пригласить человека»
-- [ ] «Удалить ${del.dataset.name}?»
+- [x] «Заблокировать ${bl.dataset.name}?» — [AdminPage.kt](../app/src/main/java/com/kontur/market/AdminPage.kt), [сайт](parity/admin/web-block.png) и [Android](parity/admin/app-block.png).
+- [x] «Отозвать приглашение?» — [AdminPage.kt](../app/src/main/java/com/kontur/market/AdminPage.kt), [сайт](parity/admin/web-revoke.png) и [Android](parity/admin/app-revoke.png).
+- [x] «Пригласить человека» — [AdminInvitations.kt](../app/src/main/java/com/kontur/market/AdminInvitations.kt), [сайт](parity/admin/web-invite.png) и [Android](parity/admin/app-invite.png).
+- [x] «Удалить ${del.dataset.name}?» — [AdminPage.kt](../app/src/main/java/com/kontur/market/AdminPage.kt), [сайт](parity/admin/web-delete.png) и [Android](parity/admin/app-delete.png).
 
 **Кнопки (подписи)**
 
-- [ ] «Отозвать»
-- [ ] «Пригласить»
-- [ ] «Скопировать»
-- [ ] «Создать аккаунт и войти»
-- [ ] «Создать ссылку»
-- [ ] «У меня есть аккаунт — войти»
+- [x] «Отозвать» — [AdminPage.kt](../app/src/main/java/com/kontur/market/AdminPage.kt), [сайт](parity/admin/web-revoke.png) и [Android](parity/admin/app-revoke.png).
+- [x] «Пригласить» — [AdminInvitations.kt](../app/src/main/java/com/kontur/market/AdminInvitations.kt), [сайт](parity/admin/web-invite.png) и [Android](parity/admin/app-invite.png).
+- [x] «Скопировать» — [AdminInvitations.kt](../app/src/main/java/com/kontur/market/AdminInvitations.kt), [сайт](parity/admin/web-copied.png) и [Android](parity/admin/app-copied.png).
+- [x] «Создать аккаунт и войти» — [AdminInvitations.kt](../app/src/main/java/com/kontur/market/AdminInvitations.kt), [сайт](parity/admin/web-join.png) и [Android](parity/admin/app-join.png).
+- [x] «Создать ссылку» — [AdminInvitations.kt](../app/src/main/java/com/kontur/market/AdminInvitations.kt), [сайт](parity/admin/web-invite-days.png) и [Android](parity/admin/app-invite-days.png).
+- [x] «У меня есть аккаунт — войти» — [AdminInvitations.kt](../app/src/main/java/com/kontur/market/AdminInvitations.kt), [сайт](parity/admin/web-invalid.png) и [Android](parity/admin/app-invalid.png).
 
 **Данные с сервера**
 
-- [ ] `/api/admin/invite`
-- [ ] `/api/admin/invite/revoke`
-- [ ] `/api/admin/invites`
-- [ ] `/api/admin/user/block`
-- [ ] `/api/admin/user/delete`
-- [ ] `/api/admin/users`
-- [ ] `/api/auth/invite`
-- [ ] `/api/auth/register`
+- [x] `/api/admin/invite` — [AdminInvitations.kt](../app/src/main/java/com/kontur/market/AdminInvitations.kt), [сайт](parity/admin/web-invite-link.png) и [Android](parity/admin/app-invite-link.png).
+- [x] `/api/admin/invite/revoke` — [AdminPage.kt](../app/src/main/java/com/kontur/market/AdminPage.kt), [сайт](parity/admin/web-revoked.png) и [Android](parity/admin/app-revoked.png).
+- [x] `/api/admin/invites` — [AdminPage.kt](../app/src/main/java/com/kontur/market/AdminPage.kt), [сайт](parity/admin/web-main.png) и [Android](parity/admin/app-main.png).
+- [x] `/api/admin/user/block` — [AdminPage.kt](../app/src/main/java/com/kontur/market/AdminPage.kt), [сайт](parity/admin/web-blocked.png) и [Android](parity/admin/app-blocked.png).
+- [x] `/api/admin/user/delete` — [AdminPage.kt](../app/src/main/java/com/kontur/market/AdminPage.kt), [сайт](parity/admin/web-deleted.png) и [Android](parity/admin/app-deleted.png).
+- [x] `/api/admin/users` — [AdminPage.kt](../app/src/main/java/com/kontur/market/AdminPage.kt), [сайт](parity/admin/web-users.png) и [Android](parity/admin/app-users.png).
+- [x] `/api/auth/invite` — [AdminInvitations.kt](../app/src/main/java/com/kontur/market/AdminInvitations.kt), [сайт](parity/admin/web-invalid.png) и [Android](parity/admin/app-invalid.png).
+- [x] `/api/auth/register` — [AdminInvitations.kt](../app/src/main/java/com/kontur/market/AdminInvitations.kt), [сайт](parity/admin/web-join-rejected.png) и [Android](parity/admin/app-join-rejected.png).
+
 
 ## `static/js/pages/api.js`
 
