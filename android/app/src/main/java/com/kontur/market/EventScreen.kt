@@ -1,5 +1,8 @@
 package com.kontur.market
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import android.net.Uri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.Canvas
@@ -124,19 +127,21 @@ fun EventScreen(
             .take(40)
     val quotes = remember(slug) { androidx.compose.runtime.mutableStateMapOf<String, Double>() }
     val lastTick = remember(slug) { mutableStateMapOf<String, Long>() }
-    LaunchedEffect(slug, tokens, view?.optString("kind"), e?.optBoolean("closed")) {
-        if (
-            e?.optBoolean("closed") == false &&
-                tokens.isNotEmpty() &&
-                view?.optString("kind") != "round"
-        ) {
-            liveFeed(api, "/api/live?tokens=" + tokens.joinToString(",")).collect { msg ->
-                if (msg.kind == "price")
-                    msg.data.portfolioValue("p")?.let { price ->
-                        val token = msg.data.optString("t")
+    val roundUpdates = remember(slug) { RoundUpdates() }
+    val symbol = view?.takeIf { it.optString("kind") == "round" }?.optString("symbol").orEmpty()
+    val stream = if (e?.optBoolean("closed") == false) eventStreamPath(tokens, symbol, slug) else null
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(api, stream, lifecycle) {
+        if (stream == null) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            liveFeed(api, stream).collect { msg ->
+                if (msg.kind == "price") {
+                    val token = msg.data.optString("t")
+                    if (token in tokens) msg.data.portfolioValue("p")?.let { price ->
                         quotes[token] = price
                         lastTick[token] = System.currentTimeMillis() / 1000
                     }
+                } else if (symbol.isNotBlank()) roundUpdates.accept(msg)
             }
         }
     }
@@ -354,7 +359,7 @@ fun EventScreen(
                     },
                     holdPeriod = { compare = it },
                     round = {
-                        if (e != null) RoundScreen(api, e, onSignedOut, pick, open, embedded = true)
+                        if (e != null) RoundScreen(api, e, onSignedOut, pick, open, embedded = true, updates = roundUpdates)
                     },
                     inlineTicket = { if (!sheet) form(false) else Spacer(Modifier.height(540.dp)) },
                     news = { if (e != null) EventNews(api, e, onSignedOut) },

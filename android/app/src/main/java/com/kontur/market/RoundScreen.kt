@@ -1,197 +1,168 @@
 package com.kontur.market
 
-import androidx.compose.foundation.Canvas
+import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.json.JSONObject
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
-import java.util.Locale
+import java.util.TreeMap
+import kotlin.math.abs
 
-private val coin = DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale("ru")).apply { groupingSeparator = ' ' })
+internal val roundOrange = Color(0xfff7931a)
+internal val roundUp = Color(0xff34ca5b)
+internal val roundDown = Color(0xffff5c56)
 
-/**
- * 2.4: a crypto round «вверх или вниз» natively — the coin's live Chainlink price against the round's target (the
- * same data as the site's round chart, /api/crypto-round, every 2 s), time left, the last rounds, «Вверх»/«Вниз» with
- * their prices (the native ticket), and the way to the round that is on now or the next one.
- */
 @Composable
-fun RoundScreen(api: Api, event: JSONObject, onSignedOut: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, open: (String) -> Unit, embedded:Boolean=false) {
+internal fun RoundScreen(api: Api, event: JSONObject, onSignedOut: () -> Unit,
+    buy: (JSONObject, JSONObject, Int) -> Unit, open: (String) -> Unit, embedded: Boolean, updates: RoundUpdates) {
     val slug = event.optString("slug")
-    val round = rememberLoad("round", slug, everySec = 10, onSignedOut = onSignedOut) { api.obj("/api/crypto-round?slug=" + android.net.Uri.encode(slug)) }
-    val data = round.data
-    val symbol = data?.optString("symbol").orEmpty()
-    val live = remember(slug) { androidx.compose.runtime.mutableStateMapOf<Long, Double>() }
-    LaunchedEffect(slug, symbol, data?.optBoolean("finished")) {
-        if (symbol.isNotBlank() && data?.optBoolean("finished") == false) {
-            liveFeed(api, "/api/live?crypto=" + android.net.Uri.encode(symbol) + "&round=" + android.net.Uri.encode(slug)).collect { message ->
-                if (message.kind == "crypto") {
-                    val t = message.data.optLong("t")
-                    val v = message.data.optDouble("v")
-                    if (v.isFinite() && t in data.optLong("start")..data.optLong("end")) {
-                        live[t] = v
-                        if (live.size > 3600) live.keys.minOrNull()?.let { live.remove(it) }
-                    }
-                }
-            }
-        }
+    var round by remember(api, slug) { mutableStateOf<JSONObject?>(null) }
+    var error by remember(api, slug) { mutableStateOf<String?>(null) }
+    var retry by remember(slug) { mutableIntStateOf(0) }
+    LaunchedEffect(api, slug, retry) {
+        do {
+            try {
+                val fresh = api.obj("/api/crypto-round?slug=" + Uri.encode(slug))
+                round = fresh
+                error = null
+                if (fresh.portfolioValue("target") != null || fresh.optBoolean("finished")) break
+            } catch (e: CancellationException) { throw e }
+            catch (_: SignedOut) { onSignedOut(); break }
+            catch (e: Exception) { if (round == null) { error = e.message; break } }
+            delay(5000)
+        } while (true)
     }
-    val fresh = remember(data, live.toMap()) {
-        if (data == null || live.isEmpty() || data.optBoolean("finished")) data else {
-            val series = java.util.TreeMap<Long, Double>()
-            points(data.optJSONArray("points")).forEach { (t, v) -> series[t] = v }; series.putAll(live)
-            JSONObject(data.toString()).put("points", org.json.JSONArray().apply { series.forEach { (t, v) -> put(org.json.JSONArray().put(t).put(v)) } })
-        }
-    }
-    RoundBody(event, fresh, round.error, round::refresh, buy, open, embedded)
+    RoundBody(event, round, error, { retry++ }, buy, open, embedded, updates)
 }
 
-/** The round drawn from data — also used by the screenshot tests. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RoundBody(event: JSONObject, r: JSONObject?, error: String?, refresh: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, open: (String) -> Unit, embedded:Boolean=false) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
-    val still = LocalStill.current
-    if (!still) LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() / 1000 } }
+internal fun RoundBody(event: JSONObject, r: JSONObject?, error: String?, refresh: () -> Unit,
+    buy: (JSONObject, JSONObject, Int) -> Unit, open: (String) -> Unit, embedded: Boolean = false,
+    updates: RoundUpdates? = null) {
     val frame = if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
     Column(frame, verticalArrangement = rowGap) {
-        if (!embedded) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RemoteImage(event.optString("image"), 44.dp, 22.dp)
-                Spacer(Modifier.width(12.dp))
-                Text(event.optString("title"), color = Nb.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            }
+        if (!embedded) Text(event.optString("title"), color = Nb.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        if (r == null) {
+            if (error == null) NbCard { SiteLoadingBlock(320) } else if (!embedded) ErrorCard(error, refresh)
+            return@Column
         }
-        if (r == null) { if (error != null) ErrorCard(error, refresh) else Placeholder(260); return@Column }
-        val pts = r.optJSONArray("points").let { a -> (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONArray(it) }.map { it.optLong(0) to it.optDouble(1) } }
-        val target = if (r.isNull("target")) null else r.optDouble("target")
-        val price = pts.lastOrNull()?.second
-        val end = r.optLong("end")
+        val still = LocalStill.current
+        val base = remember(r) { r.portfolioValue("now") ?: System.currentTimeMillis() / 1000.0 }
+        var now by remember(r) { mutableDoubleStateOf(base) }
         val start = r.optLong("start")
-        val clock = if (still) r.optDouble("now").toLong() else now
-        val left = end - clock
+        val end = r.optLong("end")
+        val span = (end - start).coerceAtLeast(1)
+        val finished = r.optBoolean("finished")
+        if (!still && !finished) LaunchedEffect(r) {
+            val received = SystemClock.elapsedRealtime()
+            while (now <= end + 3) {
+                now = base + (SystemClock.elapsedRealtime() - received) / 1000.0
+                delay(150)
+            }
+        }
+        val ended = finished || now >= end
+        val full = finished || now >= end + 2.5
+        val serverPoints = remember(r) { points(r.optJSONArray("points")).filter { it.second.isFinite() } }
+        val ticks = updates?.prices?.toMap().orEmpty()
+        val series = remember(serverPoints, ticks, start, end) {
+            TreeMap<Long, Double>().apply {
+                putAll(serverPoints)
+                putAll(ticks.filterKeys { it in (start-30)..(end+2) })
+            }.map { it.key to it.value }
+        }
+        val last = series.lastOrNull()?.second
+        val target = r.portfolioValue("target")?.takeIf { it != 0.0 }
+        var candles by rememberSaveable(event.optString("slug")) { mutableStateOf(false) }
         NbCard {
-                Row {
-                    Column(Modifier.weight(1f)) {
-                        Text("Цель", color = Nb.muted, fontSize = 12.5.sp)
-                        Text(target?.let { "$" + coin.format(it) } ?: "ждём начала", color = Nb.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column {
+                    RoundNote("Целевая цена"); RoundNumber(target?.let { roundMoney(it) } ?: "—", Nb.text)
+                }
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RoundNote(if (ended) "Итоговая цена" else "Текущая цена")
+                        if (last != null && target != null) {
+                            val d = last - target
+                            Spacer(Modifier.width(4.dp))
+                            Text((if (d >= 0) "▲ " else "▼ ") + roundMoney(abs(d), if (abs(last) >= 10000) 0 else coinDigits(last)),
+                                color = if (d >= 0) roundUp else roundDown, fontSize = 11.sp)
+                        }
                     }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text("${r.optString("name")} сейчас", color = Nb.muted, fontSize = 12.5.sp)
-                        val up = price != null && target != null && price >= target
-                        Text(price?.let { "$" + coin.format(it) } ?: "—", color = if (target == null || price == null) Nb.text else if (up) Nb.green else Nb.red,
-                            fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        if (price != null && target != null) Text((if (up) "▲ " else "▼ ") + "$" + coin.format(Math.abs(price - target)), color = if (up) Nb.green else Nb.red, fontSize = 12.5.sp)
+                    RoundNumber(last?.let { roundMoney(it) }.orEmpty(), roundOrange)
+                }
+                if (ended) {
+                    val dest = r.optString(if (finished) "live" else "next")
+                    if (dest.isNotBlank()) PilotButton("К текущему раунду ›") { open("/event/" + Uri.encode(dest)) }
+                } else {
+                    val remaining = (end-now).toLong().coerceAtLeast(0)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (span >= 14400) RoundCounter(remaining/3600, "Ч")
+                        RoundCounter(if (span >= 14400) remaining/60%60 else remaining/60, "МИН")
+                        RoundCounter(remaining%60, "СЕК")
                     }
                 }
-                Gap(10)
-                RoundChart(pts, target, start, end)
-                Gap(8)
-                Text(
-                    when {
-                        r.optBoolean("finished") -> "Раунд завершён"
-                        clock < start -> "Начнётся через ${mmss(start - clock)}"
-                        left > 0 -> "До конца раунда ${mmss(left)}"
-                        else -> "Подводим итог…"
-                    },
-                    color = Nb.text2, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                )
+            }
+            Gap(10)
+            RoundPlot(series, target, start, end, now, full, candles, if (ended) emptyList() else updates?.trades.orEmpty())
+            Gap(8)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                RoundNote("Прошлые")
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    r.optJSONArray("past").list().takeLast(5).forEach {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (it.optString("outcome") == "up") roundUp else roundDown))
+                    }
+                }
+                listOf(-1, 0, 1).forEach { delta ->
+                    val t = start + span * (delta + if (span >= 86400) 1 else 0)
+                    val label = roundTime(t, if (span >= 86400) "d MMM" else "HH:mm")
+                    val path = if (delta == 0) "" else r.optString(if (delta < 0) "prev" else "next")
+                    Text(label, Modifier.clickable(enabled = path.isNotBlank()) { open("/event/" + Uri.encode(path)) }.padding(4.dp),
+                        color = if (delta == 0) Nb.text else Nb.muted, fontSize = 12.sp)
+                }
+                SiteSegment(listOf("Линия", "Свечи"), if (candles) 1 else 0, Modifier.width(145.dp)) { candles = it == 1 }
+            }
+            Gap(8)
+            val interval = (if (span >= 3600) roundTime(start, "d MMM") + ", " else "") + roundTime(start,"HH:mm") + "–" + roundTime(end,"HH:mm")
+            val window = if (finished) "Показан весь раунд." else "Видны последние 30 секунд, в режиме «Свечи» — весь известный отрезок раунда."
+            RoundNote(r.optString("name") + ", " + interval + ": цена по Chainlink — по ней Polymarket решает исход. " + window +
+                " Пунктир «Цель» — цена на старте раунда: если к концу цена выше, исход «Вверх»." +
+                if (finished) "" else " Слева внизу всплывают покупки: зелёные — «Вверх», красные — «Вниз».")
         }
-        val c = event.optJSONArray("contracts").list().firstOrNull()
-        if (!embedded && c != null && !c.optBoolean("closed")) {
-            val outs = c.optJSONArray("outcomes").list()
+        if (!embedded) event.optJSONArray("contracts").list().firstOrNull()?.takeIf { !it.optBoolean("closed") }?.let { c ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                outs.take(2).forEachIndexed { i, o ->
-                    val name = when (o.optString("name")) { "Up" -> "Вверх"; "Down" -> "Вниз"; else -> o.optString("name") }
-                    OutcomeButton("$name ${Fmt.cents(o.optDouble("price", 0.0))}", if (i == 0) Nb.green else Nb.red, Modifier.weight(1f)) { buy(event, c, i) }
+                c.optJSONArray("outcomes").list().take(2).forEachIndexed { i, o ->
+                    val name = when (val label = o.optString("name")) { "Up" -> "Вверх"; "Down" -> "Вниз"; else -> label }
+                    OutcomeButton("$name " + Fmt.cents(o.optDouble("price", 0.0)), if (i == 0) Nb.green else Nb.red, Modifier.weight(1f)) { buy(event, c, i) }
                 }
             }
         }
-        val past = r.optJSONArray("past").list()
-        if (past.isNotEmpty()) {
-            SectionTitle("Прошлые раунды")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                past.takeLast(12).forEach { p ->
-                    val up = p.optString("outcome") == "up"
-                    Box(Modifier.size(26.dp).clip(CircleShape).background((if (up) Nb.green else Nb.red).copy(alpha = .22f)), contentAlignment = Alignment.Center) {
-                        Text(if (up) "▲" else "▼", color = if (up) Nb.green else Nb.red, fontSize = 11.sp)
-                    }
-                }
-            }
-        }
-        Row {
-                val live = r.optString("live")
-                if (live.isNotBlank() && live != event.optString("slug")) TextButton({ open("/event/$live") }) { Text("К текущему раунду") }
-                r.optString("next").takeIf { it.isNotBlank() }?.let { TextButton({ open("/event/$it") }) { Text("Следующий") } }
-                r.optString("prev").takeIf { it.isNotBlank() }?.let { TextButton({ open("/event/$it") }) { Text("Предыдущий") } }
-        }
-        if (!embedded) Gap(24)
     }
 }
 
-private fun mmss(s: Long): String = if (s >= 3600) "${s / 3600} ч ${(s % 3600) / 60} мин" else "%d:%02d".format(s / 60, s % 60)
-
-/** The coin's price over the round with the target as a dashed line — above it the line is green, below red. */
-@Composable
-private fun RoundChart(pts: List<Pair<Long, Double>>, target: Double?, start: Long, end: Long) {
-    if (pts.size < 2) {
-        Box(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp)).background(Nb.bg2), contentAlignment = Alignment.Center) {
-            Text("Цена появится с началом раунда", color = Nb.muted, fontSize = 13.sp)
-        }
-        return
-    }
-    val values = pts.map { it.second } + listOfNotNull(target)
-    val lo = values.min()
-    val hi = values.max().let { if (it - lo < 1e-9) lo + 1 else it }
-    val pad = (hi - lo) * 0.12
-    // a round being played comes with its last minutes only: the line starts at the left edge, the end of the round is at the right
-    val t0 = pts.first().first
-    val t1 = maxOf(end, pts.last().first)
-    Canvas(Modifier.fillMaxWidth().height(160.dp)) {
-        val x = { t: Long -> ((t - t0).toFloat() / (t1 - t0).coerceAtLeast(1)) * size.width }
-        val y = { v: Double -> (size.height - ((v - lo + pad) / (hi - lo + 2 * pad)).toFloat() * size.height) }
-        target?.let { drawLine(Nb.text2, Offset(0f, y(it)), Offset(size.width, y(it)), 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))) }
-        val p = Path()
-        pts.forEachIndexed { i, (t, v) -> if (i == 0) p.moveTo(x(t), y(v)) else p.lineTo(x(t), y(v)) }
-        val last = pts.last()
-        val up = target == null || last.second >= target
-        drawPath(p, if (up) Nb.green else Nb.red, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(if (up) Nb.green else Nb.red, 4.dp.toPx(), Offset(x(last.first), y(last.second)))
+@Composable private fun RoundNote(label: String) = Text(label, color = Nb.muted, fontSize = 12.sp, lineHeight = 17.sp)
+@Composable private fun RoundNumber(label: String, tint: Color) = RollText(label, tint, TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold))
+@Composable private fun RoundCounter(value: Long, unit: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        RoundNumber(value.toString().padStart(2,'0'), Nb.text)
+        RoundNote(unit)
     }
 }
-

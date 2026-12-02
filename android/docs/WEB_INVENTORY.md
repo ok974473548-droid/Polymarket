@@ -5,7 +5,7 @@
 
 Всего пунктов: **547**.
 
-Как отмечать: `[x]` — сделано и проверено снимком; рядом — файл приложения, где это сделано.
+Отметка `[x]` означает, что реализация проверена. На ранних этапах подтверждением служили пары снимков. С раздела криптораунда по просьбе владельца достаточно функциональных проверок. Рядом с пунктом указаны код и подтверждение.
 
 
 Сверка текущего этапа описана в отчётах об [автопилоте](parity/autopilot.md), [портфеле](parity/portfolio.md), [событии](parity/event.md), [справочнике API](parity/api.md), [профиле трейдера](parity/trader.md), [общих жестах](parity/nav-shared.md) и [пользователях и приглашениях](parity/admin.md). В отмеченных строках указаны исходник Android и пара состояний. Чтение и запись проверялись на фикстурах. В пояснениях указано, где дополнительно использован Android-эмулятор.
@@ -793,20 +793,20 @@ _Статус: для этого раздела ещё нет отдельной
 
 ## `static/js/livechart.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Сверены браузер, тесты Kotlin и приложение на эмуляторе. [Результаты](parity/livechart.md)
 
 **Элементы ввода**
 
-- [ ] переключатели
+- [x] переключатели — [RoundScreen.kt](../app/src/main/java/com/kontur/market/RoundScreen.kt), [проверка на Android](parity/livechart/device-actions.json).
 
 **Кнопки (подписи)**
 
-- [ ] «Линия»
-- [ ] «Свечи»
+- [x] «Линия» — [RoundScreen.kt](../app/src/main/java/com/kontur/market/RoundScreen.kt), [проверка на Android](parity/livechart/device-actions.json).
+- [x] «Свечи» — [RoundScreen.kt](../app/src/main/java/com/kontur/market/RoundScreen.kt), [проверка на Android](parity/livechart/device-actions.json).
 
 **Данные с сервера**
 
-- [ ] `/api/crypto-round`
+- [x] `/api/crypto-round` — [RoundScreen.kt](../app/src/main/java/com/kontur/market/RoundScreen.kt), [проверка на Android](parity/livechart/device-actions.json).
 
 ## `static/js/palette.js`
 
