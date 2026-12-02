@@ -634,7 +634,7 @@ private fun portfolioNumber(value: Double, decimals: Int, fixed: Boolean = true)
     maximumFractionDigits = decimals
     roundingMode = RoundingMode.HALF_UP
 }.format(BigDecimal.valueOf(value))
-private fun portfolioShares(shares: Double?): String =
+internal fun portfolioShares(shares: Double?): String =
     if (shares == null) "—" else portfolioNumber(shares, if (shares < 100) 2 else 0, fixed = false)
 internal fun portfolioPrice(value: Double?): String {
     if (value == null) return "—"

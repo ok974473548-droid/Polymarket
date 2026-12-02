@@ -76,7 +76,7 @@ internal fun AutopilotGuest(
 }
 
 @Composable
-private fun PilotLoginSheet(api: Api, onClose: () -> Unit, onSignedIn: () -> Unit, onPasskey: () -> Unit) {
+internal fun PilotLoginSheet(api: Api, onClose: () -> Unit, onSignedIn: () -> Unit, onPasskey: () -> Unit) {
     var login by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }

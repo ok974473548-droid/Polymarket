@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -50,7 +52,7 @@ private val coin = DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale("ru")).
  * their prices (the native ticket), and the way to the round that is on now or the next one.
  */
 @Composable
-fun RoundScreen(api: Api, event: JSONObject, onSignedOut: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, open: (String) -> Unit) {
+fun RoundScreen(api: Api, event: JSONObject, onSignedOut: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, open: (String) -> Unit, embedded:Boolean=false) {
     val slug = event.optString("slug")
     val round = rememberLoad("round", slug, everySec = 10, onSignedOut = onSignedOut) { api.obj("/api/crypto-round?slug=" + android.net.Uri.encode(slug)) }
     val data = round.data
@@ -77,24 +79,25 @@ fun RoundScreen(api: Api, event: JSONObject, onSignedOut: () -> Unit, buy: (JSON
             JSONObject(data.toString()).put("points", org.json.JSONArray().apply { series.forEach { (t, v) -> put(org.json.JSONArray().put(t).put(v)) } })
         }
     }
-    RoundBody(event, fresh, round.error, round::refresh, buy, open)
+    RoundBody(event, fresh, round.error, round::refresh, buy, open, embedded)
 }
 
 /** The round drawn from data — also used by the screenshot tests. */
 @Composable
-internal fun RoundBody(event: JSONObject, r: JSONObject?, error: String?, refresh: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, open: (String) -> Unit) {
+internal fun RoundBody(event: JSONObject, r: JSONObject?, error: String?, refresh: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, open: (String) -> Unit, embedded:Boolean=false) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     val still = LocalStill.current
     if (!still) LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() / 1000 } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
-        item {
+    val frame = if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+    Column(frame, verticalArrangement = rowGap) {
+        if (!embedded) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RemoteImage(event.optString("image"), 44.dp, 22.dp)
                 Spacer(Modifier.width(12.dp))
                 Text(event.optString("title"), color = Nb.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             }
         }
-        if (r == null) { item { if (error != null) ErrorCard(error, refresh) else Placeholder(260) }; return@LazyColumn }
+        if (r == null) { if (error != null) ErrorCard(error, refresh) else Placeholder(260); return@Column }
         val pts = r.optJSONArray("points").let { a -> (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONArray(it) }.map { it.optLong(0) to it.optDouble(1) } }
         val target = if (r.isNull("target")) null else r.optDouble("target")
         val price = pts.lastOrNull()?.second
@@ -102,8 +105,7 @@ internal fun RoundBody(event: JSONObject, r: JSONObject?, error: String?, refres
         val start = r.optLong("start")
         val clock = if (still) r.optDouble("now").toLong() else now
         val left = end - clock
-        item {
-            NbCard {
+        NbCard {
                 Row {
                     Column(Modifier.weight(1f)) {
                         Text("Цель", color = Nb.muted, fontSize = 12.5.sp)
@@ -129,10 +131,9 @@ internal fun RoundBody(event: JSONObject, r: JSONObject?, error: String?, refres
                     },
                     color = Nb.text2, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 )
-            }
         }
         val c = event.optJSONArray("contracts").list().firstOrNull()
-        if (c != null && !c.optBoolean("closed")) item {
+        if (!embedded && c != null && !c.optBoolean("closed")) {
             val outs = c.optJSONArray("outcomes").list()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 outs.take(2).forEachIndexed { i, o ->
@@ -142,7 +143,7 @@ internal fun RoundBody(event: JSONObject, r: JSONObject?, error: String?, refres
             }
         }
         val past = r.optJSONArray("past").list()
-        if (past.isNotEmpty()) item {
+        if (past.isNotEmpty()) {
             SectionTitle("Прошлые раунды")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 past.takeLast(12).forEach { p ->
@@ -153,15 +154,13 @@ internal fun RoundBody(event: JSONObject, r: JSONObject?, error: String?, refres
                 }
             }
         }
-        item {
-            Row {
+        Row {
                 val live = r.optString("live")
                 if (live.isNotBlank() && live != event.optString("slug")) TextButton({ open("/event/$live") }) { Text("К текущему раунду") }
                 r.optString("next").takeIf { it.isNotBlank() }?.let { TextButton({ open("/event/$it") }) { Text("Следующий") } }
                 r.optString("prev").takeIf { it.isNotBlank() }?.let { TextButton({ open("/event/$it") }) { Text("Предыдущий") } }
-            }
-            Gap(24)
         }
+        if (!embedded) Gap(24)
     }
 }
 

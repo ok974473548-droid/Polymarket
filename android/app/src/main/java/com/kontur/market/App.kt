@@ -62,7 +62,7 @@ class AppState {
 
 /** Native navigation, session and device lock. */
 @Composable
-fun NebulaApp(activity: FragmentActivity, st: AppState, link: String?) {
+fun NebulaApp(activity: FragmentActivity, st: AppState) {
     val api = remember(activity) { DisplayPrefs.load(activity); Api(activity) }
     val scope = rememberCoroutineScope()
 
@@ -79,7 +79,6 @@ fun NebulaApp(activity: FragmentActivity, st: AppState, link: String?) {
         }
     }
     LaunchedEffect(Unit) { check() }
-    LaunchedEffect(link) { if (link != null) st.overlay = link }
     val signedOut: () -> Unit = { st.stage = Stage.LOGIN }
 
     NebulaTheme {
@@ -93,6 +92,19 @@ fun NebulaApp(activity: FragmentActivity, st: AppState, link: String?) {
                     ErrorCard(st.offline) { scope.launch { check() } }
                     Gap()
                     androidx.compose.material3.TextButton({ st.stage = Stage.LOGIN }) { Text("Сменить сервер", color = Nb.text2) }
+                }
+                st.stage == Stage.LOGIN && st.overlay?.startsWith("/event/")==true -> {
+                    val route=st.overlay!!
+                    var form by rememberSaveable { mutableStateOf(false) }
+                    val showLogin={ form=true }
+                    BackHandler { st.overlay=null }
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f)) {
+                            EventScreen(api, route, {}, {st.overlay=it}, guest=true, login=showLogin)
+                        }
+                        SiteDock(Tab.MARKETS, false, {}, {st.overlay=null}, menu=showLogin, search=showLogin)
+                    }
+                    if(form) PilotLoginSheet(api,{form=false},{scope.launch {check()}},{st.stage=Stage.PASSKEY})
                 }
                 st.stage == Stage.LOGIN && st.overlay?.substringBefore('?') in setOf("/autopilot", "/portfolio") ->
                     AutopilotGuest(api, onSignedIn = { scope.launch { check() } }, onPasskey = { st.stage = Stage.PASSKEY },
@@ -205,7 +217,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
             }
         },
         bottomBar = {
-            SiteDock(tab, if (tab == Tab.AUTOPILOT) pilotChrome.dockCompact else compact,
+            SiteDock(if (pageOverlay?.startsWith("/event/") == true) Tab.MARKETS else tab, if (tab == Tab.AUTOPILOT && pageOverlay == null) pilotChrome.dockCompact else compact,
                 { compact = false; pilotChrome.dockCompact = false },
                 { tab = it; st.overlay = null; trail = arrayListOf(); compact = false; pilotChrome.dockCompact = false },
                 menu = { menu = true }, search = { open("/search") })
@@ -253,7 +265,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                             path.startsWith("/event/") -> "Событие"
                             else -> "Nebula"
                         }
-                        TopBar(heading, ::back)
+                        if (!path.startsWith("/event/")) TopBar(heading, ::back)
                         if (path == "/api") ApiGuide(api, signedOut)
                         else if (path == "/admin") { if (st.admin) AdminScreen(api, signedOut) else Empty("Только для администратора.") }
                         else if (path == "/copy-trading/new") CopyLink(api, uri, signedOut, ::back)
@@ -271,7 +283,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                         else if (key == "/notify") Box(Modifier.weight(1f)) { NotificationsScreen(api, signedOut, open) }
                         else if (key == "/copy") Box(Modifier.weight(1f)) { CopyScreen(api, signedOut, { w -> open("/traders/$w") }, open) }
                         else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key.removePrefix("/traders/").take(42), signedOut) { slug -> open("/event/$slug") } }
-                        else if (path.startsWith("/event/")) Box(Modifier.weight(1f)) { EventScreen(api, key.removePrefix("/event/").substringBefore('?'), signedOut, buy, open) }
+                        else if (path.startsWith("/event/")) Box(Modifier.weight(1f)) { EventScreen(api, key, signedOut, open, username=st.user, menu={menu=true}) }
                         else if (path !in Tab.entries.map { it.path } && path !in setOf("/settings", "/notifications", "/copy-trading"))
                             Empty("Раздел по этой ссылке не найден.")
                     }

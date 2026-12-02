@@ -1,0 +1,102 @@
+{
+  "condition": "0x7ad403c3508f8e3912940fd1a913f227591145ca0614074208e0b962d5fcc422",
+  "holders": [
+    {
+      "token": "16040015440196279900485035793550429453516625694844857319147506590755961451627",
+      "rows": [
+        {
+          "wallet": "0x1111111111111111111111111111111111111111",
+          "name": "Orion",
+          "image": "",
+          "outcome_index": 0,
+          "shares": 800.0,
+          "avg": 0.35,
+          "value": 80.4,
+          "pnl": -199.6,
+          "pnl_pct": -71.3
+        }
+      ]
+    },
+    {
+      "token": "94476829201604408463453426454480212459887267917122244941405244686637914508323",
+      "rows": [
+        {
+          "wallet": "0x1111111111111111111111111111111111111111",
+          "name": "Orion",
+          "image": "",
+          "outcome_index": 1,
+          "shares": 800.0,
+          "avg": 0.35,
+          "value": 719.6,
+          "pnl": 439.6,
+          "pnl_pct": 157.0
+        }
+      ]
+    }
+  ],
+  "trades": [
+    {
+      "wallet": "0x1111111111111111111111111111111111111111",
+      "name": "Orion",
+      "proxy_wallet": "0x1111111111111111111111111111111111111111",
+      "event_slug": "presidential-election-winner-2028",
+      "title": "Will JD Vance win the 2028 US Presidential Election?",
+      "outcome": "Yes",
+      "side": "BUY",
+      "size": 25000,
+      "price": 0.48,
+      "timestamp": 1796201000,
+      "icon": "",
+      "condition_id": "0x7ad403c3508f8e3912940fd1a913f227591145ca0614074208e0b962d5fcc422",
+      "outcome_index": 0
+    },
+    {
+      "wallet": "0x1111111111111111111111111111111111111111",
+      "name": "Orion",
+      "proxy_wallet": "0x1111111111111111111111111111111111111111",
+      "event_slug": "presidential-election-winner-2028",
+      "title": "Will JD Vance win the 2028 US Presidential Election?",
+      "outcome": "No",
+      "side": "SELL",
+      "size": 200,
+      "price": 0.52,
+      "timestamp": 1796200900,
+      "icon": "",
+      "condition_id": "0x7ad403c3508f8e3912940fd1a913f227591145ca0614074208e0b962d5fcc422",
+      "outcome_index": 1
+    }
+  ],
+  "more": [
+    {
+      "wallet": "0x1111111111111111111111111111111111111111",
+      "name": "Orion",
+      "proxy_wallet": "0x1111111111111111111111111111111111111111",
+      "event_slug": "presidential-election-winner-2028",
+      "title": "Will JD Vance win the 2028 US Presidential Election?",
+      "outcome": "No",
+      "side": "BUY",
+      "size": 400,
+      "price": 0.5,
+      "timestamp": 1796200800,
+      "icon": "",
+      "condition_id": "0x7ad403c3508f8e3912940fd1a913f227591145ca0614074208e0b962d5fcc422",
+      "outcome_index": 1
+    }
+  ],
+  "news": [
+    {
+      "title": "Обновлены правила рынка",
+      "link": "https://example.org/news",
+      "at": 1796200800,
+      "source": "Обзор",
+      "provider": "bing"
+    },
+    {
+      "title": "Опубликован обзор события",
+      "link": "https://example.org/review",
+      "at": 1796054400,
+      "source": "Хроника",
+      "provider": "google"
+    }
+  ]
+}

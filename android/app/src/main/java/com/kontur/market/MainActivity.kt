@@ -12,14 +12,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 
 /** Android entry point for native screens, the device lock and notification links. */
 class MainActivity : FragmentActivity() {
     private val app = AppState()
-    private val link = mutableStateOf<String?>(null)
     private var hiddenAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,7 +35,7 @@ class MainActivity : FragmentActivity() {
         route(intent)
         setContent {
             Box(Modifier.fillMaxSize().background(Nb.bg).safeDrawingPadding()) {
-                NebulaApp(this@MainActivity, app, link.value)
+                NebulaApp(this@MainActivity, app)
             }
         }
     }
@@ -52,7 +50,9 @@ class MainActivity : FragmentActivity() {
     private fun route(i: Intent?) {
         when {
             i?.action == ACTION_CHANGE_SERVER -> app.stage = Stage.LOGIN
-            i?.getStringExtra(EXTRA_LINK) != null -> link.value = i.getStringExtra(EXTRA_LINK)!!.let { if (it.startsWith("/")) it else "/$it" }
+            else -> i?.getStringExtra(EXTRA_LINK)?.let { path ->
+                app.overlay = if (path.startsWith("/")) path else "/$path"
+            }
         }
     }
 

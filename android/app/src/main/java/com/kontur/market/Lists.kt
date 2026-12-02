@@ -68,7 +68,7 @@ internal fun ResultRow(r: JSONObject, onClick: () -> Unit) {
 class Watch(val on: Boolean, val toggle: () -> Unit)
 
 @Composable
-fun rememberWatch(api: Api, kind: String, key: String): Watch {
+fun rememberWatch(api: Api, kind: String, key: String, label: String = "", image: String = ""): Watch {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var on by remember(kind, key) { mutableStateOf<Boolean?>(null) }
@@ -79,8 +79,9 @@ fun rememberWatch(api: Api, kind: String, key: String): Watch {
         val want = on != true
         scope.launch {
             try {
-                api.post("/api/watchlist", JSONObject().put("kind", kind).put("key", key).put("on", want))
-                on = want
+                val result = api.post("/api/watchlist", JSONObject().put("kind", kind).put("key", key).put("on", want)
+                    .put("label", label).put("image", image)) as? JSONObject
+                on = result?.optBoolean("on", want) ?: want
                 Toast.makeText(ctx, if (want) "Добавлено в избранное" else "Убрано из избранного", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) { Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show() }
         }

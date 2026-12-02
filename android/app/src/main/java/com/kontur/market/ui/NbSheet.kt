@@ -117,6 +117,7 @@ internal fun NbSheet(
     bodySpacing: Dp = 12.dp,
     enterFromBottom: Boolean = true,
     onDismissRequest: (() -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val still = LocalStill.current
@@ -124,7 +125,7 @@ internal fun NbSheet(
     val layer: @Composable () -> Unit = {
         SheetLayer(title, onClose, tall, fullScreen, scrollBody, canDismiss, hideHeader, startExpanded,
             modifier, containerColor, headerColor, fillHeight, bodyPadding, titleSize, bodyScrollState, bodySpacing,
-            enterFromBottom, onDismissRequest, dismiss, content)
+            enterFromBottom, onDismissRequest, dismiss, footer, content)
     }
     // Paparazzi captures a single window; use the same layer in its snapshot frame.
     if (still) {
@@ -176,6 +177,7 @@ private fun SheetLayer(
     enterFromBottom: Boolean,
     onDismissRequest: (() -> Unit)?,
     dismissAction: SheetDismiss,
+    footer: (@Composable () -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -368,6 +370,7 @@ private fun SheetLayer(
                     verticalArrangement = Arrangement.spacedBy(bodySpacing)) {
                     CompositionLocalProvider(LocalNbSheetDismiss provides closeFromContent) { content() }
                 }
+                footer?.invoke()
             }
         }
     }

@@ -1237,7 +1237,7 @@ internal fun CandidateField(
 }
 
 @Composable
-internal fun CandidateToggle(checked: Boolean, change: (Boolean) -> Unit) {
+internal fun CandidateToggle(checked: Boolean, change: (Boolean) -> Unit, label: String = "Только прошедшие отбор") {
     val still = LocalStill.current
     val offset by animateDpAsState(if (checked) 20.dp else 3.dp, tween(if (still) 0 else 210, easing = siteEnter), label = "candidateToggle")
     Row(Modifier.heightIn(min = 44.dp).toggleable(checked, role = Role.Switch, onValueChange = change),
@@ -1246,7 +1246,7 @@ internal fun CandidateToggle(checked: Boolean, change: (Boolean) -> Unit) {
             .then(if (checked) Modifier.background(Nb.grad) else Modifier.background(Color(0xFF362A47)))) {
             Box(Modifier.offset(offset, 3.dp).size(14.dp).background(if (checked) Color.White else Color(0xFFCFC2E1), CircleShape))
         }
-        Text("Только прошедшие отбор", color = Nb.text2, fontSize = 13.sp)
+        Text(label, color = Nb.text2, fontSize = 13.sp)
     }
 }
 

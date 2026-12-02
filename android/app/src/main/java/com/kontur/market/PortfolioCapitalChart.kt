@@ -265,14 +265,14 @@ internal fun portfolioSigned(value: Double): String = when {
 }
 
 @Composable
-internal fun PortfolioCapsule(amount: String, toTop: () -> Unit) {
+internal fun PortfolioCapsule(amount: String?, label: String = "Портфель", toTop: () -> Unit) {
     val pill = RoundedCornerShape(40.dp)
     Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 5.dp, top = 3.dp).height(42.dp).clip(pill)
         .background(Color(0xFF07050D)).border(1.dp, Nb.line, pill)
         .clickable(role = Role.Button, onClickLabel = "Наверх", onClick = toTop).padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(Nb.green))
-        Text("Портфель", Modifier.weight(1f), color = Nb.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text(amount, Modifier.peekAmount(), color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(label, Modifier.weight(1f), color = Nb.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (amount != null) Text(amount, Modifier.peekAmount(), color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }

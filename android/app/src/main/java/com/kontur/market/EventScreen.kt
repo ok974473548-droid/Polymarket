@@ -1,10 +1,13 @@
 package com.kontur.market
 
-import androidx.compose.animation.animateContentSize
+import android.net.Uri
+import androidx.compose.foundation.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,12 +21,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,181 +46,721 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import org.json.JSONArray
-import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** The site's price periods (`WINDOWS` in pages/event.js). */
-private val WINDOWS = listOf("1h" to "1Ч", "6h" to "6Ч", "1d" to "1Д", "1w" to "1Н", "1m" to "1М", "max" to "ВСЕ")
+private val WINDOWS =
+    listOf("1h" to "1Ч", "6h" to "6Ч", "1d" to "1Д", "1w" to "1Н", "1m" to "1М", "max" to "ВСЕ")
 
 /** One line of the chart: who, colour, points (time, price). */
-internal class Line(val name: String, val color: Color, val points: List<Pair<Long, Double>>, val previous: Boolean = false)
+internal class Line(
+    val name: String,
+    val color: Color,
+    val points: List<Pair<Long, Double>>,
+    val previous: Boolean = false,
+)
 
-
-private fun color(hex: String?, i: Int): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrElse {
-    listOf(Nb.brand, Nb.brand3, Nb.brand2, Nb.green)[i % 4]
-}
+private fun color(hex: String?, i: Int): Color =
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }
+        .getOrElse { listOf(Nb.brand, Nb.brand3, Nb.brand2, Nb.green)[i % 4] }
 
 /**
- * 2.1: the native event page — title, the chance chart with the site's periods (1Ч…ВСЕ, touch to read a moment),
- * every outcome with «Да»/«Нет» (the native ticket), the rules.
+ * 2.1: the native event page — title, the chance chart with the site's periods (1Ч…ВСЕ, touch to
+ * read a moment), every outcome with «Да»/«Нет» (the native ticket), the rules.
  */
 @Composable
-fun EventScreen(api: Api, slug: String, onSignedOut: () -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit, open: (String) -> Unit) {
-    var window by rememberSaveable(slug) { mutableStateOf("1w") }
-    val ev = rememberLoad(slug, everySec = 30, onSignedOut = onSignedOut) { api.obj("/api/event?slug=$slug").optJSONObject("data") ?: JSONObject() }
+fun EventScreen(
+    api: Api,
+    route: String,
+    onSignedOut: () -> Unit,
+    open: (String) -> Unit,
+    guest: Boolean = false,
+    login: () -> Unit = {},
+    username: String = "",
+    menu: () -> Unit = login,
+) {
+    val uri = remember(route) { Uri.parse(route) }
+    val slug = uri.lastPathSegment.orEmpty()
+    var tab by
+        rememberSaveable(route) {
+            mutableStateOf(
+                uri.getQueryParameter("tab")?.takeIf { it in setOf("holders", "trades") } ?: "chart"
+            )
+        }
+    var window by
+        rememberSaveable(route) {
+            mutableStateOf(
+                uri.getQueryParameter("w")?.takeIf { w -> WINDOWS.any { it.first == w } } ?: "max"
+            )
+        }
+    var start by rememberSaveable(route) { mutableStateOf(uri.getQueryParameter("from").orEmpty()) }
+    var end by rememberSaveable(route) { mutableStateOf(uri.getQueryParameter("to").orEmpty()) }
+    var compare by remember { mutableStateOf<String?>(null) }
+    val ev =
+        rememberLoad(slug, everySec = 30, onSignedOut = onSignedOut) {
+            api.obj("/api/event?slug=" + Uri.encode(slug)).optJSONObject("data") ?: JSONObject()
+        }
     val e = ev.data
     val view = e?.optJSONObject("view")
-    val tokens = e?.optJSONArray("contracts").list().flatMap { c -> c.optJSONArray("outcomes").list().map { it.optString("token") } }.filter { it.isNotBlank() }.distinct().take(40)
+    val tokens =
+        e?.optJSONArray("contracts")
+            .list()
+            .flatMap { c -> c.optJSONArray("outcomes").list().map { it.optString("token") } }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(40)
     val quotes = remember(slug) { androidx.compose.runtime.mutableStateMapOf<String, Double>() }
-    val coin = remember(slug) { androidx.compose.runtime.mutableStateListOf<Pair<Long, Double>>() }
-    val symbol = if (view?.optString("kind") == "asset") view.optString("symbol") else ""
-    LaunchedEffect(slug, tokens, symbol) {
-        if ((tokens.isNotEmpty() || symbol.isNotEmpty()) && view?.optString("kind") != "round") {
-            liveFeed(api, "/api/live?tokens=" + tokens.joinToString(",") + "&crypto=" + android.net.Uri.encode(symbol)).collect { msg ->
-                val data = msg.data
-                if (msg.kind == "price") data.optDouble("p").takeIf(Double::isFinite)?.let { quotes[data.optString("t")] = it }
-                if (msg.kind == "crypto") data.optDouble("v").takeIf(Double::isFinite)?.let { price ->
-                    coin.add(data.optLong("t") to price); if (coin.size > 600) coin.removeAt(0)
-                }
+    val lastTick = remember(slug) { mutableStateMapOf<String, Long>() }
+    LaunchedEffect(slug, tokens, view?.optString("kind"), e?.optBoolean("closed")) {
+        if (
+            e?.optBoolean("closed") == false &&
+                tokens.isNotEmpty() &&
+                view?.optString("kind") != "round"
+        ) {
+            liveFeed(api, "/api/live?tokens=" + tokens.joinToString(",")).collect { msg ->
+                if (msg.kind == "price")
+                    msg.data.portfolioValue("p")?.let { price ->
+                        val token = msg.data.optString("t")
+                        quotes[token] = price
+                        lastTick[token] = System.currentTimeMillis() / 1000
+                    }
             }
         }
     }
-    val live = remember(e, quotes.toMap()) { e?.let { event ->
-        if (quotes.isEmpty()) return@let event
-        val copy = JSONObject(event.toString())
-        copy.optJSONArray("contracts").list().forEach { c -> c.optJSONArray("outcomes").list().forEach { o ->
-            quotes[o.optString("token")]?.let { o.put("price", it) }
-        } }
-        copy
-    } }
-    var compare by rememberSaveable(slug, window) { mutableStateOf(false) }
-    val lines = rememberLoad(slug, window, compare, view?.optJSONArray("lines")?.length(), everySec = 60, onSignedOut = onSignedOut) {
-        val ls = view?.optJSONArray("lines").list().take(4)
-        coroutineScope {
-            ls.mapIndexed { i, l ->
-                async {
-                    val pts = runCatching { api.obj("/api/prices?token=${l.optString("token")}&window=$window").optJSONArray("data") }.getOrNull()
-                    Line(l.optString("name"), color(l.optString("color"), i), points(pts))
+    val live =
+        remember(e, quotes.toMap()) {
+            e?.let { event ->
+                if (quotes.isEmpty()) return@let event
+                val copy = JSONObject(event.toString())
+                copy.optJSONArray("contracts").list().forEach { c ->
+                    c.optJSONArray("outcomes").list().forEach { o ->
+                        quotes[o.optString("token")]?.let { o.put("price", it) }
+                    }
                 }
-            }.awaitAll().let { current ->
-                val span = mapOf("1h" to 3600L, "6h" to 21600L, "1d" to 86400L, "1w" to 604800L, "1m" to 2592000L)[window]
-                val token = ls.firstOrNull()?.optString("token")
-                if (!compare || span == null || token.isNullOrBlank()) current else {
-                    val now = System.currentTimeMillis() / 1000
-                    val previous = api.obj("/api/prices?token=$token&start=" + (now - 2 * span) + "&end=" + (now - span))
-                    current + Line("Прошлый период", Nb.muted, points(previous.optJSONArray("data")).map { (t, price) -> t + span to price }, true)
-                }
+                copy
             }
         }
-    }
-    // 2.4: a crypto round has its own native page (live price against the target)
-    if (e != null && view?.optString("kind") == "round") return RoundScreen(api, e, onSignedOut, buy, open)
-    val watch = rememberWatch(api, "event", slug)
-    EventBody(live, ev.error, ev::refresh, lines.data, window, { window = it }, buy, watch, coin.toList(), compare, { compare = !compare }) {
-        if (e != null) EventDetails(api, e, onSignedOut, open)
+    val specs = view?.optJSONArray("lines").list()
+    val seriesKeys = specs.map { it.optString("token") }
+    val history =
+        rememberLoad(
+            slug,
+            tab,
+            window,
+            start,
+            end,
+            seriesKeys,
+            everySec = 60,
+            onSignedOut = onSignedOut,
+        ) {
+            if (tab != "chart") emptyList()
+            else
+                coroutineScope {
+                    val range =
+                        eventHistoryRange(
+                            window,
+                            start,
+                            end,
+                            e?.optString("created")?.ifBlank { e.optString("start") }.orEmpty(),
+                        )
+                    specs
+                        .mapIndexed { i, l ->
+                            async {
+                                val token = l.optString("token")
+                                val pts =
+                                    if (token.isBlank()) null
+                                    else
+                                        try {
+                                            api.obj(
+                                                    "/api/prices?token=" +
+                                                        Uri.encode(token) +
+                                                        "&window=$window" +
+                                                        range
+                                                )
+                                                .optJSONArray("data")
+                                        } catch (
+                                            cancelled: kotlinx.coroutines.CancellationException) {
+                                            throw cancelled
+                                        } catch (auth: SignedOut) {
+                                            throw auth
+                                        } catch (_: ApiError) {
+                                            null
+                                        }
+                                Line(
+                                    l.optString("name"),
+                                    color(l.optString("color"), i),
+                                    points(pts),
+                                )
+                            }
+                        }
+                        .awaitAll()
+                }
+        }
+    val hidden =
+        remember(route) {
+            mutableStateListOf<Int>().apply {
+                addAll(
+                    uri.getQueryParameter("hide")
+                        .orEmpty()
+                        .split(",")
+                        .mapNotNull(String::toIntOrNull)
+                )
+            }
+        }
+    var all by rememberSaveable(route) { mutableStateOf(uri.getQueryParameter("all") == "1") }
+    val first = specs.indices.firstOrNull { it !in hidden && (all || it < 4) }
+    val previous =
+        rememberLoad(compare, first, seriesKeys, onSignedOut = onSignedOut) {
+            val span =
+                mapOf(
+                    "1h" to 3600L,
+                    "6h" to 21600L,
+                    "1d" to 86400L,
+                    "1w" to 604800L,
+                    "1m" to 2592000L,
+                )[compare]
+            if (span == null || first == null) emptyList()
+            else {
+                val now = System.currentTimeMillis() / 1000
+                val pts =
+                    api.obj(
+                            "/api/prices?token=" +
+                                Uri.encode(seriesKeys[first]) +
+                                "&start=" +
+                                (now - 2 * span) +
+                                "&end=" +
+                                (now - span)
+                        )
+                        .optJSONArray("data")
+                listOf(
+                    Line(
+                        "Прошлый период",
+                        Nb.muted,
+                        points(pts).map { (t, v) -> t + span to v },
+                        true,
+                    )
+                )
+            }
+        }
+    val watch =
+        if (guest) Watch(false, login)
+        else
+            rememberWatch(
+                api,
+                "event",
+                slug,
+                e?.optString("title").orEmpty(),
+                e?.optString("image").orEmpty(),
+            )
+    val shown =
+        history.data
+            ?.mapIndexedNotNull { i, line ->
+                if (i in hidden || (!all && i >= 4)) return@mapIndexedNotNull null
+                val price = quotes[seriesKeys.getOrNull(i)]
+                val tick = lastTick[seriesKeys.getOrNull(i)]
+                if (
+                    price == null ||
+                        tick == null ||
+                        start.isNotBlank() ||
+                        line.points.isEmpty() ||
+                        tick < line.points.last().first
+                )
+                    line
+                else
+                    Line(
+                        line.name,
+                        line.color,
+                        line.points.dropLastWhile { it.first == tick } + (tick to price),
+                    )
+            }
+            ?.plus(previous.data.orEmpty())
+    val page = rememberLazyListState()
+    val compact by remember { derivedStateOf { page.firstVisibleItemIndex >= 2 } }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        val title = e?.optString("title")?.takeIf { compact }
+        val figure =
+            if (view?.optString("kind") == "single")
+                specs.firstOrNull()?.portfolioValue("price")?.let(::eventPercent)
+            else null
+        EventTop(
+            username,
+            title,
+            figure,
+            { open("/") },
+            { open("/search") },
+            { open("/notify") },
+            menu,
+        ) {
+            scope.launch { page.animateScrollToItem(0) }
+        }
+        var sheet by rememberSaveable(route) { mutableStateOf(false) }
+        val selected =
+            live?.let {
+                eventTicket(
+                    it,
+                    uri.getQueryParameter("contract"),
+                    uri.getQueryParameter("outcome")?.toIntOrNull() ?: 0,
+                )
+            }
+        val content:
+            @Composable
+            (@Composable (Boolean) -> Unit, (JSONObject, Int) -> Unit) -> Unit =
+            { form, select ->
+                val pick: (JSONObject, JSONObject, Int) -> Unit = { _, contract, index ->
+                    select(contract, index)
+                    sheet = true
+                }
+                EventBody(
+                    live,
+                    ev.error,
+                    ev::refresh,
+                    shown,
+                    window,
+                    {
+                        window = it
+                        start = ""
+                        end = ""
+                    },
+                    pick,
+                    watch,
+                    tab = tab,
+                    list = page,
+                    setTab = { tab = it },
+                    route = uri,
+                    open = open,
+                    allLines = all,
+                    setAll = { all = it },
+                    hidden = hidden,
+                    toggleLine = { if (!hidden.remove(it)) hidden.add(it) },
+                    range = start to end,
+                    setRange = { a, b ->
+                        start = a
+                        end = b
+                        window = "max"
+                    },
+                    holdPeriod = { compare = it },
+                    round = {
+                        if (e != null) RoundScreen(api, e, onSignedOut, pick, open, embedded = true)
+                    },
+                    inlineTicket = { if (!sheet) form(false) else Spacer(Modifier.height(540.dp)) },
+                    news = { if (e != null) EventNews(api, e, onSignedOut) },
+                ) {
+                    if (e != null)
+                        when (tab) {
+                            "holders" ->
+                                EventHolders(
+                                    api,
+                                    e,
+                                    uri.getQueryParameter("contract"),
+                                    if (uri.getQueryParameter("side") == "1") 1 else 0,
+                                    onSignedOut,
+                                    open,
+                                )
+                            "trades" -> EventTrades(api, e, uri, onSignedOut, open)
+                        }
+                }
+                if (sheet) form(true)
+            }
+        if (selected == null) content({}, { _, _ -> })
+        else
+            TicketSheet(
+                api,
+                selected,
+                { sheet = false },
+                onSignedOut,
+                guest = guest,
+                login = login,
+                layout = content,
+            )
     }
 }
 
 internal fun points(a: JSONArray?): List<Pair<Long, Double>> =
-    (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONArray(it) }.filter { it.length() >= 2 }.map { it.optLong(0) to it.optDouble(1) }
+    (0 until (a?.length() ?: 0))
+        .mapNotNull { a!!.optJSONArray(it) }
+        .filter { it.length() >= 2 }
+        .map { it.optLong(0) to it.optDouble(1) }
 
 /** The event page drawn from data — also used by the screenshot tests. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EventBody(
-    e: JSONObject?, error: String?, refresh: () -> Unit, lines: List<Line>?, window: String, setWindow: (String) -> Unit,
-    buy: (JSONObject, JSONObject, Int) -> Unit, watch: Watch? = null, coin: List<Pair<Long,Double>> = emptyList(), compare: Boolean = false, toggleCompare: () -> Unit = {}, details: @Composable () -> Unit = {},
+    e: JSONObject?,
+    error: String?,
+    refresh: () -> Unit,
+    lines: List<Line>?,
+    window: String,
+    setWindow: (String) -> Unit,
+    buy: (JSONObject, JSONObject, Int) -> Unit,
+    watch: Watch? = null,
+    tab: String = "chart",
+    setTab: (String) -> Unit = {},
+    route: Uri = Uri.EMPTY,
+    open: (String) -> Unit = {},
+    allLines: Boolean = false,
+    setAll: (Boolean) -> Unit = {},
+    hidden: List<Int> = emptyList(),
+    toggleLine: (Int) -> Unit = {},
+    range: Pair<String, String> = "" to "",
+    setRange: (String, String) -> Unit = { _, _ -> },
+    holdPeriod: (String?) -> Unit = {},
+    round: @Composable () -> Unit = {},
+    list: LazyListState = rememberLazyListState(),
+    initialRules: Boolean = false,
+    initialRange: Boolean = false,
+    inlineTicket: (@Composable (TicketFor) -> Unit)? = null,
+    news: @Composable () -> Unit = {},
+    details: @Composable () -> Unit = {},
 ) {
-    var rules by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
-        if (e == null || !e.has("title")) {
-            item { if (error != null) ErrorCard(error, refresh) else Placeholder(120) }
-            if (error == null) item { Placeholder(260) }
-            return@LazyColumn
+    val slug = e?.optString("slug")
+    var tags by
+        rememberSaveable(slug, route.toString()) {
+            mutableStateOf(route.getQueryParameter("alltags") == "1")
         }
-        item { EventBroadcast(e) }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RemoteImage(e.optString("image"), 52.dp, 14.dp)
-                Spacer(Modifier.width(12.dp))
-                Text(e.optString("title"), color = Nb.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            }
-            if (e.optJSONObject("view")?.optString("kind") == "match") {
-                val teams = e.optJSONArray("teams").list().map { it.optString("name") }
-                Text(teams.joinToString(" · "), color = Nb.text2)
-                e.optString("score").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, style = Big) }
-            }
-            watch?.let { WatchButton(it) }
-            Gap(4)
-            val end = e.optString("end").take(10).let { runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(it) }.getOrNull() }
-            Text(
-                listOfNotNull("Объём ${Fmt.compact(e.optDouble("volume", 0.0))}", end?.let { "до " + SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(it) },
-                    if (e.optBoolean("live")) "идёт сейчас" else null).joinToString(" · "),
-                color = Nb.muted, fontSize = 13.sp,
+    var rules by rememberSaveable(slug) { mutableStateOf(initialRules) }
+    var allRows by
+        rememberSaveable(slug, route.toString()) {
+            mutableStateOf(route.getQueryParameter("rows") == "all")
+        }
+    var closed by rememberSaveable(slug) { mutableStateOf(false) }
+    val markets = e?.let(::eventContracts).orEmpty()
+    val ticket =
+        e?.let {
+            eventTicket(
+                it,
+                route.getQueryParameter("contract"),
+                route.getQueryParameter("outcome")?.toIntOrNull() ?: 0,
             )
         }
-        if (e.optJSONObject("view")?.optString("kind") != "none") item {
-            NbCard {
-                if (e.optJSONObject("view")?.optString("kind") == "asset") {
-                    Figure("Цена " + e.optJSONObject("view")?.optString("symbol")?.uppercase(), coin.lastOrNull()?.second?.let(Fmt::usd) ?: "Ожидаем котировку")
-                    EquityCurve(coin)
-                } else if (lines == null) Placeholder(200) else Chart(lines)
-                Gap(10)
-                if (e.optJSONObject("view")?.optString("kind") != "asset") SiteOptions(WINDOWS, window) { choice -> setWindow(choice) }
-                if (window != "max" && e.optJSONObject("view")?.optString("kind") != "asset") TextButton(toggleCompare) { Text(if (compare) "Убрать прошлый период" else "Сравнить с прошлым периодом") }
+    val active =
+        ticket?.contract?.let { !it.optBoolean("closed") && it.optBoolean("accepting", true) } ==
+            true && e?.optBoolean("closed") != true
+    val kind = e?.optJSONObject("view")?.optString("kind")
+    val tabs =
+        listOf(
+            "chart" to (if (kind in listOf(null, "none", "asset")) "Исходы" else "График"),
+            "holders" to "Крупные держатели",
+            "trades" to "Сделки",
+        )
+    val changeTab by rememberUpdatedState(setTab)
+    val swipe =
+        Modifier.pointerInput(tab) {
+            var delta = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { delta = 0f },
+                onDragEnd = {
+                    if (kotlin.math.abs(delta) >= 60.dp.toPx()) {
+                        val index = tabs.indexOfFirst { it.first == tab } + if (delta < 0) 1 else -1
+                        tabs.getOrNull(index)?.let { changeTab(it.first) }
+                    }
+                },
+            ) { _, amount ->
+                delta += amount
             }
         }
-        val contracts = e.optJSONArray("contracts").list().let { cs -> if (cs.size > 1) cs.sortedByDescending { if (it.optBoolean("closed")) -1.0 else yesPrice(it) } else cs }
-        item { SectionTitle(if (contracts.size > 1) "Исходы" else "Ставка", if (contracts.size > 1) "${contracts.size}" else null) }
-        items(contracts, key = { "c" + it.optString("condition") }) { c ->
-            NbCard(Modifier.animateContentSize()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (contracts.size > 1) { RemoteImage(c.optString("image"), 34.dp, 10.dp); Spacer(Modifier.width(10.dp)) }
-                    Text(c.optString("label").ifBlank { c.optString("question") }, color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(Fmt.chance(yesPrice(c)), color = Nb.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        val ch = c.optDouble("change24h", 0.0)
-                        if (Math.abs(ch) >= 0.005) Text((if (ch > 0) "▲ " else "▼ ") + Math.round(Math.abs(ch) * 100) + " п. п.", color = Nb.sign(ch), fontSize = 11.5.sp)
+    Box(
+        Modifier.fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Nb.cardTop, Nb.bg, Nb.bg)
+                )
+            )
+    ) {
+        LazyColumn(
+            Modifier.fillMaxSize().then(swipe),
+            state = list,
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 74.dp),
+            verticalArrangement = rowGap,
+        ) {
+            item {
+                Text(
+                    "Рынки     /     Событие",
+                    Modifier.clickable { open("/markets") },
+                    color = Nb.muted,
+                    fontSize = 12.sp,
+                )
+            }
+            if (e == null || !e.has("title")) {
+                item {
+                    if (error != null) PortfolioScreenError(error, refresh)
+                    else {
+                        Placeholder(320)
+                        Gap(12)
+                        Placeholder(40)
+                        Gap(8)
+                        Placeholder(40)
                     }
                 }
-                if (c.optBoolean("closed")) { Gap(6); Text("Рынок закрыт", color = Nb.muted, fontSize = 13.sp) }
-                else { Gap(10); YesNo(c) { i -> buy(e, c, i) } }
+                return@LazyColumn
             }
-        }
-        val text = e.optString("rules")
-        if (text.isNotBlank()) item {
-            NbCard(Modifier.animateContentSize(), onClick = { rules = !rules }) {
-                Text("Правила", color = Nb.text, fontWeight = FontWeight.SemiBold)
-                Gap(6)
-                Text(text, color = Nb.text2, fontSize = 13.5.sp, maxLines = if (rules) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
-                if (!rules) Text("показать полностью", color = Nb.brand3, fontSize = 13.sp)
+            item {
+                EventBroadcast(e)
+                EventHeader(e, watch, tags, { tags = it }, open)
             }
+            item { SiteScrollableSegment(tabs, tab, setTab) }
+            if (tab != "chart") item { details() }
+            else {
+                if (kind == "round") item { round() }
+                if (kind in listOf("multi", "match", "single"))
+                    item {
+                        NbCard {
+                            val specs = e.optJSONObject("view")?.optJSONArray("lines").list()
+                            if (kind == "single")
+                                specs.firstOrNull()?.let { l ->
+                                    Text(eventOutcome(l.optString("name")), color = Nb.muted)
+                                    Text(
+                                        Fmt.chance(l.optDouble("price")) + " вероятность",
+                                        color = Nb.text,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 22.sp,
+                                    )
+                                }
+                            EventPeriods(
+                                WINDOWS,
+                                if (range.first.isEmpty()) window else "",
+                                setWindow,
+                                holdPeriod,
+                            )
+                            if (kind == "multi") EventRange(range, setRange, initialRange)
+                            if (kind == "multi" || kind == "match")
+                                Row(
+                                    Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    specs.take(if (allLines) specs.size else 4).forEachIndexed {
+                                        i,
+                                        l ->
+                                        val price =
+                                            markets
+                                                .firstOrNull {
+                                                    it.optString("condition") ==
+                                                        l.optString("condition")
+                                                }
+                                                ?.optJSONArray("outcomes")
+                                                ?.optJSONObject(l.optInt("index"))
+                                                ?.portfolioValue("price") ?: l.optDouble("price")
+                                        EventChip(
+                                            l.optString("name") + " " + eventPercent(price),
+                                            i !in hidden,
+                                        ) {
+                                            toggleLine(i)
+                                        }
+                                    }
+                                    if (specs.size > 4)
+                                        EventChip(
+                                            if (allLines) "− Меньше" else "+${specs.size-4} ещё"
+                                        ) {
+                                            setAll(!allLines)
+                                        }
+                                }
+                            Gap(8)
+                            if (lines == null) Placeholder(300) else Chart(lines, event = true)
+                        }
+                    }
+                val multiple = markets.size > 1
+                val rows =
+                    if (multiple) markets.map { it to 0 }
+                    else
+                        markets.flatMap { c ->
+                            c.optJSONArray("outcomes").list().indices.map { c to it }
+                        }
+                items(rows.take(if (allRows) rows.size else 8)) { (c, index) ->
+                    val outs = c.optJSONArray("outcomes").list()
+                    val o = outs[index]
+                    val label =
+                        if (multiple) c.optString("label").ifBlank { c.optString("question") }
+                        else eventOutcome(o.optString("name"))
+                    NbCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            RemoteImage(c.optString("image"), 36.dp, 8.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    label,
+                                    color = Nb.text,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                )
+                                if (multiple)
+                                    Text(
+                                        eventDollars(c.optDouble("volume", 0.0)) + " объём",
+                                        color = Nb.muted,
+                                        fontSize = 11.sp,
+                                    )
+                            }
+                            RollText(
+                                eventPercent(o.portfolioValue("price")),
+                                style =
+                                    androidx.compose.ui.text.TextStyle(
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                            )
+                            c.portfolioValue("change24h")?.let {
+                                val change = if (index == 0) it else -it
+                                val tone =
+                                    if (change > 0) Nb.green
+                                    else if (change < 0) Nb.red else Nb.muted
+                                Text(
+                                    (if (change < 0) "▼ " else "▲ ") +
+                                        Math.round(kotlin.math.abs(change) * 100) +
+                                        "%",
+                                    Modifier.clip(CircleShape)
+                                        .background(tone.copy(alpha = .11f))
+                                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                                    color = tone,
+                                    fontSize = 10.sp,
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            (if (multiple) outs.indices.take(2) else listOf(index)).forEach { i ->
+                                val tone = if (i == 0) Nb.green else Nb.red
+                                Box(
+                                    Modifier.weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(tone.copy(alpha = .10f))
+                                        .clickable(
+                                            enabled =
+                                                !c.optBoolean("closed") && c.optBoolean("accepting")
+                                        ) {
+                                            buy(e, c, i)
+                                        }
+                                        .padding(8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "Купить " +
+                                            (if (multiple)
+                                                eventOutcome(outs[i].optString("name")) + " "
+                                            else "") +
+                                            portfolioPrice(outs[i].portfolioValue("price")),
+                                        color = tone,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (rows.size > 8)
+                    item {
+                        EventChip(
+                            if (allRows) "Свернуть" else "Показать все позиции (${rows.size})"
+                        ) {
+                            allRows = !allRows
+                        }
+                    }
+                val resolved = e.optJSONArray("contracts").list().filter { it.optBoolean("closed") }
+                if (resolved.isNotEmpty() && multiple)
+                    item {
+                        EventChip("Завершённые рынки (${resolved.size})") { closed = !closed }
+                        if (closed)
+                            resolved.forEach { c ->
+                                Text(
+                                    c.optString("label") +
+                                        "   " +
+                                        c.optJSONArray("outcomes").list().joinToString(" · ") {
+                                            eventOutcome(it.optString("name")) +
+                                                " " +
+                                                Fmt.chance(it.optDouble("price"))
+                                        },
+                                    color = Nb.text2,
+                                )
+                            }
+                    }
+                if (e.optString("rules").isNotBlank())
+                    item { EventRules(e, rules) { rules = !rules } }
+            }
+            if (ticket != null)
+                item {
+                    if (inlineTicket != null) inlineTicket(ticket)
+                    else
+                        PilotButton(
+                            ticket.contract.optString("label").ifBlank { e.optString("title") } +
+                                " · " +
+                                eventOutcome(
+                                    ticket.contract
+                                        .getJSONArray("outcomes")
+                                        .getJSONObject(ticket.outcome)
+                                        .optString("name")
+                                ),
+                            Modifier.fillMaxWidth(),
+                        ) {
+                            buy(e, ticket.contract, ticket.outcome)
+                        }
+                }
+            item { news() }
         }
-        item {
-            details()
-            Gap(24)
-        }
+        if (active)
+            Row(
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = 6.dp)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(Nb.card)
+                    .padding(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (markets.size > 1)
+                    PilotButton("Сделать ставку", glyph = "+", primary = true) {
+                        buy(e, ticket.contract, ticket.outcome)
+                    }
+                else
+                    ticket.contract.optJSONArray("outcomes").list().take(2).forEachIndexed {
+                        index,
+                        o ->
+                        PilotButton(
+                            eventOutcome(o.optString("name")) +
+                                " " +
+                                portfolioPrice(o.portfolioValue("price"))
+                        ) {
+                            buy(e, ticket.contract, index)
+                        }
+                    }
+                watch?.let {
+                    PilotButton(
+                        "В избранное",
+                        glyph = if (it.on) "★" else "☆",
+                        iconOnly = true,
+                        onClick = it.toggle,
+                    )
+                }
+            }
     }
 }
 
-/** The chance chart: lines in the outcomes' colours, the % axis at the right, a finger shows the moment and values. */
+/**
+ * The chance chart: lines in the outcomes' colours, the % axis at the right, a finger shows the
+ * moment and values.
+ */
 @Composable
-internal fun Chart(lines: List<Line>) {
+internal fun Chart(lines: List<Line>, event: Boolean = false) {
+    val height = if (event) 320.dp else 200.dp
     val shown = lines.filter { it.points.size >= 2 }
     if (shown.isEmpty()) {
-        Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp)).background(Nb.bg2), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth()
+                .height(height)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Nb.bg2),
+            contentAlignment = Alignment.Center,
+        ) {
             Text("Истории цены за этот период нет", color = Nb.muted, fontSize = 13.sp)
         }
         return
@@ -233,49 +777,140 @@ internal fun Chart(lines: List<Line>) {
     var touch by remember(lines) { mutableStateOf<Float?>(null) }
     Column {
         // the legend: the value at the finger, or the latest one
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            shown.take(4).forEach { l ->
-                val v = touch?.let { f -> l.points.minByOrNull { Math.abs(it.first - (t0 + (t1 - t0) * f)) }?.second } ?: l.points.last().second
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(l.color))
-                    Spacer(Modifier.width(5.dp))
-                    Text("${l.name.take(14)} ${Fmt.chance(v)}", color = Nb.text2, fontSize = 12.sp, maxLines = 1)
+        if (!event || touch != null)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                shown.take(4).forEach { l ->
+                    val v =
+                        touch?.let { f ->
+                            l.points
+                                .minByOrNull { Math.abs(it.first - (t0 + (t1 - t0) * f)) }
+                                ?.second
+                        } ?: l.points.last().second
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(l.color))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "${l.name.take(14)} ${Fmt.chance(v)}",
+                            color = Nb.text2,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
-        }
         touch?.let { f ->
             val at = (t0 + (t1 - t0) * f) * 1000
-            Text(SimpleDateFormat("d MMM, HH:mm", Locale("ru")).format(Date(at.toLong())), color = Nb.muted, fontSize = 11.5.sp)
+            Text(
+                SimpleDateFormat("d MMM, HH:mm", Locale("ru")).format(Date(at.toLong())),
+                color = Nb.muted,
+                fontSize = 11.5.sp,
+            )
         }
         Gap(6)
         Canvas(
-            Modifier.fillMaxWidth().height(200.dp)
+            Modifier.fillMaxWidth()
+                .height(height)
                 .pointerInput(lines) {
-                    detectDragGestures(onDragEnd = { touch = null }, onDragCancel = { touch = null }) { ch, _ -> touch = (ch.position.x / size.width).coerceIn(0f, 1f) }
+                    detectDragGestures(
+                        onDragEnd = { touch = null },
+                        onDragCancel = { touch = null },
+                    ) { ch, _ ->
+                        touch = (ch.position.x / size.width).coerceIn(0f, 1f)
+                    }
                 }
-                .pointerInput(lines) { detectTapGestures(onPress = { touch = (it.x / size.width).coerceIn(0f, 1f); tryAwaitRelease(); touch = null }) },
+                .pointerInput(lines) {
+                    detectTapGestures(
+                        onPress = {
+                            touch = (it.x / size.width).coerceIn(0f, 1f)
+                            tryAwaitRelease()
+                            touch = null
+                        }
+                    )
+                }
         ) {
-            val w = size.width - 34.dp.toPx()
-            val h = size.height
+            val w = size.width - (if (event) 105.dp else 34.dp).toPx()
+            val h = size.height - if (event) 18.dp.toPx() else 0f
             val x = { t: Long -> ((t - t0).toFloat() / (t1 - t0)) * w }
             val y = { v: Double -> (h - 4f - ((v - lo) / (hi - lo)).toFloat() * (h - 8f)) }
             val dash = PathEffect.dashPathEffect(floatArrayOf(4f, 8f))
             var g = lo
             while (g <= hi + 1e-9) {
-                drawLine(Nb.line, Offset(0f, y(g)), Offset(w, y(g)), 1f, pathEffect = dash)
-                drawContext.canvas.nativeCanvas.drawText("${Math.round(g * 100)}%", w + 6.dp.toPx(), y(g) + 4.dp.toPx(),
-                    android.graphics.Paint().apply { color = android.graphics.Color.argb(255, 155, 145, 170); textSize = 10.sp.toPx(); isAntiAlias = true })
+                drawLine(
+                    Nb.line,
+                    Offset(0f, y(g)),
+                    Offset(if (event) size.width - 30.dp.toPx() else w, y(g)),
+                    1f,
+                    pathEffect = dash,
+                )
+                drawContext.canvas.nativeCanvas.drawText(
+                    "${Math.round(g * 100)}%",
+                    size.width - 28.dp.toPx(),
+                    y(g) + 4.dp.toPx(),
+                    android.graphics.Paint().apply {
+                        color = android.graphics.Color.argb(255, 155, 145, 170)
+                        textSize = 10.sp.toPx()
+                        isAntiAlias = true
+                    },
+                )
                 g += if (hi - lo > 0.5) 0.2 else 0.1
+            }
+            val labelY = mutableListOf<Float>()
+            if (event) {
+                val paint =
+                    android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Nb.muted.toArgb()
+                        textSize = 10.sp.toPx()
+                    }
+                drawContext.canvas.nativeCanvas.drawText(
+                    SimpleDateFormat("d MMM", Locale("ru")).format(Date(t0 * 1000)),
+                    0f,
+                    size.height - 2.dp.toPx(),
+                    paint,
+                )
             }
             shown.forEach { l ->
                 val p = Path()
-                l.points.forEachIndexed { i, (t, v) -> if (i == 0) p.moveTo(x(t), y(v)) else p.lineTo(x(t), y(v)) }
-                drawPath(p, l.color, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                l.points.forEachIndexed { i, (t, v) ->
+                    if (i == 0) p.moveTo(x(t), y(v)) else p.lineTo(x(t), y(v))
+                }
+                drawPath(
+                    p,
+                    l.color,
+                    style =
+                        Stroke(
+                            2.2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                            pathEffect = if (l.previous) dash else null,
+                        ),
+                )
                 val last = l.points.last()
                 drawCircle(l.color, 3.5.dp.toPx(), Offset(x(last.first), y(last.second)))
+                if (event && !l.previous) {
+                    var baseline = y(last.second).coerceIn(15.dp.toPx(), h - 30.dp.toPx())
+                    while (labelY.any { kotlin.math.abs(it - baseline) < 29.dp.toPx() }) baseline +=
+                        29.dp.toPx()
+                    baseline = baseline.coerceAtMost(h - 16.dp.toPx())
+                    labelY.add(baseline)
+                    val paint =
+                        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = l.color.toArgb()
+                            textSize = 10.sp.toPx()
+                        }
+                    val left = w + 5.dp.toPx()
+                    val label = l.name.take(14) + if (l.name.length > 14) "…" else ""
+                    drawContext.canvas.nativeCanvas.drawText(label, left, baseline, paint)
+                    paint.textSize = 15.sp.toPx()
+                    paint.isFakeBoldText = true
+                    drawContext.canvas.nativeCanvas.drawText(
+                        eventPercent(last.second),
+                        left,
+                        baseline + 15.dp.toPx(),
+                        paint,
+                    )
+                }
             }
             touch?.let { f -> drawLine(Nb.text2, Offset(f * w, 0f), Offset(f * w, h), 1f) }
         }
     }
 }
-

@@ -128,7 +128,7 @@ class ScreensTest {
         val c = e.getJSONArray("contracts").getJSONObject(0)
         Frame {
             TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "100", {}, JSONObject(text("quote_limit.json")), null, false, {},
-                type = "limit", priceText = "16,5", book = JSONObject(text("book.json")))
+                type = "limit", priceText = "0,165", book = JSONObject(text("book.json")))
         }
     }
 

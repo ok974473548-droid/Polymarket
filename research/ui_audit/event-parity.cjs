@@ -1,0 +1,146 @@
+// Pixel 7 reference frames of the real event page, served from the checkout with local fixture API responses.
+const { createServer } = require("node:http");
+const { readFile, mkdir } = require("node:fs/promises");
+const { join, resolve, extname, sep } = require("node:path");
+const assert = require("node:assert/strict");
+const { chromium, devices } = require("playwright");
+const root = resolve(__dirname, "../..");
+const out = join(root, "android/docs/parity/event");
+const fixture = async name => JSON.parse(await readFile(join(root, "android/app/src/test/resources/fixtures", name + ".json"), "utf8"));
+async function run() {
+  const [event, data, lines, accounts, quote, limit, book, roundEvent, roundData] = await Promise.all(
+    ["event", "event_parity", "lines", "accounts", "quote", "quote_limit", "book","round_event","round"].map(fixture));
+  const version = (await readFile(join(root, "kontur/__init__.py"), "utf8")).match(/^VERSION\s*=\s*"([^"]+)"/m)[1];
+  const types = { ".js":"text/javascript", ".css":"text/css", ".svg":"image/svg+xml", ".woff2":"font/woff2", ".html":"text/html" };
+  const server = createServer(async (req, res) => {
+    const path = new URL(req.url, "http://localhost").pathname;
+    const file = resolve(root, path.startsWith("/static/") ? path.slice(1) : "static/index.html");
+    if (!file.startsWith(root + sep)) return res.writeHead(403).end();
+    try {
+      const raw = await readFile(file);
+      res.writeHead(200, {"Content-Type": types[extname(file)] || "application/octet-stream"});
+      res.end(file.endsWith(".html") ? raw.toString().replaceAll("{{VERSION}}", version) : raw);
+    } catch { res.writeHead(404).end(); }
+  });
+  await mkdir(out, { recursive:true });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const base = "http://127.0.0.1:" + server.address().port;
+  const browser = await chromium.launch({ ...(process.env.EVENT_CHROMIUM ? {executablePath: process.env.EVENT_CHROMIUM} : {}) });
+  try {
+    const ctx = await browser.newContext({...devices["Pixel 7"], timezoneId:"UTC", serviceWorkers:"block"});
+    await ctx.addInitScript(() => { window.EventSource = class extends EventTarget { close() {} }; });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(7000);
+    await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+    let mode = "", lastQuote, comparisons = 0;
+    function currentEvent() {
+      if (mode === "round") return roundEvent;
+      if (!["single","match","asset","closed"].includes(mode)) return event;
+      const e = structuredClone(event);
+      if (mode === "closed") {
+        e.closed = true;
+        e.contracts.forEach(c => {c.closed = true; c.accepting = false;});
+      } else {
+        e.view.kind = mode;
+        if (mode === "single") { e.contracts = e.contracts.slice(0,1); e.view.lines = e.view.lines.slice(0,1); }
+      }
+      return e;
+    }
+    await ctx.route("**/*", async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base || url.pathname === "/img") return route.abort();
+      if (!url.pathname.startsWith("/api/")) return route.continue();
+      const reply = (json, status=200) => route.fulfill({json,status}).catch(()=>{});
+      switch(url.pathname) {
+        case "/api/session": if(mode==="guest") return reply({user:null,account:null}); return reply({user:{id:1,username:"Orion"},account:accounts.accounts[0],unread:0});
+        case "/api/event":
+          if (mode === "loading") await new Promise(resolve=>setTimeout(resolve,1700));
+          return mode==="error" ? reply({error:"Сервис временно недоступен"},503) : reply({fetched:1796200800,data:currentEvent()});
+        case "/api/crypto-round": return reply(roundData);
+        case "/api/prices": {
+          if (url.searchParams.has("start") && !url.searchParams.has("window")) comparisons++;
+          const line = event.view.lines.find(l=>l.token===url.searchParams.get("token"));
+          return reply({fetched:1796200800,data:lines.find(l=>l.name===line?.name)?.points || []});
+        }
+        case "/api/holders": return reply({fetched:1796200800,data:mode==="empty" ? [] : data.holders});
+        case "/api/news": return reply({fetched:1796200800,data:{items:data.news}});
+        case "/api/event-trades": {
+          let rows = url.searchParams.get("cursor") ? data.more : data.trades;
+          if (url.searchParams.get("side")) rows = rows.filter(r=>r.side===url.searchParams.get("side"));
+          return reply({fetched:1796200800,data:{rows:mode==="empty"?[]:rows,next:mode==="empty"||url.searchParams.get("cursor") ? null : "page2"}});
+        }
+        case "/api/quote":
+          lastQuote=route.request().postDataJSON();
+          return reply(lastQuote.type==="limit"?limit:quote);
+        case "/api/book": return reply(book);
+        case "/api/notifications": return reply({rows:[],unread:0});
+        default: if(route.request().method()!=="GET") throw Error(url.pathname); return reply([]);
+      }
+    });
+    const fresh=async (query="",state="")=>{
+      mode=state;
+      await page.goto(base+"/event/"+currentEvent().slug+query,{waitUntil:"domcontentloaded"});
+      await page.locator(state==="loading"?"#ev-main .sk-block":state==="error"?"#ev-main .error-box":".ev-head").waitFor();
+    };
+    const shot=async(name,sel,wait=280)=>{
+      if (sel) await page.locator(sel).first().evaluate(el => {
+        const sheet = el.closest(".sheet-open");
+        if (sheet && el !== sheet) sheet.scrollTop += el.getBoundingClientRect().top - sheet.getBoundingClientRect().top - 30;
+        else scrollTo({top: Math.max(0, el.getBoundingClientRect().top + scrollY - 75), behavior:"instant"});
+      });
+      await page.waitForTimeout(wait);
+      await page.evaluate(()=>document.fonts.ready);
+      await page.screenshot({path:join(out,"web-"+name+".png"),scale:"css"});
+    };
+    await fresh("","loading"); await shot("loading",null,20);
+    await fresh("","error"); await shot("error");
+    await fresh(); await shot("main"); await shot("chart",".chart-card"); await shot("outcomes","#outcomes"); await shot("rules",".rules-card");
+    await page.locator(".rules-card .more-btn").click(); await shot("rules-expanded",".rules-card");
+    await fresh(); await page.locator(".chart-card details summary").first().click(); await shot("range",".chart-card");
+    await shot("news","#news");
+    for (const variant of ["single", "match", "asset", "closed", "round"]) {
+      await fresh("", variant);
+      await shot(variant, variant === "round" ? "#lv-host" : variant === "asset" ? "#outcomes" : variant === "closed" ? ".ev-head" : ".chart-card");
+    }
+    await fresh("?w=1w");
+    const week = page.locator('.chart-card [data-scrub] a').nth(3);
+    await week.scrollIntoViewIfNeeded();
+    await week.dispatchEvent("pointerdown", { pointerType:"touch", button:0, bubbles:true });
+    await page.waitForFunction(() => !!document.querySelector(".chart-card .comparing"));
+    await shot("compare",".chart-card");
+    assert.ok(comparisons > 0);
+    await week.dispatchEvent("pointerup", {pointerType:"touch", bubbles:true});
+    await fresh("?alltags=1"); await shot("tags");
+    await fresh("?tab=holders&contract="+data.condition+"&side=1"); await shot("holders","#ev-tab");
+    assert.equal(await page.locator("#h-contract").inputValue(),data.condition);
+    await fresh("?tab=holders","empty"); await shot("holders-empty","#ev-tab");
+    await fresh("?tab=trades"); await shot("trades","#ev-tab");
+    await page.locator("#t-more").click(); await shot("trades-more","#ev-tab");
+    await fresh("?tab=trades&big=1"); await shot("trades-large","#ev-tab");
+    await fresh("?tab=trades","empty"); await shot("trades-empty","#ev-tab");
+    await fresh();
+    await page.locator('[data-pick="'+event.contracts[0].condition+'"][data-o="0"]').first().click();
+    await page.locator(".sheet-open #tk-amount").fill("25"); await page.waitForTimeout(500);
+    assert.equal(lastQuote.amount,25); assert.equal(lastQuote.token,event.contracts[0].outcomes[0].token);
+    const payout = await page.locator("#tk-sum .tk-pay3").innerText();
+    for (const expected of ["140", "$0,99", "$139,57", "×5,58"]) assert.ok(payout.includes(expected), payout);
+    await shot("ticket-buy"); await shot("ticket-preview","#tk-sum");
+    await page.locator("#tk-alert").click(); await shot("alert");
+    await page.locator("#al-form [data-close]").click();
+    await page.locator('#ticket [data-type="limit"]').click(); await shot("ticket-limit");
+    await page.locator('#ticket [data-side="sell"]').click();
+    await page.locator('#ticket [data-type="market"]').click(); await shot("ticket-sell");
+    await page.locator(".tk-book summary").click(); await shot("book",".tk-book");
+    await fresh("?contract="+data.condition+"&outcome=1");
+    assert.equal(await page.locator('#ticket [data-o].cur').getAttribute("data-o"),"1");
+    await page.waitForTimeout(450);
+    assert.equal(lastQuote.token,event.contracts[2].outcomes[1].token);
+    await shot("linked-ticket","#ticket");
+    await fresh("","guest");
+    await page.locator('[data-pick="'+event.contracts[0].condition+'"][data-o="0"]').first().click();
+    await page.locator(".sheet-open [data-login]").waitFor();
+    await shot("guest-ticket");
+    console.log("Event references verified");
+  } finally { await browser.close(); server.close(); }
+}
+run().catch(e=>{console.error(e);process.exitCode=1});

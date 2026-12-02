@@ -1215,7 +1215,7 @@ private fun backtestTone(value: Double?, good: Double = .0001, bad: Double = 0.0
     value < bad -> Nb.red
     else -> Nb.text2
 }
-private fun historyAgo(timestamp: Double, now: Double): String {
+internal fun historyAgo(timestamp: Double, now: Double): String {
     val seconds = (now - timestamp).coerceAtLeast(0.0)
     return when {
         seconds < 60 -> "меньше минуты назад"

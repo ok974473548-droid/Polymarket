@@ -1,0 +1,57 @@
+{
+  "android_api": "28",
+  "viewport": "Physical size: 824x1678",
+  "density": "Physical density: 320",
+  "fixture_origin": "http://127.0.0.1:18802",
+  "tested_apk_sha256": "e3a378bb9700e8323a2103c8280f8b730fa0eca827b96c56224a8e8106baa1f3",
+  "linked_quote": {
+    "condition": "0x7ad403c3508f8e3912940fd1a913f227591145ca0614074208e0b962d5fcc422",
+    "token": "94476829201604408463453426454480212459887267917122244941405244686637914508323",
+    "side": "buy",
+    "type": "market",
+    "amount": 1
+  },
+  "pane_swipe_request": {
+    "route": "/api/holders",
+    "query": {
+      "condition": "0x7ad403c3508f8e3912940fd1a913f227591145ca0614074208e0b962d5fcc422"
+    }
+  },
+  "preview_25": {
+    "condition": "0x61600d487069f99e775307a0655c1a79f26e4fc6d8d1ba66790c64d78d0beba2",
+    "token": "110102705199530588976777616718115948005824665233400132417374621750887344831757",
+    "side": "buy",
+    "type": "market",
+    "amount": 25
+  },
+  "response_25": {
+    "best": 0.172,
+    "fee_rate": 0.05,
+    "min_size": 5.0,
+    "tick": 0.001,
+    "shares": 139.570616,
+    "gross": 24.006146,
+    "fees": 0.993854,
+    "avg": 0.17200000002149451,
+    "to_win": 139.570616,
+    "cost": 25.0,
+    "balance": 104.52,
+    "available_shares": 2607.019044
+  },
+  "submit_taps": 2,
+  "orders": [
+    {
+      "condition": "0x61600d487069f99e775307a0655c1a79f26e4fc6d8d1ba66790c64d78d0beba2",
+      "token": "110102705199530588976777616718115948005824665233400132417374621750887344831757",
+      "side": "buy",
+      "type": "market",
+      "amount": 25
+    }
+  ],
+  "saved_search": {
+    "name": "Дороже 27¢ · Presidential Election Winner 2028",
+    "query": "Presidential Election Winner 2028 цена от 27¢",
+    "kind": "events",
+    "notify": true
+  }
+}
