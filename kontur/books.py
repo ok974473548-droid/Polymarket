@@ -5,10 +5,12 @@ served from memory only while the stream is connected and the book's snapshot ca
 connection; otherwise callers fetch it over REST as before (`get`).
 """
 
+import collections
 import json
 import logging
 import threading
 import time
+import zlib
 
 from . import polymarket as pm
 from .ws import WebSocket, WsError
@@ -17,6 +19,8 @@ URL = "wss://ws-subscriptions-clob.polymarket.com/ws/market"
 PING_EVERY = 10
 STALE_AFTER = 30          # seconds without any message from the stream -> books are not trusted
 MAX_TOKENS = 800
+TRADES_KEPT = 500         # last trades per token in memory (1.38: the queue model of resting orders)
+TAPE_EVERY = 10.0         # seconds between two books of one token on the tape
 LOG = logging.getLogger("kontur.books")
 
 
@@ -34,6 +38,10 @@ class BookStream(threading.Thread):
         self.stats = {"connects": 0, "messages": 0, "updates": 0, "errors": 0, "error": "", "since": None,
                       "wire": 0, "plain": 0}
         self.listeners = []
+        self.trades = {}          # 1.38: token -> deque of (ts, price, size, taker side) — the queue model reads them
+        self.recording = {}       # 1.38: token -> until (monotonic): tokens whose books go to the tape
+        self.tape = []            # (token, at, kind, data) waiting to be written by the «tape» job
+        self.taped = {}           # token -> time of the last book written to the tape
 
     # ---------------------------------------------------------------- public
     def watch(self, tokens, ttl=120):
@@ -106,6 +114,12 @@ class BookStream(threading.Thread):
             p = pm.num(ev.get("price"))
             if b and b["gen"] == self.gen and p is not None and 0 < p < 1:
                 b["last"] = p
+                size = pm.num(ev.get("size")) or 0.0
+                ts = (pm.num(ev.get("timestamp")) or time.time() * 1000) / 1000
+                trade = (ts, p, size, str(ev.get("side") or "").upper())
+                self.trades.setdefault(tok, collections.deque(maxlen=TRADES_KEPT)).append(trade)
+                if tok in self.recording:
+                    self.tape.append((tok, ts, "trade", trade[1:]))
                 return tok
             return None
         if kind == "price_change":
@@ -128,6 +142,16 @@ class BookStream(threading.Thread):
                 changed = tok
             return changed
         return None
+
+    def _tape_books(self):
+        """A book of each recorded token at most every TAPE_EVERY seconds (called under the lock after a message)."""
+        now = time.time()
+        for tok in self.recording:
+            b = self.books.get(tok)
+            if b and b["gen"] == self.gen and now - self.taped.get(tok, 0) >= TAPE_EVERY:
+                self.taped[tok] = now
+                self.tape.append((tok, b["at"], "book", {"a": sorted(b["asks"].items())[:30],
+                                                         "b": sorted(b["bids"].items(), reverse=True)[:30]}))
 
     def _subscribe_new(self, ws):
         now = time.monotonic()
@@ -188,6 +212,8 @@ class BookStream(threading.Thread):
                             tok = self._apply(ev)
                             if tok:
                                 changed.append(tok)
+                    if self.recording and changed:
+                        self._tape_books()
                 if changed:
                     self.stats["updates"] += len(changed)
                     for fn in self.listeners:
@@ -281,6 +307,52 @@ def get(tok, watch_ttl=None):
     if watch_ttl:
         watch([tok], ttl=watch_ttl)
     return bk
+
+
+def trades_since(tok, ts):
+    """Trades of a token after time ts from the live stream: [(ts, price, size, taker side)]; None without a live
+    stream (then nothing is known about trades and the queue model waits)."""
+    st = STREAM
+    if st is None or not st.connected:
+        return None
+    with st.lock:
+        return [t for t in st.trades.get(str(tok), ()) if t[0] > ts]
+
+
+def record(tokens, ttl=120):
+    """Write the books and trades of these tokens to the tape (book_tape) for the next ttl seconds."""
+    if STREAM is not None:
+        until = time.monotonic() + ttl
+        with STREAM.lock:
+            for tok in map(str, tokens):
+                STREAM.recording[tok] = until
+            for tok in [t for t, u in STREAM.recording.items() if u < time.monotonic()]:
+                del STREAM.recording[tok]
+
+
+def flush_tape(db, keep_days=14):
+    """Write what the stream collected to book_tape (zlib JSON, one row per book or trade); old rows go."""
+    if STREAM is None:
+        return 0
+    with STREAM.lock:
+        rows, STREAM.tape = STREAM.tape, []
+    if rows:
+        db.executemany("INSERT INTO book_tape(token, at, kind, data) VALUES(?,?,?,?)",
+                       [(tok, at, kind, zlib.compress(json.dumps(data, separators=(",", ":")).encode(), 6)) for tok, at, kind, data in rows])
+    db.execute("DELETE FROM book_tape WHERE at < ?", (time.time() - keep_days * 86400,))
+    return len(rows)
+
+
+def replay(db, tok, start=0, end=None):
+    """The tape of one token in time order: ("book", at, {"asks": [[p, s]], "bids": [[p, s]]}) or
+    ("trade", at, (price, size, side))."""
+    for at, kind, blob in db.execute("SELECT at, kind, data FROM book_tape WHERE token=? AND at>=? AND at<=? ORDER BY at, rowid",
+                                     (str(tok), start, end if end is not None else 1e18)):
+        data = json.loads(zlib.decompress(blob))
+        if kind == "book":
+            yield kind, at, {"asks": [list(x) for x in data["a"]], "bids": [list(x) for x in data["b"]]}
+        else:
+            yield kind, at, tuple(data)
 
 
 def status():

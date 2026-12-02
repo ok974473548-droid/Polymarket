@@ -334,18 +334,96 @@ class LightMarks(Base):
         self.assertEqual(rest.call_count, 2)
 
 
-# ---------------------------------------------------------------- resting orders checked often, liquidity counted once per 20 s
-class RestingRefill(Base):
-    def test_partial_fill_waits_before_counting_same_liquidity_again(self):
-        trading.place(self.db, self.uid, {"side": "buy", "type": "limit", "condition": COND, "token": YES, "shares": 50, "price": 0.30})
+# ---------------------------------------------------------------- resting orders: the queue model (1.38)
+class RestingQueue(Base):
+    """1.38 «было → стало»: before, a partly filled order counted the same displayed 20 shares again every 20 seconds
+    (50 shares wanted → 20, then 40 after 21 s with nothing new in the book). Now displayed shares are used once;
+    new liquidity and trades through the price fill the rest."""
+
+    def place(self, shares=50, price=0.30, bids=((0.30, 30), (0.29, 100))):
+        self.book = book(asks=((0.40, 100),), bids=bids)
+        return trading.place(self.db, self.uid, {"side": "buy", "type": "limit", "condition": COND, "token": YES,
+                                                 "shares": shares, "price": price})
+
+    def filled(self):
+        return self.db.execute("SELECT filled_shares FROM orders").fetchone()[0]
+
+    def test_the_same_displayed_shares_are_not_counted_twice(self):
+        self.place()
         thin = book(asks=((0.29, 20),))
         now = time.time()
-        trading.match_resting(self.db, {YES: thin}, now=now + 1)
-        trading.match_resting(self.db, {YES: thin}, now=now + 3)   # 2 s later: same displayed 20 shares
-        filled = self.db.execute("SELECT filled_shares FROM orders").fetchone()[0]
-        self.assertAlmostEqual(filled, 20)
-        trading.match_resting(self.db, {YES: thin}, now=now + 1 + trading.REFILL_AFTER + 1)
-        self.assertAlmostEqual(self.db.execute("SELECT filled_shares FROM orders").fetchone()[0], 40)
+        for dt in (1, 3, 25, 120):          # was: 20, 20, 40, 50
+            trading.match_resting(self.db, {YES: thin}, now=now + dt, trades={YES: []})
+        self.assertAlmostEqual(self.filled(), 20)
+        trading.match_resting(self.db, {YES: book(asks=((0.29, 35),))}, trades={YES: []})   # 15 new shares offered
+        self.assertAlmostEqual(self.filled(), 35)
+
+    def test_queue_ahead_is_eaten_first_by_trades_at_our_price(self):
+        order = self.place()                 # 30 shares already wait at 0.30
+        self.assertEqual(self.db.execute("SELECT queue_ahead FROM orders").fetchone()[0], 30)
+        quiet = book(asks=((0.31, 100),), bids=((0.30, 30),))
+        t0 = time.time()
+        trading.match_resting(self.db, {YES: quiet}, trades={YES: [(t0 + 1, 0.30, 25, "SELL")]})
+        self.assertEqual(self.filled(), 0)  # 25 of the 30 ahead were sold to
+        trading.match_resting(self.db, {YES: quiet}, trades={YES: [(t0 + 1, 0.30, 25, "SELL"), (t0 + 2, 0.30, 12, "SELL"),
+                                                                  (t0 + 3, 0.30, 40, "BUY")]})
+        self.assertAlmostEqual(self.filled(), 7)   # 5 more ahead, then 7 to us; a taker buy does not reach bids
+        self.assertEqual(order["status"], "open")
+
+    def test_cancellations_ahead_move_us_up(self):
+        self.place()
+        t0 = time.time()
+        thinner = book(asks=((0.31, 100),), bids=((0.30, 4),))   # 26 of the 30 ahead cancelled
+        trading.match_resting(self.db, {YES: thinner}, trades={YES: []})
+        self.assertEqual(self.db.execute("SELECT queue_ahead FROM orders").fetchone()[0], 4)
+        trading.match_resting(self.db, {YES: thinner}, trades={YES: [(t0 + 1, 0.30, 10, "SELL")]})
+        self.assertAlmostEqual(self.filled(), 6)
+        # in one look, trades are counted before cancellations (the cautious order: we cannot see which came first)
+
+    def test_a_trade_beyond_our_price_means_nobody_is_ahead(self):
+        self.place()
+        t0 = time.time()
+        trading.match_resting(self.db, {YES: book(asks=((0.31, 100),), bids=((0.28, 50),))},
+                              trades={YES: [(t0 + 1, 0.29, 18, "SELL")]})
+        self.assertAlmostEqual(self.filled(), 18)
+
+    def test_without_trades_only_displayed_liquidity_counts(self):
+        self.place()
+        trading.match_resting(self.db, {YES: book(asks=((0.31, 100),), bids=((0.30, 30),))}, trades={YES: None})
+        self.assertEqual(self.filled(), 0)
+
+
+class TapeTest(unittest.TestCase):
+    """1.38 (П12): the books and trades of recorded outcomes are written and read back as they were."""
+
+    def test_replay_gives_the_same_books_and_trades(self):
+        import tempfile
+        from pathlib import Path
+        d = tempfile.TemporaryDirectory()
+        path = str(Path(d.name) / "t.sqlite3")
+        store.init(path)
+        db = store.connect(path)
+        st = books.BookStream()
+        st.connected, st.gen = True, 1
+        st.want[YES] = time.monotonic() + 60
+        t0 = int(time.time())
+        with patch.object(books, "STREAM", st):
+            books.record([YES])
+            st._apply({"event_type": "book", "asset_id": YES, "timestamp": str(t0 * 1000),
+                       "asks": [{"price": "0.41", "size": "120"}, {"price": "0.42", "size": "50"}],
+                       "bids": [{"price": "0.39", "size": "80"}]})
+            st._tape_books()
+            st._apply({"event_type": "last_trade_price", "asset_id": YES, "price": "0.41", "size": "30", "side": "BUY",
+                       "timestamp": str((t0 + 1) * 1000)})
+            self.assertEqual(books.trades_since(YES, 0), [(t0 + 1.0, 0.41, 30.0, "BUY")])
+            self.assertEqual(books.flush_tape(db), 2)
+            tape = list(books.replay(db, YES))
+        self.assertEqual([k for k, _, _ in tape], ["book", "trade"])
+        bk = tape[0][2]
+        self.assertEqual((bk["asks"][0], bk["bids"][0]), ([0.41, 120.0], [0.39, 80.0]))
+        self.assertEqual(tape[1][2], (0.41, 30.0, "BUY"))
+        db.close()
+        d.cleanup()
 
 
 # ---------------------------------------------------------------- local server

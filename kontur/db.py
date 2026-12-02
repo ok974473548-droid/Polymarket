@@ -482,6 +482,14 @@ CREATE TABLE IF NOT EXISTS journal(
 );
 CREATE INDEX IF NOT EXISTS journal_account ON journal(account);
 CREATE INDEX IF NOT EXISTS journal_tx_of ON journal(tx);
+-- 1.38: the tape of books and trades of outcomes with resting orders (books.flush_tape), 14 days
+CREATE TABLE IF NOT EXISTS book_tape(
+  token TEXT NOT NULL,
+  at REAL NOT NULL,
+  kind TEXT NOT NULL,
+  data BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS book_tape_token ON book_tape(token, at);
 -- 1.38: background jobs (kontur/jobs.py): the state of each job and its last failures
 CREATE TABLE IF NOT EXISTS job_state(
   job TEXT PRIMARY KEY,
@@ -532,6 +540,11 @@ MIGRATIONS = [
     ("users", "pw_iter", "INTEGER NOT NULL DEFAULT 240000"),
     # 1.38: an autopilot copy episode counted against the shared trial budget (was the kv key ap:<uid>:trial:<id>)
     ("copy_trades", "ap_trial", "INTEGER"),
+    # 1.38: the queue model of resting orders — shares ahead in the queue at our price, displayed liquidity already
+    # used by this order, and the time up to which trades were counted
+    ("orders", "queue_ahead", "REAL"),
+    ("orders", "used", "REAL NOT NULL DEFAULT 0"),
+    ("orders", "seen_at", "REAL"),
 ]
 
 # Indexes for the hot queries (created after the column migrations above).

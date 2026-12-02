@@ -98,7 +98,13 @@ def job_orders(db):
         return
     tokens = [r[0] for r in db.execute("SELECT DISTINCT token_id FROM orders WHERE status='open' LIMIT 200")]
     if tokens:
+        books.record(tokens)            # 1.38: their books and trades go to the tape (book_tape)
         trading.match_resting(db, _books(tokens))
+
+
+def job_tape(db):
+    """1.38: write the collected books and trades of outcomes with resting orders; keep 14 days."""
+    books.flush_tape(db)
 
 
 def _mid(bk):
@@ -477,6 +483,7 @@ FAST = [
     jobs.declare("equity", job_equity, 300, doc="Снимок капитала счетов"),
     jobs.declare("autopilot", job_autopilot, 30, budget=60, doc="Пересмотр состава и риска автопилота"),
     jobs.declare("health", job_health, 30, doc="Тревоги: молчащий поток, отстающие задачи"),
+    jobs.declare("tape", job_tape, 30, doc="Лента стаканов и сделок для проверки исполнения"),
 ]
 SLOW = [
     jobs.declare("boards", job_boards, 900, budget=300, group="slow", doc="Рейтинги трейдеров"),

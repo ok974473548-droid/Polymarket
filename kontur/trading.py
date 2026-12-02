@@ -352,7 +352,7 @@ def _apply_fills(db, order, legs, liquidity):
         if order["type"] == "limit" and liquidity == "maker":
             # A resting buy already reserved shares x limit price; release the reserve into the fill.
             res0 = db.execute("SELECT reserved FROM orders WHERE id=?", (order["id"],)).fetchone()[0]
-            res1 = max(0.0, res0 - r6(total_q * order["limit_price"]))
+            res1 = max(0.0, r6(res0 - r6(total_q * order["limit_price"])))
             db.execute("UPDATE orders SET reserved=? WHERE id=?", (res1, order["id"]))
             res_legs = [(journal.reserve(aid), m(res1) - m(res0))]
             _move(db, aid, r6(total_q * order["limit_price"] + cash), "trade", order["title"], order["id"])
@@ -452,12 +452,16 @@ def place(db, uid, body, *, account_id=None, source="manual", copy_trade_id=None
             if rest <= 1e-6:
                 db.execute("UPDATE orders SET status='filled', updated=? WHERE id=?", (now, order["id"]))
             else:
+                # 1.38: the queue model — the order stands behind everything already waiting at its price
+                ahead = queue_at_price(bk, side, spec["price"])
                 if side == "buy":
                     reserve = r6(rest * spec["price"])
                     _move(db, acc["id"], -reserve, "reserve", "Резерв лимитной заявки", order["id"])
-                    db.execute("UPDATE orders SET reserved=?, status='open', updated=? WHERE id=?", (reserve, now, order["id"]))
+                    db.execute("UPDATE orders SET reserved=?, status='open', queue_ahead=?, seen_at=?, updated=? WHERE id=?",
+                               (reserve, ahead, now, now, order["id"]))
                 else:
-                    db.execute("UPDATE orders SET status='open', updated=? WHERE id=?", (now, order["id"]))
+                    db.execute("UPDATE orders SET status='open', queue_ahead=?, seen_at=?, updated=? WHERE id=?",
+                               (ahead, now, now, order["id"]))
         db.execute("UPDATE positions SET outcome_index=COALESCE(outcome_index, ?) WHERE account_id=? AND token_id=?",
                    (info["index"], acc["id"], spec["token"]))
         if source == "manual" and side == "sell" and filled > EPS:
@@ -497,15 +501,25 @@ def cancel_copy_orders(db, account_id, token, copy_trade_id, reason):
     return n
 
 
-REFILL_AFTER = 20.0          # seconds before a partly filled resting order may fill again
+def queue_at_price(bk, side, price):
+    """Shares already waiting on our side of the book at our price: a buy stands behind the bids at its price."""
+    levels = bk.get("bids" if side == "buy" else "asks") or []
+    return r6(sum(s for p, s in levels if abs(p - price) <= EPS))
 
 
-def match_resting(db, tokens_books, now=None):
-    """Fill resting limit orders whose price the book has reached. Called by the worker.
+def match_resting(db, tokens_books, now=None, trades=None):
+    """Fill resting limit orders by the queue model (1.38). Called by the worker.
 
-    Virtual orders do not take liquidity out of the real book, so the same displayed size could be counted
-    again on every check. The first touch fills at once; a partly filled order fills again only after
-    REFILL_AFTER seconds, the same pace as the 20-second check of 1.1.1, however often the books are read.
+    Virtual orders do not stand in the real book, so a fill must be something that would have reached us:
+      1. liquidity on the other side at our price or better (an ask at or below our buy price means everything
+         waiting at our price is gone); each displayed share is used once — the same 20 shares shown again
+         later are the same shares, not new ones (`used`; when the level shrinks below it, `used` shrinks too);
+      2. trades at our price or better since the last look: they first eat the queue that was ahead of us
+         (`queue_ahead`, the shares waiting at our price when the order was placed), then fill us;
+      3. when the shares waiting at our price fall below the queue ahead (cancellations), the queue shrinks.
+    Without the live stream there are no trades, and only (1) applies.
+    Before 1.38: a partly filled order could count the same displayed liquidity again every 20 seconds, and trades
+    through our price never filled it.
     """
     done = 0
     now = now or time.time()
@@ -513,11 +527,41 @@ def match_resting(db, tokens_books, now=None):
         orders = store.rows(db.execute("SELECT * FROM orders WHERE status='open' AND token_id=? ORDER BY created", (tok,)))
         for order in orders:
             with account_lock(order["account_id"]):
-                done += _match_resting_order(db, order["id"], bk, now)
+                done += _match_resting_order(db, order["id"], bk, now, trades)
     return done
 
 
-def _match_resting_order(db, oid, bk, now):
+def _queue_fill(order, bk, trades):
+    """(shares to fill now, new used, new queue_ahead, new seen_at) for one resting order — no database."""
+    buy = order["side"] == "buy"
+    price = order["limit_price"]
+    rest = r6(order["shares"] - order["filled_shares"])
+    used = order.get("used") or 0.0
+    ahead = order.get("queue_ahead")
+    if ahead is None:          # an order of an older version: it stands behind what waits at its price now
+        ahead = queue_at_price(bk, order["side"], price)
+    other = bk["asks"] if buy else bk["bids"]
+    opp = sum(s for p, s in other if (p <= price + EPS if buy else p >= price - EPS))
+    used = min(used, opp)                                   # liquidity that went away is not ours any more
+    q1 = min(rest, max(0.0, opp - used))
+    used += q1
+    q2, seen = 0.0, order.get("seen_at") or order["created"]
+    if trades:
+        through = [t for t in trades if t[0] > seen and (t[1] <= price + EPS if buy else t[1] >= price - EPS)
+                   and t[3] != ("BUY" if buy else "SELL")]           # takers on the other side reach our queue
+        if through:
+            seen = max(t[0] for t in through)
+            if any((t[1] < price - EPS) if buy else (t[1] > price + EPS) for t in through):
+                ahead = 0.0                                 # a trade beyond our price: nothing waits before us
+            volume = sum(t[2] for t in through)
+            q2 = min(rest - q1, max(0.0, volume - ahead))
+            ahead = max(0.0, ahead - volume)
+    waiting = queue_at_price(bk, order["side"], price)
+    ahead = min(ahead, waiting)                             # those ahead of us who cancelled
+    return r6(q1 + q2), r6(used), r6(ahead), seen
+
+
+def _match_resting_order(db, oid, bk, now, trades=None):
     order = store.one(db.execute("SELECT * FROM orders WHERE id=? AND status='open'", (oid,)))
     if not order:
         return 0
@@ -529,15 +573,13 @@ def _match_resting_order(db, oid, bk, now):
                 if fresh:
                     _release(db, fresh, reason, "cancelled")
             return 0
-    rest = r6(order["shares"] - order["filled_shares"])
-    if rest <= 1e-6 or (order["filled_shares"] > 1e-6 and now - order["updated"] < REFILL_AFTER):
+    if r6(order["shares"] - order["filled_shares"]) <= 1e-6:
         return 0
-    if order["side"] == "buy":
-        avail = sum(s for p, s in bk["asks"] if p <= order["limit_price"] + EPS)
-    else:
-        avail = sum(s for p, s in bk["bids"] if p >= order["limit_price"] - EPS)
-    q = r6(min(rest, avail))
+    tape = trades.get(order["token_id"]) if trades is not None else books.trades_since(order["token_id"], order["seen_at"] or order["created"])
+    q, used, ahead, seen = _queue_fill(order, bk, tape)
     if q <= 1e-6:
+        if (used, ahead, seen) != (order["used"], order["queue_ahead"], order["seen_at"]):
+            db.execute("UPDATE orders SET used=?, queue_ahead=?, seen_at=? WHERE id=?", (used, ahead, seen, oid))
         return 0
     fee = 0.0 if order["taker_only"] else r6(q * fee_per_share(order["limit_price"], order["fee_rate"], order["fee_exponent"]))
     with store.tx(db):
@@ -553,6 +595,7 @@ def _match_resting_order(db, oid, bk, now):
             _release(db, fresh, "Недостаточно акций", "cancelled")
             return 0
         _apply_fills(db, fresh, [(fresh["limit_price"], q, fee)], "maker")
+        db.execute("UPDATE orders SET used=?, queue_ahead=?, seen_at=? WHERE id=?", (used, ahead, seen, oid))
         left = r6(fresh["shares"] - fresh["filled_shares"] - q)
         if left <= 1e-6:
             # 1.38: a crumb of reserve left by rounding goes back to free money (before, it was set to 0 and lost)
