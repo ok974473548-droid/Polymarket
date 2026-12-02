@@ -289,20 +289,20 @@
 
 ## `static/js/pages/browse.js`
 
-Каталог, фразовый скринер, теги и избранное реализованы. Четыре нативных теста проверили маршруты, фразу, пагинацию и загрузку деталей. Состояния и ограничения описаны в [сверке Browse](parity/browse.md).
+Каталог, фразовый скринер, теги и избранное реализованы. Модель и действия на экранах проверены с локальными данными. [Сверка Browse](parity/browse.md).
 
 **Механизмы интерфейса**
 
-- [ ] пустое состояние с рисунком — `emptyBox()` — Состояния видны в Chromium. Отдельного нативного прогона нет.
-- [ ] ошибка с «Повторить» — `errorBox()` — Повтор с прежним offset проверен на сайте. Нативный обработчик кнопки отдельно не прогонялся.
-- [ ] карточка рынка — `marketCard()` — общий компонент подключён. Состояния карточки именно в каталоге и избранном не воспроизведены на Android.
+- [x] пустое состояние с рисунком — `emptyBox()` — Все три пустые вкладки избранного показали сообщение и открыли соответствующий каталог по кнопке. [Compose-проверка](../app/src/test/java/com/kontur/market/BrowseSearchContentTest.kt) · [Chromium](parity/browse-search-dom.json).
+- [x] ошибка с «Повторить» — `errorBox()` — Каталог повторил вторую страницу с прежним offset и показал старые и новые карточки. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
+- [x] карточка рынка — `marketCard()` — На широком экране две карточки каталога заняли соседние колонки. «Нет» открыло выбранный контракт с `outcome=1`. В избранном проверены карточка и ссылка при недоступных деталях. [Compose-проверка](../app/src/test/java/com/kontur/market/BrowseSearchContentTest.kt) · [Chromium](parity/browse-search-dom.json).
 - [x] звёздочка «в избранное» — `starBtn()` — Android отправил снятие и восстановление тега. [Компонент](../app/src/main/java/com/kontur/market/MarketCard.kt) · [Журнал](parity/browse-search-device.json).
-- [ ] свайп строки с действием — `swipeRows()` — удаление и переход в копирование подключены. Касания Android не воспроизведены.
+- [x] свайп строки с действием — `swipeRows()` — Свайп вправо на трейдере открыл копирование с `leader`, свайп влево снял звезду и опустошил вкладку. Жесты переданы реальными событиями Android в Compose. [Compose-проверка](../app/src/test/java/com/kontur/market/BrowseSearchContentTest.kt).
 
 **Элементы ввода**
 
 - [x] раскрывающийся блок (details) — скринер открыт касанием. [Нативный экран](../app/src/main/java/com/kontur/market/BrowseScreen.kt) · [Журнал](parity/browse-search-device.json).
-- [ ] выпадающий список — Фраза и маршрут проверены. Открытие списка на Android отдельно не воспроизведено.
+- [x] выпадающий список — Скринер открыл списки категории и цены, сохранил условия в свёрнутом виде и удалил один чип. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
 
 **Кнопки (подписи)**
 
@@ -310,8 +310,8 @@
 
 **Данные с сервера**
 
-- Дополнительно проверен `/api/markets` — параметры каталога прошли нативный запрос. Повтор второй страницы проверен в Chromium, объединение страниц — JVM. [Журнал Android](parity/browse-search-device.json) · [Chromium](parity/browse-search-dom.json).
-- [ ] `/api/event` — JVM проверяет путь. Ответ карточки на Android не проверен на устройстве.
+- Дополнительно проверен `/api/markets` — параметры каталога прошли нативный запрос. Повтор второй страницы и сохранение первого набора карточек проверены в Compose и Chromium. [Журнал Android](parity/browse-search-device.json) · [Chromium](parity/browse-search-dom.json) · [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
+- [x] `/api/event` — Избранное запрашивает сохранённый `slug`, показывает детали из обёртки ответа и сохраняет ссылку при ошибке загрузки карточки. [Compose-проверка](../app/src/test/java/com/kontur/market/BrowseSearchContentTest.kt) · [Chromium](parity/browse-search-dom.json).
 - [x] `/api/tags` — на Android ввод `pol` отправил поисковый запрос, касание открыло каталог по тегу. [Экран](../app/src/main/java/com/kontur/market/BrowseScreen.kt) · [Журнал](parity/browse-search-device.json).
 - [x] `/api/trader` — [BrowseParityTest](../app/src/test/java/com/kontur/market/BrowseParityTest.kt) проверил запросы, порядок, ограничение параллелизма и резервный кэш.
 
@@ -389,19 +389,19 @@
 - [x] удержание кнопки — `holdTo()` — [EventPeriods.kt](../app/src/main/java/com/kontur/market/EventPeriods.kt), [сайт](parity/event/web-compare.png) и [Android](parity/event/app-compare.png). Удержание выполнено в Chromium, в Paparazzi показано состояние с пунктиром.
 - [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — [EventAlert.kt](../app/src/main/java/com/kontur/market/EventAlert.kt), [сайт](parity/event/web-alert.png) и [Android](parity/event/app-alert.png).
 - [x] «назад» закрывает слой — `pushLayer()` — [NbSheet.kt](../app/src/main/java/com/kontur/market/ui/NbSheet.kt), [сайт](parity/event/web-alert.png) и [Android](parity/event/app-alert.png). [Эмулятор](parity/event/device-actions.json).
-- [ ] шторка закрывается свайпом вниз — `sheetSwipe()` — Системная кнопка «Назад» проверена. Для билета нет отдельного кадра отпускания при свайпе вниз с прокрученного содержимого.
-- [ ] звёздочка «в избранное» — `starBtn()` — Шапка и панель используют общий watchlist. Анимация звезды и возврат удалённого избранного через уведомление требуют отдельной пары.
+- [ ] шторка закрывается свайпом вниз — `sheetSwipe()` — Расчёт положения с закрытием проверен. Жест закрытия из содержимого билета после прокрутки к началу остаётся проверить. [Отчёт](parity/event.md).
+- [x] звёздочка «в избранное» — `starBtn()` — Шапка и панель обновляются вместе. Снятие и «Вернуть» проверены в Chromium и Compose, а Compose подтвердил POST `on=true/false/true`. [Отчёт](parity/event.md).
 - [x] панель действий над доком — `toolbar()` — [EventScreen.kt](../app/src/main/java/com/kontur/market/EventScreen.kt), [сайт](parity/event/web-main.png) и [Android](parity/event/app-main.png).
 
 **Живые элементы разметки**
 
 - [x] «показать ещё» — `data-clamp` — [EventPage.kt](../app/src/main/java/com/kontur/market/EventPage.kt), [сайт](parity/event/web-rules.png) и [Android](parity/event/app-rules.png).
-- [ ] сжатая шапка с суммой — `data-head-figure` — Капсула при прокрутке создана. Изменение вероятности в капсуле при наведении на одиночный график ещё расходится с сайтом.
-- [ ] удержание «+/−» с ускорением — `data-repeat` — Компонент поддерживает 380 мс до повтора и шаги ×1/×5/×25. Запись всех порогов и вибрации на устройстве пока отсутствует.
-- [ ] скраббер — `data-scrub` — Период выбирается касанием и протягиванием. Для протягивания от одной границы интервала к другой ещё нет парного кадра.
+- [x] сжатая шапка с суммой — `data-head-figure` — На странице события шапка показывает вероятность. Chromium и Compose подтвердили 17% в шапке, 16% в графике при наведении и в шапке после прокрутки, затем возврат к 17% после ухода указателя и прокрутки. [Код](../app/src/main/java/com/kontur/market/EventScreen.kt) · [Отчёт](parity/event.md).
+- [x] удержание «+/−» с ускорением — `data-repeat` — Проверены задержка, три ступени, отмена и программные тактильные события. Отклик вибромотора остаётся к проверке. [Отчёт](parity/event.md).
+- [x] скраббер — `data-scrub` — Chromium и Compose подтвердили выбор при отпускании и при отмене начатого протягивания. Отмена до движения сохраняет период. Compose проверяет `/api/prices` для каждой линии. [Код](../app/src/main/java/com/kontur/market/EventPeriods.kt) · [Отчёт](parity/event.md).
 - [x] свайп вкладок — `data-swipe-pane` — [EventScreen.kt](../app/src/main/java/com/kontur/market/EventScreen.kt), [сайт](parity/event/web-holders.png) и [Android](parity/event/app-holders.png). [Эмулятор](parity/event/device-actions.json).
-- [ ] свайп вкладок — `data-swipe-tabs` — В области страницы свайп проверен. На полосе вкладок жест может забрать горизонтальная прокрутка. Отдельный прогон на ней не выполнен.
-- [ ] подсказка при наведении — `data-tip` — Внешний вид подсказок метки «мало сделок», новостной точки и диапазона коэффициента пока не подтверждён парами.
+- [x] свайп вкладок — `data-swipe-tabs` — Сдвиг по полосе сохраняет вкладку, жест в содержимом переключает соседнюю. Воспроизведены оба жеста в Chromium и через `MotionEvent` в Compose. [Отчёт](parity/event.md).
+- [ ] подсказка при наведении — `data-tip` — Подсказки тонкого рынка и диапазона коэффициента проверены в Chromium. Касание этих подсказок и новостной точки на Android остаётся проверить. [Отчёт](parity/event.md).
 
 **Элементы ввода**
 
@@ -472,7 +472,7 @@ _Сверка мобильного «Портфеля» и причины ост
 - [x] ошибка с «Повторить» — `errorBox()` — [`PortfolioAccount.kt`](../app/src/main/java/com/kontur/market/PortfolioAccount.kt), [сайт](parity/portfolio/web-error.png) и [Android](parity/portfolio/app-error.png).
 - [x] защита от двойной отправки — `guardSubmit()` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-sale-pending.png) и [Android](parity/portfolio/app-sale-pending.png). Два нажатия на каждое подтверждение дали один запрос продажи и один запрос отмены. [Журнал эмулятора](parity/portfolio/device-actions.json).
 - [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-sale-25.png) и [Android](parity/portfolio/app-sale-25.png).
-- [ ] «назад» закрывает слой — `pushLayer()` — Детали позиции сворачиваются системной кнопкой. Срабатывание в составе нескольких слоёв пока не проверено.
+- [x] «назад» закрывает слой — `pushLayer()` — Две строки портфеля участвуют в общем порядке закрытия. Chromium проверяет возврат из продажи к обеим строкам, AndroidX — возврат через карточку между двумя позициями. [Сверка](parity/portfolio.md).
 - [x] картинка итога (поделиться) — `shareCard()` — [`PortfolioWidgets.kt`](../app/src/main/java/com/kontur/market/PortfolioWidgets.kt), [сайт](parity/portfolio/web-result-card.png) и [Android](parity/portfolio/app-result-card.png). Сохранение из системного диалога проверено на AOSP API 28. [Сохранённый PNG](parity/portfolio/device-result-card.png). Путь MediaStore на Android 10 и новее остаётся к проверке.
 - [x] мини-график (спарклайн) — `spark()` — [`PortfolioCapitalChart.kt`](../app/src/main/java/com/kontur/market/PortfolioCapitalChart.kt), [сайт](parity/portfolio/web-selected-account.png) и [Android](parity/portfolio/app-selected-account.png).
 - [x] свайп строки с действием — `swipeRows()` — [`PortfolioPositions.kt`](../app/src/main/java/com/kontur/market/PortfolioPositions.kt), [сайт](parity/portfolio/web-position-swipe-left.png) и [Android](parity/portfolio/app-position-swipe-left.png). Эмулятор подтвердил действия после обоих свайпов. [Слева](parity/portfolio/device-position-swipe-left.png) и [справа](parity/portfolio/device-position-swipe-right.png).
@@ -524,15 +524,15 @@ _Сверка мобильного «Портфеля» и причины ост
 
 **Механизмы интерфейса**
 
-- [ ] пустое состояние с рисунком — `emptyBox()` — Реализованы общая пустая выдача, пустая вкладка и отсутствие сделок. Нативные состояния не снимались.
-- [ ] ошибка с «Повторить» — `errorBox()` — Показ и повтор предусмотрены. Отказ сервера на нативном экране отдельно не воспроизведён.
+- [x] пустое состояние с рисунком — `emptyBox()` — Проверены пустая общая выдача, ссылка «Сделки по запросу», пустые сделки и вкладка рынков. [Compose-проверка](../app/src/test/java/com/kontur/market/BrowseSearchContentTest.kt) · [Chromium](parity/browse-search-dom.json).
+- [x] ошибка с «Повторить» — `errorBox()` — Сбой первого GET показывает ошибку. Повтор сохраняет фасет и offset. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
 - [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — открыта и отправлена на Android. [Экран](../app/src/main/java/com/kontur/market/SearchScreen.kt) · [Журнал](parity/browse-search-device.json).
-- [ ] звёздочка «в избранное» — `starBtn()` — Подключено общее избранное. Нажатие звезды в результатах Android не проверено.
-- [ ] чипы тегов — `tagChips()` — Метки берутся из результатов. Оформление отдельно не сверялось.
+- [x] звёздочка «в избранное» — `starBtn()` — Из полной выдачи рынка, трейдера и тега отправлены их `kind/key/on`, интерфейс обновил звёзды. [Compose-проверка](../app/src/test/java/com/kontur/market/BrowseSearchContentTest.kt) · [Chromium](parity/browse-search-dom.json).
+- [x] чипы тегов — `tagChips()` — В результате трейдера проверены три переведённые метки и исходная подпись незнакомой. Нажатие отдельного результата тега открывает его каталог и записывает посещение. [Compose-проверка](../app/src/test/java/com/kontur/market/BrowseSearchContentTest.kt) · [Chromium](parity/browse-search-dom.json).
 
 **Элементы ввода**
 
-- [ ] выпадающий список — Маршруты фасетов и сортировки покрыты. Открытие списка и выбор на Android не воспроизведены.
+- [x] выпадающий список — В фасете цены открыли список и заменили верхнюю границу нижней, сохранив фразу и вкладку. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
 - [x] переключатели — два переключателя изменяют флаги в теле нативного POST. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt).
 
 **Окна и шторки**
@@ -542,18 +542,18 @@ _Сверка мобильного «Портфеля» и причины ост
 **Кнопки (подписи)**
 
 - [x] «Найти» — настоящее действие Compose проверяет обрезание пробелов, повтор GET и защиту от дублей. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt).
-- [ ] «Отмена» — Закрывает шторку Android. Отдельного прогона действия нет.
-- [ ] «Очистить историю» — Нативный запрос подключён. Нажатие Android отдельно не воспроизведено.
+- [x] «Отмена» — Закрывает шторку сохранения и сбрасывает черновик. Тест проверил повторное открытие и отсутствие POST. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
+- [x] «Очистить историю» — После одного POST раздел недавних запросов исчезает, примеры остаются. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
 - [x] «Сбросить фильтры» — в Android снимаются фасеты, сортировка и offset, сохраняются фраза и вкладка. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt).
 - [x] «Сохранить» — касание отправило имя, запрос, тип, параметры и оба флага. [Журнал Android](parity/browse-search-device.json).
 - [x] «Сохранить поиск» — открытие шторки и отправка подтверждены. [Android](parity/browse-search-device.json).
 
 **Данные с сервера**
 
-- [ ] `/api/autopilot/action` — Локальная веб-проверка подтвердила `wallet` и `action=bench`. Нативная отправка из поиска не проверена.
+- [x] `/api/autopilot/action` — Полная выдача отправила один POST с `wallet/action=bench` при двух нажатиях до ответа. У гостя открывается вход. [Compose-проверка](../app/src/test/java/com/kontur/market/BrowseSearchContentTest.kt) · [Chromium](parity/browse-search-dom.json).
 - [x] `/api/search/full` — параметры, снятие условий, группировка, пагинация и запись фразы проверены в [SearchParityTest](../app/src/test/java/com/kontur/market/SearchParityTest.kt) и серверных тестах.
-- [ ] `/api/search/home` — Данные начального экрана получены в Chromium. Android-переход со сменой истории не проверен.
-- [ ] `/api/search/recent/clear` — Подключён POST. Действие именно со страницы Android отдельно не проверено.
+- [x] `/api/search/home` — Android загружает стартовый экран и перечитывает его после очистки истории. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
+- [x] `/api/search/recent/clear` — Кнопка страницы отправляет пустой JSON один раз даже при повторном нажатии до ответа. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
 - [x] `/api/search/saved` — Android создал поиск, прочитал сохранённый и восстановил канонический маршрут без повторной записи в историю. [Журнал Android](parity/browse-search-device.json).
 - [x] `/api/search/saved/delete` — нативный обработчик отправляет один POST с `id`, строка исчезает после успеха. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt).
 - [x] `/api/search/saved/update` — целочисленный флаг читается, нативное действие отправляет `id/notify` и блокирует одновременный второй POST для строки. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt).
@@ -564,22 +564,22 @@ _Сверка мобильного «Портфеля» и причины ост
 
 **Механизмы интерфейса**
 
-- [ ] ошибка с «Повторить» — `errorBox()` — ошибки чтения и повтор реализованы, состояние не прогонялось в Compose.
-- [ ] скрытие сумм — `privacyOn()` — подключён общий `DisplayPrefs`, переключатель на этой странице отдельно не прогонялся.
+- [x] ошибка с «Повторить» — `errorBox()` — для ключей, Health и RUM сайт использует `errorBox(e, false)`. Android повторяет чтение при возврате в настройки без кнопки внутри панели. Три ветки HTTP 503 и восстановление проверены. [Android](parity/settings-device-actions.json) · [Chromium](parity/settings-web-actions.json).
+- [x] скрытие сумм — `privacyOn()` — в нативном агрегате Портфеля сумма скрыта до касания, видна при удержании и снова скрыта после отпускания. [MotionEvent в Compose](../app/src/test/java/com/kontur/market/SettingsGestureParityTest.kt) · [Chromium](parity/settings-web-actions.json).
 
 **Живые элементы разметки**
 
-- [ ] скрытие сумм — `data-privacy-state` — индикатор зависит от сохранённого значения, на устройстве отдельно не проверялся.
-- [ ] подсказка при наведении — `data-tip` — общий `TeamTooltip` открывает документацию задачи, отдельно не прогонялся.
+- [x] скрытие сумм — `data-privacy-state` — касание в Android показало «вкл» и сохранило `hideMoney=true`. В Chromium индикатор сохранился после перезагрузки. [Android](parity/settings-device-actions.json) · [Chromium](parity/settings-web-actions.json).
+- [x] подсказка при наведении — `data-tip` — движение мыши над строкой фоновой задачи показало её описание, уход указателя скрыл подсказку. [MotionEvent в Compose](../app/src/test/java/com/kontur/market/SettingsGestureParityTest.kt) · [Chromium](parity/settings-web-actions.json).
 
 **Элементы ввода**
 
 - [x] раскрывающийся блок (details) — начальное раскрытие при ошибке или отставании в `SettingsParityTest`.
-- [ ] переключатели — системные и локальные переключатели реализованы, фактические переключения не прогонялись.
+- [x] переключатели — Android сохранил после касаний приватность и плотность включёнными, вибрацию выключенной. Системный маршрут уведомлений проверен в `SettingsParityTest`. [Android](parity/settings-device-actions.json) · [Chromium](parity/settings-web-actions.json).
 
 **Кнопки (подписи)**
 
-- [x] «Проверить деньги» — путь с `run=1` и отображение успешного и ошибочного ответа в `SettingsParityTest`.
+- [x] «Проверить деньги» — в Android и Chromium нажатие отправило один `GET ?run=1`. Индикатор показал ответ ручной проверки при прежнем Health. [Android](parity/settings-device-actions.json) · [Chromium](parity/settings-web-actions.json).
 
 **Данные с сервера**
 
@@ -597,7 +597,7 @@ _Сверка мобильного «Портфеля» и причины ост
 
 - [x] ошибка с «Повторить» — `errorBox()` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-error.png) и [Android](parity/trader/app-error.png).
 - [x] подсказка «?» — `hint()` — [TraderHeader.kt](../app/src/main/java/com/kontur/market/TraderHeader.kt), [сайт](parity/trader/web-hint.png) и [Android](parity/trader/app-hint.png). [Эмулятор](parity/trader/device-hint.png).
-- [ ] мини-полоса — `minibar()` — Вызовы `tradesTable` в профиле всегда передают `compactView: true`. Полная таблица с `minibar()` доступна в событии и поиске. [Сверка](parity/trader.md).
+- [ ] мини-полоса — `minibar()` — Оба вызова `tradesTable` в профиле передают `compactView: true`. Chromium подтвердил карточки между 412 и 1280 CSS px. Полная таблица с `minibar()` доступна в событии и поиске. [Сверка](parity/trader.md).
 - [x] окно/шторка (modal, на телефоне — шторка снизу) — `modal()` — [TraderVerdict.kt](../app/src/main/java/com/kontur/market/TraderVerdict.kt), [сайт](parity/trader/web-compare-result.png) и [Android](parity/trader/app-compare-result.png).
 - [x] звёздочка «в избранное» — `starBtn()` — [TraderHeader.kt](../app/src/main/java/com/kontur/market/TraderHeader.kt), [сайт](parity/trader/web-watched.png) и [Android](parity/trader/app-watched.png). [Эмулятор](parity/trader/device-watched.png).
 - [x] чипы тегов — `tagChips()` — [TraderHeader.kt](../app/src/main/java/com/kontur/market/TraderHeader.kt), [сайт](parity/trader/web-main.png) и [Android](parity/trader/app-main.png).
@@ -609,7 +609,7 @@ _Сверка мобильного «Портфеля» и причины ост
 - [x] цифры-барабаны — `data-roll` — [`TraderHeader.kt`](../app/src/main/java/com/kontur/market/TraderHeader.kt), общий разворот на короткий путь проверен [JUnit](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt).
 - [x] свайп вкладок — `data-swipe-pane` — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-positions.png) и [Android](parity/trader/app-positions.png). [Эмулятор](parity/trader/device-positions.png).
 - [x] свайп вкладок — `data-swipe-tabs` — [Эмулятор](parity/trader/device-actions.json) подтвердил переход из обзора в ставки. Смещение подложки во время жеста и пороги перехода проверены в [`SiteMotionParityTest`](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt).
-- [ ] подсказка при наведении — `data-tip` — Полоса выигрышей и гистограмма цены входа используют общий механизм подсказок. Точный текст интервалов использует [`TraderBets.kt`](../app/src/main/java/com/kontur/market/TraderBets.kt). Точное число ставок по ценовому интервалу проверено в `TradersParityTest`. Остаётся проверка мышью и клавиатурой.
+- [x] подсказка при наведении — `data-tip` — В Chromium и Android Compose под указателем появилась подсказка гистограммы «70–80¢: 4» и закрылась при уходе мыши. [Сверка](parity/trader.md).
 
 **Элементы ввода**
 
@@ -627,7 +627,7 @@ _Сверка мобильного «Портфеля» и причины ост
 - [x] «Вернуть в состав» — [TraderVerdict.kt](../app/src/main/java/com/kontur/market/TraderVerdict.kt), [сайт](parity/trader/web-restore.png) и [Android](parity/trader/app-restore.png).
 - [x] «На скамейку» — [TraderVerdict.kt](../app/src/main/java/com/kontur/market/TraderVerdict.kt), [сайт](parity/trader/web-bench.png) и [Android](parity/trader/app-bench.png).
 - [x] «Показать ещё» — [TraderProfile.kt](../app/src/main/java/com/kontur/market/TraderProfile.kt), [сайт](parity/trader/web-load-more.png) и [Android](parity/trader/app-load-more.png).
-- [ ] «Почему так» — Сайт показывает ошибку playerDialog is not a function. В Android открывается «Оценка игрока». См. парные снимки why.
+- [ ] «Почему так» — Веб-обработчик импортирует `playerDialog` из `autopilot.js` и завершается ошибкой. В Android тест открыл «Оценка игрока» и подтвердил GET игрока и решений. [Сверка](parity/trader.md).
 - [x] «Сравнить» — [TraderHeader.kt](../app/src/main/java/com/kontur/market/TraderHeader.kt), [сайт](parity/trader/web-compare-result.png) и [Android](parity/trader/app-compare-result.png).
 
 **Данные с сервера**
@@ -651,15 +651,15 @@ _Сверка мобильного «Портфеля» и причины ост
 - [x] ошибка с «Повторить» — `errorBox()` — [`TradersScreen.kt`](../app/src/main/java/com/kontur/market/TradersScreen.kt), локальный ответ 503 и успешный повтор в Chromium.
 - [x] подсказка «?» — `hint()` — [`ui/NbTooltip.kt`](../app/src/main/java/com/kontur/market/ui/NbTooltip.kt), общий механизм подтверждён [на эмуляторе](parity/trader/device-hint.png).
 - [x] страницы списка — `pager()` — [`TradersScreen.kt`](../app/src/main/java/com/kontur/market/TradersScreen.kt) и [`TradersParityTest.kt`](../app/src/test/java/com/kontur/market/TradersParityTest.kt).
-- [ ] точки под лентой карточек — `railDots()` — Chromium подтвердил переход. Точки [`TradersRows.kt`](../app/src/main/java/com/kontur/market/TradersRows.kt) появились в дереве доступности Android. ANR помешал подтвердить новое положение ленты.
-- [ ] шторка закрывается свайпом вниз — `sheetSwipe()` — Свайп проверен на сайте, в Android используется `NbSheet`. Нужен жест в форме рейтинга на устройстве.
-- [ ] звёздочка «в избранное» — `starBtn()` — Короткий правый свайп и `POST /api/watchlist` подтверждены в Chromium. Нужен Android-прогон для той же строки.
-- [ ] свайп строки с действием — `swipeRows()` — Браузер подтвердил правое действие после короткого свайпа и левое при длинном. Нужна проверка обоих направлений в нативном рейтинге.
+- [x] точки под лентой карточек — `railDots()` — Chromium и Android Compose подтвердили выбор «Трейдер 4». В видимой части ленты показан четвёртый паспорт. [Сверка](parity/traders.md).
+- [x] шторка закрывается свайпом вниз — `sheetSwipe()` — Chromium и Android Compose подтвердили закрытие шторки свайпом вниз. Android не отправил черновой фильтр. [Сверка](parity/traders.md).
+- [x] звёздочка «в избранное» — `starBtn()` — После короткого правого свайпа кнопка отправила `POST /api/watchlist` для выбранного кошелька. Повторное действие сняло звезду. [Сверка](parity/traders.md).
+- [x] свайп строки с действием — `swipeRows()` — В Android короткий ход вправо раскрыл звезду, длинный влево открыл копирование выбранного кошелька. Chromium подтвердил обе ветви. [Сверка](parity/traders.md).
 
 **Живые элементы разметки**
 
 - [x] скраббер — `data-scrub` — [TradersScreen.kt](../app/src/main/java/com/kontur/market/TradersScreen.kt), [кадр сайта](parity/nav-shared/web-period-drag.png), [кадр Android](parity/nav-shared/app-period-drag.png) и [запрос после отпускания](parity/nav-shared/device-gestures.json).
-- [ ] подсказка при наведении — `data-tip` — Геометрия проверена JUnit. Нужен прогон рейтинга с мышью и внешней клавиатурой.
+- [x] подсказка при наведении — `data-tip` — В Chromium и Android Compose наведение на сокращённую прибыль открыло полную сумму. Уход указателя закрыл подсказку. [Сверка](parity/traders.md).
 
 **Элементы ввода**
 
@@ -685,7 +685,7 @@ _Статус: [логика Android на фикстурах и локальны
 - [x] отсчёт времени — `countdown()` — [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt).
 - [x] карточка рынка — `marketCard()` — [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), [JUnit HomeCardParityTest](../app/src/test/java/com/kontur/market/HomeCardParityTest.kt), [локальный Playwright Pixel 7](../../research/ui_audit/home-card-parity.cjs).
 - [ ] перетекание карточки в страницу — `morphFrom()` — Фото связано через [`MarketHero.kt`](../app/src/main/java/com/kontur/market/MarketHero.kt). Нужен прогон нативной анимации при медленной загрузке события.
-- [ ] звёздочка «в избранное» — `starBtn()` — Звезда и «Вернуть» реализованы в [`MarketCard.kt`](../app/src/main/java/com/kontur/market/MarketCard.kt), веб-сценарий прошёл. POST и отмена в нативном интерфейсе отдельно не воспроизведены.
+- [x] звёздочка «в избранное» — `starBtn()` — Общие MarketStar и CardWatches прошли добавление, удаление и «Вернуть» на событии. Шапка и док обновились вместе. В мобильном Chromium та же последовательность проверена на карточке. [Карточки](parity/cards.md).
 
 **Живые элементы разметки**
 
@@ -723,7 +723,7 @@ _Статус: [логика Android на фикстурах и локальны
 - [x] шторка закрывается свайпом вниз — `sheetSwipe()` — NbSheet. Свайп вниз из тела закрыл билет. [Сверка](parity/core.md).
 - [x] мини-график (спарклайн) — `spark()` — AutopilotTeam и Canvas. Сверены мини-графики карточек состава. [Сверка](parity/core.md).
 - [x] звёздочка «в избранное» — `starBtn()` — TraderProfile и Lists. Переключение подтверждено записью ключа в избранное. [Сверка](parity/core.md).
-- [ ] чипы тегов — `tagChips()` — SearchResults показывает чипы. Переход из каждого варианта результата в тег отдельно не подтверждён. [Сверка](parity/core.md).
+- [x] чипы тегов — `tagChips()` — Цветные подписи отображают признаки трейдера и сделки. Переход в тему выполняется отдельной строкой результата поиска. Chromium и Compose проверили подписи и маршрут. [Сверка](parity/core.md).
 
 **Живые элементы разметки**
 
@@ -823,15 +823,15 @@ _Статус: [логика Android на фикстурах и локальны
 **Механизмы интерфейса**
 
 - [x] палитра поиска — `openPalette()` — Android открыл историю, отработал ввод и переход «ещё 65». [Слой](../app/src/main/java/com/kontur/market/SearchPalette.kt) · [Журнал](parity/browse-search-device.json).
-- [ ] «назад» закрывает слой — `pushLayer()` — Возврат проверен в Chromium. Системная кнопка Android на палитре не прогонялась.
-- [ ] шторка закрывается свайпом вниз — `sheetSwipe()` — Перетягивание подключено к шторке. Порог и закрытие на Android отдельно не проверены.
+- [x] «назад» закрывает слой — `pushLayer()` — AndroidX Back закрыл палитру с раскрытым действием строки. Следующее нажатие передано исходному экрану. [Compose-проверка](../app/src/test/java/com/kontur/market/PaletteSurfaceTest.kt) · [Chromium](parity/browse-search-dom.json).
+- [x] шторка закрывается свайпом вниз — `sheetSwipe()` — Короткое движение из поля оставило шторку открытой, длинное от начала списка закрыло её. Широкая палитра осталась открытой после того же жеста. [Compose-проверка](../app/src/test/java/com/kontur/market/PaletteSurfaceTest.kt).
 - [x] звёздочка «в избранное» — `starBtn()` — действие широкого предпросмотра отправляет `kind/key/on`. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt).
-- [ ] свайп строки с действием — `swipeRows()` — тела запросов проверены. Касание на Android не воспроизведено.
-- [ ] чипы тегов — `tagChips()` — В предпросмотре берутся из ответа. Широкая компоновка Android не сверялась.
+- [x] свайп строки с действием — `swipeRows()` — Два свайпа влево удалили запрос и открытие из истории. Обработчики отправили `kind=query` с фразой и `kind=open` с полным ключом. Палитра осталась открытой. [Compose-проверка](../app/src/test/java/com/kontur/market/PaletteSurfaceTest.kt) · [Chromium](parity/browse-search-dom.json).
+- [x] чипы тегов — `tagChips()` — В широком предпросмотре показаны первые четыре темы рынка. После выбора трейдера появились его переведённые метки и чип стиля. [Compose-проверка](../app/src/test/java/com/kontur/market/PaletteSurfaceTest.kt).
 
 **Элементы ввода**
 
-- [ ] переключатели — Префиксы покрыты JVM. Нажатия клавиш и кнопок Android отдельно не прогонялись.
+- [x] переключатели — Кнопки `@ трейдеров` и `# теги` меняют префикс, `Ctrl+Enter` открывает полный поиск по изменённой фразе. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
 
 **Кнопки (подписи)**
 
@@ -840,8 +840,8 @@ _Статус: [логика Android на фикстурах и локальны
 - [x] «Купить Нет» — действие передаёт `outcome=1` и записывает одно посещение. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt).
 - [x] «На скамейку» — Android отправляет `wallet/action` один раз за запрос. Гостю открывается вход. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt).
 - [x] «Открыть» — проверены маршруты рынка и тега из предпросмотра. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt).
-- [ ] «Очистить» — Очищение подтверждено в Chromium. Нажатие в Android не воспроизведено.
-- [ ] «Повторить» — Повтор короткого запроса проверен в Chromium. Нажатие Android не воспроизведено.
+- [x] «Очистить» — Крестик очищает поле и возвращает историю. Кнопка группы отдельно очищает недавние запросы. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
+- [x] «Повторить» — После сбоя кнопка повторяет короткий запрос к тому же адресу с исходной фразой. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
 - [x] «Профиль» — открывается маршрут трейдера и пишется одно посещение. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt).
 
 **Данные с сервера**
@@ -849,7 +849,7 @@ _Статус: [логика Android на фикстурах и локальны
 - [x] `/api/autopilot/action` — из Compose отправлялся один POST с `wallet` и `action=bench`, повтор во время ожидания подавлен. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt).
 - [x] `/api/search` — путь, структура ответа, распознанные ссылки и распределение групп проверены в [SearchParityTest](../app/src/test/java/com/kontur/market/SearchParityTest.kt).
 - [x] `/api/search/home` — Android загрузил историю при открытии палитры. Структура ответа покрыта JVM. [Журнал](parity/browse-search-device.json).
-- [ ] `/api/search/recent/clear` — POST подтверждён в Chromium. Нативная отправка не воспроизведена.
+- [x] `/api/search/recent/clear` — Палитра отправляет один POST с пустым объектом. После ответа исчезают недавние запросы, раздел «Вы открывали» остаётся. [Compose-проверка](../app/src/test/java/com/kontur/market/SearchRecoveryTest.kt).
 - [x] `/api/search/recent/forget` — для запроса и открытия проверены `kind` и `value` в [SearchParityTest](../app/src/test/java/com/kontur/market/SearchParityTest.kt).
 - [x] `/api/search/visit` — переход к трейдеру формирует тело с ссылкой и видом, а команды не записываются. [SearchParityTest](../app/src/test/java/com/kontur/market/SearchParityTest.kt).
 
@@ -891,7 +891,7 @@ Web Push проверен на перехваченных запросах, Andr
 
 **Живые элементы разметки**
 
-- [ ] скрытие сумм — `data-privacy-state` — показывается сохранённое значение `DisplayPrefs`, не прогонялось на устройстве.
+- [x] скрытие сумм — `data-privacy-state` — `menuRows()` используется в «Настройках». Касание в APK переключило индикатор на «вкл» и сохранило `hideMoney=true`. [Сверка PWA](parity/pwa.md) · [Android](parity/settings-device-actions.json).
 
 **Элементы ввода**
 
@@ -915,7 +915,7 @@ Web Push проверен на перехваченных запросах, Andr
 
 - [x] таблица движения денег — `activityTable()` — данные журнала, чеки и задержка в `CopyParityTest`, открытие в Chromium.
 - [x] таблица ставок — `betsTable()` — детали Web в Chromium, открытые и закрытые Android-состояния в отчёте Автопилота.
-- [ ] «назад» закрывает слой — `pushLayer()` — нативный `BackHandler` сворачивает строку, новый сценарий на устройстве не прогонялся.
+- [x] «назад» закрывает слой — `pushLayer()` — AndroidX Back первым закрыл сделку, следующим нажатием вернул лицевую сторону ранее открытой карточки. После закрытия обеих деталей возврат передался навигации. [Сверка](parity/trades.md).
 
 **Элементы ввода**
 
@@ -978,9 +978,9 @@ _Статус: Chromium на локальных фикстурах, JVM и су�
 
 - [x] шторка с тремя высотами — `detents()` — [Ticket](../app/src/main/java/com/kontur/market/Ticket.kt) включает для билета 160 dp, 62 % и 94 % высоты. Проверены выбор ближайшей позиции и быстрый жест. Половина и раскрытие также проверены на устройстве. [Тест положений](../app/src/test/java/com/kontur/market/TicketDetentTest.kt) · [Билет](parity/event.md).
 - [x] нижний док — `dock()` — свайп свернул док до «Рынки», касание развернуло его. Пороги покрыты JVM. [Android](parity/browse-search-device.json) · [Chromium](parity/browse-search-dom.json).
-- [ ] переворачивающиеся карточки — `flipCards()` — Переворот рынков проверен в Chromium. Жест общего компонента на Android отдельно не воспроизведён. [Сверка](parity/cards.md).
+- [x] переворачивающиеся карточки — `flipCards()` — Chromium и тест Compose подтвердили обе стороны карточек и восстановление по Back в порядке, обратном открытию. [Сверка](parity/nav-reveal.md).
 - [ ] вибрация — `haptic()` — настройки проверены, нужен физический вибромотор. [Сверка](parity/nav-shared.md).
-- [ ] долгое нажатие → меню — `longPress()` — меню есть у отдельных карточек и действий. Скольжение к команде без отпускания реализовано и проверено частично.
+- [ ] долгое нажатие → меню — `longPress()` — В рейтинге и на карточках рынка команды выбираются удержанием и переносом пальца. Есть сквозной Chromium и тесты Kotlin. Нужен Android-прогон жеста. [Сверка](parity/nav-gestures.md).
 - [ ] скрытие сумм — `privacy()` — различие в маскировании и проверка касания изложены в [сверке](parity/nav-money.md).
 - [ ] потяни, чтобы обновить — `pullToRefresh()` — подключено в отдельных разделах, общего поведения на всех страницах нет.
 - [x] скраббер (ведение пальцем по шкале) — `scrubber()` — перетягивание периода в рейтинге, отмена и запрос после отпускания. [Проверка Android](parity/nav-shared/device-gestures.json).
@@ -1049,9 +1049,9 @@ _Статус: Chromium на локальных фикстурах, JVM и су�
 - [x] шторка с тремя высотами — `detents()` — [Ticket](../app/src/main/java/com/kontur/market/Ticket.kt) включает для билета 160 dp, 62 % и 94 % высоты. Проверены выбор ближайшей позиции и быстрый жест. Половина и раскрытие также проверены на устройстве. [Тест положений](../app/src/test/java/com/kontur/market/TicketDetentTest.kt) · [Билет](parity/event.md).
 - [ ] вибрация — `haptic()` — NbHaptics. Для фактического импульса требуется устройство с мотором. [Сверка](parity/nav-gestures.md).
 - [x] удержание кнопки — `holdTo()` — HoldToAction и AutopilotChrome. Удержание открыло срок паузы без преждевременной отправки. [Сверка](parity/nav-gestures.md).
-- [ ] долгое нажатие → меню — `longPress()` — [`ui/NbPressSlideMenu.kt`](../app/src/main/java/com/kontur/market/ui/NbPressSlideMenu.kt), в Chromium подтверждены удержание, перенос пальца и действие после отпускания. В `PressSlideParityTest` прошли все 3 теста выбора, отмены и однократного вызова. Нужен Android-прогон жеста и подключение переноса к карточкам рынка. [Сверка](parity/nav-gestures.md).
+- [ ] долгое нажатие → меню — `longPress()` — [`NbPressSlideMenu.kt`](../app/src/main/java/com/kontur/market/ui/NbPressSlideMenu.kt) подключён в рейтинге и на карточках рынка. Chromium подтвердил жест, `PressSlideParityTest` и `MarketPressSlideTest` проверяют выбор команд и отмену. Нужен сквозной Android-прогон. [Сверка](parity/nav-gestures.md).
 - [ ] потяни, чтобы обновить — `pullToRefresh()` — NbPullIndicator. Общий прогон на всех поддерживаемых страницах ещё не выполнен. [Сверка](parity/nav-gestures.md).
-- [x] «назад» закрывает слой — `pushLayer()` — NbSheet и BackHandler. Системная кнопка закрыла верхний слой. [Сверка](parity/nav-gestures.md).
+- [x] «назад» закрывает слой — `pushLayer()` — Системная кнопка закрыла верхнюю шторку на устройстве. AndroidX-диспетчер в тесте Compose закрыл карточки и подробности в порядке, обратном открытию. [Сверка](parity/nav-reveal.md).
 - [x] шторка закрывается свайпом вниз — `sheetSwipe()` — NbSheet. Билет закрылся движением вниз из содержимого. [Сверка](parity/nav-gestures.md).
 - [x] свайп строки с действием — `swipeRows()` — SwipeRow. На счёте и в уведомлениях проверены действия в щели и исходящие запросы. [Сверка](parity/nav-gestures.md).
 
@@ -1094,21 +1094,21 @@ _Статус: локальная проверка Chromium, JVM-тесты ка
 **Механизмы интерфейса**
 
 - [x] «показать ещё N строк» — `clampMore()` — [`EventPage.kt`](../app/src/main/java/com/kontur/market/EventPage.kt), [`SiteMotionParityTest.kt`](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt).
-- [ ] переворачивающиеся карточки — `flipCards()` — [`ui/FlipCard.kt`](../app/src/main/java/com/kontur/market/ui/FlipCard.kt). Обе стороны веб-паспорта проверены в Chromium, требуется пройти те же действия на Android.
+- [x] переворачивающиеся карточки — `flipCards()` — В Chromium и тесте Compose с [`FlipCard.kt`](../app/src/main/java/com/kontur/market/ui/FlipCard.kt) проверены открытие оборота и возврат по Back. [Сверка](parity/nav-reveal.md).
 - [ ] перетекание карточки в страницу — `morphFrom()` — [`MarketHero.kt`](../app/src/main/java/com/kontur/market/MarketHero.kt). Нужна проверка перехода изображения на устройстве.
 - [ ] перетекание карточки в страницу — `morphSwap()` — [`MarketHero.kt`](../app/src/main/java/com/kontur/market/MarketHero.kt). Нужна проверка обратного перехода и восстановления карточки.
-- [ ] «назад» закрывает слой — `pushLayer()` — Частичные проверки [автопилота](parity/autopilot.md). Нужен общий прогон слоёв и вложенности.
-- [ ] точки под лентой карточек — `railDots()` — [`TradersRows.kt`](../app/src/main/java/com/kontur/market/TradersRows.kt). Chromium подтвердил смену точки, Android-жест и клавиатура ждут прогона.
+- [x] «назад» закрывает слой — `pushLayer()` — Chromium и [`SiteRevealParityTest`](../app/src/test/java/com/kontur/market/SiteRevealParityTest.kt) подтвердили порядок «последняя карточка → подробности → первая карточка». После закрытия слоёв Back возвращается навигации. [Сверка](parity/nav-reveal.md).
+- [x] точки под лентой карточек — `railDots()` — В Chromium и на обычном экране рейтинга в Android Compose нажали «Трейдер 4», точка активировалась и открылся четвёртый паспорт. Клавиатуру отдельно не прогоняли. [Сверка](parity/traders.md).
 - [ ] карточка трейдера при наведении/нажатии — `traderHover()` — [`TraderHover.kt`](../app/src/main/java/com/kontur/market/TraderHover.kt). Нужны мышь, внешний фокус и удержание на устройстве.
 
 **Живые элементы разметки**
 
 - [x] «показать ещё» — `data-clamp` — [`EventPage.kt`](../app/src/main/java/com/kontur/market/EventPage.kt) и [`SiteMotionParityTest.kt`](../app/src/test/java/com/kontur/market/SiteMotionParityTest.kt).
-- [ ] подсказка при наведении — `data-tip` — [`ui/NbTooltip.kt`](../app/src/main/java/com/kontur/market/ui/NbTooltip.kt), геометрия подтверждена. Нужен прогон подключённой мыши.
+- [x] подсказка при наведении — `data-tip` — Chromium и Android Compose проверили открытие и закрытие общей подсказки движением мыши на сумме рейтинга и гистограмме профиля. [Сверка](parity/nav-reveal.md).
 
 **Элементы ввода**
 
-- [ ] раскрывающийся блок (details) — Проверены отдельные раскрывающиеся блоки страниц. Нужно проверить стек Back для каждого вложенного блока.
+- [ ] раскрывающийся блок (details) — Общий порядок закрытия подтверждён для карточек и подробностей. Нужен прогон отдельных вложенных блоков страниц. [Сверка](parity/nav-reveal.md).
 - [ ] переключатели — Нужна проверка фокуса и состояния всех переключателей в раскрывающихся блоках.
 
 ## `static/js/nav/shared.js`
