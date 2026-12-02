@@ -48,7 +48,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -117,7 +116,8 @@ internal fun PilotBets(
     }
     var reason by rememberSaveable(uri.toString()) { mutableStateOf(uri.getQueryParameter("reason")) }
     var expanded by rememberSaveable(uri.toString()) { mutableStateOf(emptyList<String>()) }
-    val quotes = remember { mutableStateMapOf<String, SalePreview>() }
+    val exitQuotes = remember { TradeExitQuotes() }
+    val quoteScope = rememberCoroutineScope()
     val wallet = uri.getQueryParameter("wallet")
     val st = rememberLoad(activity, status, wallet, onSignedOut = signedOut) {
         if (activity) api.arr("/api/autopilot/events?status=$status").list()
@@ -132,7 +132,7 @@ internal fun PilotBets(
     BackHandler(lastOpen != null) { expanded = expanded - lastOpen.orEmpty() }
 
     PilotBetsBody(
-        st.data, st.error, settings, activity, status, reason, expanded, quotes,
+        st.data, st.error, settings, activity, status, reason, expanded, exitQuotes.previews,
         onView = { copies ->
             if (activity != copies) {
                 activity = copies
@@ -142,29 +142,13 @@ internal fun PilotBets(
         onStatus = { status = it },
         onReason = { key -> reason = key; if (key != null) status = "skipped" },
         onExpand = { key -> expanded = if (key in expanded) expanded - key else expanded + key },
-        onQuote = { row ->
-            val key = row.quoteKey()
-            if (key !in quotes) {
-                try {
-                    val quote = api.post("/api/quote", JSONObject().put("side", "sell").put("type", "market")
-                        .put("condition", row.text("condition_id")).put("token", row.text("token_id")).put("shares", row.number("shares"))) as? JSONObject
-                    quotes[key] = if (quote == null) SalePreview(error = true) else SalePreview(quote.number("shares") ?: 0.0, quote.number("receive"))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: SignedOut) {
-                    signedOut()
-                } catch (_: Exception) {
-                    quotes[key] = SalePreview(error = true)
-                }
-            }
-        },
+        onQuote = { row -> quoteScope.launch { exitQuotes.load(row, signedOut, api::post) } },
         open = open,
         openSettings = openSettings,
     )
 }
 
 internal data class SalePreview(val shares: Double = 0.0, val receive: Double? = null, val error: Boolean = false)
-private fun JSONObject.quoteKey() = "${text("id")}:${text("token_id")}:${number("shares")}"
 private fun JSONObject.number(key: String): Double? = optDouble(key).takeIf { it.isFinite() }
 private fun JSONObject.text(key: String): String = if (isNull(key)) "" else optString(key)
 private fun historyRowKey(index: Int, row: JSONObject, activity: Boolean) = (if (activity) "ev" else "bet") + row.text("id").ifEmpty { "k$index" }
@@ -239,7 +223,7 @@ internal fun PilotBetsBody(
                         } else {
                             HistoryBetRow(row, isOpen, now, { onExpand(key) }, open)
                             if (isOpen) {
-                                val quoteKey = row.quoteKey()
+                                val quoteKey = tradeExitKey(row)
                                 if (row.text("status") == "open") LaunchedEffect(quoteKey) { onQuote(row) }
                                 HistoryBetDetail(row, quotes[quoteKey], open)
                             }
@@ -285,7 +269,7 @@ private fun HistoryBetRow(r: JSONObject, expanded: Boolean, now: Double, toggle:
 }
 
 @Composable
-private fun HistoryCopyRow(r: JSONObject, expanded: Boolean, now: Double, toggle: () -> Unit, open: (String) -> Unit) {
+private fun HistoryCopyRow(r: JSONObject, expanded: Boolean, now: Double, toggle: () -> Unit, open: (String) -> Unit, trader: Boolean = false) {
     val status = r.text("status")
     val buy = r.text("side") == "buy"
     val leadSize = r.number("leader_size")
@@ -294,11 +278,11 @@ private fun HistoryCopyRow(r: JSONObject, expanded: Boolean, now: Double, toggle
     val trade = historyVerb(buy, r.text("outcome"))
     val group = r.optInt("group_n", 1)
     val badge = when (status) {
-        "filled" -> "Скопировано" to Nb.green
+        "filled" -> (if (trader) "Исполнено" else "Скопировано") to Nb.green
         "waiting" -> "Ждёт цену" to historyGold
         else -> (copyReason(r).label + if (group > 1) " ×$group" else "") to if (status == "failed") Nb.red else Nb.muted
     }
-    Column(Modifier.fillMaxWidth().background(if (expanded) historyPurple else Color.Transparent).clickable(onClick = toggle).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().background(if (expanded) historyPurple else Color.Transparent).clickable(onClick = toggle).padding(horizontal = 14.dp, vertical = if (SettingsDensity.enabled) 7.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HistoryPlayer(r.text("leader"), "", Modifier.weight(1f), open)
             HistoryText(historyTime(r.number("at"), now), 12)
@@ -306,7 +290,7 @@ private fun HistoryCopyRow(r: JSONObject, expanded: Boolean, now: Double, toggle
         }
         HistoryMarket(r, false, trade, open)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HistoryMoneyCell("У игрока", historyMoney(if (leadSize != null && leadPrice != null) leadSize * leadPrice else null),
+            HistoryMoneyCell(if (trader) "У трейдера" else "У игрока", historyMoney(if (leadSize != null && leadPrice != null) leadSize * leadPrice else null),
                 if (leadSize == null || leadPrice == null) "" else if (buy) "к выигрышу ${historyMoney(leadSize)}" else "получено", modifier = Modifier.weight(1f))
             HistoryMoneyCell("У нас", historyMoney(amount), if (amount == null) "" else if (buy) "к выигрышу ${historyMoney(r.number("shares"))}" else "получено", modifier = Modifier.weight(1f), bold = true)
             HistoryToggle(expanded, toggle)
@@ -420,12 +404,7 @@ private fun HistoryBetDetail(r: JSONObject, sale: SalePreview?, open: (String) -
                 sale.shares == 0.0 -> "сейчас нет покупателей"
                 else -> historyMoney(sale.receive)
             }
-            val saleNote = when {
-                sale == null || sale.error || sale.shares == 0.0 -> ""
-                sale.shares < shares - 1e-6 -> "покупателей хватает на ${historyShares(sale.shares)} акций"
-                r.number("value") != null && sale.receive != null -> "на ${historyMoney((r.optDouble("value") - sale.receive).coerceAtLeast(0.0))} меньше оценки"
-                else -> ""
-            }
+            val saleNote = tradeExitNote(sale, shares, r.number("value"))
             HistoryDetailTitle("Сейчас")
             HistoryLine("Акций", historyShares(r.number("shares")), if (sold > 1e-6) "продано ${historyShares(sold)}" else "")
             HistoryLine("Цена рынка (середина)", historyPrice(r.number("price")))
@@ -454,7 +433,13 @@ private fun HistoryBetDetail(r: JSONObject, sale: SalePreview?, open: (String) -
 }
 
 @Composable
-private fun HistoryCopyDetail(r: JSONObject, slip: String, open: (String) -> Unit, openSettings: () -> Unit) {
+private fun HistoryCopyDetail(
+    r: JSONObject,
+    slip: String,
+    open: (String) -> Unit,
+    openSettings: (() -> Unit)?,
+    trader: Boolean = false,
+) {
     val buy = r.text("side") == "buy"
     val trade = historyVerb(buy, r.text("outcome"))
     val leadPrice = r.number("leader_price")
@@ -466,10 +451,10 @@ private fun HistoryCopyDetail(r: JSONObject, slip: String, open: (String) -> Uni
     val price = r.number("price")
     val status = r.text("status")
     val copied = status == "filled"
-    val checks = r.optJSONArray("checks") ?: runCatching { JSONArray(r.text("checks")) }.getOrNull()
+    val checks = copyActivityChecks(r.opt("checks"))
     val diff = if (copied && leadPrice != null && leadPrice != 0.0 && price != null) price - leadPrice else null
     HistoryDetail {
-        HistoryDetailTitle("Сделка игрока")
+        HistoryDetailTitle(if (trader) "Сделка трейдера" else "Сделка игрока")
         HistoryLine("Действие", trade)
         HistoryLine("Акций", historyShares(leadSize))
         HistoryLine("Цена", historyPrice(leadPrice))
@@ -490,13 +475,12 @@ private fun HistoryCopyDetail(r: JSONObject, slip: String, open: (String) -> Uni
             if (amount != null) HistoryLine("Собирались вложить", historyMoney(amount), divider = false)
             else if (shares != null) HistoryLine("Собирались продать", "${historyShares(shares)} акций", divider = false)
         }
-        if (checks != null && checks.length() != 0) {
+        if (checks.isNotEmpty()) {
             Gap(10)
             HistoryDetailTitle(if (status in setOf("filled", "waiting")) "Почему скопировано" else "Какие правила проверены")
-            for (index in 0 until checks.length()) checks.optJSONArray(index)?.let { check ->
-                val passed = check.optBoolean(2)
-                HistoryLine((if (passed) "✓ " else "! ") + check.optString(0), check.optString(1), color = if (passed) Nb.green else Nb.red,
-                    divider = index < checks.length() - 1)
+            checks.forEachIndexed { index, check ->
+                HistoryLine((if (check.passed) "✓ " else "! ") + check.label, check.value, color = if (check.passed) Nb.green else Nb.red,
+                    divider = index < checks.lastIndex)
             }
         }
         if (diff != null || leaderTime != null) {
@@ -504,7 +488,7 @@ private fun HistoryCopyDetail(r: JSONObject, slip: String, open: (String) -> Uni
             HistoryDetailTitle("Цена и скорость")
             if (diff != null && leadPrice != null) {
                 val color = if (abs(diff) <= .0005) Nb.text else if (buy == (diff > 0)) Nb.red else Nb.green
-                val comparison = if (abs(diff) <= .0005) "та же, что у игрока" else
+                val comparison = if (abs(diff) <= .0005) if (trader) "та же, что у трейдера" else "та же, что у игрока" else
                     "${if (diff > 0) "дороже" else "дешевле"} на ${historyPrice(abs(diff))} за акцию (${historyPctOf(diff, leadPrice)})"
                 HistoryLine("Наша цена", comparison, color = color, divider = slip.isNotEmpty() || leaderTime != null)
                 if (slip.isNotEmpty()) HistoryLine("Допуск по цене", slip, divider = leaderTime != null)
@@ -522,12 +506,21 @@ private fun HistoryCopyDetail(r: JSONObject, slip: String, open: (String) -> Uni
             val limit = Regex("^До разрешения (\\d+) дн\\., лимит (\\d+)").find(reason)
             HistoryText(if (limit != null) "Рынок разрешится через ${limit.groupValues[1]} дн., а в настройках лимит — ${limit.groupValues[2]} дн."
                 else reason.ifEmpty { "Причина не записана" }.removeSuffix(".") + ".", 13, Nb.text2)
-            if (copyReason(r).setting) {
+            if (copyReason(r).setting && openSettings != null) {
                 Gap(8)
-                HistoryButton("Изменить в настройках", Ic.Sliders, action = openSettings)
+                HistoryButton(if (trader) "Изменить настройки копии" else "Изменить в настройках", Ic.Sliders, action = openSettings)
             }
         }
-        HistoryLinks(r.historyMarketRoute(false), r.text("leader"), true, r.text("leader_tx"), open)
+        HistoryLinks(r.historyMarketRoute(false), r.text("leader"), true, r.text("leader_tx"), open, trader)
+    }
+}
+
+@Composable
+internal fun TraderCopyActivityRow(row: JSONObject, expanded: Boolean, toggle: () -> Unit, open: (String) -> Unit) {
+    val edit = row.optInt("copy_trade_id").takeIf { it > 0 }
+    Column(Modifier.fillMaxWidth().animateContentSize(tween(if (LocalStill.current) 0 else 260))) {
+        HistoryCopyRow(row, expanded, System.currentTimeMillis() / 1000.0, toggle, open, trader = true)
+        if (expanded) HistoryCopyDetail(row, "", open, edit?.let { { open("/copy-trading/new?edit=$it") } }, trader = true)
     }
 }
 
@@ -561,13 +554,13 @@ private fun HistoryLine(label: String, value: String, note: String = "", color: 
 }
 
 @Composable
-private fun HistoryLinks(market: String?, wallet: String, copy: Boolean, transaction: String, open: (String) -> Unit) {
+private fun HistoryLinks(market: String?, wallet: String, copy: Boolean, transaction: String, open: (String) -> Unit, trader: Boolean = false) {
     val context = LocalContext.current
     Gap(10)
     Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 8.dp)) {
         if (market != null) HistoryLink("Рынок", Ic.Chart) { open(market) }
-        if (wallet.isNotEmpty()) HistoryLink("Профиль игрока", Ic.People) { open("/traders/${Uri.encode(wallet)}") }
+        if (wallet.isNotEmpty()) HistoryLink(if (trader) "Профиль трейдера" else "Профиль игрока", Ic.People) { open("/traders/${Uri.encode(wallet)}") }
         if (copy && transaction.isNotEmpty()) HistoryLink("Сделка в блокчейне", Ic.Next) {
             val uri = Uri.parse("https://polygonscan.com/tx/${Uri.encode(transaction)}")
             try { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: android.content.ActivityNotFoundException) {
