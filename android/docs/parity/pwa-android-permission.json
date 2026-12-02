@@ -1,0 +1,77 @@
+{
+  "application": "com.kontur.market",
+  "sdk": 33,
+  "system_image": "system-images;android-33;default;x86_64 revision 2",
+  "fingerprint": "Android/sdk_phone64_x86_64/emulator64_x86_64:13/TE1A.220922.034/10940250:userdebug/test-keys",
+  "target_sdk": 35,
+  "installed_apk_sha256": "d287ba2c14006636e37df179742bf5d8881f83945c1c70c481ad447569924de4",
+  "fixture": "research/ui_audit/settings-parity.py Fixture served by research/ui_audit/copy-device.py start_server on 127.0.0.1",
+  "permission": "android.permission.POST_NOTIFICATIONS",
+  "replay": [
+    "Install app-debug.apk on a fresh Android 13 AVD using adb install without pregranting permissions.",
+    "Use adb reverse for the fixture port, write its loopback URL to shared_prefs/kontur.xml under the server key using run-as, and verify the value before starting the app.",
+    "Run adb shell am start -n com.kontur.market/.MainActivity --es link /app-settings and locate the Пуши на телефон row.",
+    "Tap the row, deny the first system prompt, then tap the row again and allow the second prompt.",
+    "Tap the enabled row, turn off all notifications in Android Settings and return to the app.",
+    "After each action read the foreground activity and the Android accessibility tree. Compare the row label to the permission entry in adb shell dumpsys package com.kontur.market."
+  ],
+  "observations": [
+    {
+      "step": "fresh_install",
+      "activity": "com.kontur.market/.MainActivity",
+      "permission": "granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]",
+      "appRow": [
+        "Пуши на телефон",
+        "выкл"
+      ]
+    },
+    {
+      "step": "first_system_prompt",
+      "activity": "com.android.permissioncontroller/.permission.ui.GrantPermissionsActivity",
+      "permission": "granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]",
+      "prompt": "Allow Nebula to send you notifications?",
+      "buttons": [
+        "ALLOW",
+        "DON’T ALLOW"
+      ]
+    },
+    {
+      "step": "denied",
+      "activity": "com.kontur.market/.MainActivity",
+      "permission": "granted=false, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]",
+      "appRow": [
+        "Пуши на телефон",
+        "запрещены"
+      ]
+    },
+    {
+      "step": "second_system_prompt",
+      "activity": "com.android.permissioncontroller/.permission.ui.GrantPermissionsActivity",
+      "permission": "granted=false, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]"
+    },
+    {
+      "step": "granted",
+      "activity": "com.kontur.market/.MainActivity",
+      "permission": "granted=true, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]",
+      "appRow": [
+        "Пуши на телефон",
+        "вкл"
+      ]
+    },
+    {
+      "step": "app_notification_settings",
+      "activity": "com.android.settings/.Settings$AppNotificationSettingsActivity",
+      "permission": "granted=true, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]",
+      "switch": "All Nebula notifications"
+    },
+    {
+      "step": "revoked",
+      "activity": "com.kontur.market/.MainActivity",
+      "permission": "granted=false, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]",
+      "appRow": [
+        "Пуши на телефон",
+        "запрещены"
+      ]
+    }
+  ]
+}
