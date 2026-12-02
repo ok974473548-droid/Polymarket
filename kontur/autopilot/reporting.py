@@ -116,7 +116,7 @@ def summary(db, uid, now=None):
         return None
     series = result_series(db, aid, now)
     profit, equity_now = series[-1][1], series[-1][2]
-    copies = store.rows(db.execute("SELECT status, pnl, cost, closed FROM ap_bets WHERE user_id=?", (uid,)))
+    copies = store.rows(db.execute("SELECT status, pnl, cost, closed, title, outcome, event_slug FROM ap_bets WHERE user_id=?", (uid,)))
     closed = [b for b in copies if b["status"] == "closed" and abs(b["pnl"] or 0) > 0.002 * max(b["cost"], 1)]
     net_in = db.execute(f"""SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account_id=? AND kind IN ({",".join("?" * len(TRANSFER_KINDS))})""",
                         (aid, *TRANSFER_KINDS)).fetchone()[0]
@@ -161,7 +161,10 @@ def summary(db, uid, now=None):
             attention.append({"kind": "leader_out", "title": r["title"], "event_slug": r["event_slug"], "player": r.get("player") or "",
                               "wallet": r["wallet"], "result": r["result"]})
     bets_open.sort(key=lambda r: (r["end"] is None, r["end"] or 0, -(r["value"] or 0)))
-    return {"profit": profit, "equity": equity_now, "periods": periods, "curve": curve, "daily": daily,
+    # 1.44 (П2): the back of «За сутки» — the copies settled in the last 24 hours that moved the result most
+    day = sorted((b for b in closed if (b["closed"] or 0) >= now - _config.DAY), key=lambda b: -abs(b["pnl"] or 0))
+    day_bets = [{"title": b["title"], "outcome": b["outcome"], "event_slug": b["event_slug"], "pnl": b["pnl"]} for b in day[:4]]
+    return {"profit": profit, "equity": equity_now, "periods": periods, "curve": curve, "daily": daily, "day_bets": day_bets,
             "open": bets_open, "attention": attention[:4], "at": now, "marks": curve_marks(db, uid, aid, series[0][0], now)}
 
 

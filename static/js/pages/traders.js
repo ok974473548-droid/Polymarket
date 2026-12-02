@@ -2,7 +2,7 @@
 // one row of views (rating, in form, for copying, whales) and one row of categories, then the rating as rows:
 // result with a won/lost bar, the last 15 days, a win ring, money in play and the Nebula score.
 import { $, agoHtml, api, avatar, CATEGORY_NAMES, compact, compactFull, errorBox, esc, go, hint, icon, nameOf, num, pager, route,
-  starBtn, TAG_NAMES, withQuery, pageScope, replaceQuery } from "../core.js";
+  sheetSwipe, starBtn, TAG_NAMES, withQuery, pageScope, replaceQuery } from "../core.js";
 import { patchHTML } from "../dom-update.js";
 import { railDots, swipeRows } from "../ui-nav.js";
 
@@ -150,6 +150,8 @@ export async function tradersPage(main) {
     }, 350);
   };
   filtersPanel($("#fpanel"), data);
+  // 1.44 (Ш4): on a phone the filters are a sheet from the bottom over a shade; pulled down, it closes
+  sheetSwipe($("#fpanel"), () => { const dd = main.querySelector(".filters-dd"); dd?.classList.remove("open"); dd?.querySelector(":scope > button")?.setAttribute("aria-expanded", "false"); });
   // 1.37 (UI Lab 7, R5): the chip opens the filters with its field in focus; ✕ removes it
   main.querySelector(".tr-fchips")?.addEventListener("click", (ev) => {
     const c = ev.target.closest(".tr-fchip");

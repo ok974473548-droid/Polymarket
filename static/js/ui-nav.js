@@ -15,12 +15,12 @@
 import { glide } from "./ui-motion.js";
 import { dock, scrubber, shrinkOnScroll, swipeTabs, tbEsc, toolbar } from "./nav/bars.js";
 export { dock, scrubber, shrinkOnScroll, swipeTabs, tbEsc, toolbar } from "./nav/bars.js";
-import { detents, longPress, pullToRefresh, swipeRows } from "./nav/gestures.js";
-export { detents, longPress, pullToRefresh, swipeRows } from "./nav/gestures.js";
+import { detents, holdTo, longPress, pullToRefresh, swipeRows } from "./nav/gestures.js";
+export { detents, holdTo, longPress, pullToRefresh, swipeRows } from "./nav/gestures.js";
 import { holdConfirm, holdUpConfirm, privacy, privacyOn, setPrivacy, slideConfirm, ticker, unslide, untilText } from "./nav/money.js";
 export { holdConfirm, holdUpConfirm, privacy, privacyOn, setPrivacy, slideConfirm, ticker, unslide, untilText } from "./nav/money.js";
-import { clampMore, morphFrom, morphSwap, railDots, traderHover } from "./nav/reveal.js";
-export { clampMore, morphFrom, morphSwap, railDots, traderHover } from "./nav/reveal.js";
+import { clampMore, morphFrom, morphSwap, railDots, traderHover, flipCards } from "./nav/reveal.js";
+export { clampMore, morphFrom, morphSwap, railDots, traderHover, flipCards } from "./nav/reveal.js";
 import { coarse, haptic, hapticsOn, phone, reduce, setHaptics } from "./nav/shared.js";
 export { coarse, haptic, hapticsOn, phone, reduce, setHaptics } from "./nav/shared.js";
 
@@ -35,5 +35,6 @@ export function startNav() {
   swipeTabs();
   scrubber();
   ticker();
+  flipCards();   // 1.44
 }
 export { glide };

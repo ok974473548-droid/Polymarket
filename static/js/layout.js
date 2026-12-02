@@ -557,6 +557,12 @@ export function moneyDialog(kind, accountId) {
   const f = $("#money-form", d);
   // 1.35: taking money out on a touch screen is a 1.2 s hold (UI Lab 5, C2); Enter in the amount still submits
   if (!deposit) holdConfirm(f.querySelector("button.btn-primary"));
+  // 1.44 (Ш5): a sum typed and then pulled away comes back on the next opening (10 minutes, this tab only)
+  const draftKey = "nb:money:" + kind + ":" + (accountId || "main");
+  try { const dr = JSON.parse(sessionStorage.getItem(draftKey) || "null"); if (dr && Date.now() - dr.at < 600000) f.amount.value = dr.v; } catch { /* no storage */ }
+  const keep = () => { try { if (f.amount.value) sessionStorage.setItem(draftKey, JSON.stringify({ v: f.amount.value, at: Date.now() })); else sessionStorage.removeItem(draftKey); } catch { /* no storage */ } };
+  f.addEventListener("input", keep);
+  f.addEventListener("click", () => setTimeout(keep, 0));
   f.amount.focus();
   f.addEventListener("click", (e) => {
     const c = e.target.closest("[data-v]");
@@ -566,6 +572,7 @@ export function moneyDialog(kind, accountId) {
     ev.preventDefault();
     try {
       await api("/api/account/" + kind, { id: accountId ? Number(accountId) : undefined, amount: Number(f.amount.value) });
+      try { sessionStorage.removeItem(draftKey); } catch { /* no storage */ }
       d.close();
       await loadSession();
       toast(deposit ? "Счёт пополнен" : "Средства выведены");

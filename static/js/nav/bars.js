@@ -2,6 +2,7 @@
 // 1.41 (wave 4, П21): a part of ui-nav.js, which re-exports everything; import from there.
 import { icon } from "../core.js";
 import { noSwipe, phone, reduce } from "./shared.js";
+import { holdTo } from "./gestures.js";
 
 // ------------------------------------------------------------------ N1 dock
 // 1.36: the dock changes its width smoothly. «Stretched to the edge» and «as wide as its content» cannot be animated
@@ -98,6 +99,8 @@ export function toolbar(scope, items = []) {
       const it = b && el._items?.[Number(b.dataset.i)];
       if (it?.onClick) { e.preventDefault(); it.onClick(b); }
     });
+    // 1.44: an item with `onHold` has a second meaning under a held finger (the pause button: pause for a while)
+    holdTo(el, (b) => el._items?.[Number(b.dataset.i)]?.onHold?.(b), { sel: "[data-i]", when: (b) => !!el._items?.[Number(b.dataset.i)]?.onHold });
   }
   const sig = JSON.stringify(items.map((it) => [it.html, it.cls, it.href]));
   tbOwner = scope;

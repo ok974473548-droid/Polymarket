@@ -78,9 +78,9 @@ tr.pos-drawer > td { padding: 0 !important; border-top: 0 !important; background
 @keyframes hu-in { from { transform: translateY(10px); opacity: 0; } }
 
 /* H2: скрыть суммы */
-html.privacy :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-cap b, .nb-aggregate-grid strong, .account-card strong, .apo-bento b, .account-table td.num .cell-value, .bell-digest b, [data-money]) {
+html.privacy :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-cap b, .nb-aggregate-grid strong, .account-card strong, .apo-bento b, .account-table td.num .cell-value, .bell-digest b, [data-money], .pf-big, .pf-cash b, .nb-acc-pill b, .nb-money-breakdown :is(b, strong), .apo-v, .ch-fig, .pl-copy-result strong, .apo-bet :is(b, strong), .tk-summary dd) {
   filter: blur(8px); transition: filter .2s ease; cursor: pointer; user-select: none; -webkit-user-select: none; }
-html.privacy.peek-money :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-cap b, .nb-aggregate-grid strong, .account-card strong, .apo-bento b, .account-table td.num .cell-value, .bell-digest b, [data-money]) { filter: none; }
+html.privacy.peek-money :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-cap b, .nb-aggregate-grid strong, .account-card strong, .apo-bento b, .account-table td.num .cell-value, .bell-digest b, [data-money], .pf-big, .pf-cash b, .nb-acc-pill b, .nb-money-breakdown :is(b, strong), .apo-v, .ch-fig, .pl-copy-result strong, .apo-bet :is(b, strong), .tk-summary dd) { filter: none; }
 
 /* H4: −/+ у суммы в тикете */
 .tk-amount-pm { padding-inline: 6px !important; gap: 6px; }
@@ -179,3 +179,40 @@ html.privacy.peek-money :is(.pf-chip b, .acc-card b, .nebula-total-value, .apb-c
 .svc-rum tr.svc-all td { font-weight: 650; }
 .svc-doc { display: block; color: var(--muted); font-size: 12px; white-space: normal; max-width: 280px; }
 .svc-sub { margin: 14px 0 4px; font-size: 14px; color: var(--text2); }
+/* 1.44: a control under a holding finger sinks a little — something is about to happen */
+.hold-press { transition: transform .45s ease, filter .45s ease; transform: scale(.95); filter: brightness(1.15); }
+@media (prefers-reduced-motion: reduce) { .hold-press { transition: none; } }
+.seg a.comparing { outline: 1px dashed #b3a6c6; outline-offset: -3px; }
+/* 1.44 (Р5): trades of an event by outcome */
+.t-groups { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.t-groups:empty { display: none; }
+.t-groups button { border: 1px solid var(--border); background: var(--well); color: var(--text2); border-radius: 999px; padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+.t-groups button.cur { border-color: var(--brand-line, #9f7aea); color: var(--text); background: var(--brand-soft, rgba(159, 122, 234, .18)); }
+/* 1.44: a card with two sides (П2–П4): both sides share one grid cell, so the card keeps the taller one's height */
+.flip-card { perspective: 1000px; }
+.flip-card > .flip-in { display: grid; transition: transform .4s cubic-bezier(.2, .8, .2, 1); transform-style: preserve-3d; height: 100%; }
+.flip-card > .flip-in > * { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; min-width: 0; }
+.flip-card > .flip-in > .flip-back { transform: rotateY(180deg); }
+.flip-card.flipped > .flip-in { transform: rotateY(180deg); }
+.flip-btn { margin-left: auto; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); background: var(--well); color: var(--text2); display: inline-grid; place-items: center; padding: 0; position: relative; }
+.flip-btn::before { content: ""; position: absolute; inset: -8px; }
+.flip-card .apo-lbl { display: flex; align-items: center; gap: 6px; }
+.flip-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 13px; border-bottom: 1px solid var(--border); color: var(--text2); }
+.flip-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.flip-row b { white-space: nowrap; }
+.flip-more { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; margin-top: 6px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .flip-card > .flip-in { transition: none; transform: none !important; }
+  .flip-card > .flip-in > .flip-back { transform: none; }
+  .flip-card:not(.flipped) .flip-back, .flip-card.flipped .flip-face { visibility: hidden; }
+}
+/* 1.44 (П3): a market card's two sides keep the card's column layout */
+.mcard.flip-card > .flip-in > .flip-face, .mcard.flip-card > .flip-in > .flip-back { display: flex; flex-direction: column; gap: 14px; }
+.mcard.flip-card > .flip-in > .flip-back { background: var(--card); }
+.mc-foot .flip-btn { margin-left: auto; }
+.mcb-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mcb-cols small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.mcb-row { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; padding: 3px 0; font-variant-numeric: tabular-nums; }
+.mcb-row.ask b { color: #ffb3bf; } .mcb-row.bid b { color: var(--green); }
+.mcb-row span { color: var(--muted); }
+.mcb-spread { margin: 0; font-size: 13px; color: var(--text2); }

@@ -72,11 +72,14 @@ export function marketCard(e) {
   }
   const live = e.live ? '<span class="mc-live"><i aria-hidden="true"></i>Идёт</span>' : countdown(e.end);
   const thin = thinMarket(e);
-  return `<article class="mcard">
-    <div class="mc-head">${thumb(e.image, 36)}<h3><a href="/event/${encodeURIComponent(e.slug)}">${esc(e.title)}</a></h3>${live}</div>
-    ${body}
-    <div class="mc-foot"><span>${compact(e.volume)} объём</span>${thin ? `<span class="thin-badge" data-tip="${esc(thin)}">мало сделок</span>` : ""}${starBtn("event", e.slug, e.title, e.image, true)}</div>
-  </article>`;
+  // 1.44 (П3): a one-question market turns over to its order book — best prices and the spread without opening the page
+  const token = first && single ? first.outcomes[0]?.token : "";
+  const head = `<div class="mc-head">${thumb(e.image, 36)}<h3><a href="/event/${encodeURIComponent(e.slug)}">${esc(e.title)}</a></h3>${live}</div>`;
+  const foot = `<div class="mc-foot"><span>${compact(e.volume)} объём</span>${thin ? `<span class="thin-badge" data-tip="${esc(thin)}">мало сделок</span>` : ""}${token ? `<button type="button" class="flip-btn" data-flip aria-label="Стакан: лучшие цены">${icon("chart", 13)}</button>` : ""}${starBtn("event", e.slug, e.title, e.image, true)}</div>`;
+  if (!token) return `<article class="mcard">${head}${body}${foot}</article>`;
+  return `<article class="mcard flip-card"><div class="flip-in"><div class="flip-face">${head}${body}${foot}</div>
+    <div class="flip-back" inert aria-hidden="true" data-book="${esc(token)}">${head}<div class="mc-book"><div class="sk-line"></div><div class="sk-line"></div></div>
+      <div class="mc-foot"><span>Стакан «${esc(yesNo(first.outcomes[0].name))}»</span><button type="button" class="flip-btn" data-flip aria-label="Назад к карточке">${icon("swap", 13)}</button></div></div></div></article>`;
 }
 
 /** 1.36 (UI Lab 6, T4): a market where few people trade — its price can be far from the real chance. The reason, or "". */
@@ -184,3 +187,16 @@ document.addEventListener("click", (ev) => {
   if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
   morphFrom(a.closest(".mcard").querySelector(".mc-head .thumb"));
 }, true);
+
+// 1.44 (П3): the back of a market card — the best three levels each side and the spread, read once when turned
+document.addEventListener("flip-open", async (e) => {
+  const back = e.detail?.back, token = back?.dataset.book, box = back?.querySelector(".mc-book");
+  if (!token || !box) return;
+  try {
+    const b = await api("/api/book?token=" + encodeURIComponent(token));
+    const lv = (rows, cls) => rows.slice(0, 3).map(([p, n]) => `<div class="mcb-row ${cls}"><b>${String(Math.round(p * 1000) / 10).replace(".", ",")}¢</b><span>${Math.round(n).toLocaleString("ru-RU")} акц.</span></div>`).join("");
+    const bid = b.bids?.[0]?.[0], ask = b.asks?.[0]?.[0];
+    box.innerHTML = `<div class="mcb-cols"><div><small>Продают</small>${lv(b.asks || [], "ask") || '<p class="muted small">нет</p>'}</div><div><small>Покупают</small>${lv(b.bids || [], "bid") || '<p class="muted small">нет</p>'}</div></div>
+      <p class="mcb-spread">${bid != null && ask != null ? `Спред ${(Math.round((ask - bid) * 1000) / 10).toString().replace(".", ",")}¢ · середина ${pct((ask + bid) / 2)}` : "Стакан пуст с одной стороны"}</p>`;
+  } catch (err) { box.innerHTML = `<p class="muted small">${esc(err.message)}</p>`; }
+});

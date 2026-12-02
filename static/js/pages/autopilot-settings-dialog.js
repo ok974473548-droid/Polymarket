@@ -165,7 +165,7 @@ export function settingsDialog(d, done) {
         <div class="apf-mode" aria-label="Количество параметров"><button type="button" class="cur" data-set-mode="primary" aria-pressed="true">Основные</button><button type="button" data-set-mode="all" aria-pressed="false">Все параметры</button></div></div>
     </header>
     <div class="set-layout apf-layout">
-      <nav class="set-nav apf-nav" aria-label="Категории настроек">${GROUP_META.map(([ic, title, note], i) => `<button type="button" data-set-tab="${i}" class="${i === 0 ? 'cur' : ''}" aria-current="${i === 0 ? 'step' : 'false'}"><span>${icon(ic, 17)}</span><b>${title}</b><small>${note}</small><em data-nav-count="${i}"></em></button>`).join('')}</nav>
+      <nav class="set-nav apf-nav" aria-label="Категории настроек">${GROUP_META.map(([ic, title, note], i) => `<button type="button" data-set-tab="${i}" class="${i === 0 ? 'cur' : ''}" aria-current="${i === 0 ? 'step' : 'false'}"><span>${icon(ic, 17)}</span><b>${title}</b><small>${note}</small><i class="apf-nav-sum" data-nav-sum="${i}"></i><em data-nav-count="${i}"></em></button>`).join('')}</nav>
       <div class="set-pages apf-pages" id="set-pages">${GROUPS.map(([title, items], i) => `<fieldset data-set-page="${i}" ${i ? 'hidden' : ''}><legend><span class="apf-step-index">${String(i + 1).padStart(2, '0')}</span><span><b>${title}</b><small>${GROUP_META[i][2]}</small></span></legend>
         <p class="apf-group-lead">${groupDescription[i]}</p><div class="set-grid apf-grid">${items.map(row => field(row, i)).join('')}</div>
         <div class="apf-empty" data-empty-group="${i}" hidden>Нет подходящих параметров. Попробуйте изменить поиск или включить все параметры.</div></fieldset>`).join('')}</div>
@@ -178,7 +178,7 @@ export function settingsDialog(d, done) {
       <button type="button" class="btn apf-cancel" id="set-cancel">Отмена</button>
       <button type="submit" class="btn btn-primary apf-save" id="set-save" disabled>${icon('check', 15)} Сохранить</button>
     </footer>
-  </form>`, { wide: true });
+  </form>`, { wide: true, tall: true });
   dl.classList.add('ap-settings-modal', 'ap-settings-modal-v2');
   const form = $('#set-form', dl);
   const sliderDigits = (el) => { const span = Number(el.max) - Number(el.min); return el.step === '1' || span >= 50 ? 0 : span >= 5 ? 1 : 2; };
@@ -271,6 +271,18 @@ export function settingsDialog(d, done) {
     $('#set-impact-copy-note', form).textContent = preview.needsShareRecalculation ? 'Изменится распределение доли игроков' : 'При неизменной доле игрока';
     $('#set-impact-cap', form).textContent = preview.maxEventCost == null ? '—' : usd(preview.maxEventCost);
     $('#set-impact-trial', form).textContent = preview.trialBudget == null ? '—' : usd(preview.trialBudget);
+    // 1.44 (Р3): each group shows what it is set to now, so a closed group still tells its story
+    GROUPS.forEach(([, items], gi) => {
+      const out = $('[data-nav-sum="' + gi + '"]', form);
+      if (!out) return;
+      out.textContent = items.slice(0, 2).map(([k, label, unit]) => {
+        const name = label.split(/[,(—]/)[0].trim();
+        const v = draft[k];
+        if (unit === 'bool') return `${name}: ${v ? 'да' : 'нет'}`;
+        if (unit === 'select') return `${name}: ${form.querySelector('[name="' + k + '"]')?.selectedOptions?.[0]?.textContent?.trim() || v}`;
+        return Number.isFinite(v) ? `${name}: ${String(v).replace('.', ',')}${unit === '%' ? '%' : unit === '$' ? ' $' : ''}` : '';
+      }).filter(Boolean).join(' · ');
+    });
     $('#set-dirty', form).textContent = current.count ? `Изменено параметров: ${current.count}` : 'Изменений нет';
     $('#set-dirty-header', form).textContent = current.count ? `${current.count} не сохранено` : 'Все изменения сохранены';
     $('#set-dirty-header', form).classList.toggle('apf-has-changes', current.count > 0);

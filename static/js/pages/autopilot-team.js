@@ -1,6 +1,6 @@
 // Player cards, roster, bench and candidates of the autopilot page.
 // 1.41 (wave 4, П21): a part of pages/autopilot.js.
-import { holdConfirm, toolbar } from "../ui-nav.js";
+import { holdConfirm, swipeRows, toolbar } from "../ui-nav.js";
 import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, nameOf, num, route,
   short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
 import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
@@ -28,10 +28,11 @@ function activeCard(c, s, d) {
   const mult = available.multiplier;
   const how = mult >= 0.999 ? "на полную" : mult > 0 ? `на ${num(mult * 100)}%` : "не копирует";
   // 1.29: one compact row — who, state, result, how much is copied; the rest under «Подробнее»
-  return `<article class="card pl-card pl-row ${c.warnings?.length ? "warn" : ""}" data-key="${c.wallet}">
+  return `<article class="card pl-card pl-row flip-card ${c.warnings?.length ? "warn" : ""}" data-key="${c.wallet}"><div class="flip-in"><div class="flip-face">
     <div class="pl-head">${avatar(c.wallet, c.image, c.name, 36)}<div class="pl-id"><a href="/traders/${c.wallet}"><b>${c.pinned ? icon("pin", 12) + " " : ""}${esc(playerName(c))}</b></a>
       <small>${esc(c.kind_label || "")} · в&nbsp;составе&nbsp;${days(c.active_since)}&nbsp;дн.</small>
       <div class="pl-badges"><span class="badge ${statusClass}">${status}</span>${risk?.trial ? '<span class="badge badge-gray">Испытание</span>' : ""}</div></div>
+      <button type="button" class="flip-btn pl-flip" data-flip aria-label="Путь игрока: когда пришёл и что с ним решал автопилот">${icon("swap", 13)}</button>
       <div class="pl-copy-result"><strong class="${tone(knownCopyPnl(cp), 0, 0)}" title="${esc(copyValuationNote(cp))}">${copyPnl(cp)}</strong><span>за всё время</span></div></div>
     <div class="pl-share"><span>${mult > 0 ? `Копирует ${how}` : "Не копирует"}</span><div class="share-bar"><i style="width:${used}%"></i></div><small>${usd(c.used)} из ${usd(c.share)}</small></div>
     ${available.reason ? `<div class="pl-policy-reason">${icon(available.blocked ? "pause" : "info", 14)}<span>${esc(available.reason)}</span></div>` : ""}
@@ -50,7 +51,9 @@ function activeCard(c, s, d) {
         <button class="btn btn-sm" data-act="replace" data-w="${c.wallet}">${icon("swap", 14)} Заменить</button>
         ${risk?.pause_latched && !risk.data_paused ? `<button class="btn btn-sm" data-risk-reset="${c.wallet}">База риска</button>` : ""}
         <button class="btn btn-sm btn-danger-ghost" data-act="ban" data-w="${c.wallet}">${icon("ban", 14)} Исключить</button></div></details>
-    <button class="btn btn-sm pl-why" data-detail="${c.wallet}">${icon("info", 14)} Почему выбран</button></article>`;
+    <button class="btn btn-sm pl-why" data-detail="${c.wallet}">${icon("info", 14)} Почему выбран</button></div>
+    <div class="flip-back" inert aria-hidden="true" data-path="${c.wallet}"><div class="pp-head"><b>Путь: ${esc(playerName(c))}</b><button type="button" class="flip-btn" data-flip aria-label="Назад к карточке игрока">${icon("swap", 13)}</button></div>
+      <div class="pl-path"><div class="sk-line"></div><div class="sk-line"></div></div></div></div></article>`;
 }
 
 function benchCard(c, s) {
@@ -93,6 +96,9 @@ export function rosterTab(host, d, main, update = false) {
         <td class="num ${(c.copies?.pnl || 0) >= 0 ? "up" : "down"}">${c.copies ? signedUsd(c.copies.pnl) : "—"}</td>
         <td class="small">${c.until && c.until > Date.now() / 1000 ? new Date(c.until * 1000).toLocaleDateString("ru-RU") : "сейчас"}</td>
         <td class="num nowrap"><button class="btn btn-sm" data-act="restore" data-w="${c.wallet}">${icon("arrow", 13)} Вернуть</button> <button class="btn btn-sm" data-detail="${c.wallet}">Подробнее</button></td></tr>`).join("")}</tbody></table></div>` : ""}`, { preserve: update ? [] : [] });
+  // 1.44 (С4): on a phone a player's card swipes — right: pin or unpin, left: open the details under it
+  swipeRows(host, ".pl-grid > .pl-card.pl-row[data-key]", (card) => { const m = card.querySelector("details.pl-more"); if (m) m.open = !m.open; },
+    { part: ":scope > *", label: "Подробнее", right: { label: "Закрепление", onCommit: (card) => card.querySelector('[data-act="pin"], [data-act="unpin"]')?.click() } });
 }
 
 export function benchTab(host, d, main, update = false) {
@@ -103,6 +109,9 @@ export function benchTab(host, d, main, update = false) {
     ${banned.length ? `<h2 class="sub-h">Исключённые вручную</h2><div class="list-cards">${banned.map((c) => `<div class="row-card">${avatar(c.wallet, c.image, c.name, 32)}<span><b>${esc(playerName(c))}</b><small>${short(c.wallet)}</small></span>
       <span class="row-card-acts"><button class="btn btn-sm btn-primary" data-act="restore" data-w="${c.wallet}">${icon("arrow", 13)} В состав</button>
       <button class="btn btn-sm" data-act="unban" data-w="${c.wallet}" data-tip="Автопилот снова сможет выбрать игрока сам">Снять запрет</button></span></div>`).join("")}</div>` : ""}`, { preserve: update ? [] : [] });
+  // 1.44 (С4): a bench card — right: into the roster now, left: the player's details
+  swipeRows(host, ".pl-grid > .pl-card.bench[data-key]", (card) => card.querySelector("[data-detail]")?.click(),
+    { part: ":scope > *", label: "Подробнее", right: { label: "В состав", onCommit: (card) => card.querySelector('[data-act="promote"]')?.click() } });
 }
 
 // ------------------------------------------------------------------ candidates

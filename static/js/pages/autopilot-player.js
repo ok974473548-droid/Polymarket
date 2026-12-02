@@ -115,7 +115,7 @@ function recentBet(b) {
 }
 
 export async function playerDialog(wallet, main = $("#main")) {
-  const dl = modal("Оценка игрока", '<div class="sk-block tall"></div>', { wide: true });
+  const dl = modal("Оценка игрока", '<div class="sk-block tall"></div>', { wide: true, tall: true });
   let p, decisions;
   try {
     [p, decisions] = await Promise.all([

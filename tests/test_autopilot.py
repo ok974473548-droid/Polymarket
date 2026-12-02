@@ -458,6 +458,20 @@ class AutopilotTests(Base):
         self.assertAlmostEqual(6800 / reporting.period_base(start, moves), 6800 / 57000)   # стало
         self.assertEqual(reporting.period_base(start, []), 1000.0)      # nothing put in: the same as before
 
+    def test_pause_for_hours_switches_itself_back_on(self):
+        """1.44 (У4): held switch — a pause for a while; the autopilot job switches it back on at that time."""
+        autopilot.enable(self.db, self.uid, False, hours=2)
+        self.assertFalse(autopilot.settings(self.db, self.uid)["enabled"])
+        at = autopilot.overview(self.db, self.uid)["resume_at"]
+        self.assertAlmostEqual(at - time.time(), 7200, delta=5)
+        self.assertFalse(autopilot.resume_due(self.db, self.uid, now=at - 60))
+        self.assertTrue(autopilot.resume_due(self.db, self.uid, now=at + 1))
+        self.assertTrue(autopilot.settings(self.db, self.uid)["enabled"])
+        self.assertIsNone(autopilot.overview(self.db, self.uid)["resume_at"])
+        # a plain «off» has no end
+        autopilot.enable(self.db, self.uid, False)
+        self.assertFalse(autopilot.resume_due(self.db, self.uid, now=time.time() + 10 ** 6))
+
     def test_disable_pauses_account(self):
         autopilot.enable(self.db, self.uid, False)
         self.assertEqual(self.db.execute("SELECT paused FROM accounts WHERE id=?", (self.aid,)).fetchone()[0], 1)

@@ -5,6 +5,7 @@ import { marketCard } from "../cards.js";
 import { marketsList } from "./home.js";
 import { needLogin } from "../layout.js";
 import { patchHTML } from "../dom-update.js";
+import { swipeRows } from "../ui-nav.js";
 
 const MARKET_TABS = ["politics", "sports", "crypto", "esports", "finance", "geopolitics", "tech", "culture", "economy", "weather", "ai", "elections", "mentions"];
 
@@ -135,6 +136,9 @@ export async function watchlistPage(main) {
     }
     const items = [...state.watch.values()].filter((r) => r.kind === kind);
     const host = $("#w-list");
+    // 1.44 (С6): left — out of favourites (the star, so it can be put back the same way); right — copy the trader
+    swipeRows(host, "tbody tr[data-key], .tag-card[data-key]", (row) => row.querySelector("[data-star]")?.click(), { part: "td, :scope > *", label: "Убрать",
+      right: kind === "trader" ? { label: "Копировать", onCommit: (row) => go(`/copy-trading/new?leader=${row.dataset.key}`) } : null });
     if (!items.length) {
       const action = { trader: '<a class="btn btn-primary" href="/traders">Найти трейдеров</a>', event: '<a class="btn btn-primary" href="/markets">Открыть рынки</a>', tag: '<a class="btn btn-primary" href="/tags">Открыть теги</a>' }[kind];
       patchHTML(host, emptyBox("Здесь пока пусто", "Нажмите на звёздочку рядом с трейдером, рынком или тегом.", action));

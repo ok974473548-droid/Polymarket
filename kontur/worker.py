@@ -251,6 +251,7 @@ def job_autopilot(db):
         aid = autopilot.account_id(db, uid)
         if not aid:
             continue
+        autopilot.resume_due(db, uid)   # 1.44: a pause for a while ends by itself
         with trading.account_lock(aid):
             due = svc.ap_get(db, uid, "review_now", 0) == 1
             last = float(svc.ap_get(db, uid, "reviewed", 0) or 0)

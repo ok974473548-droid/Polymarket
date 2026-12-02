@@ -190,7 +190,8 @@ def ensure_account(db, uid):
     return cur.lastrowid
 
 
-def enable(db, uid, on, budget=None):
+def enable(db, uid, on, budget=None, hours=None):
+    """Switch on or off. 1.44: `hours` with on=False pauses for that long; the autopilot job switches it back on."""
     aid = ensure_account(db, uid)
     apstate.put(db, "scout:wanted", "1")
     if budget:
@@ -199,9 +200,25 @@ def enable(db, uid, on, budget=None):
     s["enabled"] = bool(on)
     _save_settings(db, uid, s)
     db.execute("UPDATE accounts SET paused=? WHERE id=?", (0 if on else 1, aid))
-    log(db, uid, "enable" if on else "disable", "", "Автопилот включён" if on else "Автопилот выключен: новые копии не делаются")
+    until = time.time() + float(hours) * 3600 if (not on and hours and float(hours) > 0) else None
+    apstate.ap_set(db, uid, resume_at=until)
+    text = ("Автопилот включён" if on else
+            f"Пауза до {time.strftime('%d.%m %H:%M', time.gmtime(until))} UTC: новые копии не делаются, потом включится сам" if until else
+            "Автопилот выключен: новые копии не делаются")
+    log(db, uid, "enable" if on else "disable", "", text)
     apstate.ap_set(db, uid, review_now=1)
     return _views.overview(db, uid)
+
+
+def resume_due(db, uid, now=None):
+    """1.44: a pause for a while has ended — switch the autopilot back on. True when it did."""
+    at = apstate.ap_get(db, uid, "resume_at")
+    if not at or at > (now or time.time()) or settings(db, uid)["enabled"]:
+        if at and settings(db, uid)["enabled"]:
+            apstate.ap_set(db, uid, resume_at=None)
+        return False
+    enable(db, uid, True)
+    return True
 
 
 def log(db, uid, kind, wallet, text):

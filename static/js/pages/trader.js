@@ -568,7 +568,7 @@ function radar(rows) {
 }
 // Two players side by side: mirrored bars on the same scale.
 function compareDialog(me) {
-  const d = modal("Сравнить игроков", `<div class="cmp-pick"><input type="search" id="cmp-q" placeholder="Имя или адрес второго игрока" aria-label="Второй игрок"><div id="cmp-list" class="cmp-list"></div></div><div id="cmp-out"></div>`, { wide: true });
+  const d = modal("Сравнить игроков", `<div class="cmp-pick"><input type="search" id="cmp-q" placeholder="Имя или адрес второго игрока" aria-label="Второй игрок"><div id="cmp-list" class="cmp-list"></div></div><div id="cmp-out"></div>`, { wide: true, tall: true });
   const q = d.querySelector("#cmp-q"), list = d.querySelector("#cmp-list"), out = d.querySelector("#cmp-out");
   let t = 0;
   const search = async () => {

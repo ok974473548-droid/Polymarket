@@ -864,7 +864,9 @@ def _(c):
 @api("POST", "/api/autopilot/enable", "user", "Включить или выключить автопилот (budget — перевести)")
 def _(c):
     budget = pm.num(c.body.get("budget"))
-    return autopilot.enable(c.db, c.uid, bool(c.body.get("on")), budget if budget and budget > 0 else None)
+    hours = pm.num(c.body.get("hours"))   # 1.44: a pause for a while (1–168 hours)
+    hours = min(168.0, hours) if hours and hours > 0 else None
+    return autopilot.enable(c.db, c.uid, bool(c.body.get("on")), budget if budget and budget > 0 else None, hours)
 
 
 @api("POST", "/api/autopilot/settings", "user", "Настройки автопилота")

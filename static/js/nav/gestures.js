@@ -346,3 +346,38 @@ export function pullToRefresh() {
   document.addEventListener("touchend", end, { passive: true });
   document.addEventListener("touchcancel", () => { if (t) { t = null; set(0, true); } }, { passive: true });
 }
+
+// ------------------------------------------------------------------ 1.44: hold a control for its second meaning
+/** Holding `el` (or anything matching `sel` inside it) for `ms` runs `onHold(target)` instead of the tap: the click that
+ *  follows the lift is swallowed. A finger that moves is a scroll, not a hold. Keyboard: Shift+Enter does the same. */
+export function holdTo(el, onHold, { sel = null, ms = 480, when = null } = {}) {
+  if (!el || el._holdTo?.has(sel || "")) return;
+  (el._holdTo ||= new Set()).add(sel || "");
+  let t = null;
+  const cancel = () => { if (t) { clearTimeout(t.timer); t.node.classList.remove("hold-press"); t = null; } };
+  el.addEventListener("pointerdown", (e) => {
+    const node = sel ? e.target.closest(sel) : el;
+    if (!node || !el.contains(node) || e.button > 0 || (when && !when(node))) return;
+    cancel();
+    t = { node, x: e.clientX, y: e.clientY };
+    node.classList.add("hold-press");
+    t.timer = setTimeout(() => {
+      const n = t?.node;
+      cancel();
+      if (!n) return;
+      haptic([18]);
+      // the click that comes with the lift — however long the finger stays — is not a tap
+      const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+      n.addEventListener("click", stop, { capture: true, once: true });
+      addEventListener("pointerup", () => setTimeout(() => n.removeEventListener("click", stop, { capture: true }), 60), { once: true, capture: true });
+      onHold(n);
+    }, ms);
+  });
+  el.addEventListener("pointermove", (e) => { if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 9) cancel(); });
+  for (const k of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(k, cancel);
+  el.addEventListener("contextmenu", (e) => { const n = sel ? e.target.closest(sel) : el; if (n && (!when || when(n))) e.preventDefault(); });
+  el.addEventListener("keydown", (e) => {
+    const node = sel ? e.target.closest(sel) : el;
+    if (node && e.key === "Enter" && e.shiftKey && (!when || when(node))) { e.preventDefault(); onHold(node); }
+  });
+}

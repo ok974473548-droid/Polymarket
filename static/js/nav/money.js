@@ -184,14 +184,14 @@ export function unslide(btn) {
 
 // ------------------------------------------------------------------ H2 hide the sums (1.37)
 // «Скрыть суммы» blurs money on screen (for public places); holding a blurred figure shows them while the finger
-// stays. The choice is kept in this browser only.
+// stays. 1.44 (У3): the list covers the big figures of the portfolio and the autopilot, their bets and the ticket too. The choice is kept in this browser only.
 const PRIV_KEY = "nb:privacy";
 export function privacyOn() { try { return localStorage.getItem(PRIV_KEY) === "on"; } catch { return false; } }
 export function setPrivacy(on) {
   try { localStorage.setItem(PRIV_KEY, on ? "on" : "off"); } catch { /* private mode */ }
   document.documentElement.classList.toggle("privacy", on);
 }
-const PRIV_SEL = ".pf-chip b, .acc-card b, .nebula-total-value, .apb-cap b, .nb-aggregate-grid strong, .account-card strong, .apo-bento b, .account-table td.num .cell-value, .bell-digest b, [data-money]";
+const PRIV_SEL = ".pf-chip b, .acc-card b, .nebula-total-value, .apb-cap b, .nb-aggregate-grid strong, .account-card strong, .apo-bento b, .account-table td.num .cell-value, .bell-digest b, [data-money], .pf-big, .pf-cash b, .nb-acc-pill b, .nb-money-breakdown :is(b, strong), .apo-v, .ch-fig, .pl-copy-result strong, .apo-bet :is(b, strong), .tk-summary dd";
 export function privacy() {
   document.documentElement.classList.toggle("privacy", privacyOn());
   const hold = (e) => { if (document.documentElement.classList.contains("privacy") && e.target.closest?.(PRIV_SEL)) { document.documentElement.classList.add("peek-money"); haptic([8]); } };

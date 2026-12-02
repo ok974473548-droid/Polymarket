@@ -17,7 +17,7 @@ import json
 import time
 
 AP_FIELDS = {"account_id", "settings", "policy_started", "reviewed", "review_now", "bootstrapped", "backtest",
-             "backtest_req", "risk"}
+             "backtest_req", "risk", "resume_at"}
 SERVICE = {
     "scout:wanted": "автопилот открыт хотя бы раз — искать игроков",
     "scout:discovered": "когда последний раз искали новых игроков",

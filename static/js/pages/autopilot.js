@@ -1,5 +1,5 @@
 // Autopilot: auto-selected roster copied from one budget, bench with probation, automatic replacement.
-import { holdConfirm, toolbar } from "../ui-nav.js";
+import { holdConfirm, holdTo, toolbar } from "../ui-nav.js";
 import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, nameOf, num, route,
   short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
 import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
@@ -121,11 +121,14 @@ export async function autopilotPage(main) {
   // 1.35: the main actions float above the dock on a phone (UI Lab 5, N5)
   const actions = () => toolbar(scope, [
     { cls: d.enabled ? "" : "primary", html: d.enabled ? `${icon("pause", 16)} Пауза` : `${icon("play", 16)} Включить`,
-      onClick: () => { const c = $("#ap-on"); if (!c || c.disabled) return; c.checked = !c.checked; c.dispatchEvent(new Event("change")); } },
+      onClick: () => { const c = $("#ap-on"); if (!c || c.disabled) return; c.checked = !c.checked; c.dispatchEvent(new Event("change")); },
+      onHold: d.enabled ? () => pauseMenu(main) : null },
     { cls: "round", aria: "Настроить", html: icon("sliders", 18), onClick: () => $("#ap-settings")?.click() },
     { cls: "primary", html: `${icon("wallet", 16)} Деньги`, onClick: () => moneySheet(main, () => autopilotSnapshots.get(main) || d) },
   ]);
   actions();
+  // 1.44 (У4): holding the switch (or «Пауза») pauses for a while — it switches itself back on
+  holdTo(main.querySelector(".ap-switch"), () => pauseMenu(main), { when: () => !!$("#ap-on")?.checked });
   $("#ap-policy-status").onclick = (event) => {
     const button = event.target.closest("[data-risk-reset]");
     if (button) void resetRisk(button.dataset.riskReset, main);
@@ -284,6 +287,26 @@ async function decisionsTab(host, d, main, update = false) {
     const rows = await api("/api/autopilot/log", undefined, { signal: pageScope(host).signal });
     if (!pageScope(host).active()) return;
     patchHTML($("#ap-journal"), journal(rows, filter));
+    // 1.44 (Р4): an opened decision about a player shows why — the verdict and its checks — right under it
+    if (!host._why) {
+      host._why = true;
+      host.addEventListener("toggle", async (ev) => {
+        const det = ev.target;
+        if (!det.matches?.("details.apj[data-w]") || !det.open || det.querySelector(".apj-why")) return;
+        const box = document.createElement("div");
+        box.className = "apj-why";
+        box.setAttribute("data-ui-own", "");
+        box.innerHTML = '<div class="sk-line"></div>';
+        det.querySelector(".apj-x")?.before(box);
+        try {
+          const p = await api("/api/autopilot/player?wallet=" + encodeURIComponent(det.dataset.w));
+          const v = p.verdict;
+          box.innerHTML = !v ? '<p class="muted small">Оценка игрока ещё считается.</p>'
+            : `<p class="apj-verdict ${v.passed ? "up" : "down"}">${icon(v.passed ? "check" : "x", 13)} ${v.passed ? "Проходит отбор" : "Не проходит: " + esc((v.failed || []).join(", ").toLowerCase())}${v.score != null ? ` · оценка ${Math.round(v.score)}` : ""}</p>
+              <div class="apj-checks">${(v.checks || []).slice(0, 6).map((c) => `<span class="${c.ok ? "ok" : "no"}">${icon(c.ok ? "check" : "x", 11)} ${esc(c.label || c.name || "")}</span>`).join("")}</div>`;
+        } catch (err) { box.innerHTML = `<p class="muted small">${esc(err.message)}</p>`; }
+      }, true);
+    }
   } catch (e) {
     if (update || !pageScope(host).active()) throw e;
     $("#ap-journal").innerHTML = errorBox(e, false);
@@ -343,3 +366,40 @@ function rulesCheck(host, d) {
   }).catch(() => patchHTML($("#ap-bench-cmp"), '<div class="ap-empty-inline">Проверка на истории ещё не считалась.</div>'));
   $(".ap-bt-wrap").addEventListener("toggle", (e) => { if (e.target.open && !$("#ap-analytics-body").childElementCount) historyTab($("#ap-analytics-body"), d); });
 }
+
+// ------------------------------------------------------------------ 1.44 (У4): a pause for a while
+function pauseMenu(main) {
+  const now = new Date(), morning = new Date(now);
+  morning.setHours(9, 0, 0, 0);
+  if (morning <= now) morning.setDate(morning.getDate() + 1);
+  const toMorning = (morning - now) / 3600000;
+  const choices = [[1, "На час"], [4, "На 4 часа"], [toMorning, `До утра (${morning.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })})`], [24, "На сутки"], [0, "Пока не включу"]];
+  const d = modal("Пауза автопилота", `<p class="muted">Новые копии не делаются, открытые ставки сопровождаются. По сроку автопилот включится сам.</p>
+    <div class="set-list pause-list">${choices.map(([h, l], i) => `<button type="button" data-h="${h}">${icon(i === 4 ? "pause" : "clock", 15)} <span>${l}</span>${icon("right", 13)}</button>`).join("")}</div>`);
+  d.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-h]");
+    if (!b) return;
+    const hours = Number(b.dataset.h);
+    d.querySelectorAll("[data-h]").forEach((x) => { x.disabled = true; });
+    try {
+      const r = await api("/api/autopilot/enable", hours > 0 ? { on: false, hours } : { on: false });
+      d.close();
+      toast(r.resume_at ? `Пауза до ${new Date(r.resume_at * 1000).toLocaleString("ru-RU", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "Автопилот на паузе, пока вы его не включите");
+      refreshPage(main);
+    } catch (err) {
+      toast(err.message, "bad");
+      d.querySelectorAll("[data-h]").forEach((x) => { x.disabled = false; });
+    }
+  });
+}
+
+// 1.44 (П4): the back of a player's card — the autopilot's decisions about this player, newest first, read once when turned
+document.addEventListener("flip-open", async (e) => {
+  const back = e.detail?.back, wallet = back?.dataset.path, box = back?.querySelector(".pl-path");
+  if (!wallet || !box) return;
+  try {
+    const rows = (await api("/api/autopilot/log")).filter((r) => r.wallet === wallet).slice(0, 6);
+    box.innerHTML = rows.length ? rows.map((r) => `<div class="pp-row"><time>${dateTime(r.at)}</time><span>${esc(r.text)}</span></div>`).join("")
+      : '<p class="muted small">Решений по игроку пока нет.</p>';
+  } catch (err) { box.innerHTML = `<p class="muted small">${esc(err.message)}</p>`; }
+});

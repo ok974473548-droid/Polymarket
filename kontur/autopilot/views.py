@@ -78,7 +78,7 @@ def overview(db, uid):
     expected = [c["profile"]["wr"] for c in cards["active"] if c.get("profile") and c["profile"].get("wr") is not None]
     returns = [expected_return(c["profile"]) for c in cards["active"] if c.get("profile")]
     returns = [r for r in returns if r is not None]
-    return {"settings": s, "defaults": _config.SETTINGS, "enabled": s["enabled"], "account": acc, "share": share,
+    return {"settings": s, "defaults": _config.SETTINGS, "enabled": s["enabled"], "resume_at": apstate.ap_get(db, uid, "resume_at"), "account": acc, "share": share,
             "risk": _risk.risk_snapshot(db, uid),
             "selections": scout.SELECTIONS, "payout_price": scout.payout_price(s["min_payout"]),
             "stats": {"closed": len(closed), "wins": wins, "wr": wins / len(closed) if closed else None,

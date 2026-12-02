@@ -298,3 +298,8 @@ body { background-color: transparent; }
      overflow: hidden, was squeezed to 2 px — the buy control simply was not there) */
   .ticket.sheet-open > * { flex-shrink: 0; }
 }
+/* 1.44 (Ш3): a long dialog on a phone opens at half the screen; the grab (tap or pull up) opens it fully */
+@media (max-width: 760px) {
+  .modal[open][data-detent="half"] { max-height: 62dvh !important; }
+  .modal[open][data-detent] { transition: max-height .3s cubic-bezier(.2, .9, .25, 1); }
+}

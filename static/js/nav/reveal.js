@@ -121,3 +121,22 @@ export function traderHover() {
   addEventListener("popstate", hide);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
 }
+
+// ------------------------------------------------------------------ 1.44: a card with two sides
+/** `.flip-card > .flip-in > (.flip-face, .flip-back)`; any `[data-flip]` inside turns it. The hidden side is inert and
+ *  hidden from screen readers; `onFlip(card, back)` (the card's `_onFlip`) can fill the back the first time. */
+export function flipCards() {
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("[data-flip]");
+    const card = b?.closest(".flip-card");
+    if (!card) return;
+    e.preventDefault();
+    const back = !card.classList.contains("flipped");
+    card.classList.toggle("flipped", back);
+    const face = card.querySelector(".flip-face"), rear = card.querySelector(".flip-back");
+    face?.toggleAttribute("inert", back); rear?.toggleAttribute("inert", !back);
+    face?.setAttribute("aria-hidden", String(back)); rear?.setAttribute("aria-hidden", String(!back));
+    if (back && !card._flipped) { card._flipped = true; card._onFlip?.(card, rear); card.dispatchEvent(new CustomEvent("flip-open", { bubbles: true, detail: { back: rear } })); }
+    (back ? rear : face)?.querySelector("[data-flip]")?.focus({ preventScroll: true });
+  });
+}

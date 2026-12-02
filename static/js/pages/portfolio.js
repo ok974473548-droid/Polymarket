@@ -295,7 +295,9 @@ async function positionsTab(host, aid, total = 0) {
       draw();
     };
     // 1.36 (UI Lab 6, M2): on a phone an open position is sold by swiping its row to the left
-    if (status === "open") swipeRows($("#p-table"), "tr[data-key]", (row) => row.querySelector("[data-sell]")?.click(), { part: "td", label: "Продать" });
+    // 1.44 (С3): right — to the market of the position (selling needs the ticket's confirmation, moving to a page does not)
+    if (status === "open") swipeRows($("#p-table"), "tr[data-key]:not(.pos-drawer)", (row) => row.querySelector("[data-sell]")?.click(), { part: "td", label: "Продать",
+      right: { label: "На рынок", onCommit: (row) => { const a = row.querySelector('a[href^="/event/"]'); if (a) go(a.getAttribute("href")); } } });
     patchHTML($("#p-table"), status === "open" ? positionsTable(list, aid, total)
       : `<table class="table account-table"><thead><tr><th>Рынок</th><th>Итог</th><th class="num">Реализовано</th><th class="num">Закрыта</th></tr></thead><tbody>
         ${list.map((p) => `<tr data-key="${esc(p.token)}"><td class="account-market"><a class="ev-cell" href="/event/${esc(p.event_slug)}">${thumb(p.image, 28)}<span>${esc(p.title)} <small class="muted">${esc(yesNo(p.outcome))}</small></span></a></td>

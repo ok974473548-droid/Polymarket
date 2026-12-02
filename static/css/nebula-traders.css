@@ -214,3 +214,11 @@
 .tr-pass.tr-skel { min-height: 396px; box-sizing: border-box; }
 .tr-pulse-card.tr-skel { min-height: 178px; box-sizing: border-box; }
 @media (max-width: 640px) { .tr-pass.tr-skel { min-height: 390px; } .tr-pulse-card.tr-skel { min-height: 198px; } }
+/* 1.44 (Ш4): the filters of the rating as a bottom sheet on a phone */
+@media (max-width: 760px) {
+  .filters-dd.open > .filters-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; max-height: 80dvh; overflow-y: auto;
+    overscroll-behavior: contain; margin: 0; border-radius: 22px 22px 0 0; padding: 26px 16px calc(16px + env(safe-area-inset-bottom)); z-index: 1200;
+    background: #1a1525; box-shadow: 0 -24px 60px -20px rgba(0, 0, 0, .9); animation: sheet-in .32s cubic-bezier(.2, .9, .25, 1); }
+  .filters-dd.open > .filters-panel::before { content: ""; position: absolute; top: 9px; left: 50%; width: 42px; height: 4px; margin-left: -21px; border-radius: 9px; background: rgba(255, 255, 255, .24); }
+  .filters-dd.open::before { content: ""; position: fixed; inset: 0; z-index: 1199; background: rgba(5, 4, 9, .55); }
+}

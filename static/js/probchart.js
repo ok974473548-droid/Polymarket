@@ -112,7 +112,7 @@ const ease = (k) => 1 - Math.pow(1 - k, 3);
 
 export function probChart(host, input, { height = 300, tags = true, onHover = null } = {}) {
   const lines = input.map((l) => ({
-    name: l.name, color: l.color, on: l.visible !== false,
+    name: l.name, color: l.color, on: l.visible !== false, ghost: !!l.ghost,
     // one point per moment, in time order
     points: [...new Map((l.points || []).filter((p) => p && p[1] != null).map((p) => [p[0], p])).values()].sort((a, b) => a[0] - b[0]),
   }));
@@ -135,7 +135,8 @@ export function probChart(host, input, { height = 300, tags = true, onHover = nu
   root.append(defs, grid, xaxis, linesG, dotsG, hoverG);
   box.insertBefore(root, tagsBox);
   for (const l of lines) {
-    l.full = svg("path", { stroke: l.color, "clip-path": `url(#pcl${uid})` });
+    // 1.44 (У5): a «ghost» line — the previous period laid over the current one — is dashed and faint
+    l.full = svg("path", { stroke: l.color, "clip-path": `url(#pcl${uid})`, ...(l.ghost ? { "stroke-dasharray": "5 5", opacity: ".7" } : {}) });
     l.dim = svg("path", { stroke: l.color, class: "pc-dim", "clip-path": `url(#pcr${uid})` });
     l.halo = svg("circle", { r: 4, fill: l.color, class: "pc-halo" });
     l.dot = svg("circle", { r: 4, fill: l.color });

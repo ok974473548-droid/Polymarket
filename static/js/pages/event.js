@@ -1,11 +1,11 @@
 // Event card, modelled on polymarketanalytics.com/event/<slug>: header with tags and watchlist, Chart / Largest
 // holders / Trades tabs, period selector with a custom range, outcome rows with buy buttons, short rules,
 // Live News sidebar and the order ticket (Buy/Sell, Market/Limit, Yes/No, $ amount, To win).
-import { $, $$, ago, api, modal, avatar, cents, compact, date, delta, errorBox, esc, go, hint, icon, loadSession, pct, route, short,
+import { $, $$, ago, announce, api, modal, avatar, cents, compact, date, delta, errorBox, esc, go, hint, icon, loadSession, pct, route, short,
   sheetSwipe, signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
 import { PALETTE } from "../chart.js";
 import { cryptoRound, liveFeed, stopLive } from "../livechart.js";
-import { clampMore, detents, holdUpConfirm, slideConfirm, toolbar, unslide } from "../ui-nav.js";
+import { clampMore, detents, holdTo, holdUpConfirm, slideConfirm, toolbar, unslide } from "../ui-nav.js";
 import { probChart } from "../probchart.js";
 import { bindStream, streamCard } from "../stream.js";
 import { roll, rollHtml } from "../roll.js";
@@ -166,6 +166,29 @@ async function loadLines(e, list, win, range = "", visible = () => true, scope) 
   }));
 }
 
+const SPANS = { "1h": 3600, "6h": 6 * 3600, "1d": 86400, "1w": 7 * 86400, "1m": 30 * 86400 };
+function comparePrevious(host, scope, lines, redraw) {
+  const seg = host.querySelector(".chart-card .seg");
+  if (!seg) return;
+  let held = null;
+  holdTo(seg, async (a) => {
+    const w = new URL(a.href, location.href).searchParams.get("w"), span = SPANS[w];
+    const line = lines.find((l) => l.visible !== false && l.token);
+    if (!span || !line) return toast("Сравнение есть у периодов 1Ч–1М");
+    const at = Math.floor(Date.now() / 1000);
+    held = a;
+    a.classList.add("comparing");
+    try {
+      const pts = unwrap(await api(`/api/prices?token=${line.token}&start=${at - 2 * span}&end=${at - span}`, undefined, { signal: scope.signal }));
+      if (held !== a) return;
+      redraw([{ name: "Прошлый период", color: "#b3a6c6", ghost: true, points: pts.map(([t, p]) => [t + span, p]) }]);
+      announce(`Пунктиром — ${a.textContent} до этого`);
+    } catch { /* nothing to compare with */ }
+  }, { sel: "a", when: (a) => !!SPANS[new URL(a.href, location.href).searchParams.get("w")] });
+  const drop = () => { if (!held) return; held.classList.remove("comparing"); held = null; redraw([]); };
+  for (const k of ["pointerup", "pointercancel"]) addEventListener(k, drop, { signal: scope.signal });
+}
+
 function changeOf(e, line) {
   const c = e.contracts.find((x) => x.condition === line.condition);
   if (c?.change24h == null) return "";
@@ -196,9 +219,12 @@ async function linesTab(host, e, cands, v) {
   // one line: the header shows the chance at the moment under the pointer, and the current one again after
   const headNum = single ? $(".lv-single [data-p]") : null;
   const current = () => e.contracts.find((c) => c.condition === first.condition)?.outcomes[first.index]?.price;
-  const pc = probChart($("#plot"), lines, { height: 300, tags: !single,
+  const draw = (extra = []) => probChart($("#plot"), [...lines, ...extra], { height: 300, tags: !single,
     onHover: headNum ? (vals) => roll(headNum, pct(vals ? vals[0] : current())) : null });
+  let pc = draw();
   chart = { price: (tok, p) => lines.forEach((l, i) => l.token === tok && pc.add(i, p)) };
+  // 1.44 (У5): hold a period — the same span just before it appears dashed over the line; lift — it goes
+  comparePrevious(host, scope, lines, (extra) => { if (scope.active() && $("#plot")) pc = draw(extra); });
 }
 
 // several outcomes: the four most likely drawn, the rest a click away in the legend
@@ -244,15 +270,18 @@ async function drawChart(host, e, top, win, start, end, hidden, showAll) {
   const range = start ? `&start=${toTs(start)}&end=${toTs(end, true) || Math.floor(Date.now() / 1000)}` : "";
   const series = await loadLines(e, top, win, range, (i) => !hidden.has(i) && (i < 4 || showAll), scope);
   if (!scope.active() || !plot.isConnected) return;
-  const pc = probChart(plot, series, { height: 320 });
+  let pc = probChart(plot, series, { height: 320 });
   // a chosen past range does not grow with live prices
   chart = { price: (tok, p) => !start && series.forEach((l, i) => l.token === tok && pc.add(i, p)) };
+  // 1.44 (У5): hold a period — the leading outcome's previous span, dashed (series keeps its visibility marks)
+  if (!start) comparePrevious(host, scope, series, (extra) => { if (scope.active() && plot.isConnected) pc = probChart(plot, [...series, ...extra], { height: 320 }); });
   for (const b of $$("#legend .lg")) {
     b.onclick = () => {
       const i = Number(b.dataset.i);
       const off = !b.classList.toggle("off");
       b.setAttribute("aria-pressed", !off);
       pc.setVisible(i, !off);
+      if (series[i]) series[i].visible = !off;   // kept when the chart is drawn again (the held comparison)
       const now = new Set($$("#legend .lg.off").map((x) => x.dataset.i));
       history.replaceState({}, "", withQuery({ hide: [...now].join(",") || null }));
     };
@@ -383,6 +412,7 @@ async function tradesTab(host, e) {
       <label class="toggle"><input type="checkbox" id="f-tags" ${tagsOn ? "checked" : ""}><span></span> Показать метки</label>
       <label class="toggle"><input type="checkbox" id="f-whale" ${q.get("big") === "1" ? "checked" : ""}><span></span> Только от $1 000</label>
       <span class="muted small">Сделки тейкеров по всем рынкам события, новые сверху. Метка «Крупная сделка» — от $10 000.</span></div>
+    <div class="t-groups" id="t-groups" role="group" aria-label="Сделки по исходу"></div>
     <div class="tablewrap" id="t-table"><div class="sk-block tall"></div></div>
     <div class="center"><button class="btn" id="t-more" hidden>Загрузить ещё</button></div></section>`;
   $("#f-buy").onchange = (ev) => go(withQuery({ buy: ev.target.checked ? null : "0", sell: !ev.target.checked && !sell ? null : q.get("sell") }));
@@ -394,7 +424,23 @@ async function tradesTab(host, e) {
     $("#t-table").innerHTML = '<p class="muted pad">Выберите хотя бы одну сторону сделки.</p>';
     return;
   }
-  let rows = [], cursor = "", loading = false;
+  let rows = [], cursor = "", loading = false, only = "";
+  // 1.44 (Р5): the loaded trades by outcome — count and money of each; a tap shows one outcome only
+  const paint = () => {
+    const base = big ? rows.filter((r) => (r.size || 0) * (r.price || 0) >= 1000) : rows;
+    const groups = new Map();
+    for (const r of base) {
+      const k = yesNo(r.outcome || "—"), g = groups.get(k) || { n: 0, usd: 0 };
+      g.n++; g.usd += (r.size || 0) * (r.price || 0);
+      groups.set(k, g);
+    }
+    if (only && !groups.has(only)) only = "";
+    $("#t-groups").innerHTML = groups.size > 1 ? [["", { n: base.length, usd: base.reduce((s, r) => s + (r.size || 0) * (r.price || 0), 0) }], ...[...groups].sort((a, b) => b[1].usd - a[1].usd)]
+      .map(([k, g]) => `<button type="button" class="${only === k ? "cur" : ""}" data-only="${esc(k)}" aria-pressed="${only === k}"><b>${k ? esc(k) : "Все"}</b> ${g.n} · ${usd(g.usd, 0)}</button>`).join("") : "";
+    const shown = only ? base.filter((r) => yesNo(r.outcome || "—") === only) : base;
+    $("#t-table").innerHTML = shown.length ? tradesTable(shown, { withTrader: true, showTags: tagsOn }) : `<p class="muted pad">${big ? "Крупных сделок среди загруженных нет — нажмите «Загрузить ещё»." : "Сделок нет."}</p>`;
+  };
+  $("#t-groups").onclick = (ev) => { const b = ev.target.closest("[data-only]"); if (!b) return; only = b.dataset.only; paint(); };
   async function load() {
     if (loading || !scope.active()) return;
     loading = true;
@@ -406,8 +452,7 @@ async function tradesTab(host, e) {
       rows = rows.concat(res.rows);
       cursor = res.next || "";
       $("#t-more").hidden = !cursor;
-      const shown = big ? rows.filter((r) => (r.size || 0) * (r.price || 0) >= 1000) : rows;
-      $("#t-table").innerHTML = shown.length ? tradesTable(shown, { withTrader: true, showTags: tagsOn }) : `<p class="muted pad">${big ? "Крупных сделок среди загруженных нет — нажмите «Загрузить ещё»." : "Сделок нет."}</p>`;
+      paint();
     } catch (err) {
       if (scope.active()) $("#t-table").innerHTML = errorBox(err, false);
     } finally {

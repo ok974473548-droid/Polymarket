@@ -431,7 +431,7 @@ export function fitDialogViewport(dialog) {
 // 1.27: on a phone a dialog is a sheet from the bottom; pulling its handle down far enough closes it.
 export function sheetDrag(sheet, handle, close, canStart = () => true) {
   if (!handle) return;
-  let y0 = null, dy = 0, trail = [];
+  let y0 = null, dy = 0, raw0 = 0, trail = [];
   const phone = () => window.matchMedia?.("(max-width: 760px)").matches;
   handle.addEventListener("pointerdown", (e) => {
     if (!phone() || e.button !== 0 || e.target.closest("button, a, input, select") || !canStart(e)) return;
@@ -443,6 +443,7 @@ export function sheetDrag(sheet, handle, close, canStart = () => true) {
     if (y0 == null) return;
     // 1.37 (UI Lab 7, S4): up past the edge the sheet gives a little, like rubber
     const raw = e.clientY - y0;
+    raw0 = raw;
     dy = raw >= 0 ? raw : -Math.min(28, -raw * 0.2);
     sheet.style.translate = `0 ${dy}px`;
     trail.push([e.timeStamp, e.clientY]);
@@ -454,6 +455,15 @@ export function sheetDrag(sheet, handle, close, canStart = () => true) {
     sheet.classList.remove("dragging");
     sheet.style.transition = "translate .3s cubic-bezier(.2, 1.15, .4, 1)";
     const [t0, ya] = trail[0], [t1, yb] = trail[trail.length - 1], v = (yb - ya) / Math.max(1, t1 - t0);
+    // 1.44 (Ш3): a sheet with two heights — a tap on the grab or a pull up opens it fully, a tap again folds it back
+    if (sheet.dataset.detent && (Math.abs(raw0) < 6 || raw0 < -30)) {
+      sheet.dataset.detent = raw0 < -30 || sheet.dataset.detent === "half" ? "full" : "half";
+      sheet.style.translate = "";
+      setTimeout(() => { sheet.style.transition = ""; }, 240);
+      raw0 = 0;
+      return;
+    }
+    raw0 = 0;
     if (dy > Math.min(140, sheet.offsetHeight * 0.25) || (v > 0.7 && dy > 12)) {
       sheet.style.transition = "translate .2s ease-in";
       sheet.style.translate = "0 100%";
@@ -521,7 +531,7 @@ export function sheetSwipe(sheet, close, { phoneOnly = true, skip = null } = {})
 }
 
 let modalSerial = 0;
-export function modal(title, html, { wide = false, onClose } = {}) {
+export function modal(title, html, { wide = false, onClose, tall = false } = {}) {
   const opener = document.activeElement;
   const titleId = "nebula-dialog-title-" + ++modalSerial;
   const d = document.createElement("dialog");
@@ -542,6 +552,8 @@ export function modal(title, html, { wide = false, onClose } = {}) {
   fitDialogViewport(d);
   sheetDrag(d, $(".modal-head", d), () => d.close());
   sheetSwipe(d, () => d.close());
+  // 1.44 (Ш3): a long dialog opens on a phone at half the screen with the page still in sight; the grab opens it fully
+  if (tall && window.matchMedia?.("(max-width: 760px)").matches) d.dataset.detent = "half";
   d.showModal();
   return d;
 }
