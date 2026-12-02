@@ -288,7 +288,8 @@ private fun HomeFeatured(
                             color = Nb.text2, fontSize = 11.sp, letterSpacing = 0.sp)
                     }
                 }
-                Text(event.optString("title"), Modifier.clickable { open(marketRoute(slug)) }, color = Nb.text,
+                val route = marketRoute(slug)
+                Text(event.optString("title"), Modifier.eventLinkPreview(route).clickable { open(route) }, color = Nb.text,
                     fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
                 Text((event.optDouble("volume").takeIf(Double::isFinite)?.let(::eventDollars) ?: "—") + " объём",
                     Modifier.peekAmount(), color = Nb.muted, fontSize = 11.sp, letterSpacing = 0.sp)
@@ -296,7 +297,8 @@ private fun HomeFeatured(
         }
         Gap(17)
         candidates.forEachIndexed { i, candidate ->
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open(candidate.route(event)) }.padding(vertical = 9.dp, horizontal = 5.dp),
+            val route = candidate.route(event)
+            Row(Modifier.fillMaxWidth().eventLinkPreview(route).clickable(role = Role.Button) { open(route) }.padding(vertical = 9.dp, horizontal = 5.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!candidate.image.isNullOrBlank() && candidate.image != image) RemoteImage(candidate.image, 36.dp, 8.dp)
                 else Box(Modifier.size(9.dp).clip(CircleShape).background(homeChartColors[i]))

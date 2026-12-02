@@ -68,11 +68,10 @@ internal fun PortfolioOrderBody(
 
 @Composable
 private fun PortfolioOpenOrder(order: JSONObject, open: (String) -> Unit, cancel: () -> Unit) {
-    OrderMarket(order, 28) {
-        val route = "/event/" + Uri.encode(order.optString("event_slug"))
-        val condition = order.optString("condition")
-        open(if (condition.isBlank()) route else "$route?contract=${Uri.encode(condition)}")
-    }
+    val market = "/event/" + Uri.encode(order.optString("event_slug"))
+    val condition = order.optString("condition")
+    val route = if (condition.isBlank()) market else "$market?contract=${Uri.encode(condition)}"
+    OrderMarket(order, 28, route) { open(route) }
     Gap(9)
     PortfolioCell("Сторона") { OrderSide(order) }
     PortfolioValue("Цена", order.amount("price", { portfolioPrice(it) }))
@@ -90,7 +89,8 @@ private fun PortfolioOpenOrder(order: JSONObject, open: (String) -> Unit, cancel
 
 @Composable
 private fun PortfolioHistoryOrder(order: JSONObject, open: (String) -> Unit) {
-    OrderMarket(order, 24) { open("/event/" + Uri.encode(order.optString("event_slug"))) }
+    val route = marketRoute(order.optString("event_slug"))
+    OrderMarket(order, 24, route) { open(route) }
     Gap(8)
     PortfolioValue("Время", portfolioDate(order.optLong("created")))
     PortfolioCell("Тип") {
@@ -121,8 +121,8 @@ private fun PortfolioHistoryOrder(order: JSONObject, open: (String) -> Unit) {
 }
 
 @Composable
-private fun OrderMarket(order: JSONObject, imageSize: Int, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = order.optString("event_slug").isNotBlank(), onClick = open),
+private fun OrderMarket(order: JSONObject, imageSize: Int, route: String, open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().eventLinkPreview(route).clickable(enabled = order.optString("event_slug").isNotBlank(), onClick = open),
         verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         RemoteImage(order.optString("image"), imageSize.dp, 8.dp)
         val outcome = when (val name = order.optString("outcome")) { "Yes", "yes" -> "Да"; "No", "no" -> "Нет"; else -> name }

@@ -553,7 +553,7 @@ internal fun TraderProfileBody(
                                     }
                                 items(d.rows.orEmpty(), key = { positionKey(it) }) { r ->
                                     Column(swipe) {
-                                        TraderBetRow(r, q.status == "OPEN") { a.open("/event/$it") }
+                                        TraderBetRow(r, q.status == "OPEN") { a.open(marketRoute(it)) }
                                     }
                                 }
                             }
@@ -621,7 +621,7 @@ internal fun TraderProfileBody(
                                                             ":" +
                                                             r.optInt("outcome_index")],
                                         ) {
-                                            a.open("/event/$it")
+                                            a.open(marketRoute(it))
                                         }
                                     }
                                 }

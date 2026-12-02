@@ -78,7 +78,7 @@ internal fun PortfolioWhere(rows: List<JSONObject>?, account: JSONObject, open: 
             buildList<PortfolioAllocation> {
                 ranked.take(5).forEachIndexed { i, row ->
                     val slug = row.optString("event_slug")
-                    add(PortfolioAllocation(row.optString("title"), row.getDouble("value"), "/event/$slug", allocationColors[i]))
+                    add(PortfolioAllocation(row.optString("title"), row.getDouble("value"), marketRoute(slug), allocationColors[i]))
                 }
                 val tail = ranked.drop(5)
                 val other = tail.sumOf { it.getDouble("value") }
@@ -152,7 +152,7 @@ private fun AllocationTile(part: PortfolioAllocation, total: Double, modifier: M
         }
     }
     val shape = RoundedCornerShape(10.dp)
-    Box(modifier.clip(shape).background(part.color)
+    Box(modifier.clip(shape).background(part.color).eventLinkPreview(part.route)
         .semantics { contentDescription = summary }
         .clickable(role = if (part.route != null) Role.Button else null) {
             if (part.route != null) open(part.route) else showTip = !showTip

@@ -317,7 +317,8 @@ private fun HistoryPlayer(wallet: String, name: String, modifier: Modifier, open
 private fun HistoryMarket(r: JSONObject, bet: Boolean, description: String, open: (String) -> Unit) {
     val route = r.historyMarketRoute(bet)
     val outcome = r.text("outcome")
-    Row(Modifier.fillMaxWidth().clickable(enabled = route != null, role = Role.Button) { route?.let(open) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().eventLinkPreview(route).clickable(enabled = route != null, role = Role.Button) { route?.let(open) },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val imageSize = if (bet) 32.dp else 28.dp
         val picture = r.text("image")
         if (picture.isEmpty()) Box(Modifier.size(imageSize).clip(RoundedCornerShape(7.dp)).background(Nb.text2.copy(alpha = .10f)), contentAlignment = Alignment.Center) {
@@ -559,7 +560,7 @@ private fun HistoryLinks(market: String?, wallet: String, copy: Boolean, transac
     Gap(10)
     Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 8.dp)) {
-        if (market != null) HistoryLink("Рынок", Ic.Chart) { open(market) }
+        if (market != null) HistoryLink("Рынок", Ic.Chart, Modifier.eventLinkPreview(market)) { open(market) }
         if (wallet.isNotEmpty()) HistoryLink(if (trader) "Профиль трейдера" else "Профиль игрока", Ic.People) { open("/traders/${Uri.encode(wallet)}") }
         if (copy && transaction.isNotEmpty()) HistoryLink("Сделка в блокчейне", Ic.Next) {
             val uri = Uri.parse("https://polygonscan.com/tx/${Uri.encode(transaction)}")
@@ -571,8 +572,8 @@ private fun HistoryLinks(market: String?, wallet: String, copy: Boolean, transac
 }
 
 @Composable
-private fun HistoryLink(label: String, icon: ImageVector? = null, action: () -> Unit) {
-    Row(Modifier.clickable(role = Role.Button, onClick = action).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun HistoryLink(label: String, icon: ImageVector? = null, modifier: Modifier = Modifier, action: () -> Unit) {
+    Row(modifier.clickable(role = Role.Button, onClick = action).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (icon != null) Icon(icon, null, Modifier.size(14.dp), tint = Nb.brand3)
         HistoryText(label, 13, Nb.brand3)
     }

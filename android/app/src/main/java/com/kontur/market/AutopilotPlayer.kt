@@ -204,7 +204,7 @@ internal fun PilotPlayerSheet(
             "продаж ${playerPct(facts.number("sell_share"))}.")
     }
     val bets = player.optJSONArray("recent_bets").list().take(12)
-    if (bets.isNotEmpty()) PlayerRecentBets(bets) { slug -> dismiss { open("/event/$slug") } }
+    if (bets.isNotEmpty()) PlayerRecentBets(bets) { route -> dismiss { open(route) } }
     PlayerDecisions(decisions)
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (card == null) PilotButton("На скамейку", icon = Ic.Plus, enabled = !busy, onClick = onBench)
@@ -507,6 +507,7 @@ private fun PlayerRecentBets(bets: List<JSONObject>, open: (String) -> Unit) {
         Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, Nb.line, shape)) {
             bets.forEachIndexed { index, bet ->
                 val slug = bet.str("event_slug")
+                val route = marketRoute(slug)
                 val outcome = bet.str("outcome")
                 val entry = bet.number("entry")
                 val end = bet.number(if (bet.str("state") == "open") "mark" else "exit")
@@ -521,7 +522,7 @@ private fun PlayerRecentBets(bets: List<JSONObject>, open: (String) -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(bet.str("title"), if (slug.isNotEmpty()) Modifier.clickable { open(slug) } else Modifier,
+                        Text(bet.str("title"), if (slug.isNotEmpty()) Modifier.eventLinkPreview(route).clickable { open(route) } else Modifier,
                             color = Nb.text, fontSize = 13.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val outcomeText = when (outcome.lowercase()) { "yes" -> "Да"; "no" -> "Нет"; else -> outcome.ifBlank { "—" } }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

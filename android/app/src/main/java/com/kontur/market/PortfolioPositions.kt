@@ -238,7 +238,7 @@ internal fun PortfolioOpenPosition(
             val dense = SettingsDensity.enabled
             Column(Modifier.fillMaxWidth().padding(if (dense) 10.dp else 13.dp),
                 verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else 10.dp)) {
-                PortfolioMarketHeading(row, { open(route) }, accountTotal, now)
+                PortfolioMarketHeading(row, route, { open(route) }, accountTotal, now)
                 PortfolioPositionCell("Ср. → текущая") {
                     PortfolioPositionValue("${portfolioPrice(row.portfolioValue("avg"))} → ${portfolioPrice(row.portfolioValue("price"))}")
                 }
@@ -279,7 +279,8 @@ private fun PortfolioClosedPosition(row: JSONObject, open: (String) -> Unit) {
     val dense = SettingsDensity.enabled
     Column(Modifier.fillMaxWidth().padding(if (dense) 10.dp else 13.dp),
         verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else 10.dp)) {
-        PortfolioMarketHeading(row, { open(positionMarket(row, includeCondition = false)) })
+        val route = positionMarket(row, includeCondition = false)
+        PortfolioMarketHeading(row, route, { open(route) })
         PortfolioPositionCell("Итог") {
             val paid = row.optDouble("payout", 0.0) > 0
             val redeemed = row.optString("status") == "redeemed"
@@ -296,9 +297,9 @@ private fun PortfolioClosedPosition(row: JSONObject, open: (String) -> Unit) {
 }
 
 @Composable
-private fun PortfolioMarketHeading(row: JSONObject, open: () -> Unit, accountTotal: Double? = null, now: Long = 0L) {
+private fun PortfolioMarketHeading(row: JSONObject, route: String, open: () -> Unit, accountTotal: Double? = null, now: Long = 0L) {
     val outcome = portfolioOutcome(row.optString("outcome"))
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open),
+    Row(Modifier.fillMaxWidth().eventLinkPreview(route).clickable(role = Role.Button, onClick = open),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         if (row.optString("image").isBlank() || LocalStill.current) {
             Box(Modifier.size(if (accountTotal == null) 28.dp else 32.dp).clip(RoundedCornerShape(8.dp))

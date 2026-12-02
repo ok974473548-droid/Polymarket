@@ -19,6 +19,7 @@ main > * { display: block; margin: 16px 0; }
   <button id="share">Поделиться</button>
   <button id="tip" data-tip="Подсказка о сумме">Сумма</button>
   <a href="/event/sample" id="market-link">Ссылка на событие</a>
+  <a href="/event/sample?contract=second&amp;outcome=1" id="same-market">Другой исход того же события</a>
   <label id="contracts">Исход <select data-combo></select></label>
   <section id="tour-first">Первый блок</section>
   <div style="height:1000px"></div>
@@ -136,9 +137,17 @@ async function main() {
     await preview.waitFor();
     assert.match(await preview.innerText(), /44%/);
     await page.locator("#tip").hover();
-    await page.locator("#market-link").hover();
+    await preview.waitFor({state:"hidden"});
+    await page.locator("#same-market").hover();
     await preview.waitFor();
     assert.equal(eventReads, 1);
+    await page.locator("#tip").hover();
+    await page.setViewportSize({width:760,height:800});
+    await page.locator("#market-link").hover();
+    await page.waitForTimeout(500);
+    assert.equal(await preview.isVisible(), false);
+    assert.equal(eventReads, 1);
+    await page.setViewportSize({width:1040,height:800});
 
     await page.clock.install();
     await page.locator("#repeat").hover();
@@ -158,9 +167,10 @@ async function main() {
     assert.equal(await page.evaluate(() => repeats.length), values.length);
     await page.mouse.up();
 
-    const downloadEvent = page.waitForEvent("download");
-    await page.locator("#share").click();
-    const download = await downloadEvent;
+    const [download] = await Promise.all([
+      page.waitForEvent("download", {timeout:20000}),
+      page.locator("#share").click(),
+    ]);
     assert.equal(download.suggestedFilename(), "nebula-result.png");
     const stream = await download.createReadStream();
     const chunks = [];

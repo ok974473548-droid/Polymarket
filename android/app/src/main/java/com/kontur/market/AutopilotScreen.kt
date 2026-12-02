@@ -104,8 +104,9 @@ internal fun AutopilotBody(
                 attention.forEach { row ->
                     item {
                         val shape = RoundedCornerShape(13.dp)
+                        val route = marketRoute(row.optString("event_slug"))
                         Row(Modifier.fillMaxWidth().clip(shape).background(PilotGold.copy(alpha = .08f)).border(1.dp, PilotGold.copy(alpha = .19f), shape)
-                            .clickable { open("/event/" + row.optString("event_slug")) }.padding(11.dp),
+                            .eventLinkPreview(route).clickable { open(route) }.padding(11.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("ⓘ", color = PilotGold, fontSize = 14.sp)
                             Text(Fmt.nameOf(row.optString("player"), row.optString("wallet")) + " вышел из «" + row.optString("title") +
@@ -286,7 +287,8 @@ private fun PilotDayTile(amount: Double, day: JSONObject, bets: List<JSONObject>
         if (back) {
             PilotInline("Закрыто за сутки")
             bets.forEach { b ->
-                Row(Modifier.fillMaxWidth().clickable { open("/event/" + b.optString("event_slug")) },
+                val route = marketRoute(b.optString("event_slug"))
+                Row(Modifier.fillMaxWidth().eventLinkPreview(route).clickable { open(route) },
                     horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(b.optString("title"), Modifier.weight(1f), color = Nb.text2, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(b.amount("pnl", Fmt::signedUsd), color = Nb.sign(b.optDouble("pnl")), fontSize = 10.sp)

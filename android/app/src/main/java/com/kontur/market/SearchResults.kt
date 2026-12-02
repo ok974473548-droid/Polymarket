@@ -237,7 +237,8 @@ internal fun SearchTradeTable(rows: List<JSONObject>, open: (String) -> Unit) {
                 }
                 TradeCell(widths[2]) { Text(if (buy) "Покупка" else "Продажа", color = if (buy) Nb.green else Nb.red, fontSize = 12.sp) }
                 TradeCell(widths[3]) {
-                    Row(Modifier.clickable(enabled = slug.isNotBlank()) { open("/event/${encodeSitePart(slug)}") },
+                    val route = marketRoute(slug)
+                    Row(Modifier.eventLinkPreview(route).clickable(enabled = slug.isNotBlank()) { open(route) },
                         horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                         RemoteImage(row.optString("icon"), 24.dp, 5.dp)
                         Text(row.optString("title"), color = Nb.text, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

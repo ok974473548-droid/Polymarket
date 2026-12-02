@@ -100,40 +100,44 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
     }
 
     NebulaTheme {
-        Box(Modifier.fillMaxSize().background(Nb.bg)) {
-            SiteSky(st.account?.portfolioValue("day_change"), Modifier.matchParentSize())
-            when {
-                st.stage == Stage.MAIN && st.locked -> LockScreen(activity, onUnlocked = { st.locked = false }, onPassword = {
-                    scope.launch {
-                        try { if (!sessionCommands.logout()) return@launch }
-                        catch (_: SignedOut) { /* The remote session has already ended. */ }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) {
-                            Toast.makeText(activity, e.message, Toast.LENGTH_LONG).show()
-                            return@launch
+        EventLinkPreviewHost(api) {
+            NbTooltipHost(remember { NbTooltipState() }, Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().background(Nb.bg)) {
+                    SiteSky(st.account?.portfolioValue("day_change"), Modifier.matchParentSize())
+                    when {
+                        st.stage == Stage.MAIN && st.locked -> LockScreen(activity, onUnlocked = { st.locked = false }, onPassword = {
+                            scope.launch {
+                                try { if (!sessionCommands.logout()) return@launch }
+                                catch (_: SignedOut) { /* The remote session has already ended. */ }
+                                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                catch (e: Exception) {
+                                    Toast.makeText(activity, e.message, Toast.LENGTH_LONG).show()
+                                    return@launch
+                                }
+                                Prefs.setLock(activity, false)
+                                st.overlay = null
+                                st.locked = false
+                                signedOut()
+                            }
+                        })
+                        st.stage == Stage.CHECKING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nebula", color = Nb.muted, fontSize = 22.sp) }
+                        st.stage == Stage.OFFLINE -> Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+                            ErrorCard(st.offline) { scope.launch { check() } }
+                            Gap()
+                            androidx.compose.material3.TextButton({ st.stage = Stage.SERVER }) { Text("Сменить сервер", color = Nb.text2) }
                         }
-                        Prefs.setLock(activity, false)
-                        st.overlay = null
-                        st.locked = false
-                        signedOut()
+                        st.stage == Stage.LOGIN && st.setup -> InitialAccountScreen(api) {
+                            st.overlay = null
+                            scope.launch { check() }
+                        }
+                        st.stage == Stage.LOGIN -> GuestRoutes(api, st, signedIn = { scope.launch { check() } },
+                            passkey = { st.stage = Stage.PASSKEY })
+                        st.stage == Stage.SERVER -> LoginScreen(api, onSignedIn = { scope.launch { check() } },
+                            onPasskey = { st.stage = Stage.PASSKEY }, editAddress = true)
+                        st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = { scope.launch { check() } })
+                        else -> Main(activity, api, st, sessionCommands, signedOut)
                     }
-                })
-                st.stage == Stage.CHECKING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nebula", color = Nb.muted, fontSize = 22.sp) }
-                st.stage == Stage.OFFLINE -> Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-                    ErrorCard(st.offline) { scope.launch { check() } }
-                    Gap()
-                    androidx.compose.material3.TextButton({ st.stage = Stage.SERVER }) { Text("Сменить сервер", color = Nb.text2) }
                 }
-                st.stage == Stage.LOGIN && st.setup -> InitialAccountScreen(api) {
-                    st.overlay = null
-                    scope.launch { check() }
-                }
-                st.stage == Stage.LOGIN -> GuestRoutes(api, st, signedIn = { scope.launch { check() } },
-                    passkey = { st.stage = Stage.PASSKEY })
-                st.stage == Stage.SERVER -> LoginScreen(api, onSignedIn = { scope.launch { check() } },
-                    onPasskey = { st.stage = Stage.PASSKEY }, editAddress = true)
-                st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = { scope.launch { check() } })
-                else -> Main(activity, api, st, sessionCommands, signedOut)
             }
         }
     }

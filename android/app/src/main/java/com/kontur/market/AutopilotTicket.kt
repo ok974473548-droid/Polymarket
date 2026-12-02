@@ -245,8 +245,10 @@ internal fun PilotBetDetailsBody(
         }
     }
     Gap(10)
-    BrandButton("Открыть рынок", Modifier.fillMaxWidth(), enabled = bet.optString("event_slug").isNotBlank()) {
-        open("/event/" + bet.optString("event_slug"))
+    val slug = bet.optString("event_slug")
+    val route = marketRoute(slug)
+    BrandButton("Открыть рынок", Modifier.fillMaxWidth().eventLinkPreview(route), enabled = slug.isNotBlank()) {
+        open(route)
     }
 }
 
