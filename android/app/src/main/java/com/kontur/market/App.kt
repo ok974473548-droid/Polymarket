@@ -157,6 +157,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
     var bell by rememberSaveable { mutableStateOf(false) }
     val searchSession = rememberSearchSession()
     val shellCapsule = remember { SitePageCapsuleState() }
+    val marketPins = remember(api.base, st.user) { SitePinCache() }
     var portfolioRoute by rememberSaveable { mutableStateOf("/portfolio") }
     var portfolioHeader by remember { mutableStateOf<String?>(null) }
     var portfolioTop by rememberSaveable { mutableStateOf(0) }
@@ -308,7 +309,8 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
                 },
                 label = "screen",
             ) { key ->
-                CompositionLocalProvider(LocalMarketHero provides MarketHeroScope(hero, this), LocalSitePageCapsule provides shellCapsule) {
+                CompositionLocalProvider(LocalMarketHero provides MarketHeroScope(hero, this), LocalSitePageCapsule provides shellCapsule,
+                    LocalSitePinCache provides marketPins) {
                 if (!key.startsWith("tab:")) {
                     Column(Modifier.fillMaxSize()) {
                         val path = key.substringBefore('?')

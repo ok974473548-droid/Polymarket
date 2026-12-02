@@ -104,6 +104,7 @@ internal fun MarketCardHost(api: Api?, guest: Boolean, onSignedOut: () -> Unit, 
     val pressHost = remember(existingPressHost) { existingPressHost ?: MarketPressHost() }
     val tooltip = LocalNbTooltip.current
     val cardTip = remember { NbTooltipState() }
+    val marketPins = LocalSitePinCache.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val watch = remember(api, guest) { CardWatches() }
@@ -133,6 +134,7 @@ internal fun MarketCardHost(api: Api?, guest: Boolean, onSignedOut: () -> Unit, 
                             val result = api.post("/api/watchlist", payload) as? JSONObject
                             val starred = result?.optBoolean("on", want) ?: want
                             watch.saved = if (starred) watch.saved + id else watch.saved - id
+                            if (kind == "event") marketPins?.watchChanged()
                             if (!starred) {
                                 val notice = CardWatchUndo {
                                     if (id !in watch.saved) watch.toggle(kind, key, label, image, updated)

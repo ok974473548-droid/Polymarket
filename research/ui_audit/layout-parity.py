@@ -71,6 +71,43 @@ try:
         assert [e["path"] for e in auth] == ["/api/auth/logout", "/api/auth/login"]
         (OUT / "web-session.json").write_text(json.dumps({"browser": "Chromium / Pixel 7", "user": "Orion",
             "requests": auth}, ensure_ascii=False, indent=2) + "\n")
+        wide = browser.new_context(viewport={"width": 980, "height": 820}, service_workers="block")
+        wide.route("**/*", lambda r: r.continue_() if r.request.url.startswith(origin + "/") else r.abort())
+        wide.add_init_script("window.EventSource = class extends EventTarget { close() {} }")
+        price = .505
+        requests = []
+        wide.route("**/api/watchlist", lambda r: r.fulfill(json=[
+            {"kind": "tag", "key": "excluded"},
+            {"kind": "event", "key": "rates June", "label": "Решение по ставке в июне"},
+        ]))
+        def event_quote(r):
+            requests.append(r.request.url.split(origin)[1])
+            r.fulfill(json={"fetched": 1, "data": {"contracts": [
+                {"closed": True, "outcomes": [{"price": .99}]},
+                {"closed": False, "outcomes": [{"price": price}]},
+            ]}})
+        wide.route("**/api/event?slug=*", event_quote)
+        tablet = wide.new_page()
+        tablet.goto(origin, wait_until="domcontentloaded")
+        pin = tablet.locator(".hs-pin").first
+        pin.wait_for(timeout=12000)
+        assert pin.locator("b").inner_text() == "51¢"
+        assert pin.get_attribute("href") == "/event/rates%20June"
+        # Invoke the site's own price refresh with its original module instance.
+        module = tablet.evaluate("performance.getEntriesByType('resource').map(r=>r.name).find(u=>u.includes('/js/layout.js'))")
+        assert module
+        tablet.evaluate("async url => (await import(url)).hotStrip()", module)
+        assert len(requests) == 1
+        price = .20
+        tablet.evaluate("Date.now = ((original) => () => original() + 61000)(Date.now)")
+        tablet.evaluate("async url => (await import(url)).hotStrip()", module)
+        assert pin.locator("b").inner_text() == "20¢"
+        assert "hs-down" in pin.get_attribute("class").split()
+        tablet.set_viewport_size({"width": 760, "height": 820})
+        assert not pin.is_visible()
+        (OUT / "market-pins.json").write_text(json.dumps({"browser": "Chromium", "wide_css_px": 980,
+            "hidden_at_css_px": 760, "initial": "51¢", "after_61_seconds": "20¢", "direction": "down",
+            "destination": "/event/rates%20June", "requests": requests}, ensure_ascii=False, indent=2) + "\n")
         browser.close()
 finally:
     proc.terminate()

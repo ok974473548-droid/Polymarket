@@ -146,7 +146,7 @@ internal fun HomeBody(
     open: (String) -> Unit, login: () -> Unit, signedOut: () -> Unit, onChanged: () -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item(key = "home-hot") { HomeHot(hot, open) }
+        item(key = "home-hot") { HomeHot(hot, open, api) }
         item(key = "home-intro") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Eyebrow("Nebula / Polymarket")
@@ -237,12 +237,14 @@ internal fun HomeBody(
 @Composable
 internal fun SiteHotStrip(api: Api, open: (String) -> Unit) {
     val ranking = rememberLoad(api, everySec = 120, onSignedOut = {}) { api.arr("/api/hot").list() }
-    HomeHot(ranking.data.orEmpty(), open)
+    HomeHot(ranking.data.orEmpty(), open, api)
 }
 
 @Composable
-private fun HomeHot(hot: List<JSONObject>, open: (String) -> Unit) {
+private fun HomeHot(hot: List<JSONObject>, open: (String) -> Unit, api: Api?) {
+    val pins = rememberSiteMarketPins(api)
     LazyRow(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(pins, key = { "pin:" + it.slug }) { SitePinChip(it, open) }
         item { Text("Популярные трейдеры ›", Modifier.clickable { open("/traders") }.padding(vertical = 6.dp),
             color = Nb.text2, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
         if (hot.isEmpty()) item { Text("Рейтинг загружается…", color = Nb.muted, fontSize = 12.sp) }

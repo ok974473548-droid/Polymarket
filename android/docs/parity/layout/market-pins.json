@@ -1,0 +1,13 @@
+{
+  "browser": "Chromium",
+  "wide_css_px": 980,
+  "hidden_at_css_px": 760,
+  "initial": "51¢",
+  "after_61_seconds": "20¢",
+  "direction": "down",
+  "destination": "/event/rates%20June",
+  "requests": [
+    "/api/event?slug=rates%20June",
+    "/api/event?slug=rates%20June"
+  ]
+}
