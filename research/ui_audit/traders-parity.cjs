@@ -147,6 +147,15 @@ async function main() {
     await board.getByText("По этим условиям трейдеров нет.").waitFor();
 
     await load();
+    const amount = board.locator(".num-full[data-tip]").first();
+    const expected = await amount.getAttribute("data-tip");
+    assert.match(expected, /,00$/);
+    await amount.hover();
+    const moneyTip = page.locator("#nb-tip.on");
+    await moneyTip.waitFor();
+    assert.equal(await moneyTip.textContent(), expected);
+    await page.mouse.move(4, 4);
+    await moneyTip.waitFor({ state: "hidden" });
     const rail = page.locator(".tp-rail");
     await rail.waitFor();
     assert.equal(await page.locator(".tr-pulse-card").count(), 2);

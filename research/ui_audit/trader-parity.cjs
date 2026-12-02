@@ -6,10 +6,11 @@ const {chromium,devices}=require("playwright");
 const assert=require("node:assert/strict");
 const root = resolve(__dirname, "../..");
 const output = join(root, "android/docs/parity/trader");
+const actionsOnly = process.argv.includes("--remaining-actions");
 
 
 async function run() {
-  await mkdir(output, {recursive:true});
+  if (!actionsOnly) await mkdir(output, {recursive:true});
   const version = (await readFile(join(root, "kontur/__init__.py"), "utf8")).match(/^VERSION\s*=\s*"([^"]+)"/m)[1];
   const types = {".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".woff2":"font/woff2",".html":"text/html"};
   const server = createServer(async (req,res) => {
@@ -29,7 +30,7 @@ async function run() {
     const fixture=async name=>JSON.parse(await readFile(join(root,"android/app/src/test/resources/fixtures",name+".json"),"utf8"));
     const [me,ranking,positions,inputs,player]=await Promise.all(["trader","traders","trader_positions","trader_parity","ap_parity_player"].map(fixture));
     const other=ranking.find(r=>r.wallet!==me.wallet);
-    const ctx=await browser.newContext({...devices["Pixel 7"],timezoneId:"UTC",serviceWorkers:"block"});
+    const ctx=await browser.newContext({...devices[actionsOnly ? "Desktop Chrome" : "Pixel 7"],timezoneId:"UTC",serviceWorkers:"block"});
     const page=await ctx.newPage();
     await ctx.addInitScript(()=>{window.EventSource=class extends EventTarget {close(){}}});
     let mode="",session=true,watched=false,rosterAction="";const requests=[];
@@ -58,7 +59,9 @@ async function run() {
       if(key==="trader/trades")return json({fetched:1796083200,data:{rows:mode==="empty"?[]:inputs.trades.filter(t=>!q.get("side")||t.side===q.get("side")),next:null}});
       if(key==="trader/positions"){
         const closed=q.get("status")==="CLOSED",next=q.get("cursor"),rows=closed?inputs.closed:next?inputs.extraPositions:positions.slice(0,5);
-        return json({fetched:1796083200,data:{rows:mode==="empty"?[]:rows.filter(t=>!q.get("title")||t.title.toLowerCase().includes(q.get("title").toLowerCase())),next:!closed&&!next&&mode!=="empty"?"more":null}});
+        const list = mode === "empty" ? [] : rows.filter(t=>!q.get("title")||t.title.toLowerCase().includes(q.get("title").toLowerCase()));
+        const prices = [.72, .75, .76, .71, .22];
+        return json({fetched:1796083200,data:{rows:actionsOnly && !closed ? list.map((row, i) => ({...row, avg_price: prices[i] ?? row.avg_price})) : list,next:!closed&&!next&&mode!=="empty"?"more":null}});
       }
       if(key==="traders")return json({rows:q.get("search")==="nomatch"?[]:ranking, tags:{}, ranges:{}, hist:{}, sort:q.get("sort")||"pnl",period:q.get("period")||"all",dir:"desc",total:ranking.length,ready:ranking.length,size:25,page:1});
       return json(key==="notifications"?{rows:[],unread:0}:key==="autopilot/action"?{card:{state:"active"}}:[]);
@@ -74,6 +77,31 @@ async function run() {
       await page.waitForTimeout(name==="loading"?80:420);
       await page.screenshot({path:join(output,"web-"+name+".png"),scale:"css"});
     };
+    if (actionsOnly) {
+      await visit("?tab=positions");
+      const band = page.locator('.tp-entry-bars [data-tip="70–80¢: 4"]');
+      await band.hover();
+      const tip = page.locator("#nb-tip.on");
+      await tip.waitFor();
+      assert.equal(await tip.textContent(), "70–80¢: 4");
+      await page.mouse.move(4, 4);
+      await tip.waitFor({ state: "hidden" });
+
+      for (const width of [1280, 412]) {
+        await page.setViewportSize({width, height: 900});
+        await visit("?tab=trades");
+        await page.locator("#tr-table .tpt").first().waitFor();
+        assert.equal(await page.locator("#tr-table .trades-table, #tr-table .val-cell").count(), 0);
+      }
+
+      await visit();
+      const before = requests.length;
+      await page.getByRole("button", {name:"Почему так", exact:true}).click();
+      await page.locator(".toast").filter({hasText:"playerDialog is not a function"}).first().waitFor();
+      assert.ok(requests.slice(before).every(([method, path]) => method === "GET" && path !== "autopilot/decisions"));
+      console.log("Profile: mouse tooltip 70–80¢: 4; compact trades at 1280 and 412 CSS px; known web Why error without a decision request.");
+      return;
+    }
     if (process.argv.includes("--shared-gestures")) {
       await visit("?w=1m");
       await require("./nav-shared-parity.cjs")(page, ctx, origin, requests);
