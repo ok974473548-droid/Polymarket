@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Новые элементы Nebula</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a spec for the next developer, shown as a product lab
+   IDEA a bench of live phone screens from the app itself, each one a working sample
+   PICTURE sixteen interactive screens in the app's own night palette
+   COLOUR night violet ground, ink near-white, violet → pink → cyan brand, green/red for money
+   TYPE Onest 800 + Onest (the app's own face)
+   LAYOUT laptop: title, then task text beside the first live screen; then a grid of cards. phone: title, first screen, task, cards */
+:root{color-scheme:dark;--bg:#0b0712;--bg2:#13101c;--card:#1a1525;--card2:#221b31;--line:rgba(196,165,255,.16);--line2:rgba(196,165,255,.3);--text:#faf7ff;--text2:#d6cfe1;--muted:#a69cb5;--brand:#9f7aea;--brand2:#ec4899;--brand3:#67e8f9;--green:#5ee7a0;--red:#ff7186;--soft:rgba(159,122,234,.16);--grad:linear-gradient(125deg,#9f7aea 0%,#ec4899 54%,#67e8f9 118%);--d1:.21s;--d2:.34s;--d3:.5s;--eo:cubic-bezier(.05,.7,.1,1);--ei:cubic-bezier(.3,0,.8,.15);--sp:cubic-bezier(.34,1.08,.64,1)}
+@media (prefers-reduced-motion:reduce){:root{--d1:.12s;--d2:.12s;--d3:.12s;--sp:linear;--eo:linear;--ei:linear}}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--text);font:16px/1.55 Onest,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(26px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0 0 12px}
+h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:28px;line-height:1.1;letter-spacing:-.015em;margin:0 0 6px}
+h3{font-size:19px;line-height:1.2;margin:4px 0 8px}
+p{margin:0 0 10px}
+.lead{color:var(--text2);max-width:760px;font-size:17px}
+.top{background:radial-gradient(120% 90% at 85% 0%,rgba(159,122,234,.22),transparent 60%),radial-gradient(80% 70% at 0% 100%,rgba(236,72,153,.12),transparent 60%),var(--bg)}
+.hero{display:grid;gap:22px;margin-top:22px}
+@media(min-width:900px){.hero{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);align-items:start}}
+@media(max-width:899px){.hero .feat{order:-1}}
+.task{background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:20px;padding:18px 18px 14px}
+.task-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.task-h b{font-size:18px;margin-right:auto}
+.btn{font:inherit;font-weight:600;font-size:15px;color:var(--text);background:var(--soft);border:1px solid var(--line2);border-radius:999px;padding:9px 16px;cursor:pointer}
+.btn.pr{background:var(--grad);border-color:transparent;color:#fff}
+.btn:active{transform:scale(.97)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 Onest,system-ui,sans-serif;color:var(--text2);background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0;max-height:560px;overflow:auto}
+.files{color:var(--muted);font-size:14px;margin-top:10px}
+code{font-family:ui-monospace,Menlo,monospace;font-size:13.5px;color:var(--brand3)}
+.flt{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 20px}
+.flt button{font:inherit;font-size:14px;color:var(--text2);background:transparent;border:1px solid var(--line2);border-radius:999px;padding:7px 14px;cursor:pointer}
+.flt button.on{background:var(--soft);color:var(--text);border-color:var(--brand)}
+.grid{display:grid;gap:22px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+.card{display:flex;flex-direction:column;gap:14px}
+.card[hidden]{display:none!important}
+.meta{display:flex;gap:8px;flex-wrap:wrap}
+.tag{font-size:13px;font-weight:600;border-radius:999px;padding:2px 10px;border:1px solid var(--line2);color:var(--text2)}
+.p1{background:rgba(236,72,153,.18);border-color:rgba(236,72,153,.5);color:#ffd1e6}
+.p2{background:rgba(159,122,234,.18);border-color:rgba(159,122,234,.5);color:#e3d6ff}
+.p3{background:rgba(103,232,249,.12);border-color:rgba(103,232,249,.4);color:#c9f6fd}
+.txt p{color:var(--text2);font-size:15px}
+.txt .how{color:var(--muted);font-size:14px}
+.txt b{color:var(--text)}
+footer{color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+/* phone screen */
+.stage{position:relative;height:430px;border-radius:30px;overflow:hidden;background:var(--bg);border:1px solid var(--line2);box-shadow:0 0 0 6px #17121f,0 24px 50px -30px rgba(0,0,0,.9);user-select:none;-webkit-user-select:none;font-size:14px;margin:6px}
+.sb{display:flex;justify-content:space-between;align-items:center;height:30px;padding:0 20px;font-size:13px;font-weight:600;color:var(--text2);flex:none}
+.scr{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column}
+.sh{font-size:21px;font-weight:700;padding:4px 16px 10px;letter-spacing:-.01em}
+.mc{margin:0 12px 8px;padding:12px;border-radius:16px;background:linear-gradient(145deg,var(--card2),var(--card));border:1px solid var(--line);cursor:pointer}
+.mrow{display:flex;align-items:flex-start;gap:10px}
+.av{width:36px;height:36px;border-radius:10px;flex:none;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff}
+.tt{font-weight:600;line-height:1.3;flex:1}
+.m{color:var(--muted);font-size:13px}
+.pct{font-weight:700;white-space:nowrap}
+.g{color:var(--green)}.r{color:var(--red)}
+.yn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.yn b,.yn button{display:block;text-align:center;padding:10px 0;border-radius:12px;font:inherit;font-weight:600;border:0}
+.y{background:rgba(94,231,160,.14);color:var(--green)}.n{background:rgba(255,113,134,.14);color:var(--red)}
+.toast{position:absolute;left:12px;right:12px;bottom:14px;padding:12px 14px;border-radius:14px;background:#2b2339;color:var(--text);transform:translateY(160%);transition:transform var(--d2) var(--ei);z-index:30;font-size:14px}
+.toast.on{transform:none;transition:transform var(--d2) var(--sp)}
+.hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:var(--muted);font-size:13px;pointer-events:none}
+/* 1 back */
+.layer{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;overflow:hidden;transform-origin:50% 50%}
+.over{box-shadow:-20px 0 40px rgba(0,0,0,.6);z-index:2}
+.edge{position:absolute;left:0;top:30px;bottom:0;width:26px;z-index:3;background:linear-gradient(90deg,rgba(159,122,234,.28),transparent);animation:edge 2.4s ease-in-out infinite;pointer-events:none}
+@keyframes edge{50%{opacity:.25}}
+.bk-arrow{position:absolute;left:0;top:50%;width:44px;height:44px;border-radius:50%;background:#2b2339;display:grid;place-items:center;z-index:4;transform:translateY(-50%) translateX(-50px);font-size:20px;color:var(--text2)}
+.bk-arrow.arm{background:var(--brand);color:#fff}
+.reset{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);z-index:1}
+.ev-img{height:120px;background:linear-gradient(135deg,#3b2a63,#8e3a78 60%,#2c7c8c);display:flex;align-items:flex-end;padding:12px 16px;font-size:19px;font-weight:700;line-height:1.2}
+.orow{display:flex;justify-content:space-between;align-items:center;padding:11px 16px;border-bottom:1px solid var(--line)}
+/* 2 morph */
+.morph{position:absolute;z-index:10;background:linear-gradient(145deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;overflow:hidden;transition:left var(--d3) var(--eo),top var(--d3) var(--eo),width var(--d3) var(--eo),height var(--d3) var(--eo),border-radius var(--d3) var(--eo)}
+.morph:not(.small){border-radius:0;border-color:transparent}
+.morph.closing{transition-duration:var(--d2);transition-timing-function:var(--ei)}
+.morph .im,.morph .mt,.morph .mp{position:absolute;transition:all var(--d3) var(--eo)}
+.morph.closing .im,.morph.closing .mt,.morph.closing .mp{transition-duration:var(--d2);transition-timing-function:var(--ei)}
+.morph .im{left:12px;top:12px;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-weight:800;color:#fff;font-size:13px}
+.morph:not(.small) .im{left:0;top:0;width:100%;height:150px;border-radius:0;font-size:34px}
+.morph .mt{left:58px;top:12px;right:60px;font-weight:600;line-height:1.3;font-size:14px}
+.morph:not(.small) .mt{left:16px;top:164px;right:16px;font-size:20px;font-weight:700}
+.morph .mp{right:12px;top:12px;font-weight:700}
+.morph:not(.small) .mp{right:16px;top:222px;font-size:24px}
+.morph .mb{position:absolute;left:16px;right:16px;top:268px;opacity:0;transform:translateY(12px);transition:opacity var(--d2),transform var(--d2) var(--eo)}
+.morph:not(.small):not(.closing) .mb{opacity:1;transform:none;transition-delay:.18s}
+.morph .x{position:absolute;right:10px;top:10px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(11,7,18,.6);color:#fff;font-size:18px;opacity:0;transition:opacity var(--d2);cursor:pointer}
+.morph:not(.small):not(.closing) .x{opacity:1}
+/* 3 numpad */
+.tkh{padding:4px 16px 0;color:var(--muted);font-size:13px}
+.amt{display:flex;justify-content:center;align-items:baseline;gap:4px;font-size:46px;font-weight:800;letter-spacing:-.02em;padding:6px 0 0}
+.amt span{font-size:28px;color:var(--muted)}
+.amt.pop b{animation:pop var(--d1) var(--sp)}
+@keyframes pop{from{transform:scale(1.08)}}
+.pad-sub{text-align:center;color:var(--text2);font-size:13px;min-height:20px}
+.pad-sub.bad{color:var(--red)}
+.chips{display:flex;justify-content:center;gap:6px;margin:8px 12px}
+.chips button{font:inherit;font-size:13px;font-weight:600;color:var(--text2);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:5px 11px;cursor:pointer}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:2px 12px;flex:1}
+.keys button{font:inherit;font-size:22px;font-weight:600;color:var(--text);background:transparent;border:0;border-radius:14px;cursor:pointer;transition:background var(--d1)}
+.keys button.hit{background:rgba(159,122,234,.22)}
+.go{margin:6px 12px 14px;height:48px;border-radius:999px;border:0;font:inherit;font-weight:700;color:#fff;background:var(--grad);cursor:pointer;flex:none}
+.go:disabled{background:#2b2339;color:var(--muted)}
+/* 4 scrub */
+.sc-amt{text-align:center;font-size:56px;font-weight:800;letter-spacing:-.02em;margin-top:34px}
+.sc-sub{text-align:center;color:var(--text2);font-size:13px}
+.trk{position:relative;margin:56px 26px 0;height:56px;touch-action:pan-y;cursor:pointer}
+.trk .rail{position:absolute;left:0;right:0;top:26px;height:4px;border-radius:4px;background:#2b2339}
+.trk .fill{position:absolute;left:0;top:26px;height:4px;border-radius:4px;background:var(--grad)}
+.trk i{position:absolute;top:20px;width:2px;height:16px;margin-left:-1px;background:var(--line2);border-radius:2px}
+.trk i span{position:absolute;top:22px;left:50%;transform:translateX(-50%);font-style:normal;font-size:13px;color:var(--muted);white-space:nowrap}
+.trk i.flash span{animation:fl .5s var(--eo)}
+@keyframes fl{0%{color:#fff;transform:translateX(-50%) scale(1.25)}}
+.thumb{position:absolute;top:14px;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:#fff;box-shadow:0 0 0 6px rgba(159,122,234,.3);transition:transform var(--d1) var(--sp)}
+.thumb.active{transform:scale(1.2)}
+/* 5 peek */
+.mc.press{transform:scale(.97);transition:transform .45s var(--eo)}
+.peek{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:rgba(11,7,18,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);opacity:0;transition:opacity var(--d2)}
+.peek.on{opacity:1}
+.pk-card{width:100%;border-radius:20px;padding:16px;background:linear-gradient(145deg,var(--card2),var(--card));border:1px solid var(--line2);transform:scale(.9);transition:transform var(--d2) var(--sp)}
+.peek.on .pk-card{transform:none}
+.pk-act{display:block;width:100%;padding:12px;border-radius:12px;font:inherit;font-weight:600;border:1px solid transparent;margin-top:8px;text-align:center}
+.pk-act.hot{border-color:#fff;transform:scale(1.03)}
+.pk-open{background:var(--soft);color:var(--text)}
+/* 6 undo */
+.ord{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--d2) var(--ei),opacity var(--d1),margin var(--d2);margin:0 12px 8px}
+.ord>div{overflow:hidden}
+.ord .mc{margin:0;cursor:default}
+.ord.gone{grid-template-rows:0fr;opacity:0;margin-bottom:0}
+.cx{font:inherit;font-size:13px;font-weight:600;color:var(--red);background:rgba(255,113,134,.12);border:0;border-radius:999px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.snack{position:absolute;left:12px;right:12px;bottom:14px;z-index:20;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#2b2339;transform:translateY(160%);transition:transform var(--d2) var(--ei)}
+.snack.on{transform:none;transition:transform var(--d2) var(--sp)}
+.snack .sn-t{flex:1}
+.sn-u{font:inherit;font-weight:700;color:var(--brand3);background:none;border:0;cursor:pointer;padding:6px}
+.ring{width:22px;height:22px;transform:rotate(-90deg);flex:none}
+.ring circle{fill:none;stroke:var(--brand3);stroke-width:3;stroke-dasharray:56.5;stroke-dashoffset:0}
+.snack.run .ring circle{animation:ring 5s linear forwards}
+@keyframes ring{to{stroke-dashoffset:56.5}}
+/* 7 pager */
+.tabs{position:relative;display:flex;gap:2px;padding:0 10px 8px;flex:none}
+.tb{font:inherit;font-size:14px;font-weight:600;color:var(--muted);background:none;border:0;padding:8px 10px;cursor:pointer;position:relative;z-index:1;transition:color var(--d1)}
+.tb.cur{color:var(--text)}
+.tind{position:absolute;left:0;top:0;height:36px;border-radius:999px;background:var(--soft);border:1px solid var(--line2)}
+.pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;flex:1}
+.pages::-webkit-scrollbar{display:none}
+.pg{flex:0 0 100%;scroll-snap-align:start;padding-top:4px}
+.big{font-size:34px;font-weight:800;letter-spacing:-.02em;padding:0 16px}
+.figs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 16px}
+.figs div{background:var(--bg2);border-radius:12px;padding:8px 10px}
+.figs b{display:block;font-size:16px}
+/* 8 pull */
+.pl-ind{position:absolute;left:0;right:0;top:30px;height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--text2);font-size:13px;z-index:1}
+.pl-ind .ic{width:22px;height:22px;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center;font-size:12px;transition:background var(--d1),border-color var(--d1)}
+.pl-ind[data-s="1"] .ic{border-color:var(--brand)}
+.pl-ind[data-s="2"] .ic{background:var(--grad);border-color:transparent;color:#fff}
+.pl-ind.spin .ic{border-top-color:var(--brand3);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pl-list{position:relative;z-index:2;background:var(--bg);flex:1;touch-action:none;cursor:grab}
+.pl-search{position:absolute;inset:0;z-index:15;background:var(--bg);padding:38px 14px 14px;transform:translateY(-100%);transition:transform var(--d2) var(--eo)}
+.pl-search.on{transform:none}
+.pl-search input{width:100%;font:inherit;font-size:16px;color:var(--text);background:var(--bg2);border:1px solid var(--line2);border-radius:14px;padding:12px 14px}
+.pl-chip{display:inline-block;margin:10px 6px 0 0;padding:6px 12px;border-radius:999px;background:var(--soft);font-size:13px}
+/* 9 capsule */
+.cap{display:inline-flex;align-items:center;gap:8px;max-width:calc(100% - 32px);margin:0 16px;padding:8px 14px;border-radius:999px;background:var(--bg2);border:1px solid var(--line2);cursor:pointer;overflow:hidden;transition:width var(--d2) var(--sp),background var(--d2)}
+.cap .dot{width:10px;height:10px;border-radius:50%;background:var(--green);flex:none;box-shadow:0 0 0 0 rgba(94,231,160,.6);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(94,231,160,0)}100%{box-shadow:0 0 0 0 rgba(94,231,160,0)}}
+.cap-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:14px}
+.cap.pulse{background:rgba(94,231,160,.16)}
+.cap[data-m="pause"] .dot{background:var(--muted);animation:none}
+.cap[data-m="guard"] .dot{background:var(--brand2);animation:none}
+.cap[data-m="guard"]{background:rgba(236,72,153,.12)}
+.cap-list{margin:8px 16px 0;display:grid;gap:6px;max-height:0;overflow:hidden;transition:max-height var(--d2) var(--eo)}
+#s-cap.open .cap-list{max-height:200px}
+.cl{display:grid;grid-template-columns:1fr auto auto;gap:8px;font-size:13px;background:var(--bg2);border-radius:10px;padding:7px 10px;animation:clin var(--d2) var(--eo)}
+@keyframes clin{from{opacity:0;transform:translateY(-6px)}}
+.modes{display:flex;gap:6px;padding:12px 16px 0;flex-wrap:wrap}
+.cap-btn{font:inherit;font-size:13px;color:var(--text2);background:none;border:1px solid var(--line2);border-radius:999px;padding:6px 10px;cursor:pointer}
+.cap-btn.cur{background:var(--soft);color:var(--text)}
+/* 10 stories */
+.sl{position:absolute;inset:0;padding:54px 22px 22px;opacity:0;transition:opacity var(--d2);display:flex;flex-direction:column;gap:8px}
+.sl.cur{opacity:1}
+.sl .k{color:var(--text2);font-size:15px}
+.sl .v{font-size:46px;font-weight:800;letter-spacing:-.02em;line-height:1.05}
+.pb{position:absolute;left:14px;right:14px;top:36px;display:flex;gap:4px;z-index:2}
+.pb span{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}
+.pb i{display:block;height:100%;background:#fff;transform-origin:left;transform:scaleX(0)}
+.who{display:grid;gap:8px;margin-top:6px}
+.who div{display:grid;grid-template-columns:96px 1fr auto;gap:8px;align-items:center;font-size:14px}
+.who em{height:10px;border-radius:6px;display:block}
+/* 11 magnifier */
+.fig{position:relative;height:250px;margin:6px 0 0;touch-action:pan-y;cursor:crosshair}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.bub{position:absolute;z-index:3;padding:8px 10px;border-radius:12px;background:#2b2339;border:1px solid var(--line2);font-size:13px;white-space:nowrap;pointer-events:none;transform:translate(-50%,-100%) scale(.9);opacity:0;transition:opacity var(--d1),transform var(--d1) var(--sp)}
+.bub.on{opacity:1;transform:translate(-50%,-100%) scale(1)}
+.bub b{display:block;font-size:16px}
+/* 12 privacy */
+#s-priv [data-v]{transition:filter var(--d2)}
+#s-priv.hid:not(.peekv) [data-v]{filter:blur(0)}
+.balc{margin:6px 12px 10px;padding:18px;border-radius:20px;background:linear-gradient(150deg,#2a1e40,#1a1525);border:1px solid var(--line2)}
+.balc .v{font-size:38px;font-weight:800;letter-spacing:-.02em}
+.eye{position:absolute;right:26px;top:52px;font-size:13px;color:var(--muted)}
+/* 13 win */
+.flipc{perspective:900px;margin:18px 14px 0;height:190px}
+.fi{position:relative;height:100%;transform-style:preserve-3d;transition:transform var(--d3) var(--eo)}
+.flipc.won .fi{transform:rotateY(180deg)}
+.ff,.fb{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:20px;padding:16px;border:1px solid var(--line2);overflow:hidden}
+.ff{background:linear-gradient(145deg,var(--card2),var(--card));transition:filter var(--d3),opacity var(--d3)}
+.fb{transform:rotateY(180deg);background:linear-gradient(145deg,#174a37,#13301f);border-color:rgba(94,231,160,.5)}
+.fb::after{content:"";position:absolute;top:0;bottom:0;width:60%;left:-70%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.25),transparent)}
+.flipc.won .fb::after{animation:sweep 1.1s var(--eo) .4s 1 forwards}
+@keyframes sweep{to{left:120%}}
+.flipc.lost .ff{filter:saturate(0);opacity:.6}
+.ff .lostt{display:none;color:var(--muted)}
+.flipc.lost .ff .lostt{display:block}.flipc.lost .ff .live{display:none}
+.wbtns{display:flex;gap:8px;padding:16px 14px;flex-wrap:wrap}
+/* 14 widget, 15 live, 16 system */
+.home{position:absolute;inset:0;background:radial-gradient(120% 80% at 20% 10%,#4b2f7a,transparent 60%),radial-gradient(90% 70% at 90% 90%,#7a2f5d,transparent 60%),#15101f}
+.wg{margin:10px 12px;padding:14px;border-radius:26px;background:rgba(22,16,32,.82);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.08)}
+.wg .v{font-size:30px;font-weight:800;letter-spacing:-.02em}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 10px;padding:14px 22px}
+.app{display:grid;justify-items:center;gap:4px;font-size:13px;color:var(--text2)}
+.app i{width:48px;height:48px;border-radius:16px;background:rgba(255,255,255,.14);display:block}
+.app i.nb{background:var(--grad)}
+.lock-t{text-align:center;font-size:64px;font-weight:300;letter-spacing:-.03em;margin-top:18px;line-height:1}
+.lock-d{text-align:center;color:var(--text2);font-size:14px}
+.nt{margin:18px 12px 0;padding:14px;border-radius:22px;background:rgba(30,22,44,.92);border:1px solid rgba(255,255,255,.08)}
+.nt-h{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);margin-bottom:6px}
+.nt-h i{width:18px;height:18px;border-radius:6px;background:var(--grad)}
+.prog{position:relative;height:6px;border-radius:6px;background:rgba(255,255,255,.12);margin:12px 0 6px}
+.prog b{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--grad)}
+.chipst{position:absolute;top:5px;left:50%;transform:translateX(-50%);padding:2px 10px;border-radius:999px;background:var(--green);color:#0b2417;font-size:13px;font-weight:700;z-index:3}
+.qs{position:absolute;left:0;right:0;top:0;height:52%;background:rgba(20,14,30,.96);border-bottom:1px solid var(--line);padding:34px 14px 10px}
+.qs-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qt{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:20px;background:#2b2339;font-size:13px;font-weight:600;cursor:pointer;line-height:1.25;min-height:50px}
+.qt.on{background:var(--brand);color:#fff}
+.qt small{display:block;font-weight:500;opacity:.8;font-size:13px}
+.sc-menu{position:absolute;left:22px;bottom:96px;width:230px;border-radius:20px;background:#251d33;border:1px solid var(--line2);padding:6px;z-index:5;transform-origin:20% 100%;transform:scale(.9);opacity:0;pointer-events:none;transition:transform var(--d2) var(--sp),opacity var(--d1)}
+.sc-menu.on{transform:none;opacity:1;pointer-events:auto}
+.sc-menu button{display:block;width:100%;text-align:left;font:inherit;font-size:14px;color:var(--text);background:none;border:0;border-radius:12px;padding:10px 12px;cursor:pointer}
+.sc-menu button:hover{background:var(--soft)}
+</style>
+
+</head>
+<body>
+<header class="band top">
+<div class="wrap">
+<h1>Новые элементы <span>Nebula</span></h1>
+<p class="lead">Задание для нейросети, которая будет делать интерфейс родного Android-приложения, и 16 предложений с живыми примерами. Примеры можно трогать: тянуть, удерживать, нажимать, дважды касаться. Суммы и рынки в примерах — образец.</p>
+<div class="hero">
+<section class="task" aria-labelledby="task-h">
+<div class="task-h"><b id="task-h">Задание для нейросети</b><button class="btn pr" id="copy">Скопировать текст</button></div>
+<pre id="prompt"># Задание: интерфейс приложения Nebula — улучшения и новые способы взаимодействия
+
+Ты продолжаешь работу над Android-приложением Nebula: Kotlin и Jetpack Compose, папка `android/` в репозитории, ветка
+`claude/deploy-test-model-yhqdyr`. Главный план переноса функций сайта в приложение — `android/HANDOFF.md`. Это задание
+его дополняет и посвящено интерфейсу. Сначала прочитай `android/HANDOFF.md`, `CLAUDE.md` и этот файл.
+
+Живые примеры лежат в `android/docs/ui-proposals.html`. Открой его в браузере (или через Playwright на ширине 390 px).
+Каждый пример можно потрогать: потянуть, удержать, нажать. Повтори поведение, длительности и тексты из примеров.
+
+## Цель
+
+Приложение должно ощущаться как лучшее финансовое приложение на Android: быстрое, плавное, понятное. В нём должны быть
+жесты, вибрация и возможности телефона, которых нет у сайта: виджет, живое уведомление, плитка быстрых настроек,
+ярлыки. Функции и цифры при этом остаются такими же, как на сайте.
+
+## Что сделать, по порядку
+
+1. **Аудит.**
+   - Пройди все экраны приложения по снимкам Paparazzi и сравни их с мобильным сайтом на ширине 390 px.
+   - Составь таблицу `android/docs/UI_AUDIT.md` со столбцами: экран, что хуже, почему, как исправить, приоритет.
+   - Покажи таблицу владельцу до правок.
+2. **Основа.** Сделай компоненты из раздела 5 файла `HANDOFF.md`:
+   - токены и движение версии 1.48;
+   - шторка с тремя высотами;
+   - переключатель с перетекающей подложкой;
+   - цифры-барабаны, переворот карточки, свайп строки, удержание;
+   - подсказка «?», скрытие сумм, вибрация;
+   - сжатие шапки при прокрутке, пустые состояния.
+
+   Затем переведи на эти компоненты все существующие экраны.
+3. **Предложения из файла примеров** — по приоритету: сначала П1, потом П2, потом П3. Для каждого:
+   - сделай, как в примере;
+   - подключи настоящие данные сервера;
+   - запиши снимок в покое и в ключевом состоянии;
+   - коротко отчитайся владельцу.
+4. **Свои предложения.**
+   - Найди ещё 8–12 идей (источники ниже).
+   - Для каждой сначала добавь живой пример в `ui-proposals.html` в том же формате карточки: пример, что это, зачем, как сделать в Compose, приоритет.
+   - Покажи примеры владельцу и делай только одобренные.
+
+## Правила
+
+- **Тексты** только по-русски: коротко и простыми словами, как на сайте. Без английских слов и жаргона.
+- **Палитра и шрифт сайта.** Шрифт Onest. Фон #0b0712, поверхности #13101c и #1a1525, фирменные цвета: фиолетовый #9f7aea → розовый #ec4899 → голубой #67e8f9. Рост — зелёный #5ee7a0, падение — красный #ff7186. Синие и серо-синие цвета прежней версии не использовать.
+- **Движение:**
+  - длительности 160, 260 и 380 мс, на телефоне в 1,3 раза дольше;
+  - появление замедляется к концу, уход ускоряется и идёт быстрее появления;
+  - пружина перелетает не больше чем на 8 %;
+  - анимировать только сдвиг, масштаб и прозрачность (`graphicsLayer`), а не размеры;
+  - если в телефоне отключены анимации (`ANIMATOR_DURATION_SCALE = 0`), вместо движения — короткое проявление.
+- **Вибрация:**
+  - только на значимых событиях: покупка, отмена, щелчок шкалы, выигрыш, порог жеста;
+  - через `View.performHapticFeedback` и `HapticFeedbackConstants`;
+  - выключается в настройках приложения.
+- **Деньги:**
+  - жест сам по себе никогда не тратит деньги, покупка — только явной кнопкой;
+  - опасное действие требует удержания или подтверждения;
+  - отменённое действие можно вернуть в течение 5 секунд;
+  - двойное нажатие не создаёт двух заявок.
+- **Доступность:**
+  - у всего нажимаемого есть описание для TalkBack;
+  - поле нажатия не меньше 48 dp;
+  - контраст текста не ниже 4,5 : 1;
+  - у каждого жеста есть кнопка, которая делает то же самое.
+- **Скорость:**
+  - 60 кадров в секунду на среднем телефоне;
+  - в списках — ключи и стабильные данные;
+  - новая цена перерисовывает только свою строку, а не весь экран.
+- **Проверка.** У каждого нового элемента есть снимок Paparazzi, который ты открыл и посмотрел. `verifyPaparazziDebug` проходит.
+- **Данные.** Не выдумывай данные и функции, которых нет на сервере. Если элементу нужно что-то новое на сервере (например, сводка для виджета), добавь маршрут через `@api(...)` с тестом и строкой в README (см. `CLAUDE.md`).
+
+## Где искать идеи
+
+- **Material 3 Expressive (2025):** формы, пружины, группы кнопок, индикаторы загрузки. Также Material Motion.
+- **Возможности Android:**
+  - Predictive Back и `SharedTransitionLayout`;
+  - Glance (виджеты на экране телефона);
+  - Live Updates и `Notification.ProgressStyle` (Android 16);
+  - `TileService` (плитка быстрых настроек) и ярлыки приложения;
+  - Credential Manager (вход по ключу доступа) и `BiometricPrompt`.
+- **Хорошие биржевые и финансовые приложения:** брокеры, кошельки, Polymarket, Kalshi. Смотри, что у них удобно в тикете, графиках и портфеле.
+- **Сам сайт Nebula:** подборки UI Lab 1–7, предложения по жестам и плавности (разделы «Новое в 1.26»–«Новое в 1.48» в README).
+
+## Что сдать
+
+- `android/docs/UI_AUDIT.md`.
+- Обновлённый `android/docs/ui-proposals.html` с твоими примерами.
+- Код, снимки и отладочный APK.
+- После каждой группы — короткий отчёт владельцу по-русски. В нём честно: что проверено только снимками, а что надо проверить на телефоне.
+
+## Приёмка
+
+- **Все П1 сделаны** и ведут себя как примеры. П2 и П3 — по согласованию с владельцем.
+- **Ни один экран из аудита** не выглядит хуже сайта.
+- **Нет прыжков** при загрузке и двойных отправок, а «назад» закрывает верхний слой.
+- **Ключ подписи и пароли** не попали в git.
+</pre>
+<p class="files">Лежит в репозитории: <code>android/docs/UI_PROMPT.md</code> (задание), <code>android/docs/ui-proposals.html</code> (эта страница), <code>android/HANDOFF.md</code> (общий план).</p>
+</section>
+
+<article class="card feat" data-g="gest" data-p="1">
+<div class="stage" id="s-back">
+<div class="layer under"><div class="sb"></div><div class="sh">Портфель</div>
+<div class="mc"><div class="mrow"><div class="av" style="background:#5b3f9e">JO</div><div class="tt">Will Jon Ossoff win the 2028 US Presidential Election?<div class="m">Да · 2 607 акц.</div></div><div class="pct">$445,80</div></div></div>
+<div class="mc"><div class="mrow"><div class="av" style="background:#a0346b">BT</div><div class="tt">What price will Bitcoin hit in 2026?<div class="m">Да · 40 акц.</div></div><div class="pct">$20,40</div></div></div>
+<button class="btn reset" hidden>Открыть событие снова</button></div>
+<div class="layer over"><div class="sb"></div><div class="ev-img">Presidential Election Winner 2028</div>
+<div class="orow"><span>Jon Ossoff</span><b>17 %</b></div><div class="orow"><span>Alexandria Ocasio-Cortez</span><b>11 %</b></div><div class="orow"><span>JD Vance</span><b>10 %</b></div><div class="orow"><span>Gavin Newsom</span><b>9 %</b></div>
+<div class="hint">Потяните от левого края вправо</div></div>
+<div class="edge"></div><div class="bk-arrow">‹</div>
+</div>
+<div class="txt"><div class="meta"><span class="tag p1">П1 — первым</span><span class="tag">Жесты</span></div>
+<h3>«Назад» с предпросмотром</h3>
+<p><b>Что.</b> Системный жест «назад» от края экрана: текущий экран уменьшается и отъезжает вслед за пальцем, под ним виден предыдущий. Отпустили раньше трети — экран вернулся на место.</p>
+<p><b>Зачем.</b> Человек видит, куда вернётся, и может передумать. На Android 14+ так ведут себя все хорошие приложения, а без этого переход кажется резким.</p>
+<p class="how"><b>Как.</b> <code>PredictiveBackHandler</code> (androidx.activity.compose): прогресс жеста → <code>graphicsLayer</code> (масштаб 1 → 0,9, сдвиг до 14 %). В манифесте <code>enableOnBackInvokedCallback="true"</code>. Шторки и окна закрываются тем же жестом.</p></div>
+</article>
+</div>
+</div>
+</header>
+
+<section class="band" id="list">
+<div class="wrap">
+<h2>Предложения</h2>
+<p class="lead">П1 — сделать сразу после основы из HANDOFF.md, П2 — следом, П3 — когда всё остальное готово. Под каждым примером: что это, зачем и как сделать в Compose.</p>
+<div class="flt" id="flt">
+<button class="on" data-f="all">Все</button><button data-f="p1">П1</button><button data-f="p2">П2</button><button data-f="p3">П3</button>
+<button data-f="gest">Жесты</button><button data-f="trans">Переходы</button><button data-f="input">Ввод сумм</button><button data-f="data">Данные</button><button data-f="phone">Возможности телефона</button>
+</div>
+<div class="grid">
+
+<article class="card" data-g="trans" data-p="1">
+<div class="stage" id="s-morph"><div class="scr"><div class="sb"></div><div class="sh">Рынки</div>
+<div class="mc" data-ev="0"><div class="mrow"><div class="av" style="background:#5b3f9e">US</div><div class="tt">Presidential Election Winner 2028</div><div class="pct">17 %</div></div></div>
+<div class="mc" data-ev="1"><div class="mrow"><div class="av" style="background:#c06a12">BT</div><div class="tt">What price will Bitcoin hit in 2026?</div><div class="pct">51 %</div></div></div>
+<div class="mc" data-ev="2"><div class="mrow"><div class="av" style="background:#2c7c8c">NBA</div><div class="tt">Kings vs. Suns</div><div class="pct">24 %</div></div></div>
+<div class="hint">Нажмите на карточку</div></div></div>
+<div class="txt"><div class="meta"><span class="tag p1">П1 — первым</span><span class="tag">Переходы</span></div>
+<h3>Карточка перетекает в событие</h3>
+<p><b>Что.</b> Нажатая карточка рынка сама разворачивается в страницу события: картинка растёт в шапку, название переезжает на своё место, остальное проявляется. Закрытие — обратным путём, быстрее.</p>
+<p><b>Зачем.</b> Видно, откуда пришёл и куда вернёшься. На сайте это уже есть (1.37, <code>morphSwap</code>).</p>
+<p class="how"><b>Как.</b> <code>SharedTransitionLayout</code> + <code>Modifier.sharedElement</code> для картинки и названия, <code>sharedBounds</code> для карточки; 500 мс на телефоне, замедление к концу; закрытие 340 мс с ускорением.</p></div>
+</article>
+
+<article class="card" data-g="input" data-p="1">
+<div class="stage" id="s-pad"><div class="scr"><div class="sb"></div>
+<div class="tkh">Jon Ossoff · купить «Да» по 17,2 ¢ · на счёте $104,52</div>
+<div class="amt" id="pad-amt-w"><span>$</span><b id="pad-amt">0</b></div>
+<div class="pad-sub" id="pad-sub"></div>
+<div class="chips"><button data-add="5">+$5</button><button data-add="10">+$10</button><button data-add="25">+$25</button><button data-add="100">+$100</button></div>
+<div class="keys"><button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button data-k=",">,</button><button data-k="0">0</button><button data-k="del" aria-label="Стереть">⌫</button></div>
+<button class="go" id="pad-go" disabled>Купить</button></div></div>
+<div class="txt"><div class="meta"><span class="tag p1">П1 — первым</span><span class="tag">Ввод сумм</span></div>
+<h3>Свой цифровой блок в тикете</h3>
+<p><b>Что.</b> Сумма набирается большими кнопками прямо в шторке тикета, без системной клавиатуры. Сразу видно, сколько получится акций и выплата при выигрыше. Сумма больше счёта подсвечивается.</p>
+<p><b>Зачем.</b> Системная клавиатура закрывает половину шторки и кнопку покупки, раскладка прыгает. Свой блок всегда на месте и попадает пальцем.</p>
+<p class="how"><b>Как.</b> Свой <code>Composable</code> с сеткой 3 × 4. Предпросмотр — от сервера <code>/api/quote</code> (в примере расчёт по цене и комиссии 0,05·p·(1−p) за акцию — только для показа). Щелчок клавиши — <code>KEYBOARD_TAP</code>.</p></div>
+</article>
+
+<article class="card" data-g="input" data-p="1">
+<div class="stage" id="s-undo"><div class="scr"><div class="sb"></div><div class="sh">Заявки ждут цену</div>
+<div id="undo-list"></div>
+<div class="snack"><svg class="ring" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9"/></svg><span class="sn-t">Заявка отменена</span><button class="sn-u">Вернуть</button></div></div></div>
+<div class="txt"><div class="meta"><span class="tag p1">П1 — первым</span><span class="tag">Ввод сумм</span></div>
+<h3>Отмена с «Вернуть» вместо окна «Вы уверены?»</h3>
+<p><b>Что.</b> «Отменить» убирает заявку сразу, внизу 5 секунд висит «Вернуть» с кольцом обратного отсчёта. Сервер получает отмену только после отсчёта.</p>
+<p><b>Зачем.</b> Окна подтверждения раздражают и всё равно нажимаются не глядя. Отмена с возвратом быстрее и безопаснее. Так же — «перестать копировать», «убрать из избранного».</p>
+<p class="how"><b>Как.</b> <code>SnackbarHostState</code> со своей длительностью 5 с; запрос <code>/api/order/cancel</code> после <code>Dismissed</code>. Если приложение свернули раньше — отправить сразу в <code>onStop</code>. Вывод денег так не делать: там удержание.</p></div>
+</article>
+
+<article class="card" data-g="trans" data-p="1">
+<div class="stage" id="s-pager"><div class="scr"><div class="sb"></div><div class="sh">Автопилот</div>
+<div class="tabs"><span class="tind"></span><button class="tb">Обзор</button><button class="tb">Ставки</button><button class="tb">Команда</button><button class="tb">Журнал</button></div>
+<div class="pages">
+<div class="pg"><div class="m" style="padding:0 16px">На счёте автопилота</div><div class="big">$199,80</div><div class="figs"><div><span class="m">За неделю</span><b class="g">+$3,84</b></div><div><span class="m">Ставок</span><b>12</b></div><div><span class="m">Побед</span><b>58 %</b></div></div></div>
+<div class="pg"><div class="mc"><div class="mrow"><div class="tt">Kings vs. Suns<div class="m">Kings · crckr · через 14 ч</div></div><b class="r">−$0,02</b></div></div><div class="mc"><div class="mrow"><div class="tt">Will Google have the #1 AI model?<div class="m">Нет · kaxel78 · через 29 дн</div></div><b class="g">+$0,18</b></div></div></div>
+<div class="pg"><div class="mc"><div class="mrow"><div class="tt">crckr<div class="m">Направленный · побед 71 %</div></div><b style="color:var(--brand3)">98</b></div></div><div class="mc"><div class="mrow"><div class="tt">kaxel78<div class="m">Направленный · побед 48 %</div></div><b style="color:var(--brand3)">98</b></div></div><div class="mc"><div class="mrow"><div class="tt">newbie147<div class="m">Направленный · побед 59 %</div></div><b style="color:var(--brand3)">97</b></div></div></div>
+<div class="pg"><div class="mc"><div class="m">2 дек., 08:06</div>Автопилот включён</div><div class="mc"><div class="m">2 дек., 01:45</div>hello.67 на скамейке: начато испытание (оценка 88)</div></div>
+</div><div class="hint">Листайте вбок или нажимайте вкладки</div></div></div>
+<div class="txt"><div class="meta"><span class="tag p1">П1 — первым</span><span class="tag">Переходы</span></div>
+<h3>Вкладки листаются пальцем</h3>
+<p><b>Что.</b> Разделы автопилота, портфеля и профиля трейдера переключаются свайпом вбок. Подложка под вкладкой перетекает вслед за пальцем и чуть растягивается в пути.</p>
+<p><b>Зачем.</b> Большим пальцем до вкладок сверху не дотянуться, а свайп по экрану — естественный. На сайте это свайп вкладок 1.35.</p>
+<p class="how"><b>Как.</b> <code>HorizontalPager</code>; подложка из <code>currentPage + currentPageOffsetFraction</code>, ширина + 24 dp · sin(π·доля). Графики и ползунки внутри страницы свайп не запускают (как <code>noSwipe</code> на сайте).</p></div>
+</article>
+
+<article class="card" data-g="data" data-p="1">
+<div class="stage" id="s-mag"><div class="scr"><div class="sb"></div><div class="m" style="padding:0 16px">Капитал автопилота</div>
+<div class="big" id="mag-v">$212,40</div><div class="m" id="mag-s" style="padding:0 16px">за 30 дней</div>
+<div class="fig" id="mag-fig"><svg></svg><div class="bub" id="mag-b"></div></div>
+<div class="hint">Ведите пальцем по графику</div></div></div>
+<div class="txt"><div class="meta"><span class="tag p1">П1 — первым</span><span class="tag">Данные</span></div>
+<h3>График под пальцем</h3>
+<p><b>Что.</b> Ведёте пальцем по графику — сверху меняется большое число, над пальцем (не под ним) пузырь с датой и изменением за день. На границе недели — лёгкий щелчок.</p>
+<p><b>Зачем.</b> Палец закрывает точку, на которую смотришь, — поэтому подпись выше. Щелчки дают почувствовать, сколько прошло.</p>
+<p class="how"><b>Как.</b> <code>Canvas</code> + <code>pointerInput(detectDragGestures)</code> только по горизонтали (вертикальная прокрутка страницы остаётся); пузырь — <code>Popup</code> со смещением вверх на 64 dp; щелчок <code>CLOCK_TICK</code>. Для всех графиков: капитал, кривая автопилота, прибыль трейдера, шансы события.</p></div>
+</article>
+
+<article class="card" data-g="input" data-p="2">
+<div class="stage" id="s-scrub"><div class="scr"><div class="sb"></div><div class="tkh">Сколько ставить на копию сделки</div>
+<div class="sc-amt" id="scrub-amt">$10</div><div class="sc-sub" id="scrub-sub"></div>
+<div class="trk"><div class="rail"></div><div class="fill"></div><div class="thumb"></div></div>
+<div class="hint">Тяните — на круглых суммах щелчок</div></div></div>
+<div class="txt"><div class="meta"><span class="tag p2">П2</span><span class="tag">Ввод сумм</span></div>
+<h3>Сумма ползунком со щелчками</h3>
+<p><b>Что.</b> Шкала не ровная: от $1 до $500 с метками на $5, $10, $25, $50, $100, $250. Возле метки ползунок прилипает, проход метки отмечается щелчком.</p>
+<p><b>Зачем.</b> Для настроек (копия ставки, лимиты, пополнение) нужна примерная сумма быстро и одной рукой. Точно — цифровым блоком.</p>
+<p class="how"><b>Как.</b> <code>pointerInput(detectHorizontalDragGestures)</code>, логарифмическая шкала между метками, «магнит» ±2,5 %; щелчок <code>SEGMENT_TICK</code> (Android 14+, ниже — <code>CLOCK_TICK</code>).</p></div>
+</article>
+
+<article class="card" data-g="gest" data-p="2">
+<div class="stage" id="s-peek"><div class="scr"><div class="sb"></div><div class="sh">Рынки</div>
+<div class="mc" data-t="Presidential Election Winner 2028" data-c="17 %" data-s="12,14,13,15,14,16,15,17,16,17,18,17"><div class="mrow"><div class="av" style="background:#5b3f9e">US</div><div class="tt">Presidential Election Winner 2028<div class="m">Jon Ossoff</div></div><div class="pct">17 %</div></div></div>
+<div class="mc" data-t="What price will Bitcoin hit in 2026?" data-c="51 %" data-s="60,58,61,57,55,56,52,54,50,49,52,51"><div class="mrow"><div class="av" style="background:#c06a12">BT</div><div class="tt">What price will Bitcoin hit in 2026?<div class="m">↓ 55,000</div></div><div class="pct">51 %</div></div></div>
+<div class="mc" data-t="Kings vs. Suns" data-c="24 %" data-s="30,31,29,28,27,29,26,25,26,24,23,24"><div class="mrow"><div class="av" style="background:#2c7c8c">NBA</div><div class="tt">Kings vs. Suns<div class="m">Kings</div></div><div class="pct">24 %</div></div></div>
+<div class="hint">Удерживайте карточку, потом ведите к кнопке</div>
+<div class="peek" hidden><div class="pk-card"><div class="m" id="pk-t"></div><div style="font-size:40px;font-weight:800" id="pk-c"></div><svg id="pk-s" viewBox="0 0 300 70" style="width:100%;height:70px"></svg>
+<button class="pk-act y" data-msg="Открыт тикет: купить «Да»">Купить «Да»</button><button class="pk-act n" data-msg="Открыт тикет: купить «Нет»">Купить «Нет»</button><button class="pk-act pk-open" data-msg="Открыта страница события">Открыть событие</button></div></div>
+</div></div>
+<div class="txt"><div class="meta"><span class="tag p2">П2</span><span class="tag">Жесты</span></div>
+<h3>Подсмотреть рынок долгим нажатием</h3>
+<p><b>Что.</b> Удержание карточки открывает над размытым списком предпросмотр: шанс, мини-график, кнопки. Не отпуская палец, ведёте к кнопке и отпускаете — действие выполнено. Отпустили мимо — всё закрылось.</p>
+<p><b>Зачем.</b> Быстро посмотреть рынок, не теряя место в длинном списке. Покупка при этом всё равно открывает тикет, а не тратит деньги сама.</p>
+<p class="how"><b>Как.</b> <code>pointerInput(detectDragGesturesAfterLongPress)</code>, 430 мс; фон <code>Modifier.blur</code> (Android 12+, ниже — затемнение); вибрация <code>LONG_PRESS</code>. Также для трейдера в рейтинге и ставки автопилота.</p></div>
+</article>
+
+<article class="card" data-g="gest" data-p="2">
+<div class="stage" id="s-pull"><div class="scr"><div class="sb"></div>
+<div class="pl-ind" data-s="0"><span class="ic">↓</span><span class="pl-lab">Потяните — обновить</span></div>
+<div class="pl-list"><div class="sh">Рынки</div>
+<div class="mc"><div class="mrow"><div class="av" style="background:#5b3f9e">US</div><div class="tt">Presidential Election Winner 2028</div><div class="pct">17 %</div></div></div>
+<div class="mc"><div class="mrow"><div class="av" style="background:#c06a12">BT</div><div class="tt">What price will Bitcoin hit in 2026?</div><div class="pct">51 %</div></div></div>
+<div class="mc"><div class="mrow"><div class="av" style="background:#2c7c8c">NBA</div><div class="tt">Kings vs. Suns</div><div class="pct">24 %</div></div></div>
+<div class="hint" style="position:static;margin-top:8px">Потяните список вниз: немного — обновить, сильнее — поиск</div></div>
+<div class="pl-search" hidden><input placeholder="Событие, трейдер или тег" aria-label="Поиск"><div><span class="pl-chip">биткоин до 100 тыс</span><span class="pl-chip">выборы 2028</span><span class="pl-chip">трамп</span></div><button class="btn" style="margin-top:14px" id="pl-x">Отмена</button></div>
+</div></div>
+<div class="txt"><div class="meta"><span class="tag p2">П2</span><span class="tag">Жесты</span></div>
+<h3>Потянуть вниз — обновить или искать</h3>
+<p><b>Что.</b> Два порога одного жеста: небольшой рывок — обновить, длинный — открыть поиск. Подпись и значок меняются на каждом пороге, переход отмечается щелчком.</p>
+<p><b>Зачем.</b> Поиск всегда под большим пальцем, без кнопки в шапке. Обновление остаётся там же, где привыкли.</p>
+<p class="how"><b>Как.</b> Свой <code>NestedScrollConnection</code> у списка: смещение с сопротивлением, пороги 70 и 140 dp; поиск открывается сверху (<code>slideInVertically</code>), поле получает фокус.</p></div>
+</article>
+
+<article class="card" data-g="data" data-p="2">
+<div class="stage" id="s-cap"><div class="scr"><div class="sb"></div><div class="sh">Автопилот</div>
+<div class="cap" role="button" tabindex="0"><span class="dot"></span><span class="cap-t"></span></div>
+<div class="cap-list"></div>
+<div class="modes"><button class="cap-btn" data-m="on">Копирует</button><button class="cap-btn" data-m="pause">Пауза</button><button class="cap-btn" data-m="guard">Защита</button></div>
+<div class="m" style="padding:16px 16px 0">На счёте автопилота</div><div class="big">$199,80</div>
+<div class="hint">Нажмите на капсулу — последние копии</div></div></div>
+<div class="txt"><div class="meta"><span class="tag p2">П2</span><span class="tag">Данные</span></div>
+<h3>Живая капсула автопилота</h3>
+<p><b>Что.</b> Капсула в шапке показывает, что делает автопилот прямо сейчас. При каждой копии она вспыхивает и на 2 секунды показывает, кого и по какой цене скопировали. На паузе и в защите — свой цвет и причина.</p>
+<p><b>Зачем.</b> Видно, что автопилот жив и работает, не открывая журнал. На сайте похожее — живая капсула 1.35.</p>
+<p class="how"><b>Как.</b> Поток событий <code>/api/stream</code> (события <code>copy</code>, <code>autopilot</code>), текст — <code>AnimatedContent</code> с <code>SizeTransform</code>; нажатие раскрывает 3–5 последних копий.</p></div>
+</article>
+
+<article class="card" data-g="gest" data-p="2">
+<div class="stage" id="s-priv"><div class="scr"><div class="sb"></div><div class="sh">Портфель</div>
+<div class="balc"><div class="m">Всего на счетах</div><div class="v" data-v="$979,46">$979,46</div><div class="m">за день <span data-v="−$23,54">−$23,54</span></div></div>
+<div class="mc"><div class="mrow"><div class="tt">Основной счёт</div><b data-v="$629,66">$629,66</b></div></div>
+<div class="mc"><div class="mrow"><div class="tt">Автопилот</div><b data-v="$199,80">$199,80</b></div></div>
+<div class="mc"><div class="mrow"><div class="tt">Киты</div><b data-v="$150,00">$150,00</b></div></div>
+<div class="hint" id="priv-h">Дважды коснитесь экрана — скрыть суммы</div></div></div>
+<div class="txt"><div class="meta"><span class="tag p2">П2</span><span class="tag">Жесты</span></div>
+<h3>Скрыть суммы двойным касанием</h3>
+<p><b>Что.</b> Двойное касание прячет все суммы в приложении (виджет и уведомления тоже). Пока палец лежит на экране — суммы видны, отпустили — снова скрыты.</p>
+<p><b>Зачем.</b> Открыть приложение в метро или показать экран другу, не показывая денег. На сайте это «скрыть суммы» 1.37.</p>
+<p class="how"><b>Как.</b> <code>CompositionLocal</code> «скрыто» + флаг в настройках; <code>detectTapGestures(onDoubleTap, onPress)</code> на корне; суммы через одну функцию <code>Money()</code>, которая знает про флаг.</p></div>
+</article>
+
+<article class="card" data-g="trans" data-p="2">
+<div class="stage" id="s-win"><div class="scr"><div class="sb"></div><div class="sh">Ставка</div>
+<div class="flipc"><div class="fi">
+<div class="ff"><div class="m">Kings vs. Suns · скопировано у crckr</div><div style="font-size:22px;font-weight:700;margin:8px 0">Kings по 24 ¢</div><div class="live m">Решится сегодня в 21:00</div><div class="lostt">Не сыграла: −$1,24</div><div class="m" style="margin-top:12px">Поставлено $1,24 · при выигрыше $5,19</div></div>
+<div class="fb"><div class="m" style="color:#bff5d7">Kings vs. Suns</div><div style="font-size:15px;margin-top:6px">Выиграно</div><div style="font-size:44px;font-weight:800;color:var(--green);letter-spacing:-.02em">+$3,95</div><div class="m" style="color:#bff5d7">$1,24 → выплата $5,19</div></div>
+</div></div>
+<div class="wbtns"><button class="btn" data-a="win">Рынок решился: выиграла</button><button class="btn" data-a="lose">Проиграла</button><button class="btn" data-a="reset">Сначала</button></div></div></div>
+<div class="txt"><div class="meta"><span class="tag p2">П2</span><span class="tag">Переходы</span></div>
+<h3>Момент выигрыша</h3>
+<p><b>Что.</b> Когда рынок решился в вашу пользу, карточка ставки переворачивается на зелёную сторону с итогом, по ней проходит один блик, телефон коротко вибрирует. Проигрыш — тихо: карточка становится серой, без эффектов.</p>
+<p><b>Зачем.</b> Итог — главное событие в приложении, его стоит почувствовать. Без конфетти и без радости от проигрыша.</p>
+<p class="how"><b>Как.</b> Позиция перешла в погашенную (поле <code>payout</code>, событие из <code>/api/stream</code>); <code>graphicsLayer { rotationY }</code> 500 мс; блик — градиент по <code>drawWithContent</code>; вибрация <code>CONFIRM</code>. Только для ставок, решившихся пока экран открыт или с прошлого захода.</p></div>
+</article>
+
+<article class="card" data-g="data" data-p="3">
+<div class="stage" id="s-story"><div class="scr"><div class="sb"></div><div class="pb"><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span></div>
+<div class="sl"><div class="k">Автопилот за 2 декабря</div><div class="v g">+$3,84</div><div class="k">+1,9 % к капиталу · решилось 6 ставок, 4 выиграли</div><svg viewBox="0 0 300 120" style="width:100%;height:130px;margin-top:auto"><path d="M0 100 L30 96 L60 98 L90 80 L120 84 L150 66 L180 70 L210 48 L240 54 L270 30 L300 22" fill="none" stroke="#5ee7a0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<div class="sl"><div class="k">Лучшая ставка дня</div><div class="v" style="font-size:30px">Kings vs. Suns</div><div class="k">Kings по 24 ¢ — выиграла</div><div class="v g">+$2,10</div><div class="k">скопировано у crckr</div></div>
+<div class="sl"><div class="k">Кто принёс</div><div class="who"><div><span>crckr</span><em style="width:100%;background:var(--green)"></em><b class="g">+$2,60</b></div><div><span>kaxel78</span><em style="width:54%;background:var(--green)"></em><b class="g">+$1,40</b></div><div><span>carelia</span><em style="width:20%;background:var(--green)"></em><b class="g">+$0,52</b></div><div><span>newbie147</span><em style="width:26%;background:var(--red)"></em><b class="r">−$0,68</b></div></div></div>
+<div class="sl"><div class="k">Завтра решатся</div><div class="v">3 ставки</div><div class="k">поставлено $5,40, при выигрыше $14,80</div><button class="btn pr" style="margin-top:auto">Открыть автопилот</button></div>
+</div></div>
+<div class="txt"><div class="meta"><span class="tag p3">П3</span><span class="tag">Данные</span></div>
+<h3>День автопилота карточками</h3>
+<p><b>Что.</b> Утром при первом открытии — короткий рассказ из 4 карточек: итог вчера, лучшая ставка, кто принёс, что решится сегодня. Касание справа — дальше, слева — назад, удержание — пауза.</p>
+<p><b>Зачем.</b> Итог за день понятен за 15 секунд, без таблиц. Это то же, что «пока вас не было» на сайте, только нагляднее.</p>
+<p class="how"><b>Как.</b> Один <code>Box</code> с <code>detectTapGestures(onPress)</code>; данные — <code>/api/autopilot/summary</code> (<code>daily</code>, <code>day_bets</code>, <code>open</code>) и состав, как <code>resultDays</code> и <code>whoBrought</code> на сайте. Показывать раз в день, можно выключить.</p></div>
+</article>
+
+<article class="card" data-g="phone" data-p="3">
+<div class="stage" id="s-widget"><div class="home"><div class="sb"></div>
+<div class="wg"><div style="display:flex;justify-content:space-between;align-items:center"><span class="m">Nebula · всего на счетах</span><span class="m" id="wg-st">● копирует</span></div><div class="v">$979,46</div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="g" style="font-weight:600">автопилот сегодня +$3,84</span><button class="btn" id="wg-b" style="padding:6px 12px;font-size:13px">Пауза 1 ч</button></div>
+<svg viewBox="0 0 300 50" style="width:100%;height:46px;margin-top:6px"><path d="M0 40 L25 38 L50 41 L75 32 L100 34 L125 26 L150 29 L175 20 L200 24 L225 14 L250 17 L275 9 L300 6" fill="none" stroke="#5ee7a0" stroke-width="3" stroke-linecap="round"/></svg></div>
+<div class="apps"><div class="app"><i></i>Камера</div><div class="app"><i></i>Почта</div><div class="app"><i class="nb"></i>Nebula</div><div class="app"><i></i>Карты</div><div class="app"><i></i>Фото</div><div class="app"><i></i>Музыка</div><div class="app"><i></i>Заметки</div><div class="app"><i></i>Часы</div></div></div></div>
+<div class="txt"><div class="meta"><span class="tag p3">П3</span><span class="tag">Возможности телефона</span></div>
+<h3>Виджет на экране телефона</h3>
+<p><b>Что.</b> Виджет 4 × 2: сумма на счетах, итог автопилота за сегодня, кривая, состояние и кнопка «Пауза 1 ч». Малый вариант 2 × 1 — только итог дня.</p>
+<p><b>Зачем.</b> Самое важное видно без открытия приложения; паузу можно поставить одним нажатием.</p>
+<p class="how"><b>Как.</b> Jetpack Glance (<code>GlanceAppWidget</code>, <code>provideContent</code>); обновление через WorkManager раз в 30 мин и при открытии приложения; данные <code>/api/accounts/summary</code> и <code>/api/autopilot/summary</code>; пауза — <code>actionRunCallback</code> → <code>/api/autopilot/enable</code> с <code>hours: 1</code>. Скрытые суммы — и в виджете.</p></div>
+</article>
+
+<article class="card" data-g="phone" data-p="3">
+<div class="stage" id="s-live"><div class="home" style="background:radial-gradient(100% 70% at 50% 0%,#2e2150,transparent 70%),#0e0a16"><span class="chipst" id="lv-chip">▲ 5:30</span><div class="sb"></div>
+<div class="lock-t">12:41</div><div class="lock-d">среда, 2 декабря</div>
+<div class="nt"><div class="nt-h"><i></i>Nebula · Биткоин, раунд 15 минут</div>
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:20px" id="lv-p">$59 790,12</b><span id="lv-d" class="g" style="font-weight:700">▲ $17,53</span></div>
+<div class="m">Цель $59 772,59 · вы на «Вверх» $17</div>
+<div class="prog"><b id="lv-b" style="width:63%"></b></div>
+<div style="display:flex;justify-content:space-between" class="m"><span>6:30</span><span id="lv-left">осталось 5:30</span><span>6:45</span></div></div></div></div>
+<div class="txt"><div class="meta"><span class="tag p3">П3</span><span class="tag">Возможности телефона</span></div>
+<h3>Живое уведомление раунда</h3>
+<p><b>Что.</b> Если вы поставили на криптораунд, на экране блокировки висит живое уведомление: цена монеты против цели, полоса времени раунда, отсчёт. В строке состояния — короткий значок «▲ 5:30».</p>
+<p><b>Зачем.</b> Раунд длится 5–15 минут; следить за ним, не открывая приложение, — главное удобство для этих ставок.</p>
+<p class="how"><b>Как.</b> Android 16: <code>Notification.ProgressStyle</code> + <code>setRequestPromotedOngoing(true)</code> (Live Updates); раньше — постоянное уведомление с <code>setUsesChronometer</code> и <code>setChronometerCountDown</code>. Обновление раз в 5–10 с из <code>/api/crypto-round</code>, только пока раунд идёт; итог раунда — последним обновлением.</p></div>
+</article>
+
+<article class="card" data-g="phone" data-p="3">
+<div class="stage" id="s-sys"><div class="home"><div class="sb"></div>
+<div class="qs"><div class="qs-g"><div class="qt">Интернет<small>вкл</small></div><div class="qt">Фонарик<small>выкл</small></div><div class="qt">Не беспокоить<small>выкл</small></div><div class="qt on" id="qs-ap" role="button" tabindex="0">Автопилот<small id="qs-s">копирует</small></div></div></div>
+<div class="apps" style="position:absolute;left:0;right:0;bottom:24px"><div class="app"><i></i>Камера</div><div class="app" id="sc-icon" style="cursor:pointer"><i class="nb"></i>Nebula</div><div class="app"><i></i>Карты</div><div class="app"><i></i>Фото</div></div>
+<div class="sc-menu" id="sc-menu"><button>Поиск</button><button>Портфель</button><button>Пауза автопилота на 1 ч</button><button>Сменить сервер</button></div>
+<div class="hint" style="bottom:4px">Нажмите плитку «Автопилот» и значок Nebula</div></div></div>
+<div class="txt"><div class="meta"><span class="tag p3">П3</span><span class="tag">Возможности телефона</span></div>
+<h3>Плитка «Автопилот» и ярлыки значка</h3>
+<p><b>Что.</b> Плитка в шторке быстрых настроек включает и ставит на паузу автопилот. Долгое нажатие на значок приложения — ярлыки: «Поиск», «Портфель», «Пауза автопилота на 1 ч».</p>
+<p><b>Зачем.</b> Остановить автопилот за секунду, когда что-то идёт не так, — не открывая приложение и не проходя замок.</p>
+<p class="how"><b>Как.</b> <code>TileService</code> (<code>onClick</code> → <code>/api/autopilot/enable</code>, состояние <code>Tile.STATE_ACTIVE</code>); ярлыки — <code>ShortcutManagerCompat</code> (один уже есть: «Сменить сервер» в <code>shortcuts.xml</code>). Включение автопилота с плитки — только после отпечатка.</p></div>
+</article>
+
+</div>
+</div>
+</section>
+
+<footer class="band"><div class="wrap">
+<p>Как пользоваться: отдайте нейросети ссылку на репозиторий и текст задания сверху. Она прочитает <code>android/HANDOFF.md</code>, этот файл и сделает по порядку: аудит, основа, П1, П2, П3, потом свои предложения — сначала примером на этой странице.</p>
+<p>Вибрация в примерах работает только в браузере телефона, на компьютере её нет. Длительности — как в приложении после 1.48: 210, 340 и 500 мс.</p>
+</div></footer>
+
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+const money=v=>(v<0?'−':'')+'$'+Math.abs(v).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const toast=(st,t)=>{let el=$('.toast',st);if(!el){el=document.createElement('div');el.className='toast';st.append(el)}el.textContent=t;requestAnimationFrame(()=>el.classList.add('on'));clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),1700)};
+const safe=f=>{try{f()}catch(e){console.error(e)}};
+const SB='<span>12:41</span><svg width="46" height="12" viewBox="0 0 46 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="22" y="1" width="20" height="10" rx="3" fill="none" stroke="currentColor"/><rect x="24" y="3" width="13" height="6" rx="1.5"/><rect x="43" y="4" width="2" height="4" rx="1"/></svg>';
+$$('.sb').forEach(e=>e.innerHTML=SB);
+const seen=new Set();const io=new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting?seen.add(e.target):seen.delete(e.target)));$$('.stage').forEach(s=>io.observe(s));
+const vis=s=>seen.has(s)&&!document.hidden;
+
+safe(()=>{const b=$('#copy'),pre=$('#prompt');b.onclick=async()=>{try{await navigator.clipboard.writeText(pre.textContent);b.textContent='Скопировано'}catch(e){const r=document.createRange();r.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Выделено — скопируйте'}setTimeout(()=>b.textContent='Скопировать текст',2200)}});
+
+safe(()=>{const bs=$$('#flt button'),cs=$$('#list .card');bs.forEach(b=>b.onclick=()=>{bs.forEach(x=>x.classList.toggle('on',x===b));const f=b.dataset.f;cs.forEach(c=>c.hidden=!(f==='all'||'p'+c.dataset.p===f||c.dataset.g===f))})});
+
+/* 1 predictive back */
+safe(()=>{const st=$('#s-back'),over=$('.over',st),under=$('.under',st),arr=$('.bk-arrow',st),rb=$('.reset',st);let drag=null,gone=false;
+const set=p=>{const w=st.clientWidth,a=Math.min(p*2,1);over.style.transform=`translateX(${p*w*.14}px) scale(${1-.1*p})`;over.style.borderRadius=(p?28*Math.min(p*3,1):0)+'px';under.style.opacity=.35+.65*p;arr.style.transform=`translateY(-50%) translateX(${-50+62*a}px) scale(${.6+.4*a})`;arr.classList.toggle('arm',p>.33)};
+st.addEventListener('pointerdown',e=>{if(gone)return;const r=st.getBoundingClientRect();if(e.clientX-r.left>44)return;drag={x:e.clientX,p:0};st.setPointerCapture(e.pointerId);[over,under,arr].forEach(x=>x.style.transition='none')});
+st.addEventListener('pointermove',e=>{if(!drag)return;const p=Math.max(0,Math.min(1,(e.clientX-drag.x)/(st.clientWidth*.8)));if(p>.33&&drag.p<=.33)buzz(8);drag.p=p;set(p)});
+const end=()=>{if(!drag)return;const p=drag.p;drag=null;const back=p>.33;over.style.transition=`transform var(--d2) ${back?'var(--ei)':'var(--sp)'},border-radius var(--d2)`;under.style.transition='opacity var(--d2) var(--eo)';arr.style.transition='transform var(--d1) var(--ei)';
+if(back){gone=true;over.style.transform=`translateX(${st.clientWidth*1.05}px) scale(.9)`;under.style.opacity=1;setTimeout(()=>rb.hidden=false,300)}else set(0);arr.style.transform='translateY(-50%) translateX(-50px) scale(.6)';arr.classList.remove('arm')};
+st.addEventListener('pointerup',end);st.addEventListener('pointercancel',end);
+rb.addEventListener('click',()=>{rb.hidden=true;gone=false;over.style.transition='transform var(--d3) var(--eo)';set(0)});set(0)});
+
+/* 2 shared element */
+safe(()=>{const st=$('#s-morph');const EV=[
+{c:'#5b3f9e',i:'US',t:'Presidential Election Winner 2028',p:'17 %',rows:[['Jon Ossoff','17,2 ¢','82,8 ¢'],['Alexandria Ocasio-Cortez','10,5 ¢','89,5 ¢']]},
+{c:'#c06a12',i:'BT',t:'What price will Bitcoin hit in 2026?',p:'51 %',rows:[['↓ 55,000','51 ¢','49 ¢'],['↓ 50,000','24 ¢','76 ¢']]},
+{c:'#2c7c8c',i:'NBA',t:'Kings vs. Suns',p:'24 %',rows:[['Kings','24 ¢','76 ¢']]}];
+const rin=el=>{const a=el.getBoundingClientRect(),b=st.getBoundingClientRect();return{l:a.left-b.left,t:a.top-b.top,w:a.width,h:a.height}};
+const place=(m,r)=>Object.assign(m.style,{left:r.l+'px',top:r.t+'px',width:r.w+'px',height:r.h+'px'});
+$$('.mc[data-ev]',st).forEach(c=>c.addEventListener('click',()=>{const d=EV[+c.dataset.ev],m=document.createElement('div');m.className='morph small';
+m.innerHTML=`<div class="im" style="background:linear-gradient(135deg,${d.c},#8e3a78)">${d.i}</div><div class="mt">${d.t}</div><div class="mp">${d.p}</div><div class="mb">${d.rows.map(r=>`<div class="m">${r[0]}</div><div class="yn" style="margin:4px 0 10px"><b class="y">Да ${r[1]}</b><b class="n">Нет ${r[2]}</b></div>`).join('')}</div><button class="x" aria-label="Закрыть">✕</button>`;
+place(m,rin(c));st.append(m);c.style.visibility='hidden';m.getBoundingClientRect();
+requestAnimationFrame(()=>{m.classList.remove('small');place(m,{l:0,t:0,w:st.clientWidth,h:st.clientHeight})});
+$('.x',m).onclick=e=>{e.stopPropagation();m.classList.add('small','closing');place(m,rin(c));setTimeout(()=>{m.remove();c.style.visibility=''},RM?120:360)}}))});
+
+/* 3 numpad */
+safe(()=>{const st=$('#s-pad'),out=$('#pad-amt'),w=$('#pad-amt-w'),sub=$('#pad-sub'),go=$('#pad-go');let s='';const P=.172,BAL=104.52;
+const val=()=>parseFloat((s||'0').replace(',','.'))||0;
+const draw=()=>{const [a,b]=s.split(',');out.textContent=s?(a||'0').replace(/\B(?=(\d{3})+(?!\d))/g,' ')+(b!==undefined?','+b:''):'0';w.classList.remove('pop');void w.offsetWidth;w.classList.add('pop');const v=val();
+if(!v){sub.textContent='Наберите сумму или нажмите +$';sub.className='pad-sub';go.disabled=true;go.textContent='Купить';return}
+if(v>BAL){sub.textContent='На счёте '+money(BAL)+' — меньше суммы';sub.className='pad-sub bad';go.disabled=true;go.textContent='Купить';return}
+const sh=v/(P+.05*P*(1-P));sub.textContent=`≈ ${sh.toLocaleString('ru-RU',{maximumFractionDigits:1})} акций, при выигрыше ${money(sh)}`;sub.className='pad-sub';go.disabled=false;go.textContent='Купить на '+money(v)};
+$$('.keys button',st).forEach(b=>b.onclick=()=>{const k=b.dataset.k;buzz(6);if(k==='del')s=s.slice(0,-1);else if(k===','){if(!s.includes(','))s=(s||'0')+','}else{const [a,c]=s.split(',');if(c!==undefined){if(c.length<2)s+=k}else if(a.length<6)s=(s==='0'?'':s)+k}b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),140);draw()});
+$$('.chips button',st).forEach(b=>b.onclick=()=>{buzz(6);const v=Math.round((val()+ +b.dataset.add)*100)/100;s=String(v).replace('.',',');draw()});
+go.onclick=()=>{buzz([10,40,10]);go.textContent='Готово ✓';go.disabled=true;setTimeout(()=>{s='';draw()},1100)};draw()});
+
+/* 4 scrub */
+safe(()=>{const st=$('#s-scrub'),tr=$('.trk',st),th=$('.thumb',st),fill=$('.fill',st),amt=$('#scrub-amt'),sub=$('#scrub-sub');const S=[1,5,10,25,50,100,250,500],n=S.length-1;
+tr.insertAdjacentHTML('beforeend',S.map((v,i)=>`<i style="left:${i/n*100}%"><span>${i%2===0||i===n?'$'+v:''}</span></i>`).join(''));const ticks=$$('i',tr);
+const vAt=x=>{const f=x*n,i=Math.min(n-1,Math.floor(f)),t=f-i;return Math.exp(Math.log(S[i])+(Math.log(S[i+1])-Math.log(S[i]))*t)};
+const snap=x=>{for(let i=0;i<=n;i++)if(Math.abs(x-i/n)<.025)return i/n;return x};
+const rnd=v=>v<10?Math.round(v*2)/2:v<100?Math.round(v):Math.round(v/5)*5;let last=10;
+const set=(nx,fb)=>{const x=snap(Math.max(0,Math.min(1,nx))),v=rnd(vAt(x));th.style.left=fill.style.width=x*100+'%';amt.textContent=money(v).replace(',00','');sub.textContent=`копия каждой сделки игрока — до ${money(v).replace(',00','')}`;
+if(fb)S.forEach((s,i)=>{if((last<s&&v>=s)||(last>s&&v<=s)){buzz(7);ticks[i].classList.remove('flash');void ticks[i].offsetWidth;ticks[i].classList.add('flash')}});last=v};
+let on=false;const pos=e=>{const r=tr.getBoundingClientRect();return(e.clientX-r.left)/r.width};
+tr.addEventListener('pointerdown',e=>{on=true;tr.setPointerCapture(e.pointerId);th.classList.add('active');set(pos(e),true)});
+tr.addEventListener('pointermove',e=>{if(on)set(pos(e),true)});
+const up=()=>{on=false;th.classList.remove('active')};tr.addEventListener('pointerup',up);tr.addEventListener('pointercancel',up);set(2/n,false)});
+
+/* 5 peek */
+safe(()=>{const st=$('#s-peek'),ov=$('.peek',st);let tm=null,held=null,start=null,peeked=false;
+const spark=d=>{const v=d.split(',').map(Number),lo=Math.min(...v),hi=Math.max(...v);return`<path d="${v.map((y,i)=>(i?'L':'M')+(i*300/(v.length-1)).toFixed(1)+' '+(64-(y-lo)/(hi-lo||1)*58).toFixed(1)).join(' ')}" fill="none" stroke="#9f7aea" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`};
+const openPeek=(c,id)=>{held=c;peeked=true;c.classList.remove('press');buzz(12);$('#pk-t',ov).textContent=c.dataset.t;$('#pk-c',ov).textContent=c.dataset.c;$('#pk-s',ov).innerHTML=spark(c.dataset.s);ov.hidden=false;requestAnimationFrame(()=>ov.classList.add('on'));try{st.setPointerCapture(id)}catch(e){}};
+$$('.mc',st).forEach(c=>{c.addEventListener('pointerdown',e=>{start={x:e.clientX,y:e.clientY,c};c.classList.add('press');tm=setTimeout(()=>openPeek(c,e.pointerId),430)});c.addEventListener('click',()=>{if(peeked){peeked=false;return}toast(st,'Удерживайте карточку')})});
+st.addEventListener('pointermove',e=>{if(start&&!held&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>10){clearTimeout(tm);start.c.classList.remove('press');start=null}if(held){const el=document.elementFromPoint(e.clientX,e.clientY);$$('.pk-act',ov).forEach(b=>{const h=!!el&&(b===el||b.contains(el));if(h&&!b.classList.contains('hot'))buzz(5);b.classList.toggle('hot',h)})}});
+const end=()=>{clearTimeout(tm);if(start)start.c.classList.remove('press');start=null;if(!held)return;const hot=$('.pk-act.hot',ov);held=null;ov.classList.remove('on');setTimeout(()=>ov.hidden=true,RM?0:300);$$('.pk-act',ov).forEach(b=>b.classList.remove('hot'));if(hot){buzz(8);toast(st,hot.dataset.msg)}};
+st.addEventListener('pointerup',end);st.addEventListener('pointercancel',end);st.addEventListener('contextmenu',e=>e.preventDefault())});
+
+/* 6 undo */
+safe(()=>{const st=$('#s-undo'),list=$('#undo-list'),bar=$('.snack',st),txt=$('.sn-t',bar),ub=$('.sn-u',bar);let pend=null;
+const ROWS=[['Will Gavin Newsom win the 2028 US Presidential Election?','покупка 40 акц. «Нет» по 91,2 ¢'],['What price will Bitcoin hit in 2026?','покупка 50 акц. «Да» по 48 ¢'],['Kings vs. Suns','продажа 5,19 акц. Kings по 30 ¢']];
+const fill=()=>{list.innerHTML=ROWS.map(r=>`<div class="ord"><div><div class="mc"><div class="tt">${r[0]}</div><div class="mrow" style="align-items:center;margin-top:6px"><span class="m" style="flex:1">${r[1]}</span><button class="cx">Отменить</button></div></div></div></div>`).join('');$$('.cx',list).forEach(b=>b.onclick=()=>cancel(b.closest('.ord')))};
+const done=()=>{if(!pend)return;clearTimeout(pend.t);pend.row.remove();pend=null;if(!$('.ord',list))list.innerHTML='<p class="m" style="padding:8px 16px">Заявок нет. <button class="btn" id="undo-r" style="margin-top:10px">Вернуть примеры</button></p>',$('#undo-r').onclick=fill};
+const cancel=row=>{if(pend)done();buzz(10);row.classList.add('gone');pend={row,t:setTimeout(()=>{done();txt.textContent='Отменено, деньги вернулись на счёт';ub.hidden=true;bar.classList.remove('run');setTimeout(()=>bar.classList.remove('on'),1500)},5000)};txt.textContent='Заявка отменена';ub.hidden=false;bar.classList.remove('run');void bar.offsetWidth;bar.classList.add('on','run')};
+ub.onclick=()=>{if(!pend)return;clearTimeout(pend.t);pend.row.classList.remove('gone');pend=null;buzz(6);bar.classList.remove('on','run')};fill()});
+
+/* 7 pager */
+safe(()=>{const st=$('#s-pager'),pg=$('.pages',st),tabs=$$('.tb',st),ind=$('.tind',st);
+const upd=()=>{const g=tabs.map(t=>({l:t.offsetLeft,w:t.offsetWidth})),f=pg.scrollLeft/(pg.clientWidth||1),i=Math.max(0,Math.min(g.length-1,Math.floor(f))),j=Math.min(g.length-1,i+1),t=f-i,s=Math.sin(Math.PI*Math.min(1,Math.max(0,t)));
+ind.style.transform=`translateX(${g[i].l+(g[j].l-g[i].l)*t-s*6}px)`;ind.style.width=(g[i].w+(g[j].w-g[i].w)*t+s*24)+'px';tabs.forEach((b,k)=>b.classList.toggle('cur',Math.round(f)===k))};
+pg.addEventListener('scroll',upd,{passive:true});tabs.forEach((b,k)=>b.onclick=()=>pg.scrollTo({left:k*pg.clientWidth,behavior:RM?'auto':'smooth'}));new ResizeObserver(upd).observe(pg);
+let md=null;pg.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;md={x:e.clientX,l:pg.scrollLeft};pg.style.scrollSnapType='none';pg.setPointerCapture(e.pointerId)});
+pg.addEventListener('pointermove',e=>{if(md)pg.scrollLeft=md.l-(e.clientX-md.x)});
+const mu=()=>{if(!md)return;md=null;const k=Math.round(pg.scrollLeft/pg.clientWidth);pg.scrollTo({left:k*pg.clientWidth,behavior:RM?'auto':'smooth'});setTimeout(()=>pg.style.scrollSnapType='',400)};pg.addEventListener('pointerup',mu);pg.addEventListener('pointercancel',mu);upd()});
+
+/* 8 pull */
+safe(()=>{const st=$('#s-pull'),ls=$('.pl-list',st),ind=$('.pl-ind',st),lab=$('.pl-lab',ind),ic=$('.ic',ind),sr=$('.pl-search',st);let y0=null,prev=0;
+const set=d=>{ls.style.transform=`translateY(${d}px)`;ind.style.height=d+'px';const s=d<70?0:d<140?1:2;ind.dataset.s=s;lab.textContent=['Потяните — обновить','Отпустите — обновить','Отпустите — поиск'][s];ic.textContent=['↓','↻','⌕'][s];if(s!==prev){if(s)buzz(6);prev=s}};
+ls.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;y0=e.clientY;ls.setPointerCapture(e.pointerId);ls.style.transition=ind.style.transition='none'});
+ls.addEventListener('pointermove',e=>{if(y0==null)return;const dy=e.clientY-y0;set(dy>0?Math.min(200,Math.pow(dy,.88)):0)});
+const end=()=>{if(y0==null)return;y0=null;const s=+ind.dataset.s;ls.style.transition=ind.style.transition='transform var(--d2) var(--sp),height var(--d2) var(--sp)';
+if(s===1){set(56);lab.textContent='Обновляем…';ind.classList.add('spin');setTimeout(()=>{ind.classList.remove('spin');set(0);toast(st,'Обновлено только что')},900)}
+else if(s===2){set(0);sr.hidden=false;requestAnimationFrame(()=>sr.classList.add('on'))}else set(0)};
+ls.addEventListener('pointerup',end);ls.addEventListener('pointercancel',end);
+$('#pl-x').onclick=()=>{sr.classList.remove('on');setTimeout(()=>sr.hidden=true,RM?0:340)}});
+
+/* 9 capsule */
+safe(()=>{const st=$('#s-cap'),cap=$('.cap',st),ct=$('.cap-t',cap),pan=$('.cap-list',st);let mode='on',busy=false,k=0;
+const base={on:'Копирует · 8 игроков',pause:'Пауза до 18:00',guard:'Покупки стоят: просадка 10 %'};
+const COP=[['crckr','«Да»','41 ¢',3.2],['kaxel78','«Нет»','63 ¢',1.8],['newbie147','Kings','24 ¢',1.24],['carelia','«Да»','12 ¢',2.5]];
+const text=t=>{const w0=cap.offsetWidth;cap.style.width='auto';ct.textContent=t;const w1=Math.min(cap.scrollWidth+2,st.clientWidth-32);cap.style.width=w0+'px';void cap.offsetWidth;cap.style.width=w1+'px'};
+const setMode=m=>{mode=m;cap.dataset.m=m;text(base[m]);$$('.cap-btn',st).forEach(b=>b.classList.toggle('cur',b.dataset.m===m))};
+const copy=()=>{if(mode!=='on'||busy||!vis(st))return;busy=true;const c=COP[k++%COP.length];cap.classList.add('pulse');text(`Скопировано: ${c[0]}, ${c[1]} по ${c[2]}, ${money(c[3])}`);buzz(5);
+pan.insertAdjacentHTML('afterbegin',`<div class="cl"><b>${c[0]}</b><span>${c[1]} по ${c[2]}</span><span>${money(c[3])}</span></div>`);while(pan.children.length>4)pan.lastChild.remove();
+setTimeout(()=>{cap.classList.remove('pulse');if(mode==='on')text(base.on);busy=false},2300)};
+setInterval(copy,4300);cap.onclick=()=>st.classList.toggle('open');cap.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();st.classList.toggle('open')}};$$('.cap-btn',st).forEach(b=>b.onclick=()=>setMode(b.dataset.m));setMode('on')});
+
+/* 10 stories */
+safe(()=>{const st=$('#s-story'),sl=$$('.sl',st),bars=$$('.pb i',st);let i=0,t=0,last=performance.now(),hold=false,downAt=0;const D=4500;
+const show=n=>{i=(n+sl.length)%sl.length;t=0;sl.forEach((s,k)=>s.classList.toggle('cur',k===i));bars.forEach((b,k)=>b.style.transform=`scaleX(${k<i?1:0})`)};
+const loop=now=>{const dt=now-last;last=now;if(!hold&&vis(st)){t+=dt;if(t>=D)show(i+1)}bars[i].style.transform=`scaleX(${Math.min(1,t/D)})`;requestAnimationFrame(loop)};
+st.addEventListener('pointerdown',()=>{hold=true;downAt=performance.now()});
+st.addEventListener('pointerup',e=>{hold=false;if(performance.now()-downAt<260){const r=st.getBoundingClientRect();show(e.clientX-r.left<r.width/3?i-1:i+1)}});
+st.addEventListener('pointercancel',()=>hold=false);show(0);requestAnimationFrame(loop)});
+
+/* 11 magnifier */
+safe(()=>{const st=$('#s-mag'),fig=$('#mag-fig'),svg=$('svg',fig),bub=$('#mag-b'),big=$('#mag-v'),sm=$('#mag-s');
+let s=7;const rnd=()=>(s=s*16807%2147483647)/2147483647;const N=30,V=[];let v=196;for(let i=0;i<N;i++){v+=(rnd()-.42)*3.2;V.push(Math.round(v*100)/100)}
+const D=i=>{const d=new Date(2026,10,3+i);return d.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})};
+const P={l:14,r:14,t:20,b:24};let W=0,H=0,cur=-1;const lo=Math.min(...V)-1,hi=Math.max(...V)+1;
+const X=i=>P.l+i*(W-P.l-P.r)/(N-1),Y=y=>P.t+(hi-y)/(hi-lo)*(H-P.t-P.b);
+const draw=()=>{W=fig.clientWidth;H=fig.clientHeight;const line=V.map((y,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(y).toFixed(1)).join(' ');
+svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=`<defs><linearGradient id="mg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#9f7aea" stop-opacity=".35"/><stop offset="1" stop-color="#9f7aea" stop-opacity="0"/></linearGradient><linearGradient id="ml" x1="0" x2="1"><stop offset="0" stop-color="#9f7aea"/><stop offset=".6" stop-color="#ec4899"/><stop offset="1" stop-color="#67e8f9"/></linearGradient></defs>
+${[0,7,14,21,28].map(i=>`<line x1="${X(i)}" x2="${X(i)}" y1="${P.t}" y2="${H-P.b}" stroke="rgba(196,165,255,.12)"/><text x="${X(i)}" y="${H-6}" fill="#a69cb5" font-size="13" text-anchor="middle">${D(i)}</text>`).join('')}
+<path d="${line} L${X(N-1)} ${H-P.b} L${X(0)} ${H-P.b}Z" fill="url(#mg)"/><path d="${line}" fill="none" stroke="url(#ml)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<line id="mg-x" y1="${P.t}" y2="${H-P.b}" stroke="#fff" stroke-opacity=".5" visibility="hidden"/><circle id="mg-d" r="6" fill="#fff" stroke="#9f7aea" stroke-width="3" visibility="hidden"/>`};
+new ResizeObserver(draw).observe(fig);
+const rest=()=>{big.textContent=money(V[N-1]);sm.textContent=`за 30 дней ${money(V[N-1]-V[0]).replace('$','+$').replace('+−','−')}`;bub.classList.remove('on');['#mg-x','#mg-d'].forEach(q=>{const e=$(q,svg);e&&e.setAttribute('visibility','hidden')});cur=-1};
+const at=e=>{const r=fig.getBoundingClientRect(),i=Math.max(0,Math.min(N-1,Math.round((e.clientX-r.left-P.l)/(W-P.l-P.r)*(N-1))));if(i===cur)return;if(cur>=0&&Math.floor(i/7)!==Math.floor(cur/7))buzz(6);cur=i;
+const x=X(i),y=Y(V[i]),dl=i?V[i]-V[i-1]:0;$('#mg-x',svg).setAttribute('x1',x);$('#mg-x',svg).setAttribute('x2',x);$('#mg-x',svg).setAttribute('visibility','visible');const d=$('#mg-d',svg);d.setAttribute('cx',x);d.setAttribute('cy',y);d.setAttribute('visibility','visible');
+big.textContent=money(V[i]);sm.textContent=D(i);bub.innerHTML=`${D(i)}<b>${money(V[i])}</b><span class="${dl>=0?'g':'r'}">${dl>=0?'+':'−'}$${Math.abs(dl).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})} за день</span>`;
+bub.style.left=Math.max(70,Math.min(W-70,x))+'px';bub.style.top=Math.max(64,y-14)+'px';bub.classList.add('on')};
+fig.addEventListener('pointerdown',e=>{fig.setPointerCapture(e.pointerId);at(e)});fig.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)at(e)});
+fig.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')rest()});fig.addEventListener('pointerleave',rest);fig.addEventListener('pointercancel',rest);rest()});
+
+/* 12 privacy */
+safe(()=>{const st=$('#s-priv'),h=$('#priv-h');let lastUp=0,hid=false,lp=null;const am=$$('[data-v]',st);
+const render=()=>{const show=!hid||st.classList.contains('peekv');am.forEach(a=>a.textContent=show?a.dataset.v:'•••');h.textContent=hid?'Удерживайте — показать, дважды коснитесь — вернуть суммы':'Дважды коснитесь экрана — скрыть суммы'};
+st.addEventListener('pointerdown',()=>{if(hid)lp=setTimeout(()=>{st.classList.add('peekv');render();buzz(5)},320)});
+st.addEventListener('pointerup',()=>{clearTimeout(lp);if(st.classList.contains('peekv')){st.classList.remove('peekv');render();return}const now=performance.now();if(now-lastUp<330){hid=!hid;buzz(8);render();lastUp=0}else lastUp=now});
+st.addEventListener('pointercancel',()=>{clearTimeout(lp);st.classList.remove('peekv');render()});render()});
+
+/* 13 win */
+safe(()=>{const st=$('#s-win'),fc=$('.flipc',st);$$('[data-a]',st).forEach(b=>b.onclick=()=>{const a=b.dataset.a;fc.className='flipc';void fc.offsetWidth;if(a==='win'){fc.classList.add('won');buzz([12,60,24])}else if(a==='lose'){fc.classList.add('lost');buzz(10)}})});
+
+/* 14 widget */
+safe(()=>{const b=$('#wg-b'),s=$('#wg-st');let on=true;b.onclick=()=>{on=!on;buzz(8);s.textContent=on?'● копирует':'○ пауза 1 ч';b.textContent=on?'Пауза 1 ч':'Включить'}});
+
+/* 15 live notification */
+safe(()=>{const st=$('#s-live'),T=59772.59;let price=59790.12,left=330;const LEN=900;
+const tick=()=>{if(!vis(st))return;left=left<=0?LEN:left-1;price+=(Math.random()-.48)*6;const d=price-T,up=d>=0,mm=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+$('#lv-p').textContent=money(price);const dd=$('#lv-d');dd.textContent=(up?'▲ ':'▼ ')+money(Math.abs(d));dd.className=up?'g':'r';$('#lv-left').textContent='осталось '+mm;$('#lv-b').style.width=((LEN-left)/LEN*100)+'%';
+const c=$('#lv-chip');c.textContent=(up?'▲ ':'▼ ')+mm;c.style.background=up?'var(--green)':'var(--red)'};setInterval(tick,1000)});
+
+/* 16 tile + shortcuts */
+safe(()=>{const st=$('#s-sys'),t=$('#qs-ap'),s=$('#qs-s'),ic=$('#sc-icon'),mn=$('#sc-menu');let on=true;
+const tg=()=>{on=!on;buzz(8);t.classList.toggle('on',on);s.textContent=on?'копирует':'пауза 1 ч';toast(st,on?'Автопилот включён (после отпечатка)':'Автопилот на паузе 1 ч')};t.onclick=tg;t.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tg()}};
+ic.addEventListener('click',e=>{e.stopPropagation();buzz(12);mn.classList.toggle('on')});
+$$('button',mn).forEach(b=>b.onclick=e=>{e.stopPropagation();mn.classList.remove('on');toast(st,'Ярлык: '+b.textContent)});
+st.addEventListener('click',()=>mn.classList.remove('on'))});
+}
+</script>
+
+</body>
+</html>
