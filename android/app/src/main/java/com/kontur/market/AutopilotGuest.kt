@@ -1,6 +1,7 @@
 package com.kontur.market
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -38,16 +39,17 @@ import org.json.JSONObject
 @Composable
 internal fun AutopilotGuest(
     api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, onOtherRoute: () -> Unit, startLogin: Boolean = false,
-    section: Tab = Tab.AUTOPILOT,
+    section: Tab = Tab.AUTOPILOT, navigate: ((String) -> Unit)? = null,
+    openMenu: () -> Unit = onOtherRoute, openPalette: () -> Unit = onOtherRoute,
 ) {
     var show by remember(section) { mutableStateOf(startLogin) }
     val portfolio = section == Tab.PORTFOLIO
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
         Row(Modifier.fillMaxWidth().background(Nb.bg).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Image(painterResource(R.drawable.nebula_mark), null, Modifier.size(35.dp))
+            Image(painterResource(R.drawable.nebula_mark), "На главную", Modifier.size(35.dp).clickable { navigate?.invoke("/") ?: onOtherRoute() })
             Text("Nebula", color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Nb.bg2)
+            Row(Modifier.weight(1f).clickable(onClick = openPalette).clip(RoundedCornerShape(10.dp)).background(Nb.bg2)
                 .border(1.dp, Nb.line, RoundedCornerShape(10.dp)).padding(9.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Icon(Ic.Search, null, Modifier.size(15.dp), Nb.muted)
@@ -72,7 +74,7 @@ internal fun AutopilotGuest(
                 }
             }
         }
-        SiteDock(section, false, {}, { if (it != section) onOtherRoute() }, onOtherRoute, onOtherRoute)
+        SiteDock(section, false, {}, { if (it != section) navigate?.invoke(it.path) ?: onOtherRoute() }, openMenu, openPalette)
     }
     if (show) PilotLoginSheet(api, { show = false }, onSignedIn, onPasskey)
 }

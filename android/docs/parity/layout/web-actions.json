@@ -1,0 +1,40 @@
+{
+  "browser": "Chromium / Pixel 7",
+  "accounts": [
+    "Капитал всех счетов",
+    "$979,46",
+    "Собственные ставки",
+    "$629,66",
+    "Автопилот",
+    "$199,80",
+    "Киты",
+    "$150,00"
+  ],
+  "destinations": [
+    "/portfolio",
+    "/portfolio?acc=2",
+    "/portfolio?acc=3"
+  ],
+  "digest": "Пока вас не было · с 18:35\n−$12,35\nитог автопилота\n5 копий · 1 решение автопилота · 1 по поискам",
+  "fifth_copy_visible_after_touch": false,
+  "filter": "Поиски",
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/accounts/summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications"
+    },
+    {
+      "method": "POST",
+      "path": "/api/notifications/read",
+      "body": {}
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications"
+    }
+  ]
+}

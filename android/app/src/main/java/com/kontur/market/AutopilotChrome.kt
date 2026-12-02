@@ -58,6 +58,7 @@ internal fun PilotSiteTop(
     search: () -> Unit,
     notifications: () -> Unit,
     account: () -> Unit,
+    unread: Int = 0,
 ) {
     Column(Modifier.fillMaxWidth().background(Color(0xFF0E0916))) {
         Row(Modifier.fillMaxWidth().height(55.dp).padding(start = 6.dp, end = 11.dp),
@@ -80,6 +81,9 @@ internal fun PilotSiteTop(
                 }
                 Box(Modifier.size(44.dp).clickable(role = Role.Button, onClick = notifications), contentAlignment = Alignment.Center) {
                     Icon(Ic.Bell, "Уведомления", Modifier.size(18.dp), Nb.muted)
+                    if (unread > 0) Text(if (unread > 9) "9+" else unread.toString(),
+                        Modifier.align(Alignment.TopEnd).background(Nb.brand, CircleShape).padding(horizontal = 4.dp),
+                        color = Color.White, fontSize = 10.sp)
                 }
             } else Spacer(Modifier.weight(1f))
             val hues = listOf(210, 150, 280, 20, 330, 190, 45, 100)

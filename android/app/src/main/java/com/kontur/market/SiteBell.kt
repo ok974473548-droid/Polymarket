@@ -1,0 +1,130 @@
+package com.kontur.market
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+
+internal enum class BellGroup(val label: String) { Copy("Копии"), Autopilot("Автопилот"), Search("Поиски") }
+private val pilotWords = Regex("автопилот|состав|скамейк", RegexOption.IGNORE_CASE)
+private val searchWords = Regex("поиск|нов(ые|ое) (рынк|совпад)", RegexOption.IGNORE_CASE)
+
+internal fun bellGroup(row: JSONObject): BellGroup {
+    val text = row.optString("title") + row.optString("body")
+    return when {
+        pilotWords.containsMatchIn(text) -> BellGroup.Autopilot
+        searchWords.containsMatchIn(text) -> BellGroup.Search
+        else -> BellGroup.Copy
+    }
+}
+
+internal fun bellDigestCounts(digest: JSONObject): String = buildList {
+    val copies = digest.optInt("copy")
+    val decisions = digest.optInt("autopilot")
+    val searches = digest.optInt("search")
+    if (copies > 0) add("$copies ${pilotPlural(copies, "копия", "копии", "копий")}")
+    if (decisions > 0) add("$decisions ${pilotPlural(decisions, "решение", "решения", "решений")} автопилота")
+    if (searches > 0) add("$searches по поискам")
+}.joinToString(" · ")
+
+internal fun bellSince(timestamp: Long, now: Long = System.currentTimeMillis()): String {
+    val locale = Locale("ru")
+    val date = Date(timestamp * 1000)
+    val day = SimpleDateFormat("yyyy-MM-dd", locale)
+    val pattern = if (day.format(date) == day.format(Date(now))) "HH:mm" else "d MMM"
+    return "с " + SimpleDateFormat(pattern, locale).format(date)
+}
+
+@Composable
+internal fun NotificationsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit, onRead: () -> Unit = {}) {
+    val data = rememberLoad(api, everySec = 60, onSignedOut = onSignedOut) { api.obj("/api/notifications") }
+    var filter by rememberSaveable { mutableStateOf<BellGroup?>(null) }
+    val expanded = remember { mutableStateMapOf<BellGroup, Boolean>() }
+    val hidden = remember { mutableStateMapOf<Long, Boolean>() }
+    val scope = rememberCoroutineScope()
+    val payload = data.data
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(payload) {
+        if (payload == null || payload.optInt("unread") == 0) return@LaunchedEffect
+        try { api.post("/api/notifications/read"); onRead() }
+        catch (e: CancellationException) { throw e }
+        catch (_: SignedOut) { onSignedOut() }
+        catch (e: Exception) { error = e.message }
+    }
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 650.dp), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (payload == null) {
+            item { if (data.error == null) Text("Загрузка…", color = Nb.muted) else ErrorCard(data.error.orEmpty()) { data.refresh() } }
+            return@LazyColumn
+        }
+        error?.let { message -> item { ErrorCard(message) { error = null; data.refresh() } } }
+        payload.optJSONObject("digest")?.let { digest -> item {
+            NbCard {
+                Text("Пока вас не было · ${bellSince(digest.optLong("since"))}", color = Nb.muted, fontSize = 13.sp)
+                val result = digest.optDouble("result")
+                if (result.isFinite() && abs(result) >= 0.01) {
+                    Text(Fmt.signedUsd(result), color = Nb.sign(result), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text("итог автопилота", color = Nb.text2, fontSize = 12.sp)
+                }
+                val counts = bellDigestCounts(digest)
+                if (counts.isNotEmpty()) Text(counts, color = Nb.text2, fontSize = 13.sp)
+            }
+        } }
+        val rows = payload.optJSONArray("rows").list().take(40).filterNot { it.optLong("id") in hidden }
+        val groups = rows.groupBy(::bellGroup)
+        val active = filter?.takeIf { it in groups }
+        if (groups.size > 1) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (group in listOf(null) + BellGroup.entries.filter { it in groups }) {
+                    PilotButton(group?.label ?: "Все", primary = group == active) { filter = group }
+                }
+            }
+        }
+        if (rows.isEmpty()) item { Text("Пока нет уведомлений. Здесь появятся сработавшие копии сделок.", color = Nb.muted) }
+        for (group in BellGroup.entries) {
+            if (active != null && active != group) continue
+            val notes = groups[group] ?: continue
+            item(key = group.name) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${group.label} · ${notes.size}", Modifier.weight(1f), color = Nb.text, fontWeight = FontWeight.Bold)
+                    val fresh = notes.count { !it.optBoolean("read") && it.optInt("read") == 0 }
+                    if (fresh > 0) Text("$fresh ${pilotPlural(fresh, "новое", "новых", "новых")}", color = Nb.brand3, fontSize = 12.sp)
+                }
+            }
+            items(if (expanded[group] == true) notes else notes.take(4), key = { it.getLong("id") }) { note ->
+                val id = note.getLong("id")
+                SwipeRow("Скрыть", {
+                    if (hidden.put(id, true) == null) scope.launch {
+                        try { api.post("/api/notifications/hide", JSONObject().put("id", id)) }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: SignedOut) { onSignedOut() }
+                        catch (e: Exception) { hidden.remove(id); error = e.message }
+                    }
+                }, "", {}) {
+                    NbCard(onClick = { open(note.optString("link").takeUnless { it.isBlank() || it == "null" } ?: "/copy-trading") }) {
+                        Text(note.optString("title"), color = Nb.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(note.optString("body"), color = Nb.text2, fontSize = 13.sp)
+                        Text(historyAgo(note.optDouble("at"), System.currentTimeMillis() / 1000.0), color = Nb.muted, fontSize = 12.sp)
+                    }
+                }
+            }
+            if (notes.size > 4) item(key = group.name + "-more") {
+                PilotButton(if (expanded[group] == true) "Свернуть" else "Ещё ${notes.size - 4}") { expanded[group] = expanded[group] != true }
+            }
+        }
+    }
+}

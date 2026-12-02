@@ -109,7 +109,7 @@ internal fun PortfolioScreen(
         money = { money = if (it == "out") AccountMoneyAction.Withdraw else AccountMoneyAction.Deposit },
         inspect = { sell = it }, open = open, actionError = null, cancel = { cancel = it },
         extras = PortfolioBodyExtras(api, signedOut, query, { query = it }, sort, { sort = it }, allocation.data, onHeaderAmount),
-        list = list,
+        list = list, hotStrip = { SiteHotStrip(api, open) },
     )
     money?.let { action ->
         AccountMoneyDialog(api, action, accountId = null, drafts = drafts, close = { money = null }, onDone = ::refresh, signedOut = signedOut)
@@ -152,6 +152,7 @@ internal fun PortfolioAccountBody(
     cancel: (JSONObject) -> Unit,
     extras: PortfolioBodyExtras = PortfolioBodyExtras(),
     list: LazyListState = rememberLazyListState(),
+    hotStrip: (@Composable () -> Unit)? = null,
 ) {
     val accountId = account?.optInt("id")
     var previewQuery by rememberSaveable { mutableStateOf("") }
@@ -174,6 +175,7 @@ internal fun PortfolioAccountBody(
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF201126), Nb.bg, Nb.bg), endY = 450f))) {
             LazyColumn(state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 68.dp),
                 verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                if (hotStrip != null) item(key = "hot") { hotStrip() }
                 if (account == null || accountId == null) {
                     item { if (error == null) PortfolioScreenLoading() else PortfolioScreenError(error, retry) }
                     return@LazyColumn

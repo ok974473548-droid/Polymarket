@@ -1,10 +1,8 @@
 package com.kontur.market
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.webkit.CookieManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,17 +17,16 @@ import androidx.fragment.app.FragmentActivity
 class MainActivity : FragmentActivity() {
     private val app = AppState()
     private var hiddenAt = 0L
+    internal var siteKeys: ((KeyEvent) -> Boolean)? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        super.dispatchKeyEvent(event) || siteKeys?.invoke(event) == true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         NotifyWorker.createChannel(this)
         NotifyWorker.schedule(this)
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
         // a cold start with the lock on: nothing of the app is drawn until the phone confirms the person
         app.locked = Prefs.lockOn(this)
         route(intent)
@@ -49,7 +46,7 @@ class MainActivity : FragmentActivity() {
     /** A notification opens its page (link); the «Сменить сервер» shortcut opens the sign-in with the address. */
     private fun route(i: Intent?) {
         when {
-            i?.action == ACTION_CHANGE_SERVER -> app.stage = Stage.LOGIN
+            i?.action == ACTION_CHANGE_SERVER -> app.stage = Stage.SERVER
             i?.action == Intent.ACTION_VIEW -> {
                 val link = i.data ?: return
                 val configured = android.net.Uri.parse(Prefs.server(this) ?: Prefs.DEFAULT_SERVER)

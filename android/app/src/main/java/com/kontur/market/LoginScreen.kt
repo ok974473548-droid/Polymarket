@@ -43,14 +43,14 @@ import org.json.JSONObject
  * reachable by «Войти по отпечатку».
  */
 @Composable
-fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit) {
+fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAddress: Boolean = false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var editServer by remember { mutableStateOf(false) }
+    var editServer by remember { mutableStateOf(editAddress) }
     var server by remember { mutableStateOf(api.base) }
 
     fun submit() {

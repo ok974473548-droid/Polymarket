@@ -1,0 +1,26 @@
+{
+  "device": "AOSP API 28",
+  "validation": "Пароли не совпадают",
+  "success": "Меню аккаунта",
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/setup",
+      "body": {
+        "username": "LocalAdmin"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/session"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "device": "AOSP API 28",
+  "account_menu": [
+    "Orion",
+    "Закрыть",
+    "Виртуальные счета",
+    "Капитал всех счетов",
+    "$979,46",
+    "Собственные ставки",
+    "$629,66",
+    "Автопилот",
+    "$199,80",
+    "Киты",
+    "$150,00",
+    "Портфель",
+    "Копирование",
+    "Автопилот",
+    "Пользователи",
+    "Настройки",
+    "Выйти"
+  ],
+  "digest": [
+    "Пока вас не было · с 18:35",
+    ""
+  ],
+  "expanded": "Копия 5",
+  "filter": "Поиски",
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/accounts/summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications"
+    },
+    {
+      "method": "POST",
+      "path": "/api/notifications/read",
+      "body": {}
+    },
+    {
+      "method": "POST",
+      "path": "/api/notifications/hide",
+      "body": {
+        "id": 7
+      }
+    }
+  ]
+}

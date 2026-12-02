@@ -171,7 +171,7 @@ internal fun JoinScreen(api: Api, token: String, open: (String) -> Unit, login: 
 @Composable
 internal fun JoinBody(
     loading: Boolean, invalid: String?, serverError: String?, busy: Boolean, open: (String) -> Unit, login: () -> Unit,
-    initialName: String = "", initialPassword: String = "", initialRepeat: String = "", initialError: String? = null,
+    initialName: String = "", initialPassword: String = "", initialRepeat: String = "", initialError: String? = null, setup: Boolean = false,
     submit: (String, String) -> Unit,
 ) {
     var name by remember { mutableStateOf(initialName) }
@@ -189,7 +189,7 @@ internal fun JoinBody(
         if (validation == null) submit(name, password)
     }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
-        SitePageBar("", null, open, login) {}
+        if (!setup) SitePageBar("", null, open, login) {}
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 18.dp)) {
             when {
                 loading -> SiteLoadingBlock(320)
@@ -204,11 +204,11 @@ internal fun JoinBody(
                             Column { Text("PREDICTION STUDIO",color=Nb.muted,fontSize=9.sp); Text("Nebula",color=Nb.text,fontWeight=FontWeight.Bold) }
                         }
                         Gap(12)
-                        Text("Регистрация по приглашению", color = Nb.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(if (setup) "Создайте учётную запись" else "Регистрация по приглашению", color = Nb.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Gap(12)
-                        AdminNote("Придумайте логин и пароль. На ваш виртуальный счёт будет зачислено $1 000 — все сделки виртуальные, по живым ценам Polymarket.", 14)
+                        AdminNote(if (setup) "Первый запуск. Придумайте логин и пароль — с ними вы будете входить в портфель, копирование и избранное. На счёт будет зачислено $1 000 виртуальных долларов." else "Придумайте логин и пароль. На ваш виртуальный счёт будет зачислено $1 000 — все сделки виртуальные, по живым ценам Polymarket.", 14)
                         Gap(14)
-                        PilotLoginField("Логин", name, { name = it.take(40) }, false, !busy, ::register, "латиница, цифры, _ . @ -")
+                        PilotLoginField("Логин", name, { name = it.take(40) }, false, !busy, ::register, if (setup) "например, trader" else "латиница, цифры, _ . @ -")
                         Gap(12)
                         PilotLoginField("Пароль", password, { password = it }, true, !busy, ::register, "не короче 8 символов", ImeAction.Next)
                         Gap(12)
@@ -216,9 +216,33 @@ internal fun JoinBody(
                         val message = validation ?: serverError
                         if (message != null) { Gap(8); Text(message, color=Nb.red, fontSize=13.sp) }
                         Gap(12)
-                        NbSheetButton("Создать аккаунт и войти", Modifier.fillMaxWidth(), enabled = !busy, onClick = ::register)
+                        NbSheetButton(if (setup) "Создать и войти" else "Создать аккаунт и войти", Modifier.fillMaxWidth(), enabled = !busy, onClick = ::register)
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+internal fun InitialAccountScreen(api: Api, created: () -> Unit) {
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    JoinBody(false, null, error, busy, {}, {}, setup = true) { name, password ->
+        if (!busy) {
+            busy = true
+            error = null
+            scope.launch {
+                try {
+                    api.post("/api/auth/setup", JSONObject().put("username", name).put("password", password))
+                    Toast.makeText(ctx, "Учётная запись создана", Toast.LENGTH_SHORT).show()
+                    created()
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { error = e.message }
+                finally { busy = false }
             }
         }
     }

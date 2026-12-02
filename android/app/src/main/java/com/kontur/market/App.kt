@@ -47,13 +47,15 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.launch
 
-enum class Stage { CHECKING, OFFLINE, LOGIN, PASSKEY, MAIN }
+enum class Stage { CHECKING, OFFLINE, LOGIN, SERVER, PASSKEY, MAIN }
 
 /** Everything the app frame keeps: who is signed in, the lock, the open tab and a site page opened over the tabs. */
 class AppState {
     var stage by mutableStateOf(Stage.CHECKING)
+    var setup by mutableStateOf(false)
     var admin by mutableStateOf(false)
     var account by mutableStateOf<JSONObject?>(null)
+    var unread by mutableStateOf(0)
     var user by mutableStateOf("")
     var offline by mutableStateOf("")
     var locked by mutableStateOf(false)
@@ -63,7 +65,7 @@ class AppState {
 /** Native navigation, session and device lock. */
 @Composable
 fun NebulaApp(activity: FragmentActivity, st: AppState) {
-    val api = remember(activity) { DisplayPrefs.load(activity); Api(activity) }
+    val api = remember(activity) { DisplayPrefs.load(activity); SettingsDensity.load(activity); Api(activity) }
     val scope = rememberCoroutineScope()
 
     suspend fun check() {
@@ -72,84 +74,50 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
             val s = api.obj("/api/session")
             val u = s.optJSONObject("user")
             st.account = s.optJSONObject("account")
+            st.unread = s.optInt("unread")
+            st.setup = u == null && s.optBoolean("setup")
             if (u == null) st.stage = Stage.LOGIN else { st.user = u.optString("username"); st.admin = u.optBoolean("is_admin"); st.stage = Stage.MAIN }
         } catch (e: Exception) {
             st.offline = e.message ?: "Нет связи"
             st.stage = Stage.OFFLINE
         }
     }
-    LaunchedEffect(Unit) { check() }
+    LaunchedEffect(Unit) { if (st.stage == Stage.CHECKING) check() }
     val signedOut: () -> Unit = { st.stage = Stage.LOGIN }
 
     NebulaTheme {
         Box(Modifier.fillMaxSize().background(Nb.bg)) {
+            SiteSky(st.account?.portfolioValue("day_change"), Modifier.matchParentSize())
             when {
                 st.stage == Stage.MAIN && st.locked -> LockScreen(activity, onUnlocked = { st.locked = false }, onPassword = {
-                    scope.launch { runCatching { api.post("/api/auth/logout") }; st.locked = false; st.stage = Stage.LOGIN }
+                    scope.launch {
+                        try { api.post("/api/auth/logout") }
+                        catch (_: SignedOut) { /* The remote session has already ended. */ }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) {
+                            Toast.makeText(activity, e.message, Toast.LENGTH_LONG).show()
+                            return@launch
+                        }
+                        Prefs.setLock(activity, false)
+                        st.overlay = null
+                        st.locked = false
+                        st.stage = Stage.LOGIN
+                    }
                 })
                 st.stage == Stage.CHECKING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nebula", color = Nb.muted, fontSize = 22.sp) }
                 st.stage == Stage.OFFLINE -> Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
                     ErrorCard(st.offline) { scope.launch { check() } }
                     Gap()
-                    androidx.compose.material3.TextButton({ st.stage = Stage.LOGIN }) { Text("Сменить сервер", color = Nb.text2) }
+                    androidx.compose.material3.TextButton({ st.stage = Stage.SERVER }) { Text("Сменить сервер", color = Nb.text2) }
                 }
-                st.stage == Stage.LOGIN && st.overlay?.substringBefore('?') in setOf("/join", "/admin") -> {
-                    val path = st.overlay.orEmpty()
-                    var form by rememberSaveable(path) { mutableStateOf(false) }
-                    val login = { form = true }
-                    val openGuest: (String) -> Unit = { st.overlay = it.takeUnless { route -> route == "/" } }
-                    val finish = { st.overlay = null; scope.launch { check() }; Unit }
-                    BackHandler { st.overlay = null }
-                    Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f)) {
-                            if (path.substringBefore('?') == "/join")
-                                JoinScreen(api, android.net.Uri.parse(path).getQueryParameter("invite").orEmpty(), openGuest, login, finish)
-                            else PeopleAccess("", openGuest, login)
-                        }
-                        SiteDock(Tab.HOME, false, {}, { openGuest(it.path) }, menu = login, search = { openGuest("/search") })
-                    }
-                    if (form) PilotLoginSheet(api, { form = false }, {
-                        form = false
-                        scope.launch { check() }
-                    }, { st.stage = Stage.PASSKEY })
+                st.stage == Stage.LOGIN && st.setup -> InitialAccountScreen(api) {
+                    st.overlay = null
+                    scope.launch { check() }
                 }
-                st.stage == Stage.LOGIN && st.overlay?.substringBefore('?') == "/api" -> {
-                    var form by rememberSaveable { mutableStateOf(false) }
-                    BackHandler { st.overlay=null }
-                    Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f)) { ApiGuide(api, "", {st.overlay=it}, {form=true}) }
-                        SiteDock(Tab.HOME, false, {}, { st.overlay = it.path }, menu = { form = true }, search = { st.overlay = "/search" })
-                    }
-                    if (form) PilotLoginSheet(api,{form=false},{scope.launch {check()}},{st.stage=Stage.PASSKEY})
-                }
-                st.stage == Stage.LOGIN && st.overlay?.startsWith("/traders/") == true -> {
-                    var form by rememberSaveable { mutableStateOf(false) }
-                    val showLogin = { form = true }
-                    BackHandler { st.overlay = null }
-                    Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f)) { TraderScreen(api, st.overlay!!, "", true, showLogin, { st.overlay = it }, showLogin) }
-                        SiteDock(Tab.TRADERS, false, {}, { st.overlay = it.path }, showLogin, { st.overlay = "/search" })
-                    }
-                    if (form) PilotLoginSheet(api, { form = false }, { scope.launch { check() } }, { st.stage = Stage.PASSKEY })
-                }
-                st.stage == Stage.LOGIN && st.overlay?.startsWith("/event/")==true -> {
-                    val route=st.overlay!!
-                    var form by rememberSaveable { mutableStateOf(false) }
-                    val showLogin={ form=true }
-                    BackHandler { st.overlay=null }
-                    Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f)) {
-                            EventScreen(api, route, {}, {st.overlay=it}, guest=true, login=showLogin)
-                        }
-                        SiteDock(Tab.MARKETS, false, {}, {st.overlay=null}, menu=showLogin, search=showLogin)
-                    }
-                    if(form) PilotLoginSheet(api,{form=false},{scope.launch {check()}},{st.stage=Stage.PASSKEY})
-                }
-                st.stage == Stage.LOGIN && st.overlay?.substringBefore('?') in setOf("/autopilot", "/portfolio") ->
-                    AutopilotGuest(api, onSignedIn = { scope.launch { check() } }, onPasskey = { st.stage = Stage.PASSKEY },
-                        onOtherRoute = { st.overlay = null },
-                        section = if (st.overlay?.substringBefore('?') == "/portfolio") Tab.PORTFOLIO else Tab.AUTOPILOT)
-                st.stage == Stage.LOGIN -> LoginScreen(api, onSignedIn = { scope.launch { check() } }, onPasskey = { st.stage = Stage.PASSKEY })
+                st.stage == Stage.LOGIN -> GuestRoutes(api, st, signedIn = { scope.launch { check() } },
+                    passkey = { st.stage = Stage.PASSKEY })
+                st.stage == Stage.SERVER -> LoginScreen(api, onSignedIn = { scope.launch { check() } },
+                    onPasskey = { st.stage = Stage.PASSKEY }, editAddress = true)
                 st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = { scope.launch { check() } })
                 else -> Main(activity, api, st, signedOut)
             }
@@ -165,11 +133,16 @@ private fun TopBar(title: String, onBack: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable
 private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var menu by rememberSaveable { mutableStateOf(false) }
-    var compact by remember(tab, st.overlay) { mutableStateOf(false) }
+    var palette by rememberSaveable { mutableStateOf(false) }
+    var accountMenu by rememberSaveable { mutableStateOf(false) }
+    var bell by rememberSaveable { mutableStateOf(false) }
+    val searchSession = rememberSearchSession()
+    val shellCapsule = remember { SitePageCapsuleState() }
     var portfolioRoute by rememberSaveable { mutableStateOf("/portfolio") }
     var portfolioHeader by remember { mutableStateOf<String?>(null) }
     var portfolioTop by rememberSaveable { mutableStateOf(0) }
@@ -182,14 +155,34 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
     val pilotSheet = st.overlay?.takeIf { it.substringBefore('?') == "/ap/rules" || it.startsWith("/ap/player/") }
     val pageOverlay = st.overlay.takeUnless { it == pilotSheet }
     var homeTraders by rememberSaveable { mutableStateOf(false) }
-    var ticket by remember { mutableStateOf<TicketFor?>(null) }
-    val pilotModalOpen = pilotSheet != null || menu || ticket != null
+    var marketsRoute by rememberSaveable { mutableStateOf("/markets") }
+    var tradersRoute by rememberSaveable { mutableStateOf("/traders") }
+    val pilotModalOpen = pilotSheet != null || menu || accountMenu || palette || bell
+    val overlayPath = pageOverlay?.substringBefore('?')
+    val usesPilotDock = tab == Tab.AUTOPILOT && overlayPath == null
+    val dockSection = if (overlayPath != null) siteDockSection(overlayPath) else tab
+    val dockMotion = remember(tab, overlayPath) { SiteDockMotion() }
+    val dockScroll = rememberSiteDockScroll(dockMotion, dockSection != null && !usesPilotDock, pilotModalOpen)
     val pilotCapsule = pilotChrome.capsule.takeIf { tab == Tab.AUTOPILOT && pageOverlay == null }
     val portfolioCapsule = portfolioHeader.takeIf { tab == Tab.PORTFOLIO && pageOverlay == null }
+    val pulse = rememberSiteCopyPulse(api, enabled = tab != Tab.AUTOPILOT || pageOverlay != null)
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    fun refreshAccount() {
+        scope.launch {
+            try { st.account = api.obj("/api/session").optJSONObject("account") }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: SignedOut) { signedOut() }
+            catch (_: ApiError) { /* The next visit rechecks the active account. */ }
+        }
+    }
     var trail by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    fun expandDock() {
+        dockMotion.expand()
+        pilotChrome.dockCompact = false
+    }
     fun back() {
+        expandDock()
         st.overlay = trail.lastOrNull()
         trail = ArrayList(trail.dropLast(1))
     }
@@ -197,7 +190,22 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
         if (st.overlay != null && route != st.overlay) trail = ArrayList(trail + st.overlay!!)
         st.overlay = route
     }
-    val buy: (org.json.JSONObject, org.json.JSONObject, Int) -> Unit = { e, c, i -> ticket = TicketFor(e, c, i) }
+    val headerOpen: (String) -> Unit = { path ->
+        when (path) {
+            "/search" -> palette = true
+            "/notify", "/notifications" -> bell = true
+            else -> open(path)
+        }
+    }
+    SiteKeyHost(enabled = !pilotModalOpen, openSearch = { palette = true }, open = open)
+    fun logout() {
+        scope.launch {
+            try { api.post("/api/auth/logout"); st.overlay = null; signedOut() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: SignedOut) { signedOut() }
+            catch (e: Exception) { Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show() }
+        }
+    }
     LaunchedEffect(st.overlay) {
         val key = st.overlay ?: return@LaunchedEffect
         val path = key.substringBefore('?')
@@ -228,9 +236,9 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
             }
             path == "/" -> { tab = Tab.HOME; homeTraders = android.net.Uri.parse(key).getQueryParameter("show") == "traders"; st.overlay = null }
             path == "/settings" -> st.overlay = "/app-settings"
-            path == "/markets" -> { tab = Tab.MARKETS; st.overlay = null }
-            path == "/traders" -> { tab = Tab.TRADERS; st.overlay = null }
-            path == "/copy-trading" && android.net.Uri.parse(key).getQueryParameter("profile") == null -> st.overlay = "/copy"
+            path == "/markets" -> { marketsRoute = key; tab = Tab.MARKETS; st.overlay = null }
+            path == "/traders" -> { tradersRoute = key; tab = Tab.TRADERS; st.overlay = null }
+            path == "/copy" -> st.overlay = "/copy-trading" + key.removePrefix("/copy")
             path == "/copy-trading/new" -> Unit
             path == "/notifications" -> st.overlay = "/notify"
         }
@@ -241,44 +249,28 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
     }
 
     Scaffold(
-        containerColor = Nb.bg,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
-            if (pageOverlay == null && tab in setOf(Tab.AUTOPILOT, Tab.PORTFOLIO)) {
+            if (pageOverlay == null) {
                 Box(Modifier.fillMaxWidth().background(Nb.bg).statusBarsPadding()) {
-                    PilotSiteTop(st.user, pilotCapsule != null || portfolioCapsule != null, { open("/") }, { open("/search") }, { open("/notify") }, { menu = true })
+                    PilotSiteTop(st.user, pilotCapsule != null || portfolioCapsule != null || shellCapsule.request != null || pulse != null, { open("/") }, { palette = true }, { bell = true }, { accountMenu = true }, unread = st.unread)
                 }
-            } else if (pageOverlay == null) Row(Modifier.fillMaxWidth().background(Nb.bg2).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.nebula_mark), null, Modifier.height(32.dp))
-                Text("Nebula", color = Nb.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
-                androidx.compose.material3.OutlinedButton({ open("/search") }, Modifier.weight(1f)) { Icon(Ic.Search, null, Modifier.height(15.dp)); Text("Поиск") }
-                IconButton({ open("/notify") }) { Icon(Ic.Bell, "Уведомления", tint = Nb.text2) }
-                IconButton({ menu = true }) { Text(st.user.take(1).uppercase(), color = Nb.brand3) }
             }
         },
         bottomBar = {
-            SiteDock(when { pageOverlay?.startsWith("/event/") == true -> Tab.MARKETS; pageOverlay?.startsWith("/traders/") == true -> Tab.TRADERS; else -> tab }, if (tab == Tab.AUTOPILOT && pageOverlay == null) pilotChrome.dockCompact else compact,
-                { compact = false; pilotChrome.dockCompact = false },
-                { tab = it; st.overlay = null; trail = arrayListOf(); compact = false; pilotChrome.dockCompact = false },
-                menu = { menu = true }, search = { open("/search") })
+            SiteDock(dockSection, if (usesPilotDock) pilotChrome.dockCompact else dockMotion.compact,
+                ::expandDock,
+                { tab = it; st.overlay = null; trail = arrayListOf(); dockMotion.reset(); pilotChrome.dockCompact = false },
+                menu = { menu = true }, search = { palette = true }, hideSearch = pilotModalOpen)
         },
     ) { pad ->
-        val density = androidx.compose.ui.platform.LocalDensity.current.density
-        val scroll = remember(tab, st.overlay, density) {
-            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                var offset = 0f
-                var previous = 0f
-                override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset,
-                    source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                    offset = (offset - consumed.y / density).coerceAtLeast(0f)
-                    if (kotlin.math.abs(offset - previous) >= 8f) { compact = offset > previous && offset > 160f; previous = offset }
-                    return androidx.compose.ui.geometry.Offset.Zero
-                }
-            }
-        }
-        Box(Modifier.fillMaxSize().padding(pad).nestedScroll(scroll)) {
+        Box(Modifier.fillMaxSize().padding(pad).nestedScroll(dockScroll)) {
             // a page over the tabs rises from below; the tabs cross-fade (fade + 8 dp, as the site's page change)
-            AnimatedContent(
+            androidx.compose.animation.SharedTransitionLayout {
+                val hero = this
+                AnimatedContent(
                 targetState = pageOverlay ?: "tab:" + tab.name,
+                contentKey = { if (it.substringBefore('?') in setOf("/tags","/search","/watchlist")) it.substringBefore('?') else it },
                 transitionSpec = {
                     if (targetState.startsWith("tab:") && initialState.startsWith("tab:")) fadeIn(tween(340, easing = siteEnter)) togetherWith fadeOut(tween(210, easing = siteExit))
                     else if (!targetState.startsWith("tab:")) (slideInVertically(tween(340)) { it / 12 } + fadeIn(tween(340, easing = siteEnter))) togetherWith fadeOut(tween(210, easing = siteExit))
@@ -286,6 +278,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                 },
                 label = "screen",
             ) { key ->
+                CompositionLocalProvider(LocalMarketHero provides MarketHeroScope(hero, this), LocalSitePageCapsule provides shellCapsule) {
                 if (!key.startsWith("tab:")) {
                     Column(Modifier.fillMaxSize()) {
                         val path = key.substringBefore('?')
@@ -305,34 +298,30 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                             else -> "Nebula"
                         }
                         if (path !in setOf("/api", "/admin", "/join") && !path.startsWith("/event/") && !path.startsWith("/traders/")) TopBar(heading, ::back)
-                        if (path == "/api") ApiGuide(api, st.user, open, {menu=true})
+                        if (path == "/api") ApiGuide(api, st.user, headerOpen, { accountMenu = true })
                         else if (path == "/admin") {
-                            if (st.admin) AdminScreen(api, signedOut, st.user, open, { menu = true })
-                            else PeopleAccess(st.user, open, { menu = true })
+                            if (st.admin) AdminScreen(api, signedOut, st.user, headerOpen, { accountMenu = true })
+                            else PeopleAccess(st.user, headerOpen, { accountMenu = true })
                         }
-                        else if (path == "/join") PeopleAccess(st.user, open, { menu = true }, join = true)
-                        else if (path == "/copy-trading/new") CopyLink(api, uri, signedOut, ::back)
-                        else if (path == "/copy-trading" && uri.getQueryParameter("profile")?.toIntOrNull() != null)
-                            CopyProfileScreen(api, uri.getQueryParameter("profile")!!.toInt(), signedOut, open)
-                        else if (key.substringBefore('?') == "/tags") Box(Modifier.weight(1f)) { TagsScreen(api, signedOut, open) }
-                        else if (key.startsWith("/tags/")) Box(Modifier.weight(1f)) {
-                            val slug = key.removePrefix("/tags/").substringBefore('?')
-                            val label = java.net.URLDecoder.decode(key.substringAfter("?l=", slug), "UTF-8")
-                            MarketsScreen(api, signedOut, { s -> open("/event/$s") }, buy, tag = slug, title = label)
+                        else if (path == "/join") PeopleAccess(st.user, headerOpen, { accountMenu = true }, join = true)
+                        else if (path == "/copy-trading/new") CopyWizardScreen(api, uri, signedOut, open)
+                        else if (path == "/copy-trading") CopyProfileScreen(api,
+                            uri.getQueryParameter("profile")?.toIntOrNull() ?: 0, signedOut, open, route = key,
+                            mainCash = st.account?.optDouble("cash", 0.0) ?: 0.0, onAccountChanged = ::refreshAccount)
+                        else if (path == "/tags") Box(Modifier.weight(1f)) {
+                            BrowseTagsScreen(api, key, { st.overlay = it }, open, signedOut)
                         }
-                        else if (key == "/app-settings") Box(Modifier.weight(1f)) { SettingsScreen(activity, api, signedOut, device = {
-                            DeviceLock(activity)
-                            if (st.admin) {
-                                ServiceStatus(api, signedOut)
-                                PilotButton("Пользователи и приглашения", icon = Ic.People) { open("/admin") }
-                            }
-                        }) }
-                        else if (key.substringBefore('?') == "/search") Box(Modifier.weight(1f)) { SearchScreen(api, signedOut, open, key) }
-                        else if (key == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, open) }
-                        else if (key == "/notify") Box(Modifier.weight(1f)) { NotificationsScreen(api, signedOut, open) }
-                        else if (key == "/copy") Box(Modifier.weight(1f)) { CopyScreen(api, signedOut, { w -> open("/traders/$w") }, open) }
-                        else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key, st.user, false, signedOut, open, { menu = true }) }
-                        else if (path.startsWith("/event/")) Box(Modifier.weight(1f)) { EventScreen(api, key, signedOut, open, username=st.user, menu={menu=true}) }
+                        else if (path.startsWith("/tags/")) Box(Modifier.weight(1f)) {
+                            BrowseMarketsScreen(api, key, { st.overlay = it }, open, signedOut)
+                        }
+                        else if (path == "/app-settings") Box(Modifier.weight(1f)) {
+                            NativeSettingsScreen(activity, api, signedOut, st.admin, open)
+                        }
+                        else if (key.substringBefore('?') == "/search") Box(Modifier.weight(1f)) { SearchScreen(api, signedOut, open, key, replace = { st.overlay = it }, session = searchSession) }
+                        else if (path == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, open, key, { st.overlay = it }) }
+                        else if (key == "/notify") Box(Modifier.weight(1f)) { NotificationsScreen(api, signedOut, open) { st.unread = 0 } }
+                        else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key, st.user, false, signedOut, headerOpen, { accountMenu = true }) }
+                        else if (path.startsWith("/event/")) Box(Modifier.weight(1f)) { EventScreen(api, key, signedOut, headerOpen, username = st.user, menu = { accountMenu = true }) }
                         else if (path !in Tab.entries.map { it.path } && path !in setOf("/settings", "/notifications", "/copy-trading"))
                             Empty("Раздел по этой ссылке не найден.")
                     }
@@ -344,23 +333,32 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                     Tab.AUTOPILOT -> CompositionLocalProvider(LocalPilotChrome provides pilotChrome, LocalPilotModalOpen provides pilotModalOpen) {
                         PilotSections(api, pilotRoute, { pilotRoute = it }, open, signedOut, st.account, pilotRevision) { pilotSnapshot = it }
                     }
-                    Tab.MARKETS -> MarketsScreen(api, signedOut, { slug -> open("/event/$slug") }, buy, openSearch = { open("/search") })
-                    Tab.TRADERS -> TradersScreen(api, signedOut) { w -> open("/traders/$w") }
-                    Tab.HOME -> HomeScreen(api, signedOut, open, buy, homeTraders, { homeTraders = it })
+                    Tab.MARKETS -> BrowseMarketsScreen(api, marketsRoute, { marketsRoute = it }, open, signedOut)
+                    Tab.TRADERS -> TradersScreen(api, signedOut, open, route = tradersRoute, onRouteChange = { tradersRoute = it })
+                    Tab.HOME -> HomeScreen(api, signedOut, open, homeTraders, { homeTraders = it }, onSessionChanged = ::refreshAccount)
+                }
+                }
                 }
             }
         }
     }
+    if (palette) SearchPalette(api, "", false, searchSession, { palette = false; expandDock() }, open, signedOut, signedOut)
     if (pilotCapsule != null) {
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 5.dp, end = 52.dp)) {
             AutopilotCapsule(pilotCapsule.summary, pilotCapsule.period, pilotCapsule.account, pilotCapsule.expanded,
                 pilotCapsule.copy, { pilotChrome.toggleCapsule() }, { pilotChrome.scrollToTop() })
         }
     }
-    if (portfolioCapsule != null) {
+    if (portfolioCapsule != null && pulse == null) {
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 5.dp, end = 52.dp)) {
-            PortfolioCapsule(portfolioCapsule) { portfolioTop++; compact = false }
+            PortfolioCapsule(portfolioCapsule) { portfolioTop++; dockMotion.expand() }
         }
+    }
+    if (shellCapsule.request != null || pulse != null) {
+        val request = shellCapsule.request ?: portfolioCapsule?.let { value ->
+            SiteCapsuleRequest("Портфель", SiteCapsuleFigure("", value), emptyList()) { portfolioTop++; dockMotion.expand() }
+        }
+        SitePageCapsule(request, pulse, Modifier.fillMaxWidth().statusBarsPadding().padding(start = 10.dp, end = 64.dp, top = 4.dp))
     }
     pilotSheet?.let { sheet ->
         val uri = android.net.Uri.parse(sheet)
@@ -372,34 +370,9 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                 open = open, onClose = ::back, state = pilotSnapshot, onDone = { pilotRevision++ })
         }
     }
-    if (menu) SiteMenu(st.admin, { menu = false }, open) {
-        menu = false
-        scope.launch {
-            try { api.post("/api/auth/logout"); st.overlay = null; signedOut() }
-            catch (_: SignedOut) { signedOut() }
-            catch (e: Exception) { Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show() }
-        }
-    }
-    ticket?.let { t -> TicketSheet(api, t, onClose = { ticket = null }, onSignedOut = signedOut) }
-}
-
-@Composable
-private fun DeviceLock(activity: FragmentActivity) {
-    val ctx = LocalContext.current
-    var lock by remember { mutableStateOf(Prefs.lockOn(ctx)) }
-    SectionTitle("Защита")
-    NbCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Открывать по отпечатку", color = Nb.text)
-                Text("При запуске и после 5 минут в фоне", color = Nb.muted, fontSize = 12.sp)
-            }
-                    Switch(lock, onCheckedChange = { on ->
-                        if (!on) { Prefs.setLock(ctx, false); lock = false; return@Switch }
-                        val why = Lock.unavailable(activity)
-                        if (why != null) { Toast.makeText(ctx, why, Toast.LENGTH_LONG).show(); return@Switch }
-                        Lock.ask(activity, "Включить замок", ok = { Prefs.setLock(ctx, true); lock = true }, fail = {})
-                    }, colors = SwitchDefaults.colors(checkedTrackColor = Nb.brand))
-        }
+    if (menu) SiteMenu(st.admin, { menu = false; expandDock() }, open, logout = ::logout)
+    if (accountMenu) SiteAccountSheet(api, st.user, st.admin, { accountMenu = false }, open, ::logout, signedOut)
+    if (bell) NbSheet("Уведомления", { bell = false }, scrollBody = false) {
+        NotificationsScreen(api, signedOut, { bell = false; open(it) }) { st.unread = 0 }
     }
 }
