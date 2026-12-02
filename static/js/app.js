@@ -18,41 +18,63 @@ let lastPath = null, mounted = null, dirty = false, lastInteraction = 0, inputRe
 const HOLD_MS = 1200;
 let pending = null;
 
-async function page(main, scope) {
-  const { parts } = route();
+// which module draws a section: [loader, export name, parameter] (null: no such section)
+const LOADERS = {
+  home: () => import("./pages/home.js"), trader: () => import("./pages/trader.js"), traders: () => import("./pages/traders.js"),
+  event: () => import("./pages/event.js"), browse: () => import("./pages/browse.js"), search: () => import("./pages/search.js"),
+  copy: () => import("./pages/copy.js"), portfolio: () => import("./pages/portfolio.js"), autopilot: () => import("./pages/autopilot.js"),
+  api: () => import("./pages/api.js"), admin: () => import("./pages/admin.js"),
+};
+function moduleFor(parts) {
   const [a, b] = parts;
-  if (state.setup && a !== "setup") return setupPage(main);
-  let module, name, parameter;
   switch (a) {
     case undefined:
-    case "setup":
-      if (a === "setup" && state.setup) return setupPage(main);
-      module = import("./pages/home.js"); name = "homePage"; break;
-    case "traders":
-      if (b && /^0x[0-9a-fA-F]{40}$/.test(b)) {
-        module = import("./pages/trader.js"); name = "traderPage"; parameter = b;
-      } else { module = import("./pages/traders.js"); name = "tradersPage"; }
-      break;
-    case "event":
-      module = b ? import("./pages/event.js") : import("./pages/browse.js");
-      name = b ? "eventPage" : "marketsPage"; parameter = b; break;
-    case "markets": module = import("./pages/browse.js"); name = "marketsPage"; break;
-    case "tags": module = import("./pages/browse.js"); name = b ? "tagPage" : "tagsPage"; parameter = b; break;
-    case "watchlist": module = import("./pages/browse.js"); name = "watchlistPage"; break;
-    case "search": module = import("./pages/search.js"); name = "searchPage"; break;
-    case "copy-trading": module = import("./pages/copy.js"); name = b === "new" ? "copyWizard" : "copyPage"; break;
-    case "portfolio": module = import("./pages/portfolio.js"); name = "portfolioPage"; break;
-    case "autopilot": module = import("./pages/autopilot.js"); name = "autopilotPage"; break;
-    case "api": module = import("./pages/api.js"); name = "apiPage"; break;
-    case "admin": module = import("./pages/admin.js"); name = "adminPage"; break;
-    case "join": module = import("./pages/admin.js"); name = "joinPage"; break;
-    default:
-      main.innerHTML = `<div class="gate"><h2>Страница не найдена</h2><p>Такого раздела нет.</p><a class="btn btn-primary" href="/">На главную</a></div>`;
-      return;
+    case "setup": return ["home", "homePage"];
+    case "traders": return b && /^0x[0-9a-fA-F]{40}$/.test(b) ? ["trader", "traderPage", b] : ["traders", "tradersPage"];
+    case "event": return b ? ["event", "eventPage", b] : ["browse", "marketsPage"];
+    case "markets": return ["browse", "marketsPage"];
+    case "tags": return ["browse", b ? "tagPage" : "tagsPage", b];
+    case "watchlist": return ["browse", "watchlistPage"];
+    case "search": return ["search", "searchPage"];
+    case "copy-trading": return ["copy", b === "new" ? "copyWizard" : "copyPage"];
+    case "portfolio": return ["portfolio", "portfolioPage"];
+    case "autopilot": return ["autopilot", "autopilotPage"];
+    case "api": return ["api", "apiPage"];
+    case "admin": return ["admin", "adminPage"];
+    case "join": return ["admin", "joinPage"];
+    default: return null;
   }
-  const loaded = await module;
+}
+
+async function page(main, scope) {
+  const { parts } = route();
+  if (state.setup && parts[0] !== "setup") return setupPage(main);
+  if (parts[0] === "setup" && state.setup) return setupPage(main);
+  const target = moduleFor(parts);
+  if (!target) {
+    main.innerHTML = `<div class="gate"><h2>Страница не найдена</h2><p>Такого раздела нет.</p><a class="btn btn-primary" href="/">На главную</a></div>`;
+    return;
+  }
+  const [key, name, parameter] = target;
+  const loaded = await LOADERS[key]();
   if (scope.active()) return loaded[name](main, parameter);
 }
+
+// 1.41 (П22): the code of a section starts loading when a finger touches its link, the pointer rests on it or it gets
+// the focus — before the click. The module map of the browser keeps it, so the click then only draws.
+const warmed = new Set();
+function warm(event) {
+  const a = event.target.closest?.("a[href]");
+  if (!a || a.target === "_blank") return;
+  let url;
+  try { url = new URL(a.href, location.href); } catch { return; }
+  if (url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/static/")) return;
+  const target = moduleFor(url.pathname.split("/").filter(Boolean).map(decodeURIComponent));
+  if (!target || warmed.has(target[0])) return;
+  warmed.add(target[0]);
+  LOADERS[target[0]]().catch(() => warmed.delete(target[0]));
+}
+for (const type of ["pointerover", "touchstart", "focusin"]) document.addEventListener(type, warm, { passive: true, capture: true });
 
 async function draw(options = {}) {
   dirty = false;
