@@ -1,0 +1,1746 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Nebula · Лаборатория интерфейса</title>
+    <style>
+      :root {
+        --bg: #101116;
+        --surface: #191a22;
+        --line: #34343f;
+        --muted: #b6b4c1;
+        --text: #f4f1fa;
+        --orchid: #d5b7ff;
+        --green: #95e5c5;
+        --amber: #f6d698;
+        --mono: ui-monospace, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          16px/1.48 system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button {
+        color: inherit;
+      }
+      a {
+        color: #d7c0ff;
+        text-underline-offset: 3px;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      summary:focus-visible,
+      [tabindex]:focus-visible {
+        outline: 3px solid #61cef3;
+        outline-offset: 2px;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3 {
+        line-height: 1.12;
+        letter-spacing: -0.04em;
+      }
+      header,
+      .wrap {
+        max-width: 1380px;
+        margin: auto;
+        padding-inline: clamp(16px, 4vw, 58px);
+      }
+      header {
+        height: 76px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        border-bottom: 1px solid var(--line);
+      }
+      .logo {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 1.25rem;
+        font-weight: 750;
+        letter-spacing: -0.045em;
+      }
+      .orbit {
+        display: inline-grid;
+        place-items: center;
+        width: 30px;
+        height: 18px;
+        border: 3px solid #ddaeff;
+        border-radius: 50%;
+        transform: rotate(-27deg);
+      }
+      .orbit:after {
+        content: "";
+        width: 7px;
+        height: 7px;
+        background: #ddaeff;
+        border-radius: 50%;
+      }
+      .labMark {
+        font: 12px var(--mono);
+        color: var(--muted);
+        border-left: 1px solid #52505d;
+        padding-left: 14px;
+      }
+      .motionLabel {
+        margin-left: auto;
+        font-size: 0.85rem;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 44px;
+        cursor: pointer;
+      }
+      .motionLabel input {
+        accent-color: #c7a2fc;
+        width: 19px;
+        height: 19px;
+      }
+      .intro {
+        padding: clamp(25px, 4vw, 54px) 0 26px;
+      }
+      .intro h1 {
+        font-size: clamp(1.95rem, 4.1vw, 4rem);
+        font-weight: 630;
+        letter-spacing: -0.062em;
+      }
+      .intro p {
+        margin: 10px 0 0;
+        color: var(--muted);
+        max-width: 760px;
+      }
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(228px, 0.8fr) minmax(0, 2.55fr);
+        gap: clamp(18px, 3.5vw, 48px);
+        align-items: start;
+      }
+      .catalog {
+        padding-top: 2px;
+      }
+      .catalog section + section {
+        margin-top: 20px;
+      }
+      .groupTitle,
+      .crumb,
+      .smalltitle {
+        font: 600 11px/1.6 var(--mono);
+        letter-spacing: 0.075em;
+        text-transform: uppercase;
+        color: #bcaad4;
+      }
+      .catalog h2 {
+        margin: 0 10px 5px;
+      }
+      .catalog button {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        border: 1px solid transparent;
+        background: transparent;
+        text-align: left;
+        padding: 10px 10px;
+        border-radius: 10px;
+        font-size: 0.93rem;
+        min-height: 44px;
+      }
+      .catalog button:hover {
+        background: #20212a;
+      }
+      .catalog button[aria-current="true"] {
+        background: #30283d;
+        border-color: #59456b;
+        color: #eddbff;
+      }
+      .catalog .code {
+        font: 12px var(--mono);
+        color: #b0a7bd;
+      }
+      .catalog .arrow {
+        margin-left: auto;
+        color: var(--orchid);
+      }
+      .mobileMenu {
+        display: none;
+      }
+      .viewer {
+        min-width: 0;
+        border: 1px solid var(--line);
+        background: #181920;
+        border-radius: 19px;
+        overflow: hidden;
+      }
+      .viewerHead {
+        display: flex;
+        align-items: start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 22px clamp(16px, 3vw, 32px) 18px;
+      }
+      .viewerHead h2 {
+        font-size: clamp(1.45rem, 2.55vw, 2.15rem);
+        margin-top: 5px;
+      }
+      .reset {
+        background: transparent;
+        border: 1px solid #4a4957;
+        color: #e0dbe9;
+        border-radius: 22px;
+        min-height: 40px;
+        padding: 7px 14px;
+        white-space: nowrap;
+      }
+      .bench {
+        padding: clamp(16px, 3vw, 32px);
+        display: grid;
+        place-items: center;
+        background-color: #c9bfdc;
+        background-image: radial-gradient(#8c7e9e77 0.8px, transparent 1px);
+        background-size: 14px 14px;
+      }
+      .sample {
+        width: min(100%, 550px);
+        border-radius: 19px;
+        overflow: hidden;
+        border: 1px solid #4a414f;
+        background: #15121c;
+        box-shadow: 0 12px 30px #2b193c33;
+      }
+      .sampleHead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: #211b2a;
+        padding: 13px 18px;
+        border-bottom: 1px solid #3b3343;
+        font-size: 12px;
+        color: #d2c7dc;
+      }
+      .sampleHead strong {
+        color: #f3eaf9;
+      }
+      .sim {
+        padding: clamp(15px, 2.4vw, 26px);
+        min-height: 272px;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+      .sim h3 {
+        font-size: clamp(1.15rem, 2.1vw, 1.6rem);
+        margin: 0;
+      }
+      .sim .stack {
+        display: grid;
+        gap: 12px;
+      }
+      .sim .panel {
+        border: 1px solid #42394b;
+        background: #211b29;
+        border-radius: 13px;
+        padding: 14px;
+      }
+      .sim .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .sim .muted,
+      .muted {
+        color: #c1b8cd;
+      }
+      .sim .micro {
+        font-size: 12px;
+      }
+      .sim .up {
+        color: #95e5c5;
+      }
+      .sim .down {
+        color: #ffb6c0;
+      }
+      .sim .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #332940;
+        border-radius: 20px;
+        padding: 4px 9px;
+        font-size: 12px;
+      }
+      .sim .price {
+        font-size: clamp(2rem, 5vw, 3.4rem);
+        line-height: 1;
+        font-weight: 590;
+        letter-spacing: -0.06em;
+      }
+      .sim .buttons {
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      .sim .action,
+      .sim .primary {
+        min-height: 44px;
+        border-radius: 10px;
+        padding: 8px 13px;
+        font-size: 14px;
+        font-weight: 570;
+      }
+      .sim .action {
+        border: 1px solid #5f516c;
+        background: #292232;
+      }
+      .sim .primary {
+        border: 1px solid #d9b8ff;
+        background: #dcc0ff;
+        color: #271634;
+      }
+      .sim .action[aria-pressed="true"] {
+        border-color: #b994df;
+        color: #ebd6ff;
+        background: #382942;
+      }
+      .sim .action:hover {
+        background: #3c3049;
+      }
+      .sim .primary:hover {
+        background: #ead9ff;
+      }
+      .sim input[type="range"] {
+        width: 100%;
+        accent-color: #d1a5fd;
+        min-height: 36px;
+      }
+      .sim .fig {
+        margin: 0;
+      }
+      .sim .fig svg {
+        width: 100%;
+        height: 94px;
+        display: block;
+      }
+      .sim .fig figcaption {
+        display: flex;
+        justify-content: space-between;
+        color: #b9adbf;
+        font: 11px var(--mono);
+        margin-top: 4px;
+      }
+      .sim .dataRow {
+        border-top: 1px solid #42394b;
+        padding: 10px 0;
+      }
+      .sim .metric {
+        font: 600 1.05rem var(--mono);
+        white-space: nowrap;
+      }
+      .sim .bar {
+        height: 5px;
+        border-radius: 8px;
+        background: #43364c;
+        overflow: hidden;
+      }
+      .sim .bar i {
+        display: block;
+        background: #bb98e6;
+        height: 100%;
+        border-radius: inherit;
+      }
+      .sim .quiet {
+        color: #f2d796;
+      }
+      .sim .num {
+        font: 600 clamp(1.5rem, 3.5vw, 2.2rem) var(--mono);
+        letter-spacing: -0.04em;
+      }
+      .sim .quoteHead {
+        align-items: end;
+      }
+      .sim .quoteHead p {
+        margin-top: 5px;
+      }
+      .sim .md-pair.price {
+        font-size: 1.05rem;
+        line-height: 1.2;
+        letter-spacing: -0.025em;
+      }
+      .sim .nc-total.price {
+        font-size: 1.45rem;
+      }
+      .sim .vMono {
+        filter: grayscale(1);
+      }
+      .sim .date {
+        font: 12px var(--mono);
+        color: #c3b5ce;
+      }
+      .notes {
+        padding: 22px clamp(16px, 3vw, 32px) 25px;
+        display: grid;
+        gap: 14px;
+      }
+      .notes strong {
+        color: #eee5f7;
+      }
+      .notes p {
+        color: #d0cbd7;
+        font-size: 0.95rem;
+      }
+      .notes .try {
+        border-left: 3px solid #af8acf;
+        padding-left: 12px;
+      }
+      .notes a {
+        font-size: 0.84rem;
+      }
+      .refs {
+        margin: 30px 0 55px;
+        padding: 16px 0;
+        border-block: 1px solid var(--line);
+      }
+      .refs summary {
+        cursor: pointer;
+        font-weight: 600;
+        width: fit-content;
+        padding: 8px 0;
+      }
+      .refs ul {
+        color: var(--muted);
+        padding-left: 22px;
+      }
+      .refs li + li {
+        margin-top: 8px;
+      }
+      .mobileMenu select {
+        background: #29232f;
+        color: #f8f2fc;
+        border: 1px solid #675675;
+        border-radius: 10px;
+        padding: 10px;
+        width: 100%;
+      }
+      .no-motion *,
+      .no-motion *::before,
+      .no-motion *::after {
+        scroll-behavior: auto !important;
+        animation: none !important;
+        transition: none !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+      }
+      @media (max-width: 740px) {
+        header {
+          height: 60px;
+        }
+        .workspace {
+          display: block;
+        }
+        .catalog {
+          display: none;
+        }
+        .mobileMenu {
+          display: block;
+          margin-bottom: 13px;
+        }
+        .mobileMenu label {
+          font-size: 0.85rem;
+          display: block;
+          color: var(--muted);
+          margin-bottom: 4px;
+        }
+        .viewerHead {
+          align-items: center;
+        }
+        .sim .row {
+          gap: 7px;
+        }
+        .bench {
+          padding: 10px;
+        }
+        .viewerHead .reset {
+          font-size: 12px;
+        }
+        .intro {
+          padding-block: 22px 17px;
+        }
+        .sampleHead {
+          padding: 10px 13px;
+        }
+        .sample {
+          border-radius: 13px;
+        }
+        .sim {
+          padding: 13px;
+        }
+        .notes {
+          padding: 17px;
+        }
+        .refs {
+          margin-top: 19px;
+        }
+        .motionLabel {
+          font-size: 0.75rem;
+          line-height: 1.2;
+        }
+        .labMark {
+          padding-left: 9px;
+        }
+      }
+      @media (max-width: 360px) {
+        header {
+          gap: 8px;
+        }
+        .motionLabel {
+          gap: 3px;
+        }
+        .labMark {
+          font-size: 10px;
+        }
+        .wrap {
+          padding-inline: 10px;
+        }
+        .bench {
+          padding: 7px;
+        }
+        .sim {
+          padding: 11px;
+        }
+        .viewerHead {
+          padding: 14px;
+        }
+        .sim .price {
+          font-size: 2.2rem;
+        }
+      }
+
+      .sim .md-scene {
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      .sim .md-scene [hidden] {
+        display: none !important;
+      }
+      .sim .md-screen {
+        display: grid;
+        gap: 10px;
+      }
+      .sim .md-heading {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .sim .md-heading h3 {
+        margin: 0;
+        font: inherit;
+        font-weight: 650;
+      }
+      .sim .md-rows {
+        display: grid;
+        gap: 6px;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .sim .md-scroll {
+        max-height: 196px;
+        overflow-y: auto;
+        overscroll-behavior-y: auto;
+        scrollbar-gutter: stable;
+        padding: 3px;
+      }
+      .sim .md-market,
+      .sim .md-trader,
+      .sim .md-trade {
+        display: grid;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 10px;
+        border: 1px solid var(--line, #535065);
+        border-radius: 10px;
+        color: inherit;
+        background: transparent;
+        text-align: start;
+      }
+      .sim .md-market,
+      .sim .md-trade {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      .sim .md-market {
+        font: inherit;
+        cursor: pointer;
+      }
+      .sim .md-market:focus-visible,
+      .sim .md-scene button:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 1px;
+      }
+      .sim .md-copy {
+        display: grid;
+        gap: 3px;
+        min-width: 0;
+      }
+      .sim .md-copy strong {
+        font-size: 0.92em;
+        line-height: 1.25;
+      }
+      .sim .md-copy small,
+      .sim .md-pair {
+        font-variant-numeric: tabular-nums;
+      }
+      .sim .md-copy small {
+        font-size: 0.76em;
+      }
+      .sim .md-pair {
+        white-space: nowrap;
+        text-align: end;
+      }
+      .sim .md-trader {
+        grid-template-columns: 1.7em minmax(0, 1fr) auto;
+      }
+      .sim .md-position {
+        font-variant-numeric: tabular-nums;
+        font-size: 0.9em;
+      }
+      .sim .md-detail dl {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        margin: 12px 0;
+      }
+      .sim .md-detail dd {
+        margin: 0;
+        text-align: end;
+        font-variant-numeric: tabular-nums;
+      }
+      .sim .md-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .sim .md-receipt {
+        min-height: 1.25em;
+        margin: 0;
+        font-size: 0.83em;
+      }
+      .sim .md-sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      .nc-sim {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        display: grid;
+        gap: 12px;
+        color: inherit;
+        font-variant-numeric: tabular-nums;
+        text-align: left;
+      }
+      .nc-sim *,
+      .nc-sim *::before {
+        box-sizing: border-box;
+      }
+      .nc-sim h4,
+      .nc-sim p {
+        margin: 0;
+      }
+      .nc-title {
+        font: inherit;
+        font-weight: 680;
+        line-height: 1.3;
+      }
+      .nc-small {
+        font-size: 0.8rem;
+        line-height: 1.4;
+      }
+      .nc-pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .nc-sim label {
+        min-width: 0;
+      }
+      .nc-input {
+        width: 100%;
+        min-width: 0;
+        padding: 7px 6px;
+        color: inherit;
+        background: var(--panel, #151c2a);
+        border: 1px solid #647184;
+        border-radius: 6px;
+        font: inherit;
+        font-size: 0.83rem;
+      }
+      .nc-control {
+        display: grid;
+        gap: 4px;
+      }
+      .nc-segments {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .nc-btn {
+        cursor: pointer;
+        border: 1px solid #647184;
+        color: inherit;
+        background: transparent;
+        border-radius: 6px;
+        padding: 5px 8px;
+        font: inherit;
+        font-size: 0.8rem;
+        line-height: 1.4;
+      }
+      .nc-btn[aria-pressed="true"] {
+        background: #354e66;
+        border-color: #8ac5df;
+        color: #fff;
+      }
+      .nc-sim :is(input, select, button, summary):focus-visible {
+        outline: 2px solid #92dbe6;
+        outline-offset: 2px;
+      }
+      .nc-bars {
+        display: grid;
+        gap: 8px;
+      }
+      .nc-line {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        justify-content: space-between;
+      }
+      .nc-track {
+        height: 6px;
+        background: #394453;
+        border-radius: 4px;
+        overflow: hidden;
+        margin-top: 4px;
+      }
+      .nc-fill {
+        height: 100%;
+        background: #85d5bf;
+        border-radius: 4px;
+        transition: width 0.15s ease;
+      }
+      .nc-second {
+        background: #91b8f2;
+      }
+      .nc-scale {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.73rem;
+      }
+      .nc-range {
+        width: 100%;
+        margin: 3px 0;
+        accent-color: #85d5bf;
+        cursor: pointer;
+      }
+      .nc-rule {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 8px;
+        align-items: center;
+        padding-top: 7px;
+        border-top: 1px solid #425062;
+      }
+      .nc-rule small {
+        display: block;
+        font-size: 0.76rem;
+      }
+      .nc-state {
+        border: 1px solid currentColor;
+        border-radius: 5px;
+        padding: 2px 6px;
+        font-size: 0.75rem;
+      }
+      .nc-good {
+        color: #91dbb7;
+      }
+      .nc-bad {
+        color: #ffbcac;
+      }
+      .nc-presets {
+        display: flex;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+      .nc-book {
+        border-top: 1px solid #425062;
+        padding-top: 8px;
+      }
+      .nc-book summary {
+        cursor: pointer;
+        font-size: 0.84rem;
+      }
+      .nc-ledger {
+        display: grid;
+        gap: 6px;
+        margin: 9px 0 0;
+        padding: 0;
+      }
+      .nc-ledger div {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .nc-ledger :is(dt, dd) {
+        margin: 0;
+      }
+      .nc-total {
+        font-size: 1.1rem;
+        font-weight: 700;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .nc-fill {
+          transition: none;
+        }
+      }
+
+      .nc-btn,
+      .nc-input,
+      .nc-book summary {
+        min-height: 44px;
+      }
+      .nc-book summary {
+        align-content: center;
+      }
+      .sim .nc-total.price {
+        font-size: 1.4rem;
+      }
+      .nc-btn,
+      .nc-input {
+        border-radius: 9px;
+      }
+
+      .outcomes {
+        display: grid;
+        width: min(100%, 260px);
+      }
+      .outcomes button {
+        min-width: 0;
+        height: 52px;
+        padding: 0;
+        border: 1px solid #76b399;
+        border-radius: 10px;
+        background: #243d36;
+        color: #b6f6da;
+        font-weight: 650;
+      }
+      .outcomes button + button {
+        background: #452e3b;
+        border-color: #aa708c;
+        color: #ffcfdf;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="logo"><i class="orbit" aria-hidden="true"></i>Nebula</div>
+      <span class="labMark">UI LAB 08</span
+      ><label class="motionLabel"><input id="motion" type="checkbox" />Уменьшить движение</label>
+    </header>
+    <main class="wrap">
+      <div class="intro">
+        <h1>Лаборатория интерфейса</h1>
+        <p>
+          Девять предложений для Nebula и одно исправление в режиме «до и после». Выберите сценарий и
+          попробуйте его в макете.
+        </p>
+      </div>
+      <div class="workspace">
+        <nav class="catalog" id="catalog" aria-label="Рекомендации по блокам"></nav>
+        <div class="mobileMenu">
+          <label for="picker">Выберите рекомендацию</label
+          ><select id="picker"></select>
+        </div>
+        <article class="viewer" aria-labelledby="title">
+          <div class="viewerHead">
+            <div>
+              <p id="crumb" class="crumb"></p>
+              <h2 id="title"></h2>
+            </div>
+            <button class="reset" id="reset">Сбросить</button>
+          </div>
+          <div class="bench">
+            <div class="sample">
+              <div class="sampleHead"><strong id="sectionName"></strong><span>Демо-данные</span></div>
+              <div class="sim" id="sim"></div>
+            </div>
+          </div>
+          <div class="notes">
+            <p id="proposal"></p>
+            <p class="try" id="how"></p>
+            <div id="source"></div>
+          </div>
+        </article>
+      </div>
+      <details class="refs">
+        <summary>Методика и инструменты проверки</summary>
+        <ul>
+          <li>
+            Проверить направление движения и возврат фокуса клавиатурой. Повторить с включённым уменьшением
+            движения.
+            <a href="https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html"
+              >WCAG 2.2 · движение при взаимодействии</a
+            >
+          </li>
+          <li>
+            На Android записать прокрутку каталога и открытие карточки в релизной сборке на одном и том же
+            телефоне. Сравнить распределение длительности кадров до и после в Macrobenchmark, найти длинный
+            кадр на трассе Perfetto.
+            <a href="https://developer.android.com/codelabs/jetpack-compose-performance"
+              >Android Developers · разбор производительности</a
+            >
+          </li>
+          <li>
+            В браузере записать смену рейтинга в панели Performance. Проверить, затрагивает ли анимация весь
+            список, и посмотреть события Layout и Paint.
+            <a href="https://developer.chrome.com/docs/devtools/performance/overview"
+              >Chrome DevTools · Performance</a
+            >
+          </li>
+        </ul>
+      </details>
+    </main>
+    <script>
+      "use strict";
+      const motionBox = document.querySelector("#motion");
+      const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+      motionBox.checked = motionPreference.matches;
+      function motionOK() {
+        return !motionBox.checked;
+      }
+      function updateMotion() {
+        document.documentElement.classList.toggle("no-motion", !motionOK());
+        if (!motionOK()) document.getAnimations().forEach((a) => a.cancel());
+      }
+      motionBox.addEventListener("change", updateMotion);
+      motionPreference.addEventListener("change", (e) => {
+        motionBox.checked = e.matches;
+        updateMotion();
+      });
+      updateMotion();
+    </script>
+    <script>
+      const visualDemos = {
+        freshness: {
+          render(host) {
+            host.innerHTML = `<div class="stack">
+      <div class="row"><span class="tag">Экономика</span><span class="date" data-clock>14:32:08</span></div>
+      <h3>Снизит ли ФРС ставку в июне?</h3>
+      <div class="row quoteHead"><div><span class="price" data-prob>62%</span><p class="micro muted">Вероятность исхода «Да»</p></div><span class="tag up" data-badge>● В эфире</span></div>
+      <figure class="fig"><svg viewBox="0 0 400 86" preserveAspectRatio="none" role="img" aria-label="Демо-график вероятности с 12 до 14 часов">
+        <defs><linearGradient id="fill" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#c29bea" stop-opacity=".42"/><stop offset="1" stop-color="#c29bea" stop-opacity="0"/></linearGradient></defs>
+        <path d="M0 15H400 M0 42H400 M0 69H400" stroke="#3a3342" stroke-dasharray="3 5" fill="none"/>
+        <path data-area fill="url(#fill)"/><path data-line fill="none" stroke="#d4a7ff" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+        <figcaption><span>12:00</span><span>13:00</span><span>14:30</span></figcaption></figure>
+      <div class="panel micro" role="status" data-status></div><div class="buttons"><button class="action" data-toggle></button></div></div>`;
+            const get = (q) => host.querySelector(q);
+            let stale = false,
+              ticks = 0;
+            function paint() {
+              const value = 62 + (ticks % 3);
+              const series = [
+                59,
+                62,
+                56,
+                59,
+                61,
+                54,
+                51,
+                55,
+                46,
+                49,
+                42,
+                44,
+                40,
+                48,
+                46,
+                50,
+                40,
+                38,
+                41,
+                36,
+                38,
+                32,
+                36,
+                30,
+                34,
+                27,
+                30,
+                26,
+                28,
+                23,
+                24 - 3 * (value - 62),
+              ];
+              const line = series
+                .map((y, i) => (i ? "L" : "M") + ((i * 400) / (series.length - 1)).toFixed(1) + " " + y)
+                .join(" ");
+              get("[data-line]").setAttribute("d", line);
+              get("[data-area]").setAttribute("d", line + " L400 86 H0 Z");
+              const time = "14:32:" + String(8 + (ticks % 50)).padStart(2, "0");
+              get("[data-prob]").textContent = value + "%";
+              get("[data-clock]").textContent = time;
+              const badge = get("[data-badge]");
+              badge.className = "tag " + (stale ? "quiet" : "up");
+              badge.textContent = stale ? "Ⅱ Пауза" : "● В эфире";
+              get("[data-status]").textContent = stale
+                ? "Связь потеряна. На экране последняя цена на " + time + "."
+                : "Связь есть. Котировка обновлена в " + time + ".";
+              get("[data-toggle]").textContent = stale ? "Восстановить связь" : "Имитировать обрыв";
+            }
+            get("[data-toggle]").onclick = () => {
+              stale = !stale;
+              if (!stale) ticks++;
+              paint();
+            };
+            paint();
+          },
+        },
+        delta: {
+          render(host) {
+            host.innerHTML = `<div class="stack"><div class="row"><span class="tag">Котировки</span><span class="date">За сутки</span></div><h3>Движение вероятностей</h3><div class="panel" data-quotes></div>
+      <div class="buttons"><button class="primary" data-next>Следующая котировка</button><button class="action" aria-pressed="false" data-mono>Без цвета</button></div><span class="micro muted" role="status" data-tick></span></div>`;
+            const names = ["Снижение ставки ФРС", "Новый рекорд золота", "Инфляция ниже 3%"],
+              yesterday = [58, 41, 36],
+              snapshots = [
+                [62, 38, 36],
+                [55, 44, 36],
+                [60, 41, 33],
+              ];
+            let tick = 0;
+            const quotes = host.querySelector("[data-quotes]");
+            function update() {
+              quotes.innerHTML = names
+                .map((n, i) => {
+                  const v = snapshots[tick][i],
+                    d = v - yesterday[i];
+                  const sign = d > 0 ? "↑ +" : d < 0 ? "↓ −" : "→ ",
+                    cls = d > 0 ? "up" : d < 0 ? "down" : "muted";
+                  return (
+                    '<div class="row dataRow"><div><b>' +
+                    n +
+                    '</b><br><small class="' +
+                    cls +
+                    '">' +
+                    sign +
+                    Math.abs(d) +
+                    ' п. п.</small></div><strong class="metric">' +
+                    v +
+                    "%</strong></div>"
+                  );
+                })
+                .join("");
+              host.querySelector("[data-tick]").textContent =
+                "Набор котировок " + (tick + 1) + " из 3. Изменение показано в процентных пунктах.";
+            }
+            host.querySelector("[data-next]").onclick = () => {
+              tick = (tick + 1) % 3;
+              update();
+            };
+            host.querySelector("[data-mono]").onclick = (e) => {
+              const on = quotes.classList.toggle("vMono");
+              e.currentTarget.setAttribute("aria-pressed", String(on));
+            };
+            update();
+          },
+        },
+        allocation: {
+          render(host) {
+            host.innerHTML = `<div class="stack"><span class="micro muted">Портфель · виртуальный счёт</span><h3>Распределение средств</h3><div class="num">2 000 USDC</div><div class="buttons" aria-label="Единицы сравнения"><button class="action" data-unit="amount" aria-pressed="true">Сумма</button><button class="action" data-unit="share" aria-pressed="false">Доля</button></div><div class="panel" data-rows></div><span class="micro muted" data-note role="status"></span></div>`;
+            const rows = [
+              ["Свободные средства", 920],
+              ["Экономика", 630],
+              ["Политика", 360],
+              ["Крипто", 90],
+            ];
+            const fmt = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
+            function show(unit) {
+              host
+                .querySelectorAll("[data-unit]")
+                .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.unit === unit)));
+              host.querySelector("[data-rows]").innerHTML = rows
+                .map(([name, value]) => {
+                  const share = value / 20;
+                  return (
+                    '<div class="dataRow"><div class="row"><span>' +
+                    name +
+                    '</span><b class="metric">' +
+                    fmt.format(unit === "share" ? share : value) +
+                    (unit === "share" ? "%" : " USDC") +
+                    '</b></div><div aria-hidden="true" class="bar"><i style="width:' +
+                    share +
+                    '%"></i></div></div>'
+                  );
+                })
+                .join("");
+              host.querySelector("[data-note]").textContent =
+                unit === "share"
+                  ? "Доля от стоимости всего счёта. В сумме 100%."
+                  : "Все суммы в USDC. Одна шкала для всех строк.";
+            }
+            host.querySelectorAll("[data-unit]").forEach((b) => (b.onclick = () => show(b.dataset.unit)));
+            show("amount");
+          },
+        },
+      };
+    </script>
+    <script>
+      const motionDemos = (() => {
+        function start(host, html) {
+          const scene = document.createElement("div");
+          scene.className = "md-scene";
+          scene.innerHTML = html;
+          host.replaceChildren(scene);
+          return scene;
+        }
+        const markets = [
+          ["Снизит ли ФРС ставку в июне?", "Экономика", 48, "1,2 млн"],
+          ["Новый рекорд цены биткоина?", "Крипто", 62, "840 тыс."],
+          ["Кто выиграет финал Кубка?", "Спорт", 54, "310 тыс."],
+          ["Выйдет ли новый спутник на орбиту?", "Космос", 73, "205 тыс."],
+          ["Окажется ли инфляция ниже 3%?", "Экономика", 41, "690 тыс."],
+          ["Побьёт ли фильм рекорд проката?", "Кино", 37, "188 тыс."],
+          ["Поднимется ли золото выше прогноза?", "Сырьё", 58, "440 тыс."],
+          ["Победят ли гости в финале?", "Спорт", 46, "275 тыс."],
+        ];
+        const returnpath = {
+          render(host) {
+            const scene = start(
+              host,
+              `
+      <section class="md-screen" data-list aria-label="Список рынков">
+        <div class="md-heading"><h3>Рынки</h3><small class="muted">${markets.length} событий</small></div>
+        <div class="md-scroll" tabindex="0" role="region" aria-label="Прокручиваемый список рынков">
+          <ul class="md-rows">${markets
+            .map(
+              ([title, category, chance], index) => `
+            <li><button type="button" class="md-market" data-market="${index}">
+              <span class="md-copy"><strong>${title}</strong><small class="muted">${category}</small></span>
+              <b class="md-pair price">${chance}%</b></button></li>`,
+            )
+            .join("")}</ul>
+        </div>
+      </section>
+      <section class="md-screen md-detail" data-detail hidden>
+        <div class="md-actions"><button type="button" class="action" data-back>← К рынкам</button></div>
+        <div class="panel"><small class="muted" data-category></small><h3 tabindex="-1" data-title></h3>
+          <dl><dt>Вероятность</dt><dd data-chance></dd><dt>Объём</dt><dd data-volume></dd></dl></div>
+      </section>`,
+            );
+            const list = scene.querySelector("[data-list]");
+            const pane = scene.querySelector("[data-detail]");
+            const viewport = list.querySelector(".md-scroll");
+            const title = pane.querySelector("[data-title]");
+            let origin = null;
+            let scrollTop = 0;
+            viewport.addEventListener("click", (event) => {
+              const button = event.target.closest("[data-market]");
+              if (!button) return;
+              origin = button;
+              scrollTop = viewport.scrollTop;
+              const [name, category, chance, volume] = markets[Number(button.dataset.market)];
+              title.textContent = name;
+              pane.querySelector("[data-category]").textContent = category;
+              pane.querySelector("[data-chance]").textContent = chance + "%";
+              pane.querySelector("[data-volume]").textContent = "$" + volume;
+              list.hidden = true;
+              pane.hidden = false;
+              title.focus({ preventScroll: true });
+              if (motionOK())
+                pane.animate(
+                  [
+                    { opacity: 0.35, transform: "translateY(5px)" },
+                    { opacity: 1, transform: "none" },
+                  ],
+                  { duration: 170, easing: "ease-out" },
+                );
+            });
+            pane.querySelector("[data-back]").addEventListener("click", () => {
+              pane.hidden = true;
+              list.hidden = false;
+              viewport.scrollTop = scrollTop;
+              origin.focus({ preventScroll: true });
+              if (motionOK())
+                origin.animate(
+                  [
+                    { outline: "2px solid currentColor", outlineOffset: "0px" },
+                    { outlineColor: "transparent", outlineOffset: "3px" },
+                  ],
+                  { duration: 350 },
+                );
+            });
+          },
+        };
+
+        const reorder = {
+          render(host) {
+            const traders = [
+              { id: "kuz", name: "Кузнец", score: 74 },
+              { id: "luna", name: "Луна", score: 69 },
+              { id: "mayak", name: "Маяк", score: 63 },
+            ];
+            const scene = start(
+              host,
+              `
+      <div class="md-heading"><h3>Рейтинг трейдеров</h3><small class="muted">Очки</small></div>
+      <ol class="md-rows" aria-label="Рейтинг трейдеров"></ol>
+      <div class="md-actions"><button type="button" class="primary" data-result>Новый результат</button></div>
+      <p class="muted md-receipt" role="status"></p>`,
+            );
+            const list = scene.querySelector("ol");
+            const receipt = scene.querySelector("[role=status]");
+            const elements = new Map();
+            for (const [index, trader] of traders.entries()) {
+              const row = document.createElement("li");
+              row.className = "md-trader";
+              row.dataset.traderId = trader.id;
+              row.innerHTML = `<span class="muted md-position">${index + 1}.</span><strong>${trader.name}</strong><b class="md-pair">${trader.score}</b>`;
+              elements.set(trader.id, row);
+              list.append(row);
+            }
+            scene.querySelector("[data-result]").addEventListener("click", () => {
+              const oldTop = new Map();
+              for (const [id, row] of elements) {
+                oldTop.set(id, row.getBoundingClientRect().top);
+                row.getAnimations().forEach((anim) => anim.cancel());
+              }
+              const winner = traders[traders.length - 1];
+              const gain = traders[0].score + 3 - winner.score;
+              winner.score += gain;
+              traders.sort((a, b) => b.score - a.score);
+              traders.forEach((trader, index) => {
+                const row = elements.get(trader.id);
+                row.querySelector(".md-position").textContent = index + 1 + ".";
+                row.querySelector(".md-pair").textContent = trader.score;
+                list.append(row);
+              });
+              if (motionOK()) {
+                for (const [id, row] of elements) {
+                  const dy = oldTop.get(id) - row.getBoundingClientRect().top;
+                  if (dy)
+                    row.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }], {
+                      duration: 330,
+                      easing: "cubic-bezier(.22,.68,.18,1)",
+                    });
+                }
+              }
+              receipt.textContent = `${winner.name} получает +${gain} очков и выходит на первое место.`;
+            });
+          },
+        };
+
+        const feed = {
+          render(host) {
+            const pairs = [
+              ["Луна", "ФРС снизит ставку", "Да", 48],
+              ["Маяк", "Рекорд биткоина", "Нет", 38],
+              ["Кузнец", "Победа гостей", "Да", 46],
+              ["Север", "Инфляция ниже 3%", "Да", 41],
+              ["Вега", "Рекорд проката", "Нет", 63],
+            ];
+            const scene = start(
+              host,
+              `
+      <div class="md-heading"><h3>Лента сделок</h3></div>
+      <div class="md-actions"><button type="button" class="action" data-receive>Получить сделку</button>
+        <button type="button" class="primary" data-show hidden></button></div>
+      <ul class="md-rows" aria-label="Опубликованные сделки"></ul>
+      <span class="md-sr" role="status"></span>`,
+            );
+            const list = scene.querySelector("ul");
+            const receive = scene.querySelector("[data-receive]");
+            const show = scene.querySelector("[data-show]");
+            const status = scene.querySelector("[role=status]");
+            let serial = 2;
+            let pending = [];
+            function rowFor(id) {
+              const [name, market, side, price] = pairs[id % pairs.length];
+              const row = document.createElement("li");
+              row.className = "md-trade";
+              row.dataset.trade = id;
+              row.innerHTML = `<span class="md-copy"><strong>${market}</strong><small class="muted">${name} · Сделка №${id + 1}</small></span><b class="md-pair ${side === "Да" ? "up" : "down"}">${side} · ${price}¢</b>`;
+              return row;
+            }
+            list.append(rowFor(1), rowFor(0));
+            receive.addEventListener("click", () => {
+              pending.push(serial++);
+              const n = pending.length;
+              show.textContent =
+                "Показать " +
+                n +
+                (n % 10 === 1 && n % 100 !== 11
+                  ? " новую"
+                  : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
+                    ? " новые"
+                    : " новых");
+              show.hidden = false;
+              status.textContent = `В ожидании: ${n}.`;
+            });
+            show.addEventListener("click", () => {
+              const rows = pending.reverse().map(rowFor);
+              pending = [];
+              list.prepend(...rows);
+              show.hidden = true;
+              receive.focus({ preventScroll: true });
+              if (motionOK())
+                rows.slice(0, 8).forEach((row, index) =>
+                  row.animate(
+                    [
+                      { opacity: 0.2, transform: "translateY(-5px)" },
+                      { opacity: 1, transform: "none" },
+                    ],
+                    { duration: 175, delay: Math.min(index, 3) * 20, easing: "ease-out", fill: "backwards" },
+                  ),
+                );
+              status.textContent = `Добавлено сделок: ${rows.length}.`;
+            });
+          },
+        };
+        return { returnpath, reorder, feed };
+      })();
+    </script>
+    <script>
+      const cardDemos = (() => {
+        function mount(host, content) {
+          host.innerHTML = '<section class="nc-sim">' + content + "</section>";
+          return host.firstElementChild;
+        }
+        function get(root, name) {
+          return root.querySelector('[data-nc="' + name + '"]');
+        }
+        const decimal = (n, digits = 0) =>
+          n.toLocaleString("ru-RU", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+        const money = (cents) => decimal(cents / 100, 2) + " USDC";
+        const markets = [
+          { name: "Биткоин > 100к", probability: 62, volume: 38 },
+          { name: "Снижение ставки", probability: 48, volume: 74 },
+          { name: "Эфир > 4к", probability: 71, volume: 26 },
+        ];
+        const metrics = {
+          probability: { title: "Вероятность «Да»", max: 100, format: (v) => decimal(v) + " %" },
+          volume: { title: "Объём за 24 часа", max: 100, format: (v) => decimal(v) + " тыс. USDC" },
+        };
+        function compare(host) {
+          const options = markets.map((m, i) => '<option value="' + i + '">' + m.name + "</option>").join("");
+          const root = mount(
+            host,
+            `
+      <div class="nc-pair">
+        <label class="nc-control"><span class="muted nc-small">Рынок A</span><select data-nc="a" class="nc-input">${options}</select></label>
+        <label class="nc-control"><span class="muted nc-small">Рынок Б</span><select data-nc="b" class="nc-input">${options}</select></label>
+      </div>
+      <div class="nc-segments" role="group" aria-label="Метрика сравнения"><button type="button" class="nc-btn" data-metric="probability">Вероятность «Да»</button><button type="button" class="nc-btn" data-metric="volume">Объём за 24 ч</button></div>
+      <div class="nc-bars" aria-live="polite" aria-atomic="true">
+        <div><div class="nc-line nc-small"><span data-nc="name0"></span><strong data-nc="value0"></strong></div><div class="nc-track" aria-hidden="true"><div class="nc-fill" data-nc="bar0"></div></div></div>
+        <div><div class="nc-line nc-small"><span data-nc="name1"></span><strong data-nc="value1"></strong></div><div class="nc-track" aria-hidden="true"><div class="nc-fill nc-second" data-nc="bar1"></div></div></div>
+        <div class="nc-scale muted"><span>0</span><span data-nc="max"></span></div>
+      </div>`,
+          );
+          const controls = [get(root, "a"), get(root, "b")];
+          const pair = [0, 1];
+          let metric = "probability";
+          function update() {
+            const m = metrics[metric];
+            pair.forEach((index, i) => {
+              const market = markets[index];
+              controls[i].value = String(index);
+              get(root, "name" + i).textContent = market.name;
+              get(root, "value" + i).textContent = m.format(market[metric]);
+              get(root, "bar" + i).style.width = (100 * market[metric]) / m.max + "%";
+            });
+            get(root, "max").textContent = m.format(m.max);
+            root
+              .querySelectorAll("[data-metric]")
+              .forEach((button) =>
+                button.setAttribute("aria-pressed", String(button.dataset.metric === metric)),
+              );
+          }
+          controls.forEach((control, i) =>
+            control.addEventListener("change", () => {
+              const value = Number(control.value);
+              if (pair[1 - i] === value) pair[1 - i] = pair[i];
+              pair[i] = value;
+              update();
+            }),
+          );
+          root.querySelectorAll("[data-metric]").forEach((button) =>
+            button.addEventListener("click", () => {
+              metric = button.dataset.metric;
+              update();
+            }),
+          );
+          update();
+        }
+
+        function rule(host) {
+          const root = mount(
+            host,
+            `
+      <h4 class="nc-title">Почему кандидат</h4>
+      <p class="muted nc-small">Биткоин > 100к · виртуальная стратегия</p>
+      <label class="nc-control"><span class="nc-line nc-small"><span>Мин. вероятность модели</span><strong data-nc="threshold"></strong></span>
+        <input class="nc-range" type="range" min="50" max="80" step="1" value="65" data-nc="slider" aria-label="Минимальная вероятность модели"></label>
+      <div class="nc-rule"><div>Вероятность модели<small class="muted" data-nc="criterion"></small></div><span class="nc-state" data-nc="pass"></span></div>
+      <div class="nc-rule"><div>Ликвидность<small class="muted">18 400 USDC · минимум 15 000</small></div><span class="nc-state nc-good">Проходит</span></div>
+      <p class="nc-small" data-nc="verdict" role="status"></p>`,
+          );
+          const slider = get(root, "slider");
+          function update() {
+            const threshold = Number(slider.value);
+            const passed = 68 >= threshold;
+            get(root, "threshold").textContent = threshold + " %";
+            slider.setAttribute("aria-valuetext", threshold + " процентов");
+            get(root, "criterion").textContent = "68 % · минимум " + threshold + " %";
+            const pass = get(root, "pass");
+            pass.textContent = passed ? "Проходит" : "Не проходит";
+            pass.className = "nc-state " + (passed ? "nc-good" : "nc-bad");
+            get(root, "verdict").textContent = passed
+              ? "Кандидат проходит оба условия."
+              : "Кандидат исключён по вероятности.";
+          }
+          slider.addEventListener("input", update);
+          update();
+        }
+
+        function ticket(host) {
+          const root = mount(
+            host,
+            `
+      <div><h4 class="nc-title">Виртуальная заявка</h4><p class="muted nc-small">Биткоин > 100к · «Да» по 0,62 USDC</p></div>
+      <label class="nc-control"><span class="nc-small">Количество долей</span><input data-nc="qty" class="nc-input" type="number" min="1" max="100" step="1" value="10" inputmode="numeric"></label>
+      <div class="nc-presets" role="group" aria-label="Указать количество долей">
+        <button type="button" class="nc-btn" data-qty="10">10 долей</button><button type="button" class="nc-btn" data-qty="25">25 долей</button><button type="button" class="nc-btn" data-qty="100">100 долей</button></div>
+      <div class="nc-line"><span>Итого</span><strong class="price nc-total" data-nc="total" aria-live="polite"></strong></div>
+      <details class="nc-book"><summary>Из чего складывается сумма</summary><dl class="nc-ledger nc-small">
+        <div><dt>Стоимость долей</dt><dd data-nc="cost"></dd></div>
+        <div><dt>Комиссия модели · 2 %</dt><dd data-nc="fee"></dd></div></dl></details>
+      <p class="muted nc-small" data-nc="note">Ставка комиссии задана для демонстрации.</p>`,
+          );
+          const input = get(root, "qty");
+          function update() {
+            const qty = input.valueAsNumber;
+            const valid = Number.isInteger(qty) && qty >= 1 && qty <= 100;
+            const cost = qty * 62;
+            const fee = Math.round((cost * 2) / 100);
+            input.setAttribute("aria-invalid", String(!valid));
+            get(root, "cost").textContent = valid ? money(cost) : "—";
+            get(root, "fee").textContent = valid ? money(fee) : "—";
+            get(root, "total").textContent = valid ? money(cost + fee) : "—";
+            get(root, "note").textContent = valid
+              ? "Ставка комиссии задана для демонстрации."
+              : "Введите целое число от 1 до 100.";
+            root
+              .querySelectorAll("[data-qty]")
+              .forEach((button) =>
+                button.setAttribute("aria-pressed", String(valid && Number(button.dataset.qty) === qty)),
+              );
+          }
+          input.addEventListener("input", update);
+          root.querySelectorAll("[data-qty]").forEach((button) =>
+            button.addEventListener("click", () => {
+              input.value = button.dataset.qty;
+              update();
+            }),
+          );
+          update();
+        }
+        return { compare: { render: compare }, rule: { render: rule }, ticket: { render: ticket } };
+      })();
+    </script>
+    <script>
+      const touchTargetDemo = {
+        render(host) {
+          host.innerHTML = `<div class="stack">
+      <h3>Два исхода одного рынка</h3>
+      <label>Вероятность «Да» <strong data-value></strong><input type="range" min="1" max="99" step="1" value="99" aria-label="Вероятность исхода Да"></label>
+      <div class="buttons" role="group" aria-label="Геометрия кнопок">
+        <button type="button" class="action" data-mode="before">До исправления</button>
+        <button type="button" class="action" data-mode="after">В сборке</button>
+      </div>
+      <div class="outcomes" aria-label="Выбор исхода"><button type="button" data-side="Да">Да</button><button type="button" data-side="Нет">Нет</button></div>
+      <span class="micro muted" data-widths></span><div class="panel micro" role="status" data-pick>Выберите исход.</div>
+    </div>`;
+          const row = host.querySelector(".outcomes");
+          const [yes, no] = row.children;
+          const slider = host.querySelector("input");
+          let mode = "after";
+          function paint() {
+            const pct = Number(slider.value);
+            const width = row.clientWidth;
+            const gap = Math.min(3, Math.max(0, width - 96));
+            const available = width - gap;
+            const min = mode === "after" ? Math.min(48, available / 2) : 0;
+            const y = Math.max(pct, 18),
+              n = Math.max(100 - pct, 18);
+            const yesWidth = Math.max(min, Math.min(available - min, Math.round((available * y) / (y + n))));
+            row.style.gridTemplateColumns = yesWidth + "px 1fr";
+            row.style.gap = gap + "px";
+            host.querySelector("[data-value]").textContent = pct + "%";
+            host.querySelector("[data-widths]").textContent =
+              "Ширина зон в макете: «Да» " + yesWidth + " px, «Нет» " + (available - yesWidth) + " px.";
+            host
+              .querySelectorAll("[data-mode]")
+              .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+          }
+          slider.oninput = paint;
+          host.querySelectorAll("[data-mode]").forEach(
+            (b) =>
+              (b.onclick = () => {
+                mode = b.dataset.mode;
+                paint();
+              }),
+          );
+          for (const b of [yes, no])
+            b.onclick = () => {
+              host.querySelector("[data-pick]").textContent = "Выбран исход «" + b.dataset.side + "».";
+            };
+          paint();
+          const observer = new ResizeObserver(paint);
+          observer.observe(row);
+          return () => observer.disconnect();
+        },
+      };
+
+      const groups = ["Визуальные элементы", "Анимации и переходы", "Интерактивные карточки"];
+      const sources = {
+        targets: [
+          "Android Developers · Минимальные зоны нажатия",
+          "https://developer.android.com/develop/ui/compose/accessibility/api-defaults",
+        ],
+        status: [
+          "NN/g · Видимость состояния системы",
+          "https://www.nngroup.com/articles/visibility-system-status/",
+        ],
+        color: [
+          "WCAG · Использование цвета",
+          "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html",
+        ],
+        table: ["IBM Carbon · Таблицы данных", "https://carbondesignsystem.com/components/data-table/usage/"],
+        lists: [
+          "Android Developers · Состояние списка и ключи элементов",
+          "https://developer.android.com/develop/ui/compose/lists",
+        ],
+        anim: ["web.dev · Производительные анимации", "https://web.dev/articles/animations-guide"],
+        change: [
+          "WCAG · Сообщения об изменении состояния",
+          "https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html",
+        ],
+        compare: ["NN/g · Сравнительные таблицы", "https://www.nngroup.com/articles/comparison-tables/"],
+        slider: [
+          "WAI-ARIA · Управление ползунком с клавиатуры",
+          "https://www.w3.org/WAI/ARIA/apg/patterns/slider/",
+        ],
+        check: [
+          "WCAG · Проверка данных перед подтверждением",
+          "https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-legal-financial-data.html",
+        ],
+      };
+      const recs = [
+        [
+          "freshness",
+          "Свежесть котировки",
+          "Рынки / событие",
+          "При обрыве сети сохранять последнюю цену с временем получения. Так можно отличить неподвижный рынок от устаревших данных.",
+          "Имитируйте обрыв, запомните цену, затем восстановите связь.",
+          "status",
+        ],
+        [
+          "delta",
+          "Вероятность и её изменение",
+          "Рынки / список",
+          "Разделить вероятность исхода и изменение за сутки. Рядом с дельтой показывать знак и единицу «п. п.», цвет использовать как дополнительный сигнал.",
+          "Переключите котировку и включите «Без цвета». Проверьте, видны ли рост, падение и нулевое изменение.",
+          "color",
+        ],
+        [
+          "allocation",
+          "Суммы на одной шкале",
+          "Портфель / распределение",
+          "Выравнивать числа по правому краю и использовать одну шкалу для всех категорий. Переключение единиц сохраняет порядок строк.",
+          "Переключитесь с суммы на долю. Сравните свободные средства и позиции в категории «Экономика».",
+          "table",
+        ],
+        [
+          "targets",
+          "Зона редкого исхода",
+          "Рынки / исправлено в APK",
+          "Сохранить пропорции «Да» и «Нет» и выделить каждой стороне минимум 48 dp, когда это позволяет ширина строки. При котировке 99 к 1 на узком экране пользователю проще выбрать редкий исход.",
+          "Оставьте 99%, сравните ширину кнопки «Нет» до и после исправления. Нажмите её и проверьте выбранный исход.",
+          "targets",
+        ],
+        [
+          "returnpath",
+          "Возврат к тому же рынку",
+          "Каталог / подробности",
+          "При возврате из подробностей восстанавливать прокрутку и клавиатурный фокус на открытой карточке. Это особенно важно в длинной выдаче.",
+          "Прокрутите список, откройте один из нижних рынков и нажмите «К рынкам».",
+          "lists",
+        ],
+        [
+          "reorder",
+          "Перемещение в рейтинге",
+          "Трейдеры / рейтинг",
+          "При обновлении результата перемещать существующую строку на новое место. Короткий переход помогает проследить за конкретным трейдером.",
+          "Нажмите «Новый результат». Повторите с настройкой «Уменьшить движение» в шапке.",
+          "anim",
+        ],
+        [
+          "feed",
+          "Обновление ленты без скачка",
+          "Автопилот / журнал",
+          "Собирать пришедшие сделки за кнопкой со счётчиком. Человек может дочитать текущую строку и сам выбрать момент обновления.",
+          "Получите три сделки подряд. Затем покажите накопленные записи.",
+          "change",
+        ],
+        [
+          "compare",
+          "Сравнение двух рынков",
+          "Рынки / сравнение",
+          "Показывать одинаковые характеристики рядом и в одинаковых единицах, чтобы сравнить рынки без переключений между страницами.",
+          "Выберите два рынка и замените один из них. Посмотрите, как изменились вероятность и объём.",
+          "compare",
+        ],
+        [
+          "rule",
+          "Почему прошёл кандидат",
+          "Автопилот / отбор",
+          "Показывать для каждого критерия значение кандидата, порог и результат. Локальный предпросмотр даёт проверить эффект изменения до сохранения правила.",
+          "Поставьте порог 68%, затем 69%. Найдите критерий, который изменил результат отбора.",
+          "slider",
+        ],
+        [
+          "ticket",
+          "Из чего сложилась сумма",
+          "Виртуальная заявка / расчёт",
+          "Оставлять итог видимым рядом с количеством долей, а промежуточный расчёт раскрывать по нажатию. Модель комиссии в примере условная.",
+          "Установите 25 долей и раскройте расчёт. Затем поменяйте количество и сверьте новый итог.",
+          "check",
+        ],
+      ];
+      const demos = { ...visualDemos, targets: touchTargetDemo, ...motionDemos, ...cardDemos };
+      const catalog = document.querySelector("#catalog"),
+        picker = document.querySelector("#picker");
+      const groupEnds = [4, 7, 10];
+      let cleanup;
+      let current;
+      const indexById = new Map(recs.map((r, i) => [r[0], i]));
+      function pick(id, replace = false) {
+        if (!indexById.has(id)) id = recs[0][0];
+        const i = indexById.get(id),
+          r = recs[i],
+          group = groups[groupEnds.findIndex((end) => i < end)];
+        document.querySelector("#title").textContent = r[1];
+        document.querySelector("#sectionName").textContent = r[2];
+        document.querySelector("#crumb").textContent = group + " / " + String(i + 1).padStart(2, "0");
+        document.querySelector("#proposal").textContent = r[3];
+        const how = document.querySelector("#how");
+        how.replaceChildren();
+        const label = document.createElement("strong");
+        label.textContent = "Попробуйте. ";
+        how.append(label, document.createTextNode(r[4]));
+        const [title, url] = sources[r[5]],
+          link = document.createElement("a");
+        link.textContent = title;
+        link.href = url;
+        document.querySelector("#source").replaceChildren(link);
+        catalog.querySelectorAll("button").forEach((b) => {
+          b.setAttribute("aria-current", String(b.dataset.id === id));
+          b.querySelector(".arrow").textContent = b.dataset.id === id ? "›" : "";
+        });
+        picker.value = id;
+        current = id;
+        if (cleanup) cleanup();
+        cleanup = demos[id].render(document.querySelector("#sim"));
+        if (location.hash.slice(1) !== id) {
+          if (replace) history.replaceState(null, "", "#" + id);
+          else history.pushState(null, "", "#" + id);
+        }
+      }
+      groups.forEach((name, g) => {
+        const section = document.createElement("section"),
+          h = document.createElement("h2");
+        h.className = "groupTitle";
+        h.textContent = name;
+        section.append(h);
+        const optgroup = document.createElement("optgroup");
+        optgroup.label = name;
+        const start = g === 0 ? 0 : groupEnds[g - 1];
+        recs.slice(start, groupEnds[g]).forEach(([id, title], j) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.dataset.id = id;
+          b.innerHTML =
+            '<span class="code">' +
+            String(start + j + 1).padStart(2, "0") +
+            "</span><span>" +
+            title +
+            '</span><span class="arrow" aria-hidden="true"></span>';
+          b.onclick = () => pick(id);
+          section.append(b);
+          optgroup.append(new Option(title, id));
+        });
+        catalog.append(section);
+        picker.append(optgroup);
+      });
+      picker.onchange = () => pick(picker.value);
+      document.querySelector("#reset").onclick = () => pick(current, true);
+      window.addEventListener("popstate", () => pick(location.hash.slice(1), true));
+      pick(location.hash.slice(1), true);
+    </script>
+  </body>
+</html>
