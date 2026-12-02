@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -25,9 +24,13 @@ internal fun FlipCard(
         tween(if (still) 0 else 500, easing = siteEnter),
         label = "flipCard",
     )
-    BackHandler(flipped) { turn(false) }
+    val trackBack = rememberSiteRevealLayer(flipped) { turn(false) }
     val showBack = if (still) flipped else rotation >= 90f
-    val toggle = { turn(!flipped) }
+    val toggle = {
+        val next = !flipped
+        turn(next)
+        trackBack(next)
+    }
     SubcomposeLayout(Modifier.fillMaxWidth().animateContentSize().graphicsLayer {
         rotationY = if (showBack) rotation - 180f else rotation
         cameraDistance = 12f * density

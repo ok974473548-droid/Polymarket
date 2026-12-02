@@ -221,6 +221,7 @@ async function main() {
     await board.getByRole("button", { name: "Повторить" }).click();
     await result.first().waitFor();
     await verifySharedMotion(page);
+    await verifyLayerHistory(page);
     assert.deepEqual(unexpectedMutations, []);
     assert.deepEqual(webErrors, []);
     console.log("Traders: legacy routes, pagination, sorting, filter form and histogram, rapid search, pulse flip/rail, close by swipe, row swipes, hold-slide-release, retry, and shared reveal/motion passed.");
@@ -228,6 +229,48 @@ async function main() {
     await browser?.close();
     server.close();
   }
+}
+
+async function verifyLayerHistory(page) {
+  const fixture = page.locator("#fixture-layer-history");
+  await page.evaluate(() => {
+    const region = document.createElement("section");
+    region.id = "fixture-layer-history";
+    region.style.cssText = "position:fixed;left:14px;right:14px;top:100px;z-index:9999;background:#241a38;padding:8px";
+    region.innerHTML = `
+      <div class="flip-card" id="layer-first" tabindex="0"><div class="flip-in"><div class="flip-face">Первая</div><div class="flip-back" inert aria-hidden="true">Оборот первой</div></div></div>
+      <details><summary>Раскрыть детали</summary><p>Подробности</p></details>
+      <div class="flip-card" id="layer-second" tabindex="0"><div class="flip-in"><div class="flip-face">Вторая</div><div class="flip-back" inert aria-hidden="true">Оборот второй</div></div></div>`;
+    document.body.append(region);
+  });
+  const first = fixture.locator("#layer-first");
+  const second = fixture.locator("#layer-second");
+  const details = fixture.locator("details");
+  const layerId = () => page.evaluate(() => history.state?.nebulaLayer ?? null);
+  const back = () => page.evaluate(() => history.back());
+  const url = page.url();
+  await second.locator(".flip-face").click();
+  await fixture.locator("#layer-second.flipped").waitFor();
+  const secondLayer = await layerId();
+  assert.notEqual(secondLayer, null);
+  await details.locator("summary").click();
+  await page.waitForFunction((prior) => history.state?.nebulaLayer > prior, secondLayer);
+  await first.locator(".flip-face").click();
+  await fixture.locator("#layer-first.flipped").waitFor();
+  await back();
+  await fixture.locator("#layer-first:not(.flipped)").waitFor();
+  assert.equal(await first.getAttribute("aria-pressed"), "false");
+  assert.equal(await details.getAttribute("open"), "");
+  assert.equal(await second.getAttribute("aria-pressed"), "true");
+  await back();
+  await fixture.locator("details:not([open])").waitFor();
+  assert.equal(await second.getAttribute("aria-pressed"), "true");
+  await back();
+  await fixture.locator("#layer-second:not(.flipped)").waitFor();
+  assert.equal(await layerId(), null);
+  assert.equal(page.url(), url);
+  await fixture.evaluate((region) => region.remove());
+  console.log("Back closes cards and details in reverse opening order, then restores the page history entry.");
 }
 
 async function verifySharedMotion(page) {

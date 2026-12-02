@@ -2,7 +2,6 @@ package com.kontur.market
 
 import android.net.Uri
 import android.os.SystemClock
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import android.widget.Toast
@@ -348,7 +347,7 @@ internal fun TraderProfileBody(
         a.change(q.copy(tab = next, status = "OPEN", sort = "CURRENT_VALUE", title = ""))
         if (list.firstVisibleItemIndex >= 4) scope.launch { list.scrollToItem(4) }
     }
-    BackHandler(crumbs) { crumbs = false }
+    val trackCrumbs = rememberSiteRevealLayer(crumbs) { crumbs = false }
     val selectTab by rememberUpdatedState<(Int) -> Unit>({ i -> profileTabs.getOrNull(i)?.let { changeTab(it.first) } })
     val currentIndex = profileTabs.indexOfFirst { it.first == q.tab }.coerceAtLeast(0)
     var drag by remember(q.tab) { mutableStateOf<SiteTabDrag?>(null) }
@@ -441,7 +440,10 @@ internal fun TraderProfileBody(
                                     Text(
                                         "   ▾   ",
                                         Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button,
-                                            onClickLabel = if (crumbs) "Свернуть разделы трейдеров" else "Разделы трейдеров") { crumbs = !crumbs },
+                                            onClickLabel = if (crumbs) "Свернуть разделы трейдеров" else "Разделы трейдеров") {
+                                            crumbs = !crumbs
+                                            trackCrumbs(crumbs)
+                                        },
                                         color = Nb.text2,
                                     )
                                     Text("/    Профиль", color = Nb.muted, fontSize = 12.sp)

@@ -4,7 +4,6 @@ package com.kontur.market
 
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -500,8 +499,12 @@ internal fun TeamActiveCard(
         if (to) loadPath(wallet)
         flipped = to
     }
-    BackHandler(expanded && !flipped) { expanded = false }
-    SwipeRow("Подробнее", { expanded = !expanded }, "Закрепление", { act(wallet, if (pinned) "unpin" else "pin", false) }, enabled = !flipped, initialReveal = initialReveal) {
+    val trackDetails = rememberSiteRevealLayer(expanded) { expanded = false }
+    fun toggleDetails() {
+        expanded = !expanded
+        trackDetails(expanded)
+    }
+    SwipeRow("Подробнее", ::toggleDetails, "Закрепление", { act(wallet, if (pinned) "unpin" else "pin", false) }, enabled = !flipped, initialReveal = initialReveal) {
         FlipCard(flipped, ::turn, front = { toggle ->
             TeamCard(Modifier.semantics { contentDescription = "${player.displayName()}: нажмите, чтобы увидеть путь игрока" }, if (warnings.isEmpty()) Nb.line else gold.copy(alpha = .45f), toggle) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -540,7 +543,7 @@ internal fun TeamActiveCard(
                     }
                 }
                 Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Подробнее ${if (expanded) "▴" else "▾"}", Modifier.clickable(role = Role.Button) { expanded = !expanded }, color = Nb.muted, fontSize = 12.5.sp)
+                    Text("Подробнее ${if (expanded) "▴" else "▾"}", Modifier.clickable(role = Role.Button, onClick = ::toggleDetails), color = Nb.muted, fontSize = 12.5.sp)
                     if (expanded) {
                         val closed = lifetime.optInt("closed")
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

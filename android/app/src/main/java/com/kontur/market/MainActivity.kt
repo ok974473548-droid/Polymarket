@@ -32,7 +32,7 @@ class MainActivity : FragmentActivity() {
         route(intent)
         setContent {
             Box(Modifier.fillMaxSize().background(Nb.bg).safeDrawingPadding()) {
-                NebulaApp(this@MainActivity, app)
+                SiteRevealHost { NebulaApp(this@MainActivity, app) }
             }
         }
     }
