@@ -1,11 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Значок: стрелка графика, как логотип в интерфейсе (24 ед. → безопасная зона 108 dp) -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 1.7.1: the Nebula mark (static/favicon.svg): an orbit around a core and a spark, in the brand gradient
+     violet → pink → cyan. The 32-unit logo is scaled ×1.9 into the 66 dp safe zone of the 108 dp icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="30" android:translateY="30" android:scaleX="2" android:scaleY="2">
-        <path android:pathData="M3,17l5,-6 4,4 7,-9" android:strokeColor="#FFFFFF" android:strokeWidth="2.2"
-            android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-        <path android:pathData="M14,6h5v5" android:strokeColor="#FFFFFF" android:strokeWidth="2.2"
-            android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <group android:translateX="23.6" android:translateY="23.6" android:scaleX="1.9" android:scaleY="1.9">
+        <group android:pivotX="16" android:pivotY="16" android:rotation="-24">
+            <path android:pathData="M5,16a11,5.5 0,1 0,22 0a11,5.5 0,1 0,-22 0z" android:strokeWidth="2.2" android:fillColor="#00000000">
+                <aapt:attr name="android:strokeColor">
+                    <gradient android:type="linear" android:startX="5" android:startY="10" android:endX="27" android:endY="22">
+                        <item android:offset="0" android:color="#9F7AEA" />
+                        <item android:offset="0.55" android:color="#EC4899" />
+                        <item android:offset="1" android:color="#67E8F9" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+        </group>
+        <path android:pathData="M13,16a3,3 0,1 0,6 0a3,3 0,1 0,-6 0z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="13" android:startY="13" android:endX="19" android:endY="19">
+                    <item android:offset="0" android:color="#9F7AEA" />
+                    <item android:offset="1" android:color="#EC4899" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M23.5,6l0.8,2.2 2.2,0.8 -2.2,0.8 -0.8,2.2 -0.8,-2.2 -2.2,-0.8 2.2,-0.8z" android:fillColor="#FFFFFF" />
     </group>
 </vector>

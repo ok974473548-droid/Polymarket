@@ -136,11 +136,28 @@ def _take_challenge(db, value, purpose, uid=None):
         raise PermissionError("Запрос ключа устарел — попробуйте ещё раз")
 
 
-def _client_data(raw, kind, db, purpose, origin, uid=None):
+def app_origins(env=None):
+    """1.45.2: inside the Android app the device signs for the app, not for the page: clientDataJSON.origin is
+    «android:apk-key-hash:<base64url of the SHA-256 of the signing certificate>». The app is ours when that certificate
+    is one of those named in assetlinks.json (the same list)."""
+    import os
+    raw = (env if env is not None else os.environ).get("KONTUR_ANDROID_CERTS") or ANDROID_CERTS
+    return {"android:apk-key-hash:" + b64u(bytes.fromhex(c.replace(":", "").strip())) for c in raw.split(",") if c.strip()}
+
+
+def _origin_ok(got, origin, rp_id):
+    if hmac.compare_digest(got, origin) or got in app_origins():
+        return True
+    # behind a proxy the scheme or the port of the request can differ from what the browser saw: the host decides
+    parts = urlsplit(got)
+    return parts.scheme == "https" and parts.hostname == rp_id
+
+
+def _client_data(raw, kind, db, purpose, origin, uid=None, rp_id=""):
     data = json.loads(raw)
     if data.get("type") != kind:
         raise PermissionError("Ключ ответил не на тот запрос")
-    if not hmac.compare_digest(str(data.get("origin") or ""), origin):
+    if not _origin_ok(str(data.get("origin") or ""), origin, rp_id):
         raise PermissionError("Ключ создан для другого сайта")
     _take_challenge(db, str(data.get("challenge") or ""), purpose, uid)
     return data
@@ -159,7 +176,7 @@ def register_options(db, user, headers):
 def register(db, user, body, headers):
     rp_id, origin = site(headers)
     client_raw = unb64u(body.get("clientDataJSON"))
-    _client_data(client_raw, "webauthn.create", db, "register", origin, user["id"])
+    _client_data(client_raw, "webauthn.create", db, "register", origin, user["id"], rp_id)
     att, _ = cbor_decode(unb64u(body.get("attestationObject")))
     ad = parse_auth_data(att.get("authData") or b"")
     if not hmac.compare_digest(ad["rp_hash"], hashlib.sha256(rp_id.encode()).digest()):
@@ -192,7 +209,7 @@ def login(db, body, headers):
     row = db.execute("""SELECT p.cred_id, p.user_id, p.x, p.y, p.sign_count, u.blocked FROM passkeys p JOIN users u ON u.id=p.user_id
                         WHERE p.cred_id=?""", (str(body.get("id") or ""),)).fetchone()
     client_raw = unb64u(body.get("clientDataJSON"))
-    _client_data(client_raw, "webauthn.get", db, "login", origin)
+    _client_data(client_raw, "webauthn.get", db, "login", origin, rp_id=rp_id)
     if not row:
         raise PermissionError("Такой ключ здесь не зарегистрирован")
     if row["blocked"]:
