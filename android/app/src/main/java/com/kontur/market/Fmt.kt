@@ -24,6 +24,7 @@ object Fmt {
     fun signedPct(share: Double): String = (if (share > 0.0004) "+" else if (share < -0.0004) MINUS else "") + pct.format(abs(share * 100)) + " %"
     fun pctPlain(share: Double): String = pct.format(share * 100) + " %"
     fun cents(price: Double): String = DecimalFormat("0.#", sym).format(price * 100) + " ¢"
+    fun oneDecimal(v: Double): String = DecimalFormat("#,##0.#", sym).format(v)
     fun shares(v: Double): String = num.format(v)
 
     /** Big sums short: $748,7 млн, $150,2 тыс. */

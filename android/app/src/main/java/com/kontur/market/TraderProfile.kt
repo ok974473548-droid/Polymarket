@@ -326,6 +326,7 @@ internal fun TraderProfileBody(
     initialCrumbs: Boolean = false,
     initialHint: String? = null,
     initialStake: Int = 20,
+    initialChartPoint: Int? = null,
 ) {
     val h = d.profile
     val hints = remember { NbTooltipState(initialHint) }
@@ -484,6 +485,7 @@ internal fun TraderProfileBody(
                                             { a.change(q.copy(window = it)) },
                                             { a.change(q.copy(series = it)) },
                                             d.panelError,
+                                            initialPoint = initialChartPoint,
                                         )
                                     }
                                 }

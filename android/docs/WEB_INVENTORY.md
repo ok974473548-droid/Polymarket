@@ -8,7 +8,7 @@
 Как отмечать: `[x]` — сделано и проверено снимком; рядом — файл приложения, где это сделано.
 
 
-Сверка текущего этапа описана в отчётах об [автопилоте](parity/autopilot.md), [портфеле](parity/portfolio.md), [событии](parity/event.md), [справочнике API](parity/api.md) и [профиле трейдера](parity/trader.md). В отмеченных строках указаны исходник Android и пара состояний. Чтение и запись проверялись на фикстурах. В пояснениях указано, где дополнительно использован Android-эмулятор.
+Сверка текущего этапа описана в отчётах об [автопилоте](parity/autopilot.md), [портфеле](parity/portfolio.md), [событии](parity/event.md), [справочнике API](parity/api.md), [профиле трейдера](parity/trader.md) и [общих жестах](parity/nav-shared.md). В отмеченных строках указаны исходник Android и пара состояний. Чтение и запись проверялись на фикстурах. В пояснениях указано, где дополнительно использован Android-эмулятор.
 
 ## `static/js/pages/admin.js`
 
@@ -636,7 +636,7 @@ _Статус: для этого раздела ещё нет отдельной
 
 ## `static/js/pages/traders.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Для переключателя периода есть [парные снимки и проверка на эмуляторе](parity/nav-shared.md). Остальные элементы рейтинга ждут сверки страницы.
 
 **Механизмы интерфейса**
 
@@ -650,7 +650,7 @@ _Статус: для этого раздела ещё нет отдельной
 
 **Живые элементы разметки**
 
-- [ ] скраббер — `data-scrub`
+- [x] скраббер — `data-scrub` — [TradersScreen.kt](../app/src/main/java/com/kontur/market/TradersScreen.kt), [кадр сайта](parity/nav-shared/web-period-drag.png), [кадр Android](parity/nav-shared/app-period-drag.png) и [запрос после отпускания](parity/nav-shared/device-gestures.json).
 - [ ] подсказка при наведении — `data-tip`
 
 **Элементы ввода**
@@ -1104,12 +1104,12 @@ _Статус: для этого раздела ещё нет отдельной
 
 ## `static/js/nav/shared.js`
 
-_Статус: для этого раздела ещё нет отдельной сверки Playwright и Paparazzi._
+Сверены шесть пар снимков и жесты на эмуляторе. [Отчёт](parity/nav-shared.md)
 
 **Механизмы интерфейса**
 
-- [ ] вибрация — `haptic()`
+- [ ] вибрация — `haptic()` — настройка сохраняется, AOSP API 28 сообщает об отсутствии вибромотора. Для проверки импульса требуется физический телефон. [Сайт](parity/nav-shared/web-vibration-on.png) · [Android](parity/nav-shared/app-vibration-on.png).
 
 **Живые элементы разметки**
 
-- [ ] скраббер — `data-scrub`
+- [x] скраббер — `data-scrub` — [NbScrubSegment.kt](../app/src/main/java/com/kontur/market/ui/NbScrubSegment.kt). Палец перемещает подложку, один запрос уходит при отпускании, отмена сохраняет период. [Сайт](parity/nav-shared/web-period-drag.png) · [Android](parity/nav-shared/app-period-drag.png).

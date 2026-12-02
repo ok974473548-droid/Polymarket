@@ -1,5 +1,8 @@
 package com.kontur.market
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -18,21 +21,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -60,7 +59,7 @@ internal fun SwipeRow(
     val density = LocalDensity.current
     val still = LocalStill.current
     val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val left by rememberUpdatedState(onLeft)
     val right by rememberUpdatedState(onRight)
     val openWidth = with(density) { 116.dp.toPx() }
@@ -79,9 +78,6 @@ internal fun SwipeRow(
         )
     }
     var rowWidth by remember { mutableFloatStateOf(0f) }
-    fun haptic() {
-        if (DisplayPrefs.vibration) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-    }
     val settled = row.settledValue
     val open = settled == SwipeAnchor.OpenLeft || settled == SwipeAnchor.OpenRight
     BackHandler(open) { scope.launch { row.animateTo(SwipeAnchor.Rest) } }
@@ -112,7 +108,7 @@ internal fun SwipeRow(
                 }
                 scope.launch {
                     if (target == SwipeAnchor.CommitLeft || target == SwipeAnchor.CommitRight) {
-                        haptic()
+                        context.siteHaptic(12)
                         row.animateTo(target)
                         row.snapTo(SwipeAnchor.Rest)
                         if (target == SwipeAnchor.CommitLeft) left() else right()
@@ -125,7 +121,7 @@ internal fun SwipeRow(
             change.consume()
             val before = row.offset
             row.dispatchRawDelta(delta)
-            if (abs(before) <= rowWidth * .35f && abs(row.offset) > rowWidth * .35f) haptic()
+            if (abs(before) <= rowWidth * .35f && abs(row.offset) > rowWidth * .35f) context.siteHaptic(8)
         }
     }) {
         val offset = row.offset.takeIf(Float::isFinite) ?: 0f
@@ -140,7 +136,7 @@ internal fun SwipeRow(
                     .then(if (open) Modifier.clickable(role = Role.Button) {
                         scope.launch {
                             row.animateTo(SwipeAnchor.Rest)
-                            haptic()
+                            context.siteHaptic(12)
                             if (rightward) right() else left()
                         }
                     } else Modifier), contentAlignment = Alignment.Center) {

@@ -118,17 +118,13 @@ fun SettingsScreen(activity: android.app.Activity, api: Api, onSignedOut: () -> 
                 }
             }
         }
-        SectionTitle("Отображение и отклик")
-        NbCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Скрывать суммы", Modifier.weight(1f))
-                androidx.compose.material3.Switch(DisplayPrefs.hideMoney, { DisplayPrefs.hideMoney = it; DisplayPrefs.save(ctx) })
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Вибрация при нажатии", Modifier.weight(1f))
-                androidx.compose.material3.Switch(DisplayPrefs.vibration, { DisplayPrefs.vibration = it; DisplayPrefs.save(ctx) })
-            }
-        }
+        DisplayPreferencesCard(DisplayPrefs.hideMoney, DisplayPrefs.vibration,
+            onPrivacy = { DisplayPrefs.hideMoney = it; DisplayPrefs.save(ctx) },
+            onVibration = {
+                DisplayPrefs.vibration = it
+                DisplayPrefs.save(ctx)
+                ctx.siteHaptic(20)
+            })
         PasskeySettings(activity, api, onSignedOut)
         device()
         SectionTitle("Приложение")
@@ -137,5 +133,17 @@ fun SettingsScreen(activity: android.app.Activity, api: Api, onSignedOut: () -> 
             Text("Сервер: ${api.base.substringAfter("://")}", color = Nb.muted, fontSize = 13.sp)
         }
         Gap(24)
+    }
+}
+
+
+@Composable
+internal fun DisplayPreferencesCard(
+    hidden: Boolean, vibration: Boolean, onPrivacy: (Boolean) -> Unit, onVibration: (Boolean) -> Unit,
+) {
+    NbCard {
+        Text("Приложение на этом устройстве", color = Nb.text, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        DevicePreference("Скрыть суммы", Ic.EyeOff, hidden, onPrivacy)
+        DevicePreference("Вибрация", Ic.Wave, vibration, onVibration)
     }
 }

@@ -52,7 +52,7 @@ internal val CATEGORIES = listOf(
 @Composable
 fun TradersScreen(api: Api, onSignedOut: () -> Unit, openTrader: (String) -> Unit) {
     var view by rememberSaveable { mutableStateOf("pnl") }
-    var period by rememberSaveable { mutableStateOf("month") }
+    var period by rememberSaveable { mutableStateOf("all") }
     var cat by rememberSaveable { mutableStateOf("overall") }
     var search by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
@@ -91,7 +91,7 @@ fun TradersScreen(api: Api, onSignedOut: () -> Unit, openTrader: (String) -> Uni
 internal fun TradersBody(
     rows: List<JSONObject>?, error: String?, busy: Boolean, refresh: () -> Unit,
     view: String, setView: (String) -> Unit, period: String, setPeriod: (String) -> Unit, cat: String, setCat: (String) -> Unit,
-    search: String, setSearch: (String) -> Unit, openTrader: (String) -> Unit, controls: @Composable () -> Unit = {}, pager: @Composable () -> Unit = {}, first: Int = 0,
+    search: String, setSearch: (String) -> Unit, openTrader: (String) -> Unit, controls: @Composable () -> Unit = {}, pager: @Composable () -> Unit = {}, first: Int = 0, initialPeriodDrag: Float? = null,
 ) {
     PullToRefreshBox(isRefreshing = busy && rows != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
@@ -104,7 +104,7 @@ internal fun TradersBody(
             }
             item { Chips(VIEWS, view, setView) }
             item {
-                SiteOptions(PERIODS_T, period) { choice -> setPeriod(choice) }
+                NbScrubSegment(PERIODS_T, period, setPeriod, initialPeriodDrag, fillWidth = true)
             }
             item { Chips(CATEGORIES, cat, setCat) }
             item { controls() }

@@ -1,5 +1,8 @@
 package com.kontur.market
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -22,11 +25,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -37,14 +38,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
@@ -67,7 +66,7 @@ internal fun HoldButton(
     onConfirm: () -> Unit,
 ) {
     var held by remember { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val confirm by rememberUpdatedState(onConfirm)
     val tactile by rememberUpdatedState(vibrate && DisplayPrefs.vibration)
     val progress by animateFloatAsState(if (held) 1f else 0f,
@@ -91,7 +90,7 @@ internal fun HoldButton(
             try {
                 val complete = withTimeoutOrNull(durationMs.toLong()) { waitForUpOrCancellation(); false } ?: true
                 if (complete) {
-                    if (tactile) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (tactile) context.siteHaptic(18)
                     confirm()
                 }
             } finally {

@@ -60,7 +60,7 @@ async function run() {
         const closed=q.get("status")==="CLOSED",next=q.get("cursor"),rows=closed?inputs.closed:next?inputs.extraPositions:positions.slice(0,5);
         return json({fetched:1796083200,data:{rows:mode==="empty"?[]:rows.filter(t=>!q.get("title")||t.title.toLowerCase().includes(q.get("title").toLowerCase())),next:!closed&&!next&&mode!=="empty"?"more":null}});
       }
-      if(key==="traders")return json({rows:q.get("search")==="nomatch"?[]:ranking});
+      if(key==="traders")return json({rows:q.get("search")==="nomatch"?[]:ranking, tags:{}, ranges:{}, hist:{}, sort:q.get("sort")||"pnl",period:q.get("period")||"all",dir:"desc",total:ranking.length,ready:ranking.length,size:25,page:1});
       return json(key==="notifications"?{rows:[],unread:0}:key==="autopilot/action"?{card:{state:"active"}}:[]);
     });
     const visit=async(query="",variant="")=>{
@@ -74,6 +74,11 @@ async function run() {
       await page.waitForTimeout(name==="loading"?80:420);
       await page.screenshot({path:join(output,"web-"+name+".png"),scale:"css"});
     };
+    if (process.argv.includes("--shared-gestures")) {
+      await visit("?w=1m");
+      await require("./nav-shared-parity.cjs")(page, ctx, origin, requests);
+      return;
+    }
     await visit();await shot("main");
     const star=page.locator(".tp-actions [data-star]");await star.click();await page.waitForFunction(()=>document.querySelector(".tp-actions [data-star]").getAttribute("aria-pressed")==="true");await shot("watched");await star.click();
 

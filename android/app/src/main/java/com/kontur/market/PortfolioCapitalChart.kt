@@ -6,11 +6,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -20,15 +21,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -79,7 +76,7 @@ internal fun PortfolioCapitalChart(
             Text("В позициях ${account.amount("positions")} · нереализовано", color = Nb.muted, fontSize = 11.5.sp)
             Text(account.amount("unrealized", ::portfolioSigned), Modifier.peekAmount(), color = Nb.sign(account.optDouble("unrealized")), fontSize = 11.5.sp)
             Gap(12)
-            PortfolioPeriodBar(period, onPeriod)
+            NbScrubSegment(portfolioPeriods, period, onPeriod)
             Gap(14)
             Text("График показывает стоимость счёта, включая денежные переводы. Не является графиком торговой доходности.",
                 color = Nb.muted, fontSize = 10.5.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
@@ -95,35 +92,6 @@ internal fun PortfolioHowBox(text: String) {
     Text(text, Modifier.fillMaxWidth().clip(shape).background(Color(0xFF241C33))
         .border(1.dp, Nb.brand.copy(alpha = .37f), shape).padding(10.dp),
         color = Nb.text2, fontSize = 12.sp, lineHeight = 17.sp)
-}
-
-@Composable
-private fun PortfolioPeriodBar(period: String, select: (String) -> Unit) {
-    val bounds = remember { mutableStateMapOf<String, Rect>() }
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    var hover by remember { mutableStateOf<String?>(null) }
-    val onChange by rememberUpdatedState(select)
-    Row(Modifier.clip(CircleShape).background(Color(0xFF111019)).border(1.dp, Nb.line, CircleShape)
-        .onGloballyPositioned { origin = it.positionInRoot() }
-        .pointerInput(Unit) {
-            fun at(x: Float) = bounds.entries.firstOrNull { x >= it.value.left && x <= it.value.right }?.key
-            detectHorizontalDragGestures(onDragStart = { hover = at(it.x) },
-                onDragEnd = { hover?.let(onChange); hover = null }, onDragCancel = { hover = null }) { change, _ ->
-                change.consume()
-                hover = at(change.position.x)
-            }
-        }.padding(3.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-        portfolioPeriods.forEach { (value, label) ->
-            val active = (hover ?: period) == value
-            Box(Modifier.onGloballyPositioned { bounds[value] = it.boundsInRoot().translate(-origin) }
-                .height(40.dp).widthIn(min = 40.dp).clip(CircleShape)
-                .then(if (active) Modifier.background(Brush.linearGradient(listOf(Nb.brand.copy(alpha = .40f), Nb.brand2.copy(alpha = .25f))))
-                    .border(1.dp, Color(0x63C4A5FF), CircleShape) else Modifier)
-                .selectable(period == value, role = Role.Tab) { select(value) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Text(label, color = if (active) Nb.text else Nb.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
-            }
-        }
-    }
 }
 
 @Composable
@@ -155,16 +123,24 @@ internal fun MoneyHistoryPlot(
     BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
         val chartWidth = maxWidth - 49.dp
         val plotWidth = (chartWidth - 31.dp).coerceAtLeast(1.dp)
-        fun pick(x: Float, total: Int): Int = (((x - total * .05f) / (total * .80f).coerceAtLeast(1f)) * points.lastIndex)
+        fun androidx.compose.ui.unit.Density.pick(x: Float): Int = (((x - 16.dp.toPx()) / plotWidth.toPx().coerceAtLeast(1f)) * points.lastIndex)
             .roundToInt().coerceIn(points.indices)
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }
             .pointerInput(points) {
-                detectTapGestures(onTap = { cursor = pick(it.x, size.width).takeIf { p -> p != cursor } },
-                    onLongPress = { cursor = pick(it.x, size.width) })
+                detectTapGestures(onTap = { cursor = pick(it.x).takeIf { p -> p != cursor } },
+                    onLongPress = { cursor = pick(it.x) })
             }.pointerInput(points) {
-                detectHorizontalDragGestures(onDragStart = { cursor = pick(it.x, size.width) }) { change, _ ->
-                    change.consume()
-                    cursor = pick(change.position.x, size.width)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { move, _ -> move.consume() }
+                        ?: return@awaitEachGesture
+                    cursor = pick(drag.position.x)
+                    if (horizontalDrag(drag.id) { change ->
+                        cursor = pick(change.position.x)
+                        change.consume()
+                    }) {
+                        currentEvent.changes.firstOrNull { !it.pressed }?.let { cursor = pick(it.position.x) }
+                    }
                 }
             }) {
             val width = chartWidth.toPx().coerceAtLeast(1f)
@@ -192,7 +168,8 @@ internal fun MoneyHistoryPlot(
             drawCircle(tint, 6.dp.toPx(), Offset(x(points.lastIndex), y(points.last().second)))
             if (selected != null) {
                 val sx = x(selected)
-                drawLine(Color(0xFF415473), Offset(sx, 0f), Offset(sx, chartBottom))
+                drawLine(Color(0xFF415473), Offset(sx, 0f), Offset(sx, chartBottom),
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx())))
                 drawCircle(Nb.bg2, 6.dp.toPx(), Offset(sx, y(points[selected].second)))
                 drawCircle(tint, 4.dp.toPx(), Offset(sx, y(points[selected].second)))
             }
@@ -205,7 +182,7 @@ internal fun MoneyHistoryPlot(
             val item = points[selected]
             Column(Modifier.offset(x = left, y = 8.dp).width(cardWidth).clip(RoundedCornerShape(10.dp)).background(Nb.bg2)
                 .border(1.dp, Nb.line, RoundedCornerShape(10.dp)).padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(pilotDate(item.first, "d MMM yyyy, HH:mm"), color = Nb.muted, fontSize = 10.sp)
+                Text(pilotDate(item.first, "d MMM yyyy 'г.', HH:mm"), color = Nb.muted, fontSize = 10.sp)
                 Text("●  $label   ${axisMoney(item.second)}", Modifier.peekAmount(), color = Nb.text2, fontSize = 11.sp)
             }
         }
@@ -259,7 +236,7 @@ private fun axisMoney(value: Double): String {
         magnitude >= 1e5 -> 1e3 to "K"
         else -> 1.0 to ""
     }
-    return (if (value < 0) "-$" else "$") + Fmt.shares(magnitude / scale) + suffix
+    return (if (value < 0) "-$" else "$") + (if (suffix.isEmpty()) Fmt.shares(magnitude) else Fmt.oneDecimal(magnitude / scale)) + suffix
 }
 
 internal fun portfolioSigned(value: Double): String = when {

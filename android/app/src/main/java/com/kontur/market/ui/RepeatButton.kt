@@ -9,9 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
@@ -21,7 +19,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun RepeatButton(label: String, glyph: String, enabled: Boolean, action: (Int) -> Unit) {
     val tick by rememberUpdatedState(action)
-    val haptic = LocalHapticFeedback.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     Box(
         Modifier.size(40.dp)
             .clip(RoundedCornerShape(10.dp))
@@ -47,10 +45,7 @@ internal fun RepeatButton(label: String, glyph: String, enabled: Boolean, action
                                     while (true) {
                                         count++
                                         tick(if (count > 20) 25 else if (count > 8) 5 else 1)
-                                        if (count % 5 == 0 && DisplayPrefs.vibration)
-                                            haptic.performHapticFeedback(
-                                                HapticFeedbackType.LongPress
-                                            )
+                                        if (count % 5 == 0) context.siteHaptic(5)
                                         delay(if (count > 20) 70 else if (count > 8) 110 else 170)
                                     }
                                 }

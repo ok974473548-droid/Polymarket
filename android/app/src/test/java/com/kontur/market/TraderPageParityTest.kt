@@ -55,7 +55,7 @@ class TraderPageParityTest {
         val q =
             ProfileRequest(
                 tab = tab,
-                window = if (name == "realized") "1m" else "max",
+                window = if (name == "realized" || name.startsWith("cursor-")) "1m" else "max",
                 series = if (name == "realized") "realized" else "total",
                 title = if (name == "empty-positions") "nomatch" else "",
                 status = if (name == "closed") "CLOSED" else "OPEN",
@@ -101,6 +101,7 @@ class TraderPageParityTest {
                                     list = rememberLazyListState(index, skip),
                                     initialCrumbs = name == "crumbs",
                                     initialHint = if (name == "hint") "ROI · всё время" else null,
+                                    initialChartPoint = when (name) { "cursor-left" -> 11; "cursor-right" -> 23; else -> null },
                                     initialStake = if (name == "slider") 45 else 20,
                                 )
                             }
@@ -152,6 +153,9 @@ class TraderPageParityTest {
     @Test fun verdict() = shot("verdict", index = 3)
 
     @Test fun chart() = shot("chart")
+
+    @Test fun cursorLeft() = shot("cursor-left", index = 5, skip = 52)
+    @Test fun cursorRight() = shot("cursor-right", index = 5, skip = 52)
 
     @Test fun returns() = shot("returns", index = 5, skip = 600)
 

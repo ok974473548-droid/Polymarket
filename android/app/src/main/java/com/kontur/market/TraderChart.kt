@@ -45,6 +45,7 @@ internal fun TraderChart(
     setSeries: (String) -> Unit,
     error: String? = null,
     now: java.time.Instant = java.time.Instant.now(),
+    initialPoint: Int? = null,
 ) {
     val from =
         when (window) {
@@ -85,6 +86,7 @@ internal fun TraderChart(
             MoneyHistoryPlot(
                 points,
                 if (window == "7d") "1d" else window,
+                initialPoint = initialPoint,
                 label = if (series == "realized") "Закрытые ставки" else "Результат",
                 empty = "Истории результата нет",
                 height = 300.dp,

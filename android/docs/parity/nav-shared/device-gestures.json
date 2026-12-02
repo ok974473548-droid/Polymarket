@@ -1,0 +1,42 @@
+{
+  "android_api": 28,
+  "viewport_px": [
+    824,
+    1678
+  ],
+  "density_dpi": 320,
+  "apk_sha256": "c316ded87adf21334f4e7333e7b65da8e159130407d973d9d69cb05057f566ce",
+  "source": "loopback fixture on port 18805",
+  "period": {
+    "cancel": [],
+    "release": [
+      {
+        "method": "GET",
+        "path": "/api/traders",
+        "query": {
+          "sort": "pnl",
+          "dir": "desc",
+          "period": "day",
+          "category": "overall",
+          "size": "25",
+          "page": "1"
+        }
+      }
+    ]
+  },
+  "chart": {
+    "route": "/traders/0xad5353afe30c2da57709e2704ef3ccdcf67eef24?w=1m",
+    "during_two_drags": [],
+    "read_from_device_screenshots": [
+      "12 нояб. 2026 г., 00:00 · $268,6K",
+      "24 нояб. 2026 г., 00:00 · $332K"
+    ]
+  },
+  "vibration": {
+    "system_haptic_feedback_enabled": 1,
+    "hardware_has_vibrator": false,
+    "preference_after_disabling": false,
+    "preference_after_enabling": true,
+    "system_history_changed": false
+  }
+}
