@@ -11,7 +11,7 @@
 
 [SearchParityTest](../../app/src/test/java/com/kontur/market/SearchParityTest.kt) и [JSON-фикстура](../../app/src/test/resources/fixtures/search_parity.json) проверяют кодирование полного запроса, однократную запись фразы, удаление чипа по диапазону, фасет с взаимоисключающими условиями, сброс фильтров, восстановление сохранённых настроек, итоговые счётчики, выбор винрейта и тело события истории.
 
-Команда `PYTHONPATH=.:tests python -m unittest discover -s tests -p 'test_search.py'` прошла 18 проверок. `node android/scripts/sync-search-and-api.mjs --check` прошла сверку Android-ресурсов с веб-исходником. Снимки пропущены по согласованию. На Android отдельно не прогонялись изменение оповещений и удаление сохранённого запроса, в Chromium обе операции прошли.
+Команда `PYTHONPATH=.:tests python -m unittest discover -s tests -p 'test_search.py'` прошла 18 проверок. `node android/scripts/sync-search-and-api.mjs --check` прошла сверку Android-ресурсов с веб-исходником. Снимки пропущены по согласованию. Изменение оповещений и удаление сохранённого запроса дополнительно проверены через обработчики Android Compose и в Chromium.
 
 Класс `SearchParityTest` прошёл 6 из 6 проверок, включая модель палитры.
 
@@ -26,4 +26,15 @@
 | Сделки | `timestamp`, `name/pseudonym/proxy_wallet/profile_image`, `side`, `event_slug/title/icon`, `outcome`, `size`, `price`, `tags`. Сумма считается как `size × price`. |
 | История и сохранение | `GET /api/search/home` даёт `saved/recent/trending/index`. `GET /api/search/saved` разрешает `id` в `query/kind/params`. На создание уходит `name/query/kind/params/notify/pinned`, на изменение оповещения `id/notify`, на удаление `id`. |
 
-На AOSP API 28 Android открыл шторку, сохранил запрос `Trump` с оповещениями и закреплением, затем открыл сохранённый запрос. Запрос повторного открытия содержал `kind=events/price_max=0.2/sort=hot/offset=0` и сохранил историю без повторной записи. [Сценарий](../../../research/ui_audit/browse-search-device.py) · [Журнал](browse-search-device.json)
+На AOSP API 28 Android открыл шторку, сохранил запрос `Trump` с оповещениями и закреплением, затем открыл сохранённый запрос. Запрос повторного открытия содержал `kind=events`, `price_max=0.2`, `sort=hot` и `offset=0` и сохранил историю без повторной записи. [Сценарий](../../../research/ui_audit/browse-search-device.py) · [Журнал](browse-search-device.json)
+
+## Проверка обработчиков Compose
+
+[SearchInteractionsTest](../../app/src/test/java/com/kontur/market/SearchInteractionsTest.kt) вызывает действия реальных компонентов через дерево доступности Layoutlib. Локальный `Api` записывает запросы и позволяет задерживать ответы. Обработчик кадров работает в памяти.
+
+- «Сбросить фильтры» сохраняет фразу и вкладку. Из запроса убираются фасеты, сортировка и сдвиг страницы.
+- «Найти» убирает внешние пробелы. Повтор после загрузки обновляет выдачу без ещё одной записи истории. Два касания в одном кадре отправляют один GET.
+- Стартовая страница читает целочисленное `notify=1` как включённые оповещения. Пока изменение выполняется, запросы изменения и удаления того же ID исключают друг друга. Тест проверяет тело обновления `id/notify`, тело удаления с одним `id` и исчезновение строки.
+- Шторка сохранения меняет оба флага по отдельным переключателям, блокирует повторную отправку и закрывается после ответа. Проверены точные поля POST с изменённым именем и сохранённой категорией.
+
+Шесть тестов модели и десять тестов обработчиков прошли в целевом запуске `:app:testDebugUnitTest` для `SearchParityTest` и `SearchInteractionsTest`. [Chromium](browse-search-dom.json) дополнительно проверил кнопки сброса и отправки формы на исходной веб-странице.

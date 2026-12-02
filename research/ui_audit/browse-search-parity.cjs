@@ -41,7 +41,7 @@ async function run() {
       { kind: "tag", key: "politics", label: "Политика" },
     ];
     let failPage = true, failQuick = true, authenticated = true;
-    await context.route("**/*", async interception => {
+    const interceptApi = async interception => {
       const request = interception.request(), url = new URL(request.url());
       if (url.origin !== origin || url.pathname === "/img") return interception.abort();
       if (!url.pathname.startsWith("/api/")) return interception.continue();
@@ -117,7 +117,8 @@ async function run() {
         case "/api/notifications": return send({ rows: [], unread: 0 });
         default: return send([]);
       }
-    });
+    };
+    await context.route("**/*", interceptApi);
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     const open = suffix => page.goto(origin + suffix, { waitUntil: "domcontentloaded" });
@@ -222,7 +223,14 @@ async function run() {
     await open("/search?saved=12");
     await routeParameter("price_max", "0.2");
     assert.equal(new URL(page.url()).searchParams.get("kind"), "events");
-    report.search = { parsedChip: "политика", selectedFacet: "crypto", pagedOffset: 50, save: saved, savedRoute: page.url().slice(origin.length),
+    const resumedSavedRoute = page.url().slice(origin.length);
+    await page.locator("#f-reset").click();
+    await page.waitForURL(url => url.searchParams.get("q") === "крипто" && !url.searchParams.has("price_max") && !url.searchParams.has("sort"));
+    await page.locator("#main #s-form [name=q]").fill("  новый рынок  ");
+    await page.locator("#main #s-form").getByRole("button", { name: "Найти" }).click();
+    await routeParameter("q", "новый рынок");
+    assert.equal(new URL(page.url()).searchParams.get("kind"), "events");
+    report.search = { parsedChip: "политика", selectedFacet: "crypto", pagedOffset: 50, save: saved, savedRoute: resumedSavedRoute, reset: true, find: "новый рынок",
       notificationUpdated: Boolean(write("/api/search/saved/update")), savedDeleted: Boolean(write("/api/search/saved/delete")) };
 
     await page.locator("[data-palette]:visible").first().click();
@@ -286,6 +294,8 @@ async function run() {
     await dock.locator(".cur span").waitFor();
     await scroll(210);
     await page.waitForFunction(() => !document.querySelector("#mobile").classList.contains("mini"));
+    await scroll(140);
+    await page.waitForFunction(() => scrollY <= 140);
     await dock.getByRole("button", { name: "Меню" }).click();
     const menu = page.locator("dialog .mobile-menu");
     await menu.getByRole("link", { name: "Настройки" }).waitFor();
@@ -314,6 +324,45 @@ async function run() {
     assert.equal(await menu.getByRole("link", { name: "Настройки" }).count(), 0);
     report.dock = { expandedWidth, compactWidth, expandByTap: true, expandOnScrollUp: true, backReset: true,
       hiddenSearchUnderModal: true, guestCollapse: true, guestMenuLogin: true };
+    authenticated = true;
+    const wide = await browser.newContext({ viewport: { width: 1100, height: 850 }, timezoneId: "UTC", serviceWorkers: "block" });
+    await wide.addInitScript(() => { window.EventSource = class extends EventTarget { close() {} }; });
+    await wide.route("**/*", interceptApi);
+    const desk = await wide.newPage();
+    desk.setDefaultTimeout(8000);
+    const preview = desk.locator(".pal-prev");
+    const choosePreview = async (value, title) => {
+      await desk.goto(origin + "/markets", { waitUntil: "domcontentloaded" });
+      await desk.locator("[data-palette]:visible").first().click();
+      await desk.locator(".pal input").fill(value);
+      await desk.locator(".pal").getByRole("option", { name: new RegExp(title) }).first().hover();
+      await preview.locator(".pp-head").filter({ hasText: title }).waitFor();
+    };
+    await choosePreview("trump", "Trump wins");
+    await preview.getByRole("button", { name: "Купить Нет", exact: true }).click();
+    await desk.waitForURL(origin + "/event/fixture-market?outcome=1");
+    await choosePreview("trump", "Trump wins");
+    await preview.getByRole("button", { name: "Купить Да", exact: true }).click();
+    await desk.waitForURL(origin + "/event/fixture-market");
+    await choosePreview("alpha", "Alpha");
+    const priorBench = writes.filter(item => item.path === "/api/autopilot/action").length;
+    await preview.getByRole("button", { name: "На скамейку", exact: true }).click();
+    await desk.getByText("Alpha — на скамейке автопилота", { exact: true }).waitFor();
+    assert.equal(writes.filter(item => item.path === "/api/autopilot/action").length, priorBench + 1);
+    await preview.getByRole("button", { name: "Копировать", exact: true }).click();
+    await desk.waitForURL(origin + "/copy-trading/new?leader=0x0123456789abcdef");
+    await choosePreview("alpha", "Alpha");
+    await preview.getByRole("button", { name: "Профиль", exact: true }).click();
+    await desk.waitForURL(origin + "/traders/0x0123456789abcdef");
+    await choosePreview("politics", "Политика");
+    const starRequest = desk.waitForRequest(req => req.method() === "POST" && new URL(req.url()).pathname === "/api/watchlist");
+    await preview.locator(".star-btn").click();
+    const starPayload = (await starRequest).postDataJSON();
+    assert.equal(starPayload.kind, "tag");
+    assert.equal(starPayload.key, "politics");
+    await preview.getByRole("button", { name: "Открыть", exact: true }).click();
+    await desk.waitForURL(origin + "/tags/politics");
+    report.widePreview = { viewport: [1100, 850], buyYes: true, buyNo: true, bench: true, copy: true, profile: true, tag: true };
     assert.deepEqual(unexpected, []);
     console.log(JSON.stringify(report, null, 2));
   } finally {

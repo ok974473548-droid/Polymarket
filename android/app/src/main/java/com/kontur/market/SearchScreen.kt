@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,7 +43,8 @@ internal fun SearchScreen(
     val context = LocalContext.current
     val wide = LocalConfiguration.current.screenWidthDp > 900
     val focus = LocalFocusManager.current
-    val mutation = searchMutation(api, signedOut)
+    val mutation = rememberSearchMutations(api, signedOut)
+    val notice = rememberSearchNotice()
     val catalog = remember(context) {
         JSONObject(context.assets.open("search-facets.json").bufferedReader().use { it.readText() })
     }
@@ -54,9 +54,14 @@ internal fun SearchScreen(
     var retry by remember(api, request, guest) { mutableIntStateOf(0) }
     var save by remember(request) { mutableStateOf(false) }
     val homeRevision = if (request.home && request.saved == null) history.homeRevision else 0
-    val submit = {
+    val submit: () -> Unit = {
         focus.clearFocus()
-        open(siteWithQuery(route, "q" to input.trim().takeIf(String::isNotEmpty), "offset" to null))
+        val target = searchSubmitRoute(route, input)
+        if (target != route) open(target) else if (response != null || error != null) {
+            response = null
+            error = null
+            retry++
+        }
     }
     val follow: (JSONObject) -> Unit = { row ->
         searchSafeRoute(row.optString("url"))?.let {
@@ -65,8 +70,8 @@ internal fun SearchScreen(
         }
     }
     val bench: (JSONObject) -> Unit = { row ->
-        mutation("/api/autopilot/action", JSONObject().put("wallet", row.optString("key")).put("action", "bench")) {
-            Toast.makeText(context, "${row.optString("title")} — на скамейке автопилота", Toast.LENGTH_SHORT).show()
+        mutation.send(searchBench(row.optString("key"))) {
+            notice("${row.optString("title")} — на скамейке автопилота")
         }
     }
     LaunchedEffect(api, request, guest, retry, homeRevision, providedHome) {
@@ -81,14 +86,15 @@ internal fun SearchScreen(
                 }
                 val row = api.obj("/api/search/saved").optJSONArray("rows").list().firstOrNull { it.optString("id") == saved }
                 if (row == null) {
-                    Toast.makeText(context, "Сохранённый поиск не найден", Toast.LENGTH_SHORT).show()
+                    notice("Сохранённый поиск не найден")
                     replace("/search")
                 } else {
                     history.markSaved(row.optString("query"))
                     replace(searchSavedRoute(row))
                 }
             } else if (request.home) {
-                response = api.obj("/api/search/home")
+                val refreshed = api.obj("/api/search/home")
+                if (history.homeRevision == homeRevision) response = refreshed
             } else {
                 val record = history.record(request.phrase, guest)
                 val data = api.obj(request.endpoint(record))
@@ -122,8 +128,11 @@ internal fun SearchScreen(
                 request.home -> {
                     if (wide) SearchTip(searchHomeTip)
                     if (data == null) Placeholder(140)
-                    else SearchHome(data, guest, follow, open, login) { path, payload ->
-                        mutation(path, payload) { history.invalidate() }
+                    else SearchHome(data, guest, follow, open, login, mutation::busy) { command ->
+                        mutation.send(command) {
+                            response = searchHomeAfterWrite(response ?: data, command)
+                            history.invalidate()
+                        }
                     }
                 }
                 data == null -> Placeholder(138)
@@ -154,11 +163,11 @@ internal fun SearchScreen(
     }
     if (save) {
         val kind = response?.optString("kind")?.takeIf(String::isNotEmpty) ?: request.kind.ifBlank { "all" }
-        SearchSaveSheet(request, kind, close = { save = false }) { payload ->
-            mutation("/api/search/saved", payload) {
+        SearchSaveSheet(request, kind, busy = mutation.busy(searchCreateKey), close = { save = false }) { command ->
+            mutation.send(command) {
                 history.invalidate()
-                Toast.makeText(context, "Поиск сохранён", Toast.LENGTH_SHORT).show()
                 save = false
+                notice("Поиск сохранён")
             }
         }
     }
@@ -288,7 +297,10 @@ private fun SearchResults(
             val scanned = data.optJSONArray("scanned").list()
             if (scanned.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Рынки:", color = Nb.muted, fontSize = 11.sp)
-                for (row in scanned) BrowseChip(row.optString("title"), open = { open("/event/${encodeSitePart(row.optString("slug"))}") })
+                for (row in scanned) {
+                    val route = marketRoute(row.optString("slug"))
+                    BrowseChip(row.optString("title"), open = { open(route) }, openModifier = Modifier.eventLinkPreview(route))
+                }
             }
             val rows = data.optJSONArray("rows").list()
             if (rows.isEmpty()) Empty("Сделок не найдено", "Ослабьте условия: уменьшите сумму или увеличьте период.")
@@ -331,7 +343,7 @@ private fun SearchList(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun SearchHome(
     data: JSONObject, guest: Boolean, follow: (JSONObject) -> Unit, open: (String) -> Unit, login: () -> Unit,
-    change: (String, JSONObject) -> Unit,
+    busy: (String) -> Boolean, change: (SearchWrite) -> Unit,
 ) {
     SearchGroupHeading("Попробуйте")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -342,7 +354,8 @@ private fun SearchHome(
         SearchGroupHeading("Сохранённые поиски")
         SearchList { saved.forEach { row ->
             val id = row.optString("id")
-            val notify = row.optBoolean("notify")
+            val notify = row.searchFlag("notify")
+            val sending = busy(searchSavedKey(id))
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).clickable { open(searchSavedIdRoute(id)) }, horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -352,16 +365,16 @@ private fun SearchHome(
                         Text(searchSavedMeta(row), color = Nb.muted, fontSize = 11.sp, maxLines = 2)
                     }
                 }
-                SearchIconButton(if (notify) "Оповещения вкл." else "Оповещать", Ic.Bell, checked = notify) {
-                    change("/api/search/saved/update", JSONObject().put("id", id).put("notify", !notify))
+                SearchIconButton(if (notify) "Оповещения вкл." else "Оповещать", Ic.Bell, checked = notify, enabled = !sending) {
+                    change(searchSavedNotify(id, !notify))
                 }
-                SearchIconButton("Удалить", null, glyph = "×") { change("/api/search/saved/delete", JSONObject().put("id", id)) }
+                SearchIconButton("Удалить", null, glyph = "×", enabled = !sending) { change(searchSavedDelete(id)) }
             }
         } }
     }
     val recent = if (guest) emptyList() else data.optJSONArray("recent").searchStrings()
     if (recent.isNotEmpty()) {
-        SearchGroupHeading("Недавние запросы", "Очистить историю") { change("/api/search/recent/clear", JSONObject()) }
+        SearchGroupHeading("Недавние запросы", "Очистить историю") { change(searchClearHistory()) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             for (query in recent) BrowseChip(query, open = { open(searchPhraseRoute(query)) })
         }
@@ -377,28 +390,27 @@ private fun SearchHome(
 }
 
 @Composable
-private fun SearchSaveSheet(request: SearchRoute, kind: String, close: () -> Unit, save: (JSONObject) -> Unit) {
+private fun SearchSaveSheet(request: SearchRoute, kind: String, busy: Boolean, close: () -> Unit, save: (SearchWrite) -> Unit) {
     val label = searchKinds[kind] ?: "Сделки"
     var name by rememberSaveable { mutableStateOf(request.phrase.ifEmpty { if (kind == "all") "Поиск" else label }.take(80)) }
     var notify by rememberSaveable { mutableStateOf(kind == "events" || kind == "trades") }
     var pinned by rememberSaveable { mutableStateOf(true) }
     val submit: () -> Unit = {
-        if (name.isNotBlank()) save(JSONObject().put("name", name).put("query", request.phrase).put("kind", kind)
-            .put("params", JSONObject(request.facets)).put("notify", notify).put("pinned", pinned))
+        if (!busy) saveSearch(request, kind, name, notify, pinned)?.let(save)
     }
-    NbSheet("Сохранить поиск", close) {
+    NbSheet("Сохранить поиск", close, canDismiss = { !busy }) {
         Text("Название", color = Nb.muted, fontSize = 12.sp)
-        BrowseField(name, { name = it.take(80) }, "Название", "Название", submit = submit)
+        BrowseField(name, { if (!busy) name = it.take(80) }, "Название", "Название", submit = submit)
         val detail = "Запрос: ${request.phrase.ifEmpty { "—" }}" +
             (if (kind == "all") "" else " · $label") + (if (request.facets.isEmpty()) "" else " · фильтров: ${request.facets.size}")
         Text(detail, color = Nb.text2, fontSize = 12.sp)
-        CandidateToggle(notify, { notify = it }, "Оповещать о новых результатах")
+        CandidateToggle(notify, { if (!busy) notify = it }, "Оповещать о новых результатах")
         Text("Проверка раз в 5 минут. Уведомление придёт в колокольчик, когда появится новый рынок, трейдер или сделка.",
             color = Nb.muted, fontSize = 11.sp, lineHeight = 16.sp)
-        CandidateToggle(pinned, { pinned = it }, "Показывать в быстром поиске")
+        CandidateToggle(pinned, { if (!busy) pinned = it }, "Показывать в быстром поиске")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            PilotButton("Отмена", onClick = close)
-            PilotButton("Сохранить", enabled = name.isNotBlank(), primary = true, onClick = submit)
+            PilotButton("Отмена", enabled = !busy, onClick = close)
+            PilotButton("Сохранить", enabled = !busy && name.isNotBlank(), primary = true, onClick = submit)
         }
     }
 }

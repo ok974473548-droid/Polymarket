@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -30,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -55,9 +53,9 @@ internal fun SearchPalette(
     api: Api, initial: String, guest: Boolean, searchSession: SearchSession,
     close: () -> Unit, open: (String) -> Unit, login: () -> Unit, signedOut: () -> Unit,
 ) {
-    val context = LocalContext.current
     val focus = remember { FocusRequester() }
-    val mutation = searchMutation(api, signedOut)
+    val mutation = rememberSearchMutations(api, signedOut)
+    val notice = rememberSearchNotice()
     val width = LocalConfiguration.current.screenWidthDp
     val compact = width <= 760
     var input by rememberSaveable(initial) { mutableStateOf(initial) }
@@ -133,10 +131,11 @@ internal fun SearchPalette(
         if (!guest) paletteForget(row)?.let { body ->
             hidden = hidden + body.toString()
             selected = selected.coerceAtMost((flat.size - 2).coerceAtLeast(0))
-            mutation("/api/search/recent/forget", body) { searchSession.invalidate() }
+            mutation.send(searchForget(body)) { searchSession.invalidate() }
         }
     }
     val firstFocus = remember { mutableStateOf(true) }
+    var navigating by remember { mutableStateOf(false) }
 
     NbSheet("Умный поиск", close, fullScreen = compact, scrollBody = false, hideHeader = true,
         startExpanded = true, fillHeight = true, containerColor = Color(0xFF1A1621), bodySpacing = 0.dp,
@@ -147,19 +146,18 @@ internal fun SearchPalette(
             focus.requestFocus()
             if (!still) keyboard?.show()
         }
-        val move: (String) -> Unit = { target ->
-            searchSafeRoute(target)?.let {
-                keyboard?.hide()
-                close()
-                open(it)
-            }
+        fun move(target: String, visited: JSONObject? = null) {
+            if (navigating) return
+            val path = searchSafeRoute(target) ?: return
+            navigating = true
+            visited?.let { searchSession.visit(api, it, guest) }
+            keyboard?.hide()
+            close()
+            open(path)
         }
         val choose: (JSONObject) -> Unit = { row ->
             if (row.optString("kind") == "query") fill(row.optString("title"))
-            else {
-                searchSession.visit(api, row, guest)
-                move(row.optString("url"))
-            }
+            else move(row.optString("url"), row)
         }
         val submit: (Boolean) -> Unit = { all ->
             if (all || selectedRow == null) move(searchPhraseRoute(query)) else choose(selectedRow)
@@ -242,10 +240,10 @@ internal fun SearchPalette(
                                         else -> null
                                     }
                                     PaletteGroup(section.title, action) {
-                                        if (section.title == "Недавние запросы") mutation("/api/search/recent/clear", JSONObject()) {
+                                        if (section.title == "Недавние запросы") mutation.send(searchClearHistory()) {
                                             searchSession.invalidate()
-                                            Toast.makeText(context, "История поиска очищена", Toast.LENGTH_SHORT).show()
-                                        } else section.route?.let(move)
+                                            notice("История поиска очищена")
+                                        } else section.route?.let { move(it) }
                                     }
                                 } else if (row != null) {
                                     val canForget = paletteForget(row) != null
@@ -261,12 +259,12 @@ internal fun SearchPalette(
                     if (width > 900) {
                         Box(Modifier.width(1.dp).fillMaxHeight().background(Nb.line))
                         PalettePreview(selectedRow, Modifier.widthIn(min = 236.dp, max = 320.dp).fillMaxHeight(),
-                            login, choose, open = move, buy = { row, side ->
-                                searchSession.visit(api, row, guest)
-                                move(sitePath("/event/${encodeSitePart(row.optString("key"))}", mapOf("outcome" to if (side == 1) "1" else null)))
-                            }, bench = { row ->
-                                if (guest) login() else mutation("/api/autopilot/action", JSONObject().put("wallet", row.optString("key")).put("action", "bench")) {
-                                    Toast.makeText(context, "${row.optString("title")} — на скамейке автопилота", Toast.LENGTH_SHORT).show()
+                            login, choose, open = { move(it) }, buy = { row, side ->
+                                val target = sitePath("/event/${encodeSitePart(row.optString("key"))}", mapOf("outcome" to if (side == 1) "1" else null))
+                                move(target, row)
+                            }, benchBusy = selectedRow?.let { mutation.busy(searchBench(it.optString("key")).key) } == true, bench = { row ->
+                                if (guest) login() else mutation.send(searchBench(row.optString("key"))) {
+                                    notice("${row.optString("title")} — на скамейке автопилота")
                                 }
                             })
                     }
@@ -357,7 +355,7 @@ private fun PaletteFooter(compact: Boolean, prefix: (String) -> Unit, all: () ->
 @Composable
 private fun PalettePreview(
     row: JSONObject?, modifier: Modifier, login: () -> Unit, choose: (JSONObject) -> Unit,
-    open: (String) -> Unit, buy: (JSONObject, Int) -> Unit, bench: (JSONObject) -> Unit,
+    open: (String) -> Unit, buy: (JSONObject, Int) -> Unit, benchBusy: Boolean, bench: (JSONObject) -> Unit,
 ) {
     val kind = row?.optString("kind")
     Column(modifier.background(Color(0xFF17111D)).verticalScroll(rememberScrollState()).padding(12.dp),
@@ -418,7 +416,7 @@ private fun PalettePreview(
             PilotButton(if (kind == "trader") "Профиль" else "Открыть", primary = true) { choose(row) }
             if (kind == "trader") {
                 PilotButton("Копировать", icon = Ic.Swap) { open(sitePath("/copy-trading/new", mapOf("leader" to key))) }
-                PilotButton("На скамейку", icon = Ic.Helm) { bench(row) }
+                PilotButton("На скамейку", icon = Ic.Helm, enabled = !benchBusy) { bench(row) }
             }
             if (kind in setOf("event", "trader", "tag") && key.isNotEmpty()) {
                 BrowseStar(marketWatch(kind.orEmpty(), key, title, row.optString("image"), login))

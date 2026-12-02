@@ -96,6 +96,9 @@ internal fun searchRemoveChip(route: String, phrase: String, chip: JSONObject): 
     return siteWithQuery(route, "q" to next.takeIf(String::isNotEmpty), "offset" to null, chip.optString("key") to null)
 }
 
+internal fun searchSubmitRoute(route: String, input: String): String =
+    siteWithQuery(route, "q" to input.trim().takeIf(String::isNotEmpty), "offset" to null)
+
 internal fun searchReset(route: String): String =
     siteWithQuery(route, *((searchFacetKeys + "offset").map { it to null }.toTypedArray()))
 
@@ -216,7 +219,7 @@ internal fun searchItemMeta(item: JSONObject): String {
         "order" -> "Заявка · " + (if (d.optString("side") == "buy") "покупка" else "продажа") +
             (browseFinite(d, "price")?.let { " по ${searchPrice(it)}" }.orEmpty())
         "player" -> if (d.optString("state") == "bench") "Автопилот · на скамейке" else "Автопилот · в составе"
-        "saved" -> "Сохранённый поиск" + if (d.optBoolean("notify")) " · с оповещениями" else ""
+        "saved" -> "Сохранённый поиск" + if (d.searchFlag("notify")) " · с оповещениями" else ""
         "copy" -> "Копирование · ${d.optString("profile")}" + if (d.optBoolean("paused")) " · на паузе" else ""
         "watch" -> "Избранное"
         else -> item.optString("subtitle")

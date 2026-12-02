@@ -351,12 +351,13 @@ internal fun BrowseField(
 }
 
 @Composable
-internal fun BrowseChip(caption: String, open: (() -> Unit)? = null, removeLabel: String = "Убрать условие", remove: (() -> Unit)? = null) {
+internal fun BrowseChip(caption: String, open: (() -> Unit)? = null, removeLabel: String = "Убрать условие",
+    openModifier: Modifier = Modifier, remove: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(50)
     Row(Modifier.clip(shape).background(Nb.brandSoft).border(1.dp, Nb.line, shape)
         .padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(caption, Modifier.then(if (open != null) Modifier.clickable(onClick = open) else Modifier).padding(vertical = 4.dp), color = Nb.text2, fontSize = 12.sp)
+        Text(caption, openModifier.then(if (open != null) Modifier.clickable(onClick = open) else Modifier).padding(vertical = 4.dp), color = Nb.text2, fontSize = 12.sp)
         if (remove != null) Text("×", Modifier.clickable(onClick = remove).semantics { contentDescription = removeLabel }
             .padding(horizontal = 4.dp), color = Nb.text, fontSize = 15.sp)
     }

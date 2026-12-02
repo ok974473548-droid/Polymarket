@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,8 +24,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -37,31 +33,6 @@ internal val searchTagLabels = mapOf(
     "whale" to "Кит", "sniper" to "Снайпер", "active" to "Активный", "rookie" to "Новичок",
     "hot" to "В ударе", "top10" to "Топ-10", "loser" to "Серия убытков", "big" to "Крупная сделка",
 )
-
-@Composable
-internal fun searchMutation(api: Api, signedOut: () -> Unit): (String, JSONObject, (() -> Unit)?) -> Unit {
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val actions = remember { mutableSetOf<String>() }
-    val currentSignedOut by rememberUpdatedState(signedOut)
-    return { path, body, done ->
-        val key = path + body.toString()
-        if (actions.add(key)) scope.launch {
-            try {
-                api.post(path, body)
-                done?.invoke()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: SignedOut) {
-                currentSignedOut()
-            } catch (error: Exception) {
-                Toast.makeText(context, error.message ?: "Не удалось выполнить действие", Toast.LENGTH_SHORT).show()
-            } finally {
-                actions.remove(key)
-            }
-        }
-    }
-}
 
 @Composable
 internal fun SearchIdentityIcon(row: JSONObject, size: Dp = 30.dp) {
@@ -117,9 +88,9 @@ internal fun SearchTagChips(tags: List<String>) {
 }
 
 @Composable
-internal fun SearchIconButton(description: String, icon: ImageVector?, glyph: String = "", checked: Boolean = false, click: () -> Unit) {
+internal fun SearchIconButton(description: String, icon: ImageVector?, glyph: String = "", checked: Boolean = false, enabled: Boolean = true, click: () -> Unit) {
     Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
-        .background(if (checked) Nb.brandSoft else Color.Transparent).clickable(role = Role.Button, onClick = click)
+        .background(if (checked) Nb.brandSoft else Color.Transparent).clickable(enabled = enabled, role = Role.Button, onClick = click)
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         if (icon != null) Icon(icon, null, Modifier.size(14.dp), if (checked) Nb.brand else Nb.muted)
         else Text(glyph, color = Nb.muted, fontSize = 18.sp)

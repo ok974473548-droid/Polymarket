@@ -55,7 +55,7 @@ internal fun paletteHome(response: JSONObject, guest: Boolean): PaletteData {
     val saved = if (guest) emptyList() else response.optJSONArray("saved").list().take(5).map { item ->
         val id = item.optString("id")
         JSONObject().put("kind", "saved").put("key", id).put("title", item.optString("name"))
-            .put("url", searchSavedIdRoute(id)).put("data", JSONObject().put("notify", item.optBoolean("notify")))
+            .put("url", searchSavedIdRoute(id)).put("data", JSONObject().put("notify", item.searchFlag("notify")))
     }
     return PaletteData(listOf(
         PaletteSection("Недавние запросы", recent), PaletteSection("Вы открывали", opened),
