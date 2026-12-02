@@ -15,6 +15,7 @@ object Ic {
         .build()
 
     val Bell = line("bell", "M5 17c2-2 2-4 2-8a5 5 0 0 1 10 0c0 4 0 6 2 8zM10 20a2 2 0 0 0 4 0")
+    val Sliders = line("sliders", "M3 6h7M14 6h7M3 12h11M18 12h3M3 18h3M10 18h11M10 4v4M14 10v4M6 16v4")
     val Home = line("home", "M3 10l9-7 9 7v10H15v-7H9v7H3z")
     val Chart = line("chart", "M3 3v18h18M6 15l5-5 4 3 6-8")
     val Menu = line("menu", "M3 6h18M3 12h18M3 18h18")

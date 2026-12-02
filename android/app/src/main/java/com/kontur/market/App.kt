@@ -173,7 +173,7 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
             }
         },
         bottomBar = {
-            if (st.overlay == null) SiteDock(tab, compact, { compact = false }, { tab = it; compact = false },
+            if (st.overlay != "/ap/rules") SiteDock(tab, compact, { compact = false }, { tab = it; st.overlay = null; trail = arrayListOf(); compact = false },
                 menu = { menu = true }, search = { open("/search") })
         },
     ) { pad ->

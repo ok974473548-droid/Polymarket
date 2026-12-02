@@ -67,10 +67,12 @@ private val PERIODS = listOf("all" to "Всё", "30d" to "30 дн.", "7d" to "7 
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AutopilotScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
+internal fun AutopilotScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit, section: String, select: (String) -> Unit, otherSection: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val st = rememberLoad(api.base, onSignedOut = onSignedOut) { Pilot(api.obj("/api/autopilot/summary"), api.obj("/api/autopilot")) }
+    val state = rememberLoad(api.base, onSignedOut = onSignedOut) { api.obj("/api/autopilot") }
+    val summary = rememberLoad(api.base, section == "overview", onSignedOut = onSignedOut) { if (section == "overview") api.obj("/api/autopilot/summary") else JSONObject() }
+    fun refresh() { state.refresh(); summary.refresh() }
     var askOff by remember { mutableStateOf(false) }
     var switching by remember { mutableStateOf(false) }
     var money by remember { mutableStateOf(false) }
@@ -83,7 +85,7 @@ fun AutopilotScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
             try {
                 api.post("/api/autopilot/enable", JSONObject().put("on", on).apply { if (hours != null) put("hours", hours) })
                 Toast.makeText(ctx, if (on) "Автопилот включён" else if (hours != null) "Пауза на $hours ч: потом автопилот включится сам" else "Автопилот выключен: новые покупки остановлены", Toast.LENGTH_SHORT).show()
-                st.refresh()
+                refresh()
             } catch (e: SignedOut) {
                 onSignedOut()
             } catch (e: Exception) {
@@ -110,9 +112,35 @@ fun AutopilotScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
         confirmButton = { TextButton({ askOff = false; setOn(false) }) { Text("Выключить совсем", color = Nb.red) } },
         dismissButton = { TextButton({ askOff = false }) { Text("Отмена") } },
     )
-    if (money) st.data?.state?.optJSONObject("account")?.let { acc -> MoneySheet(api, acc, onClose = { money = false }, onDone = { st.refresh() }, onSignedOut = onSignedOut) }
+    if (money) state.data?.optJSONObject("account")?.let { acc -> MoneySheet(api, acc, onClose = { money = false }, onDone = ::refresh, onSignedOut = onSignedOut) }
+    val loaded = state.data
+    Column(Modifier.fillMaxSize()) {
+        if (loaded != null) PilotHeader(loaded, summary.data, switching, { on -> if (on) setOn(true) else askOff = true }, { money = true }, { open("/ap/rules") })
+        else if (state.error != null) ErrorCard(state.error!!, state::refresh) else Placeholder(80)
+        ScrollablePilotTabs(section, select)
+        if (section == "overview") AutopilotBody(loaded?.let { d -> summary.data?.let { Pilot(it, d) } }, summary.error, summary.busy, ::refresh, open, includeHeader = false)
+        else otherSection()
+    }
+}
 
-    AutopilotBody(st.data, st.error, st.busy, { st.refresh() }, open, switching, onToggle = { on -> if (on) setOn(true) else askOff = true }, onMoney = { money = true })
+@Composable
+private fun PilotHeader(state: JSONObject, summary: JSONObject?, switching: Boolean, toggle: (Boolean) -> Unit, money: () -> Unit, rules: () -> Unit) {
+    val enabled = state.optBoolean("enabled")
+    val pause = state.optLong("resume_at")
+    NbCard(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Автопилот", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text(if (enabled) "Включён · игроков " + state.optJSONObject("players")?.optJSONArray("active").list().size
+                    else if (pause > 0) "Пауза до " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("ru")).format(java.util.Date(pause * 1000)) else "Выключен",
+                    color = Nb.muted, fontSize = 12.sp)
+            }
+            Switch(enabled, toggle, enabled = !switching, colors = SwitchDefaults.colors(checkedTrackColor = Nb.brand2))
+            androidx.compose.material3.IconButton(money, enabled = state.optJSONObject("account") != null) { androidx.compose.material3.Icon(Ic.Wallet, "Деньги") }
+            androidx.compose.material3.IconButton(rules) { androidx.compose.material3.Icon(Ic.Sliders, "Правила") }
+        }
+        Text("Капитал   " + (state.optJSONObject("account")?.amount("total") ?: summary?.amount("equity") ?: "—"), modifier = Modifier.peekAmount(), color = Nb.text)
+    }
 }
 
 /** What the autopilot overview shows, drawn from data — also used by the screenshot tests. */
@@ -120,7 +148,7 @@ fun AutopilotScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
 @Composable
 internal fun AutopilotBody(
     data: Pilot?, error: String?, busy: Boolean, refresh: () -> Unit, open: (String) -> Unit,
-    switching: Boolean = false, onToggle: (Boolean) -> Unit = {}, onMoney: () -> Unit = {},
+    switching: Boolean = false, onToggle: (Boolean) -> Unit = {}, onMoney: () -> Unit = {}, includeHeader: Boolean = true,
 ) {
     var period by rememberSaveable { mutableStateOf("all") }
     PullToRefreshBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
@@ -132,31 +160,7 @@ internal fun AutopilotBody(
                 return@LazyColumn
             }
             val s = p.summary
-            val enabled = p.state.optBoolean("enabled")
-            val pause = p.state.optDouble("resume_at", 0.0)
-            item {
-                NbCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            SectionTitle("Автопилот")
-                            Text(if (enabled) "Включён · игроков " + p.state.optJSONObject("players")?.optJSONArray("active").list().size else "Выключен", color = Nb.muted, fontSize = 13.sp)
-                        }
-                        Switch(
-                            checked = enabled, enabled = !switching,
-                            onCheckedChange = onToggle,
-                            colors = SwitchDefaults.colors(checkedTrackColor = Nb.brand),
-                        )
-                    }
-                    Figure("Капитал", p.state.optJSONObject("account")?.amount("total") ?: s.amount("equity"))
-                    if (!enabled && pause > 0) Text("На паузе до " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("ru")).format(java.util.Date((pause * 1000).toLong())), color = Nb.muted)
-                    Gap(10)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.FilledTonalButton(onMoney) { Text("Деньги") }
-                        androidx.compose.material3.FilledTonalButton({ open("/ap/rules") }) { Text("Правила") }
-                        androidx.compose.material3.FilledTonalButton({ open("/ap/team") }) { Text("Команда") }
-                    }
-                }
-            }
+            if (includeHeader) item { PilotHeader(p.state, s, switching, onToggle, onMoney) { open("/ap/rules") } }
             item {
                 val per = s.optJSONObject("periods")?.optJSONObject(period) ?: JSONObject()
                 val total = pilotResult(s, period)

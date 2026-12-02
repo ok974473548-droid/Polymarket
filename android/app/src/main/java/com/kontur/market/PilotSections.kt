@@ -31,10 +31,8 @@ internal fun PilotSections(api: Api, route: String, change: (String) -> Unit, op
     val q = android.net.Uri.parse(route)
     val current = q.getQueryParameter("tab")?.takeIf { key -> pilotTabs.any { it.first == key } } ?: "overview"
     fun go(tab: String) = change("/autopilot?tab=" + tab)
-    Column(Modifier.fillMaxSize()) {
-        ScrollablePilotTabs(current, ::go)
+    AutopilotScreen(api, signedOut, open, current, ::go) {
         when (current) {
-            "overview" -> AutopilotScreen(api, signedOut, open)
             "bets" -> PilotBets(api, signedOut, q, open)
             "team" -> {
                 var candidates by rememberSaveable(route) { mutableStateOf(q.getQueryParameter("view") == "candidates") }
@@ -57,7 +55,7 @@ internal fun PilotSections(api: Api, route: String, change: (String) -> Unit, op
 }
 
 @Composable
-private fun ScrollablePilotTabs(current: String, select: (String) -> Unit) {
+internal fun ScrollablePilotTabs(current: String, select: (String) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         items(pilotTabs) { (key, label) -> FilterChip(key == current, { select(key) }, { Text(label) }) }
     }
