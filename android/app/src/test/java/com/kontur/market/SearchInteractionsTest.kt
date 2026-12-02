@@ -1,11 +1,14 @@
 package com.kontur.market
 
+import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewRootForTest
@@ -20,6 +23,11 @@ import app.cash.paparazzi.SnapshotHandler
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -84,7 +92,9 @@ class SearchInteractionsTest {
     fun savedRowActionsUseNumericFlagsAndExcludeOverlappingWrites() {
         val api = FixtureApi(fixture())
         val finishNotify = CompletableDeferred<Unit>()
+        val finishDelete = CompletableDeferred<Unit>()
         api.holdNotify = finishNotify
+        api.holdDelete = finishDelete
         interact(
             { SearchScreen(api, {}, {}, "/search") },
             {
@@ -105,7 +115,16 @@ class SearchInteractionsTest {
                 }
             },
             { !it.disabled("Удалить") && !it.visible("Оповещения вкл.") && it.click("Удалить", twice = true) },
-            { api.postsFor("/api/search/saved/delete").size == 1 && !it.visible("Мои рынки") },
+            {
+                if (api.postsFor("/api/search/saved/delete").isEmpty()) false
+                else {
+                    assertEquals(1, api.postsFor("/api/search/saved/delete").size)
+                    assertTrue(it.visible("Мои рынки"))
+                    finishDelete.complete(Unit)
+                    true
+                }
+            },
+            { !it.visible("Мои рынки") },
         )
         assertEquals(2, api.posts.size)
         assertEquals("12", api.posts[0].second.getString("id"))
@@ -216,11 +235,22 @@ class SearchInteractionsTest {
     @Test
     fun wideTagPreviewTogglesTheStarAndOpensTheTag() {
         val api = FixtureApi(fixture(), paletteKind = "tags")
+        val finishWatch = CompletableDeferred<Unit>()
+        api.holdWatch = finishWatch
         val routes = mutableListOf<String>()
         interact(
             { SearchPalette(api, "# политика", false, rememberSearchSession(), {}, { routes += it }, {}, {}) },
             { it.click("В избранное", twice = true) },
-            { api.postsFor("/api/watchlist").isNotEmpty() && it.click("Открыть") },
+            {
+                if (api.postsFor("/api/watchlist").isEmpty()) false
+                else {
+                    assertEquals(1, api.postsFor("/api/watchlist").size)
+                    assertTrue(it.visible("В избранное"))
+                    finishWatch.complete(Unit)
+                    true
+                }
+            },
+            { it.visible("Убрать из избранного") && it.click("Открыть") },
             { api.postsFor("/api/search/visit").isNotEmpty() },
         )
         val star = api.postsFor("/api/watchlist").single()
@@ -244,8 +274,14 @@ class SearchInteractionsTest {
     }
 
     private fun interact(content: @Composable () -> Unit, vararg steps: (SearchNodes) -> Boolean) {
+        val clock = BroadcastFrameClock()
+        val runtime = CoroutineScope(Dispatchers.Unconfined + clock)
+        val recomposer = Recomposer(runtime.coroutineContext)
+        // Layoutlib reuses its Android dispatcher across tests. Run interaction frames with this view's own clock.
+        runtime.launch(start = CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
         var root: ViewRootForTest? = null
         val view = ComposeView(paparazzi.context).apply {
+            setParentCompositionContext(recomposer)
             setContent {
                 val local = LocalView.current as ViewRootForTest
                 SideEffect { root = local }
@@ -253,10 +289,13 @@ class SearchInteractionsTest {
             }
         }
         var step = 0
+        var frame = 0L
         var last = SearchNodes(emptyList())
         inspectFrame = {
-            root?.semanticsOwner?.rootSemanticsNode?.let { tree ->
-                last = SearchNodes(tree.testTree().toList())
+            Snapshot.sendApplyNotifications()
+            clock.sendFrame(++frame * 50_000_000L)
+            root?.let { owner ->
+                last = SearchNodes(owner.semanticsOwner.rootSemanticsNode.testTree().toList())
                 if (step < steps.size && steps[step](last)) step++
             }
         }
@@ -265,6 +304,9 @@ class SearchInteractionsTest {
             assertEquals("Stopped at action ${step + 1}. Visible labels: ${last.labels()}", steps.size, step)
         } finally {
             inspectFrame = {}
+            view.disposeComposition()
+            recomposer.cancel()
+            runtime.cancel()
         }
     }
 
@@ -306,7 +348,9 @@ class SearchInteractionsTest {
         val posts = mutableListOf<Pair<String, JSONObject>>()
         var holdSave: CompletableDeferred<Unit>? = null
         var holdNotify: CompletableDeferred<Unit>? = null
+        var holdDelete: CompletableDeferred<Unit>? = null
         var holdBench: CompletableDeferred<Unit>? = null
+        var holdWatch: CompletableDeferred<Unit>? = null
 
         init {
             home.getJSONArray("saved").getJSONObject(0).put("notify", 1)
@@ -344,11 +388,15 @@ class SearchInteractionsTest {
                     home.getJSONArray("saved").list().first { it.optString("id") == body.getString("id") }
                         .put("notify", if (body.getBoolean("notify")) 1 else 0)
                 }
-                "/api/search/saved/delete" -> home.put("saved", JSONArray(
-                    home.getJSONArray("saved").list().filter { it.optString("id") != body.getString("id") }
-                ))
+                "/api/search/saved/delete" -> {
+                    holdDelete?.await()
+                    home.put("saved", JSONArray(
+                        home.getJSONArray("saved").list().filter { it.optString("id") != body.getString("id") }
+                    ))
+                }
                 "/api/autopilot/action" -> holdBench?.await()
                 "/api/watchlist" -> {
+                    holdWatch?.await()
                     stars.put(body)
                     return JSONObject().put("on", body.getBoolean("on"))
                 }
