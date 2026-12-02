@@ -21,6 +21,21 @@ object Fmt {
     fun cents(price: Double): String = DecimalFormat("0.#", sym).format(price * 100) + " ¢"
     fun shares(v: Double): String = num.format(v)
 
+    /** Big sums short: $748,7 млн, $150,2 тыс. */
+    fun compact(v: Double): String = when {
+        abs(v) >= 1e9 -> "$" + pct.format(v / 1e9) + "\u00A0млрд"
+        abs(v) >= 1e6 -> "$" + pct.format(v / 1e6) + "\u00A0млн"
+        abs(v) >= 1e3 -> "$" + pct.format(v / 1e3) + "\u00A0тыс."
+        else -> usd(v)
+    }
+
+    /** A price as chance: 0.1715 → 17 %, below 1 % → «<1 %». */
+    fun chance(p: Double): String = when {
+        p < 0.005 -> "<1\u00A0%"
+        p > 0.995 -> ">99\u00A0%"
+        else -> "${Math.round(p * 100)}\u00A0%"
+    }
+
     /** Polymarket's default name (the address with a number, one word of 53 characters) shows as a short address. */
     fun nameOf(name: String?, wallet: String?): String {
         val w = wallet ?: ""

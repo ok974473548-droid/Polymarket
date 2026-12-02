@@ -49,4 +49,33 @@ class ScreensTest {
         summary.put("curve", curve)
         Frame { AutopilotBody(Pilot(summary, JSONObject(text("ap_state.json"))), null, false, {}, {}) }
     }
+
+    @Test
+    fun markets() = paparazzi.snapshot {
+        val rows = JSONArray(text("markets.json")).list()
+        Frame { MarketsBody(rows, "oi", {}, null, false, {}, androidx.compose.foundation.lazy.rememberLazyListState(), {}, { _, _, _ -> }) }
+    }
+
+    private fun lines(): List<Line> {
+        val a = JSONArray(text("lines.json"))
+        return (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            val p = o.getJSONArray("points")
+            Line(o.getString("name"), listOf(Nb.brand, Nb.brand3, Nb.brand2)[i], (0 until p.length()).map { p.getJSONArray(it).let { x -> x.getLong(0) to x.getDouble(1) } })
+        }
+    }
+
+    @Test
+    fun event() = paparazzi.snapshot {
+        Frame { EventBody(JSONObject(text("event.json")), null, {}, lines(), "1w", {}, { _, _, _ -> }, {}) }
+    }
+
+    @Test
+    fun ticket() = paparazzi.snapshot {
+        val e = JSONObject(text("event.json"))
+        val c = e.getJSONArray("contracts").getJSONObject(0)
+        Frame {
+            TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "25", {}, JSONObject(text("quote.json")), null, false, {}, {})
+        }
+    }
 }

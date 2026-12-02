@@ -48,7 +48,7 @@ import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String, val web: String?) {
-    PORTFOLIO("Портфель", null), AUTOPILOT("Автопилот", null), MARKETS("Рынки", "/markets"), TRADERS("Трейдеры", "/traders"), MORE("Ещё", null)
+    PORTFOLIO("Портфель", null), AUTOPILOT("Автопилот", null), MARKETS("Рынки", null), TRADERS("Трейдеры", "/traders"), MORE("Ещё", null)
 }
 
 enum class Stage { CHECKING, OFFLINE, LOGIN, PASSKEY, MAIN }
@@ -136,13 +136,18 @@ private fun TopBar(title: String, onBack: () -> Unit) {
 @Composable
 private fun Main(activity: FragmentActivity, api: Api, web: WebHost, st: AppState, signedOut: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.PORTFOLIO) }
+    var ticket by remember { mutableStateOf<TicketFor?>(null) }
+    // 2.1: an event opens the native page; «web:» forces the site's page (a crypto round, the book, limit orders)
     val open: (String) -> Unit = { st.overlay = it }
+    val openWeb: (String) -> Unit = { st.overlay = "web:$it" }
+    val buy: (org.json.JSONObject, org.json.JSONObject, Int) -> Unit = { e, c, i -> ticket = TicketFor(e, c, i) }
+    val isWeb = { key: String -> key.startsWith("web:") || !key.startsWith("/event/") }
 
     // the phone's «back»: a page opened over the tabs goes back inside the site first, then closes;
     // a site tab goes back inside the site; any other tab returns to Portfolio, and only then the app closes
     BackHandler(enabled = st.overlay != null || tab != Tab.PORTFOLIO) {
         when {
-            st.overlay != null && web.view.canGoBack() && web.view.url?.contains(st.overlay!!.substringBefore('?')) == false -> web.view.goBack()
+            st.overlay != null && isWeb(st.overlay!!) && web.view.canGoBack() && web.view.url?.contains(st.overlay!!.removePrefix("web:").substringBefore('?')) == false -> web.view.goBack()
             st.overlay != null -> st.overlay = null
             tab.web != null && web.view.canGoBack() -> web.view.goBack()
             else -> tab = Tab.PORTFOLIO
@@ -179,19 +184,21 @@ private fun Main(activity: FragmentActivity, api: Api, web: WebHost, st: AppStat
             ) { key ->
                 if (!key.startsWith("tab:")) {
                     Column(Modifier.fillMaxSize()) {
-                        TopBar("Nebula") { st.overlay = null }
-                        WebPane(web, key, Modifier.weight(1f))
+                        TopBar(if (isWeb(key)) "Nebula" else "Событие") { st.overlay = null }
+                        if (isWeb(key)) WebPane(web, key.removePrefix("web:"), Modifier.weight(1f))
+                        else Box(Modifier.weight(1f)) { EventScreen(api, key.removePrefix("/event/").substringBefore('?'), signedOut, buy, openWeb) }
                     }
                 } else when (Tab.valueOf(key.removePrefix("tab:"))) {
                     Tab.PORTFOLIO -> PortfolioScreen(api, signedOut, open)
                     Tab.AUTOPILOT -> AutopilotScreen(api, signedOut, open)
-                    Tab.MARKETS -> WebPane(web, "/markets")
+                    Tab.MARKETS -> MarketsScreen(api, signedOut, { slug -> open("/event/$slug") }, buy)
                     Tab.TRADERS -> WebPane(web, "/traders")
                     Tab.MORE -> MoreScreen(activity, api, st, open)
                 }
             }
         }
     }
+    ticket?.let { t -> TicketSheet(api, t, onClose = { ticket = null }, onSignedOut = signedOut, openWeb = { ticket = null; openWeb(it) }) }
 }
 
 private fun Tab.icon(): ImageVector = when (this) {
