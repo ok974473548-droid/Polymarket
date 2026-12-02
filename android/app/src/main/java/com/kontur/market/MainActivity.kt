@@ -28,6 +28,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -109,6 +111,11 @@ class MainActivity : Activity() {
         s.useWideViewPort = true
         s.setSupportZoom(false)
         s.userAgentString = s.userAgentString + " KonturAndroid/" + VERSION
+        // 1.43: sign-in with a fingerprint (passkeys) inside the app. Android allows it for the site that lists this app in
+        // its /.well-known/assetlinks.json (the server sends it when KONTUR_ANDROID_CERTS holds the app's certificate).
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+            WebSettingsCompat.setWebAuthenticationSupport(s, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP)
+        }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
         web.addJavascriptInterface(Bridge(), "KonturAndroid")

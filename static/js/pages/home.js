@@ -43,7 +43,7 @@ export async function homePage(main) {
     <p>Исследуйте рынки, цены исходов и сделки игроков. Ручные ставки и копирование работают с виртуальными средствами.</p></div><div class="nebula-head-actions"><a href="/markets">Все рынки</a></div></div>
     <nav class="cat-tabs home-topics" aria-label="Тематики рынков">${[["Обзор", "/"], ["Политика", "/search?q=политика"], ["Экономика", "/search?q=экономика"], ["Крипто", "/search?q=крипто"], ["Спорт", "/search?q=спорт"], ["Технологии", "/search?q=технологии"], ["Все темы", "/tags"]].map(([label, url], i) => `<a href="${url}" class="${i === 0 ? "cur" : ""}">${label}</a>`).join("")}</nav>
     <div class="home-grid nebula-home-grid"><section class="card featured nebula-feature" id="featured">${'<div class="sk-block"></div>'}</section>
-      <aside class="home-side nebula-home-side"><section class="card nebula-my-card" aria-label="Виртуальная торговля"><div class="nebula-aside-top"><small>МОЙ ВИРТУАЛЬНЫЙ СЧЁТ</small></div><div class="nebula-total-label">Стоимость портфеля</div><div class="nebula-total-value">${state.user && state.account?.total != null ? usd(state.account.total) : "—"}</div><div class="nebula-balance-note">Виртуальные средства · не реальные деньги</div><div class="nebula-side-links"><a href="/portfolio">Мои позиции</a><a href="/autopilot">Автопилот</a></div></section><div id="first-steps" data-ui-own></div><div id="kpis" class="kpis"><div class="kpi sk-block"></div></div>
+      <aside class="home-side nebula-home-side"><div id="first-steps" data-ui-own></div><div id="kpis" class="kpis"><div class="kpi sk-block"></div></div>
       </aside></div>
     <div class="nebula-discover"><div class="nebula-discover-head"><h2>Исследовать рынки</h2><a href="/markets">Открыть каталог →</a></div><div class="switch-row"><div class="big-switch" role="tablist">
       <a href="${withQuery({ show: null })}" class="${tab === "markets" ? "cur" : ""}" role="tab" aria-selected="${tab === "markets"}" data-keep-scroll>Рынки</a>
@@ -60,8 +60,6 @@ export async function homePage(main) {
       api("/api/home", undefined, { signal: scope.signal }).then((fresh) => {
         if (!scope.active()) return;
         renderKpis($("#kpis"), fresh);
-        const balance = $(".nebula-total-value");
-        if (balance) balance.textContent = state.user && state.account?.total != null ? usd(state.account.total) : "—";
       }),
       refreshFeatured($("#featured"), scope, featuredState),
     ]);

@@ -151,6 +151,12 @@ class PasskeyTest(unittest.TestCase):
         with self.assertRaises(PermissionError):
             passkeys.login(self.db, self.dev.get(opts), HEADERS)
 
+    def test_android_app_is_named_in_asset_links(self):
+        links = passkeys.asset_links({})
+        self.assertIn("delegate_permission/common.get_login_creds", links[0]["relation"])
+        self.assertEqual(links[0]["target"]["package_name"], "com.kontur.market")
+        self.assertEqual(passkeys.asset_links({"KONTUR_ANDROID_CERTS": "aa:bb, cc:dd"})[0]["target"]["sha256_cert_fingerprints"], ["AA:BB", "CC:DD"])
+
     def test_remove_and_list(self):
         keys = self.enrol()["keys"]
         self.assertEqual(passkeys.remove(self.db, self.user["id"], keys[0]["id"])["keys"], [])

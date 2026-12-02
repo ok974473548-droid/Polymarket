@@ -1124,6 +1124,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in {"/favicon.ico"}:
             return self.static(STATIC / "favicon.svg", "max-age=86400")
         # 1.36: install to the home screen; the service worker must live at the root to control every page
+        if path == "/.well-known/assetlinks.json":   # 1.43: passkeys inside the Android app
+            return self.json(200, passkeys.asset_links())
         if path == "/manifest.webmanifest":
             return self.static(STATIC / "manifest.webmanifest", "max-age=3600")
         if path == "/sw.js":

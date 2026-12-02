@@ -2,7 +2,7 @@
 // holders / Trades tabs, period selector with a custom range, outcome rows with buy buttons, short rules,
 // Live News sidebar and the order ticket (Buy/Sell, Market/Limit, Yes/No, $ amount, To win).
 import { $, $$, ago, api, modal, avatar, cents, compact, date, delta, errorBox, esc, go, hint, icon, loadSession, pct, route, short,
-  signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
+  sheetSwipe, signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
 import { PALETTE } from "../chart.js";
 import { cryptoRound, liveFeed, stopLive } from "../livechart.js";
 import { clampMore, detents, holdUpConfirm, slideConfirm, toolbar, unslide } from "../ui-nav.js";
@@ -11,7 +11,6 @@ import { bindStream, streamCard } from "../stream.js";
 import { roll, rollHtml } from "../roll.js";
 import { eventCandidates } from "./home.js";
 import { thinMarket } from "../cards.js";
-import { setWhatIf, whatIfHtml } from "../whatif.js";
 import { bookHtml } from "../bookview.js";
 import { tradesTable } from "./trader.js";
 import { header } from "../layout.js";
@@ -325,6 +324,8 @@ function openTicketSheet(root) {
   observer.observe(document.body, { childList: true, subtree: true });
   // 1.35: three heights — peek, half, full (UI Lab 5, N6); a tap on the grab zone switches half ⇄ full
   detents(box, () => box.dispatchEvent(new CustomEvent("sheet-close")));
+  // 1.43: pulled down from anywhere on the form (scrolled to its top) the ticket closes too; the grab strip keeps resizing
+  sheetSwipe(box, () => box.dispatchEvent(new CustomEvent("sheet-close")), { skip: (e) => !box.classList.contains("sheet-open") || e.touches[0].clientY - box.getBoundingClientRect().top < 46 });
   box.addEventListener("sheet-close", close, { once: true });
   box.focus?.({ preventScroll: true });
 }
@@ -472,7 +473,6 @@ function ticket(main, e, cands) {
       <div class="tk-outs">${out.slice(0, 2).map((o, i) => `<button class="tk-out ${i ? "no" : "yes"} ${st.o === i ? "cur" : ""}" data-o="${i}">${esc(yesNo(o.name))} <b data-c="${o.token}">${rollHtml(cents(o.price))}</b></button>`).join("")}</div>
       ${!live ? '<p class="tk-closed">Рынок закрыт для торговли.</p>' : st.type === "limit" ? limitFields() : st.side === "buy" ? buyFields() : sellFields()}
       <div class="tk-summary" id="tk-sum"></div>
-      ${live && st.side === "buy" ? whatIfHtml("tk-whatif", out[st.o]?.price) : ""}
       ${state.user ? `<button class="btn btn-primary btn-block tk-go" id="tk-go" ${live ? "" : "disabled"}>${st.side === "buy" ? "Купить" : "Продать"} ${esc(yesNo(out[st.o]?.name || ""))}</button>`
         : `<button class="btn btn-primary btn-block" data-login>Войдите, чтобы торговать</button>`}
       ${state.user ? `<button type="button" class="link-btn tk-alert" id="tk-alert">${icon("bell", 13)} Оповестить о цене</button>` : ""}
@@ -612,21 +612,6 @@ function ticket(main, e, cands) {
     bookTimer = setTimeout(loadBook, 4000);
   }
 
-  // 1.36 (UI Lab 6, D1): what the bet of the ticket brings if sold before the result ($10 as an example before an amount)
-  function whatIf(res, b) {
-    const el = $("#tk-whatif", box);
-    if (!el) return;
-    const price = st.c.outcomes[st.o]?.price;
-    let shares = 0, cost = 0;
-    if (st.type === "market") {
-      cost = res?.cost > 0 && b.amount > 0 ? res.cost : b.amount > 0 ? b.amount : 10;
-      shares = res?.to_win > 0 && b.amount > 0 ? res.to_win : price > 0 ? cost / price : 0;
-    } else {
-      shares = b.shares > 0 ? b.shares : 0;
-      cost = res?.cost > 0 ? res.cost : shares * (b.price || 0);
-    }
-    setWhatIf(el, shares, cost);
-  }
 
   // 1.35: on a touch screen a purchase is a slide to the end (UI Lab 5, C2); 1.37 (UI Lab 7, H1): from $100 —
   // hold the button to read what will happen and pull the finger up to confirm. Selling every share works the same.
@@ -679,7 +664,6 @@ function ticket(main, e, cands) {
     const avg = (st.c.outcomes[st.o]?.price ?? null);
     if (!state.user) {
       sum.innerHTML = summaryHtml(null, b, avg);
-      whatIf(null, b);
       return;
     }
     quoteTimer = setTimeout(async () => {
@@ -694,7 +678,6 @@ function ticket(main, e, cands) {
         if (seq !== quoteSeq || !scope.active()) return;
         st.info = res;
         sum.innerHTML = summaryHtml(res, b, avg);
-        whatIf(res, b);
       } catch (err) {
         if (seq === quoteSeq && scope.active() && err.name !== "AbortError") sum.innerHTML = `<p class="form-error">${esc(err.message)}</p>`;
       }

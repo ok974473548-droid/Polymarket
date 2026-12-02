@@ -1,6 +1,6 @@
 // Smart search palette (Ctrl/Cmd+K, "/" or the header search): one box for markets, traders, tags, the user's
 // own data and commands, with a preview of the highlighted item and quick actions.
-import { $, $$, api, avatar, compact, date, esc, fitDialogViewport, go, icon, pct, price, short, starBtn, state, tagChips, thumb, toast, unwrap, usd } from "./core.js";
+import { $, $$, api, avatar, compact, date, esc, fitDialogViewport, go, sheetSwipe, icon, pct, price, short, starBtn, state, tagChips, thumb, toast, unwrap, usd } from "./core.js";
 import { swipeRows } from "./ui-nav.js";
 
 export const KIND_LABELS = { events: "Рынки", traders: "Трейдеры", tags: "Теги", mine: "Моё", commands: "Команды" };
@@ -181,6 +181,7 @@ export function openPalette(initial = "") {
     }
   });
   fitDialogViewport(dialog);
+  sheetSwipe(dialog, () => dialog.close());   // 1.43
   dialog.showModal();
   input.focus();
   lookup(initial);

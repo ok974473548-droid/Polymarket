@@ -107,6 +107,9 @@ p { margin: 0; }
 code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
 img { display: block; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 4px; }
+/* 1.43: no grey-blue box flashing under a finger on Android (the browser's tap highlight); each control shows its own pressed state, the keyboard keeps its ring */
+html { -webkit-tap-highlight-color: transparent; }
+:focus:not(:focus-visible) { outline: none; }
 ::selection { background: rgba(133, 79, 226, .35); color: #fff; }
 * { scrollbar-color: rgba(163, 148, 184, .25) transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -1686,3 +1689,8 @@ input:focus, select:focus, textarea:focus {
 @media (pointer: coarse) { .star-btn:not(.btn)::before, .link-btn::before, .pl-more > summary::before { inset: -10px; } }
 /* 1.42: the place of the account button while the session is being checked (neither «Войти» nor a stranger's card) */
 .acc-wait { display: inline-block; width: 72px; height: 32px; border-radius: 999px; margin: 0; }
+/* 1.43: the pressed state that replaces the browser's tap box: whatever is pressed dims for a moment, in its own shape */
+@media (pointer: coarse) {
+  a, button, summary, [role="button"], [role="tab"], label.toggle { transition: opacity .12s ease; }
+  a:active, button:not(:disabled):active, summary:active, [role="button"]:active, [role="tab"]:active { opacity: .72; }
+}

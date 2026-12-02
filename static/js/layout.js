@@ -2,7 +2,7 @@
 import "./palette.js";
 import { patchHTML } from "./dom-update.js";
 import { haptic, hapticsOn, holdConfirm, privacyOn, setHaptics, setPrivacy, swipeRows } from "./ui-nav.js";
-import { installApp, menuRows, paintPushState, togglePush } from "./pwa.js";
+import { installApp, togglePush } from "./pwa.js";
 import { failText, passkeysDialog, passkeysSupported, signInWithPasskey } from "./passkey.js";
 import { $, $$, ago, announce, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, thumb, toast, unwrap, usd } from "./core.js";
 
@@ -62,14 +62,11 @@ export function header() {
           <div class="menu" id="top-account-links">
             <div class="menu-head"><b>${esc(u.username)}</b><small>Виртуальные счета</small></div>
             <div class="acc-card" id="acc-card"><div class="sk-line"></div></div>
-            <button data-density>${icon("menu", 15)} <span>Плотные списки</span><em class="acc-on">${document.documentElement.dataset.density === "dense" ? "вкл" : "выкл"}</em></button>
-            ${menuRows()}
             <a href="/portfolio">${icon("wallet", 15)} Портфель</a>
             <a href="/copy-trading">${icon("copy", 15)} Копирование</a>
             <a href="/autopilot">${icon("pilot", 15)} Автопилот</a>
             ${u.is_admin ? `<a href="/admin">${icon("users", 15)} Пользователи</a>` : ""}
-            <button data-password>${icon("key", 15)} Сменить пароль</button>
-            ${passkeysSupported() ? `<button data-passkeys>${icon("key", 15)} Ключи доступа</button>` : ""}
+            <a href="/settings">${icon("sliders", 15)} Настройки</a>
             <button class="danger" data-logout>${icon("logout", 15)} Выйти</button>
           </div>
         </div>`
@@ -180,11 +177,6 @@ document.addEventListener("click", async (e) => {
     if (on && d.classList.contains("bell")) loadBell(d.querySelector(".bell-menu"));
     if (on && d.classList.contains("acct")) {
       loadAccCard(d.querySelector("#acc-card"));
-      paintPushState(d);
-      const hs = d.querySelector("[data-haptics-state]");
-      if (hs) hs.textContent = hapticsOn() ? "вкл" : "выкл";
-      const ps = d.querySelector("[data-privacy-state]");
-      if (ps) ps.textContent = privacyOn() ? "вкл" : "выкл";
     }
   } else if (e.target.closest(".menu a, .menu button")) {
     for (const d of $$(".dropdown.open")) closeDropdown(d);
@@ -488,7 +480,7 @@ export function loginDialog(reason = "") {
       <label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
       <p class="form-error" hidden></p>
       <button class="btn btn-primary btn-block">Войти</button>
-      ${passkeysSupported() ? `<button class="btn btn-block" type="button" id="login-passkey">${icon("key", 15)} Войти по ключу доступа</button>` : ""}
+      ${passkeysSupported() ? `<button class="btn btn-block" type="button" id="login-passkey">${icon("key", 15)} Войти по отпечатку или лицу</button>` : ""}
       <p class="muted small">Нет аккаунта? Попросите у администратора ссылку-приглашение.</p>
     </form>`);
   const f = $("#login-form", d);
@@ -597,7 +589,7 @@ function mobileMenu() {
     <a href="/portfolio">${icon("wallet", 18)} Портфель</a><a href="/search">${icon("search", 18)} Поиск</a>
     <a href="/watchlist">${icon("star", 18)} Избранное</a><a href="/tags">${icon("tag", 18)} Теги</a><a href="/api">${icon("api", 18)} API</a>
     ${u?.is_admin ? `<a href="/admin">${icon("users", 18)} Пользователи</a>` : ""}
-    ${u ? `<button data-password>${icon("key", 18)} Сменить пароль</button><button data-logout class="danger">${icon("logout", 18)} Выйти</button>` : `<button data-login>${icon("user", 18)} Войти</button>`}
+    ${u ? `<a href="/settings">${icon("sliders", 18)} Настройки</a><button data-logout class="danger">${icon("logout", 18)} Выйти</button>` : `<button data-login>${icon("user", 18)} Войти</button>`}
   </nav>`);
   d.addEventListener("click", (e) => e.target.closest("a, button[data-login], button[data-logout], button[data-password]") && d.close());
 }

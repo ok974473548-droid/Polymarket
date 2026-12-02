@@ -1,7 +1,7 @@
 // The dock (N1), the page toolbar (N5), tabs that follow the finger (N4), scrubbing a switch (C4), the summary that shrinks while the page scrolls (R6).
 // 1.41 (wave 4, П21): a part of ui-nav.js, which re-exports everything; import from there.
 import { icon } from "../core.js";
-import { phone, reduce } from "./shared.js";
+import { noSwipe, phone, reduce } from "./shared.js";
 
 // ------------------------------------------------------------------ N1 dock
 // 1.36: the dock changes its width smoothly. «Stretched to the edge» and «as wide as its content» cannot be animated
@@ -152,7 +152,7 @@ export function swipeTabs() {
     t = null;
     if (e.touches.length !== 1 || !phone()) return;
     const pane = e.target.closest?.("[data-swipe-pane]");
-    if (!pane || scrollsSideways(e.target, pane.parentElement)) return;
+    if (!pane || noSwipe(e.target) || scrollsSideways(e.target, pane.parentElement)) return;
     const tabs = tabsOf(pane);
     if (!tabs) return;
     t = { pane, tabs, x0: e.touches[0].clientX, y0: e.touches[0].clientY, at: performance.now(), dx: 0, lock: null, ...neighbours(tabs) };

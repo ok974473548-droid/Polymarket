@@ -286,3 +286,15 @@ body { background-color: transparent; }
   .traders-table.lb th:nth-child(1), .traders-table.lb td:nth-child(1) { display: none; }
   .traders-table.lb th:nth-child(2), .traders-table.lb td:nth-child(2) { width: 30px; padding-left: 8px; }
 }
+
+/* 1.43: in the ticket sheet the buy button stays at the bottom of the screen while the form scrolls under it — it was
+   below the fold at the half height of the sheet. A soft band of the sheet's colour hides the rows passing behind it. */
+@media (max-width: 760px) {
+  .ticket.sheet-open > .tk-go, .ticket.sheet-open > .slide-go, .ticket.sheet-open > [data-login] {
+    position: sticky; bottom: 0; z-index: 5; box-shadow: 0 -14px 18px 4px #1a1525, 0 10px 0 6px #1a1525;
+  }
+  .ticket.sheet-open > .slide-go { background-clip: padding-box; }
+  /* the sheet is a column with a height limit: its parts scroll, they never shrink (the slide to buy, with its
+     overflow: hidden, was squeezed to 2 px — the buy control simply was not there) */
+  .ticket.sheet-open > * { flex-shrink: 0; }
+}

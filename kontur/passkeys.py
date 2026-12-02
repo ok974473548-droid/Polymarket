@@ -213,6 +213,22 @@ def login(db, body, headers):
     return auth.start_session(db, row["user_id"])
 
 
+# 1.43: the Android app (a WebView) may use this site's passkeys only when the site names the app and its signing
+# certificate here. The fingerprint is public (it is printed by `keytool -list`); KONTUR_ANDROID_CERTS replaces the default
+# with a comma-separated list, e.g. when the app is signed with a release key.
+ANDROID_PACKAGE = "com.kontur.market"
+ANDROID_CERTS = "6E:75:0E:D1:DD:B9:AA:E7:26:A7:85:71:F3:95:09:94:D4:30:DC:63:C1:73:3C:65:FC:B2:24:1A:CA:99:1D:EF"
+
+
+def asset_links(env=None):
+    """/.well-known/assetlinks.json: lets the app sign in with this site's passkeys (and open its links)."""
+    import os
+    raw = (env if env is not None else os.environ).get("KONTUR_ANDROID_CERTS") or ANDROID_CERTS
+    certs = [c.strip().upper() for c in raw.split(",") if c.strip()]
+    return [{"relation": ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
+             "target": {"namespace": "android_app", "package_name": ANDROID_PACKAGE, "sha256_cert_fingerprints": certs}}]
+
+
 def listing(db, uid):
     return store.rows(db.execute("SELECT cred_id AS id, name, created, used FROM passkeys WHERE user_id=? ORDER BY created", (uid,)))
 

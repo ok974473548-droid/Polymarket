@@ -186,7 +186,7 @@ async function overviewTab(host, d, main, update = false) {
           <a class="small" href="${withQuery({ tab: "team", p: null })}">Команда ${icon("right", 12)}</a></div>${whoBrought([...d.players.active, ...(d.players.retired || [])], lifetimeCopies)}</section>
         <section class="card"><div class="apo-row"><h2>По дням</h2><span class="muted small">${sum.daily.length} дн. · ${num(sum.daily.filter((x) => x[1] > 0).length)} в плюс</span></div>${resultDays(sum.daily)}</section></div></div>`);
     const since = PERIODS.find(([k]) => k === p)?.[2];
-    drawResultCurve($("#apo-curve"), sum.curve, since ? sum.at - since * 86400 : null, sum.marks);
+    drawResultCurve($("#apo-curve"), sum.curve, since ? sum.at - since * 86400 : null);   // 1.43: a clean curve, no flags
   };
   draw(per);
   if (update) return;
@@ -217,7 +217,7 @@ async function overviewTab(host, d, main, update = false) {
   const ro = new ResizeObserver(() => {
     const p = PERIODS.some(([k]) => k === route().q.get("p")) ? route().q.get("p") : "all";
     const since = PERIODS.find(([k]) => k === p)?.[2], latest = summaries.get(host);
-    if (latest) drawResultCurve($("#apo-curve"), latest.curve, since ? latest.at - since * 86400 : null, latest.marks);
+    if (latest) drawResultCurve($("#apo-curve"), latest.curve, since ? latest.at - since * 86400 : null);
   });
   ro.observe(host);
   scope.onDispose(() => ro.disconnect());

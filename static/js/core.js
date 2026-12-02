@@ -467,6 +467,59 @@ export function sheetDrag(sheet, handle, close, canStart = () => true) {
   handle.addEventListener("pointercancel", end);
 }
 
+// 1.43: a bottom sheet follows the finger down from anywhere on it — not only from its head — as long as what is under
+// the finger is scrolled to its top (otherwise the finger scrolls the content, as everywhere). Released far enough or
+// fast enough, it closes; otherwise it springs back. Charts, sliders and fields keep their own gestures.
+export function sheetSwipe(sheet, close, { phoneOnly = true, skip = null } = {}) {
+  if (!sheet || sheet._swipe) return;
+  sheet._swipe = true;
+  let t = null;
+  const atTop = (target) => {
+    for (let n = target; n && n !== sheet.parentElement; n = n.parentElement) if (n.scrollTop > 0) return false;
+    return true;
+  };
+  sheet.addEventListener("touchstart", (e) => {
+    t = null;
+    if (e.touches.length !== 1 || (phoneOnly && !window.matchMedia?.("(max-width: 760px)").matches)) return;
+    if (e.target.closest("input, textarea, select, canvas, [data-no-swipe], [data-scrub], .plot, .apf-chart, .seg, .tabs")) return;
+    if (!atTop(e.target) || skip?.(e)) return;
+    t = { y0: e.touches[0].clientY, x0: e.touches[0].clientX, dy: 0, lock: null, trail: [[e.timeStamp, e.touches[0].clientY]] };
+  }, { passive: true });
+  sheet.addEventListener("touchmove", (e) => {
+    if (!t) return;
+    const dy = e.touches[0].clientY - t.y0, dx = e.touches[0].clientX - t.x0;
+    if (t.lock == null) {
+      if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return;
+      t.lock = dy > 0 && Math.abs(dy) > Math.abs(dx) * 1.2 ? "down" : "no";
+      if (t.lock === "down") sheet.classList.add("dragging");
+    }
+    if (t.lock !== "down") { t = null; return; }
+    e.preventDefault();
+    t.dy = Math.max(0, dy);
+    sheet.style.translate = `0 ${t.dy}px`;
+    t.trail.push([e.timeStamp, e.touches[0].clientY]);
+    if (t.trail.length > 6) t.trail.shift();
+  }, { passive: false });
+  const end = () => {
+    if (!t || t.lock !== "down") { t = null; return; }
+    const { dy, trail } = t;
+    t = null;
+    sheet.classList.remove("dragging");
+    const [t0, ya] = trail[0], [t1, yb] = trail[trail.length - 1], v = (yb - ya) / Math.max(1, t1 - t0);
+    if (dy > Math.min(140, sheet.offsetHeight * 0.25) || (v > 0.6 && dy > 24)) {
+      sheet.style.transition = "translate .2s ease-in";
+      sheet.style.translate = "0 100%";
+      setTimeout(() => { close(); sheet.style.translate = ""; sheet.style.transition = ""; }, 200);
+    } else {
+      sheet.style.transition = "translate .3s cubic-bezier(.2, 1.15, .4, 1)";
+      sheet.style.translate = "";
+      setTimeout(() => { sheet.style.transition = ""; }, 320);
+    }
+  };
+  sheet.addEventListener("touchend", end);
+  sheet.addEventListener("touchcancel", end);
+}
+
 let modalSerial = 0;
 export function modal(title, html, { wide = false, onClose } = {}) {
   const opener = document.activeElement;
@@ -488,6 +541,7 @@ export function modal(title, html, { wide = false, onClose } = {}) {
   });
   fitDialogViewport(d);
   sheetDrag(d, $(".modal-head", d), () => d.close());
+  sheetSwipe(d, () => d.close());
   d.showModal();
   return d;
 }

@@ -11,7 +11,7 @@ import { captureHorizontalScroll, restoreHorizontalScroll, captureActiveLinks, r
 
 const TITLES = { "": "Аналитика Polymarket", traders: "Трейдеры", markets: "Рынки", "copy-trading": "Копирование", portfolio: "Портфель",
   watchlist: "Избранное", tags: "Теги", search: "Поиск", api: "API", autopilot: "Автопилот",
-  admin: "Пользователи", join: "Регистрация" };
+  admin: "Пользователи", join: "Регистрация", settings: "Настройки" };
 let lastPath = null, mounted = null, dirty = false, lastInteraction = 0, inputRevision = 0;
 // 1.32: the next page is built out of sight while the current one stays on screen; it is shown when its data is
 // in (or after HOLD_MS), so a tab, a sort or a link never flashes a skeleton over the whole page.
@@ -23,7 +23,7 @@ const LOADERS = {
   home: () => import("./pages/home.js"), trader: () => import("./pages/trader.js"), traders: () => import("./pages/traders.js"),
   event: () => import("./pages/event.js"), browse: () => import("./pages/browse.js"), search: () => import("./pages/search.js"),
   copy: () => import("./pages/copy.js"), portfolio: () => import("./pages/portfolio.js"), autopilot: () => import("./pages/autopilot.js"),
-  api: () => import("./pages/api.js"), admin: () => import("./pages/admin.js"),
+  api: () => import("./pages/api.js"), admin: () => import("./pages/admin.js"), settings: () => import("./pages/settings.js"),
 };
 function moduleFor(parts) {
   const [a, b] = parts;
@@ -42,6 +42,7 @@ function moduleFor(parts) {
     case "api": return ["api", "apiPage"];
     case "admin": return ["admin", "adminPage"];
     case "join": return ["admin", "joinPage"];
+    case "settings": return ["settings", "settingsPage"];
     default: return null;
   }
 }

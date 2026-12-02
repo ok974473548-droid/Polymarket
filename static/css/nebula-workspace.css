@@ -149,3 +149,19 @@
 .nb-panel-loading { min-height: 181px; box-sizing: border-box; }
 @media (max-width: 1100px) { .nb-panel-loading { min-height: 255px; } }
 @media (max-width: 640px) { .nb-panel-loading { min-height: 375px; } }
+
+/* 1.43: the settings page — groups of rows like the account menu's, larger for a finger */
+.set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
+.set-card { display: grid; gap: 12px; min-width: 0; }
+.set-card > * { min-width: 0; }   /* a wide table inside scrolls in its own box instead of widening the card */
+.set-card h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
+.set-wide { grid-column: 1 / -1; }
+.set-list { display: grid; gap: 2px; }
+.set-list a, .set-list button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 12px;
+  background: none; color: var(--text); font-size: 14.5px; text-align: left; cursor: pointer; }
+.set-list a:hover, .set-list button:hover { background: var(--hover); }
+.set-list a > svg:last-child, .set-list button > svg:last-child { margin-left: auto; color: var(--muted); }
+.set-list .acc-on { font-size: 13px; }
+.set-note { display: flex; gap: 10px; padding: 12px; border-radius: 12px; background: var(--well); color: var(--text2); font-size: 13.5px; line-height: 1.45; }
+.set-note p { margin: 0; }
+.set-note > svg { flex: none; margin-top: 2px; color: var(--brand-3); }

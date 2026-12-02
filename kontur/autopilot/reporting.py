@@ -26,7 +26,6 @@ from . import config as _config
 SUMMARY_PERIODS = (("all", None), ("30d", 30), ("7d", 7), ("1d", 1))
 TRANSFER_KINDS = ("deposit", "withdraw", "transfer_in", "transfer_out")
 SERIES_POINTS = 240
-SOON = _config.DAY  # a bet whose market ends within a day is shown as «сегодня»
 
 
 def result_series(db, aid, now=None):
@@ -161,8 +160,6 @@ def summary(db, uid, now=None):
         if r["leader_out"]:
             attention.append({"kind": "leader_out", "title": r["title"], "event_slug": r["event_slug"], "player": r.get("player") or "",
                               "wallet": r["wallet"], "result": r["result"]})
-        if r["end"] and now <= r["end"] <= now + SOON:
-            attention.append({"kind": "soon", "title": r["title"], "event_slug": r["event_slug"], "payout": r["shares"], "end": r["end"]})
     bets_open.sort(key=lambda r: (r["end"] is None, r["end"] or 0, -(r["value"] or 0)))
     return {"profit": profit, "equity": equity_now, "periods": periods, "curve": curve, "daily": daily,
             "open": bets_open, "attention": attention[:4], "at": now, "marks": curve_marks(db, uid, aid, series[0][0], now)}

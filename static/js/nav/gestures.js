@@ -1,8 +1,8 @@
 // Swipe on a row (M2), the sheet with three heights (N6), long press with a preview (M4), pull to refresh (M5).
 // 1.41 (wave 4, П21): a part of ui-nav.js, which re-exports everything; import from there.
-import { announce, icon, pageScope, render, toast } from "../core.js";
+import { announce, icon, pageScope, render, sheetSwipe, toast } from "../core.js";
 import { tbEsc } from "./bars.js";
-import { coarse, haptic, phone } from "./shared.js";
+import { coarse, haptic, noSwipe, phone } from "./shared.js";
 
 // ------------------------------------------------------------------ M2 swipe on a row (1.36, UI Lab 6)
 /**
@@ -50,7 +50,7 @@ export function swipeRows(host, sel, onCommit, { part = null, label = "", right 
     t = null;
     if (e.touches.length !== 1) return;
     const row = e.target.closest?.(sel);
-    if (!row || !host.contains(row)) return;
+    if (!row || !host.contains(row) || noSwipe(e.target)) return;
     if (open && open.row !== row) shut();
     t = { row, x0: e.touches[0].clientX - (open?.row === row ? open.x : 0), y0: e.touches[0].clientY, dx: 0, lock: null };
   }, { passive: true });
@@ -203,6 +203,7 @@ function lpMenu(el) {
     box.remove();
     el.classList.remove("lp-lift");
   };
+  sheetSwipe(box, close, { phoneOnly: false });   // 1.43: the card leaves when pulled down, like every other sheet
   box.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-lp]");
     if (!b) return;
@@ -299,7 +300,7 @@ export function pullToRefresh() {
     el.classList.toggle("ready", pull >= TRIGGER);
   };
   const blocked = (target) => {
-    if (document.querySelector("dialog[open], .modal-back, .lp-menu, .dropdown.open, .sheet.open")) return true;
+    if (document.querySelector("dialog[open], .modal-back, .lp-menu, .dropdown.open, .sheet.open") || noSwipe(target)) return true;
     for (let n = target; n && n !== document.body; n = n.parentElement) {
       if (n.scrollTop > 0 || n.matches?.("input, textarea, select, [data-scrub], .apo-curve, canvas, .rc-wrap")) return true;
     }

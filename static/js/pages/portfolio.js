@@ -1,7 +1,6 @@
 // Virtual account: value, day change, available cash, profit, Deposit/Withdraw, equity chart,
 // Positions (search, sort, sell) / Open orders (cancel) / History.
 import { holdUpConfirm, swipeRows, toolbar } from "../ui-nav.js";
-import { setWhatIf, whatIfHtml } from "../whatif.js";
 import { $, api, cents, confirmBox, spark, dateTime, delta, emptyBox, errorBox, esc, go, guardSubmit, icon, loadSession, modal, route, signedUsd,
   state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope, replaceQuery } from "../core.js";
 import { lineChart } from "../chart.js";
@@ -158,7 +157,6 @@ const track = (avg, now) => avg == null || now == null ? "" : `<span class="tp-t
 const openDrawers = new Set();
 const drawerRow = (p, accountId) => `<tr class="pos-drawer" data-key="${esc(p.token)}:d"><td colspan="6"><div class="pd-in">
     <div class="pd-chart" data-key="pd-${esc(p.token)}" data-token="${esc(p.token)}" data-avg="${p.avg ?? ""}"><small class="muted">Цена за неделю</small></div>
-    <div class="pd-wi" data-key="pdwi-${esc(p.token)}" data-token="${esc(p.token)}"></div>
     <div class="pd-acts"><button class="btn btn-sm" data-sell="${p.token}" data-cond="${p.condition}" data-acc="${accountId}" data-max="${p.shares}" data-title="${esc(p.title)}" data-outcome="${esc(yesNo(p.outcome))}">Продать</button>
       <a class="btn btn-sm" href="/event/${esc(p.event_slug)}?contract=${p.condition}">На рынок</a></div></div></td></tr>`;
 export function positionsTable(rows, accountId, total = 0) {
@@ -176,12 +174,6 @@ export function positionsTable(rows, accountId, total = 0) {
 
 // the drawer's chart and what-if are filled after the table is on screen; both are kept by patchHTML (data-ui-own)
 export function fillDrawers(host, rows) {
-  for (const wi of host.querySelectorAll(".pd-wi")) {
-    const p = rows.find((r) => r.token === wi.dataset.token);
-    if (!p || wi.querySelector(".whatif")) continue;
-    wi.insertAdjacentHTML("beforeend", whatIfHtml("wi-" + p.token.slice(-12), p.price));
-    setWhatIf(wi.querySelector(".whatif"), p.shares, p.cost);
-  }
   for (const box of host.querySelectorAll(".pd-chart")) {
     if (box._loading || box.querySelector("svg")) continue;
     box._loading = true;

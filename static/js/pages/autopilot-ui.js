@@ -1,8 +1,7 @@
 // Autopilot 2 (1.29.0): the pieces of the redesigned section. The bridge sits above every tab and answers
 // "how much, what now, is it safe"; the overview draws the capital curve with the autopilot's decisions on it,
 // the last day in four lines, the funnel of signals and each player's share of the result.
-import { api, avatar, cents, dateTime, esc, icon, nameOf, num, signedUsd, thumb, usd, withQuery, yesNo } from "../core.js";
-import { setWhatIf, whatIfHtml } from "../whatif.js";
+import { api, avatar, cents, dateTime, esc, icon, nameOf, num, sheetSwipe, signedUsd, thumb, usd, withQuery, yesNo } from "../core.js";
 
 const playerName = (p) => nameOf(p.name, p.wallet);
 const DAY = 86400;
@@ -230,12 +229,11 @@ export function overviewTop(d, sum, per, hint) {
     </div>`;
 }
 
-/** Things that need a decision: a player left a bet we still hold, a bet is settled today. Nothing to show — nothing drawn. */
+/** Things that need a decision: a player left a bet we still hold (1.43: «Сегодня решится» removed). Nothing — nothing drawn. */
 export function attentionRows(sum) {
-  if (!sum.attention?.length) return "";
-  return `<div class="apo-attn">${sum.attention.map((x) => x.kind === "leader_out"
-    ? `<a class="r" href="/event/${encodeURIComponent(x.event_slug)}">${icon("info", 15)}<span><b>${esc(nameOf(x.player, x.wallet))} вышел</b> из «${esc(x.title)}» — наша копия открыта${x.result != null ? `: ${signedUsd(x.result)}` : ""}</span>${icon("right", 13)}</a>`
-    : `<a href="/event/${encodeURIComponent(x.event_slug)}">${icon("clock", 15)}<span><b>Сегодня решится</b> «${esc(x.title)}» — при выигрыше ${usd(x.payout, 0)}</span>${icon("right", 13)}</a>`).join("")}</div>`;
+  const rows = (sum.attention || []).filter((x) => x.kind === "leader_out");
+  if (!rows.length) return "";
+  return `<div class="apo-attn">${rows.map((x) => `<a class="r" href="/event/${encodeURIComponent(x.event_slug)}">${icon("info", 15)}<span><b>${esc(nameOf(x.player, x.wallet))} вышел</b> из «${esc(x.title)}» — наша копия открыта${x.result != null ? `: ${signedUsd(x.result)}` : ""}</span>${icon("right", 13)}</a>`).join("")}</div>`;
 }
 
 /** Open bets: market, price from entry to now, stake, value now, payout, time to settlement. */
@@ -369,7 +367,6 @@ export function betSheet(b, from, now) {
       <div><dt>При выигрыше</dt><dd>${usd(b.shares)}${x ? ` <small>×${x.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}</small>` : ""}</dd></div>
       <div><dt>Итог</dt><dd>${["решается", "—", "сегодня", "завтра"].includes(until) ? until : "через " + until}</dd></div></dl>
     <div class="apf-chart"><svg aria-label="Цена за неделю"></svg></div>
-    ${b.shares > 0 && b.cost > 0 ? whatIfHtml("apf-whatif", b.price) : ""}
     <a class="btn btn-primary btn-block" href="/event/${encodeURIComponent(b.event_slug)}">${icon("ext", 15)} Открыть рынок</a></div>`;
   document.body.append(box);
   const inner = box.querySelector(".apf-in");
@@ -391,9 +388,10 @@ export function betSheet(b, from, now) {
   };
   const onKey = (e) => { if (e.key === "Escape") close(); };
   addEventListener("keydown", onKey);
+  // 1.43: pulled down, the sheet leaves at once (it has already slid away; no folding back into the card)
+  sheetSwipe(inner, () => { removeEventListener("keydown", onKey); box.remove(); from?.focus?.({ preventScroll: true }); });
   box.addEventListener("click", (e) => { if (e.target === box || e.target.closest(".apf-x") || e.target.closest("a")) close(); });
   box.querySelector(".apf-x").focus({ preventScroll: true });
-  setWhatIf(box.querySelector("#apf-whatif"), b.shares, b.cost);
   // the price of the week, drawn at its real size
   if (b.token_id) api(`/api/prices?token=${encodeURIComponent(b.token_id)}&window=1w`).then((res) => {
     const pts = res?.data || res || [];

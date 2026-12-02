@@ -137,7 +137,7 @@ test("finishing an invitation after leaving admin does not redraw the abandoned 
     setAttribute: (name, value) => attributes.set(name, value), getAttribute: (name) => attributes.get(name) ?? null };
   document.createElement = () => dialog;
   document.body = { append: (element) => { element.isConnected = true; } };
-  const nodes = { "#inv-new": {}, "#inv-list": {}, "#usr-list": {}, "#svc-money": {}, "#svc-box": {}, "#rum-box": {} };
+  const nodes = { "#inv-new": {}, "#inv-list": {}, "#usr-list": {}, };
   let renders = 0;
   const main = { isConnected: true, querySelector: (selector) => nodes[selector], set innerHTML(_html) { renders++; } };
   const { state } = await import("../static/js/core.js");
@@ -152,7 +152,7 @@ test("finishing an invitation after leaving admin does not redraw the abandoned 
   invitation.resolve(response({ token: "fixture-token", expires: 2000000000 }));
   await submission;
   assert.equal(renders, 1);
-  assert.deepEqual(calls, ["/api/admin/health", "/api/admin/rum", "/api/admin/invites", "/api/admin/users", "/api/admin/invite"]);
+  assert.deepEqual(calls, ["/api/admin/invites", "/api/admin/users", "/api/admin/invite"]);
   assert.equal(typeof dialogNodes["#inv-copy"].onclick, "function", "a still-open invitation dialog keeps its result");
   state.user = null;
 });
