@@ -104,7 +104,7 @@ internal fun PilotPlayer(
             } catch (_: SignedOut) {
                 signedOut()
             } catch (error: Exception) {
-                Toast.makeText(context, error.message, Toast.LENGTH_LONG).show()
+                context.siteErrorToast(error.message)
                 onClose()
             } finally {
                 busy = false
@@ -209,7 +209,7 @@ internal fun PilotPlayerSheet(
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (card == null) PilotButton("На скамейку", icon = Ic.Plus, enabled = !busy, onClick = onBench)
         else if (card.str("state") in setOf("banned", "retired")) PilotButton("Вернуть в состав", glyph = "→", onClick = onRestore)
-        NbSheetButton("Профиль", Modifier.weight(1f), primary = false, enabled = !busy, icon = Ic.People, onClick = profile)
+        NbSheetButton("Профиль", Modifier.weight(1f).traderLinkPreview(wallet), primary = false, enabled = !busy, icon = Ic.People, onClick = profile)
         NbSheetButton("Закрыть", Modifier.weight(1f), enabled = !busy) { dismiss(null) }
     }
 }
@@ -522,8 +522,8 @@ private fun PlayerRecentBets(bets: List<JSONObject>, open: (String) -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(bet.str("title"), if (slug.isNotEmpty()) Modifier.eventLinkPreview(route).clickable { open(route) } else Modifier,
-                            color = Nb.text, fontSize = 13.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        SiteEllipsisText(bet.str("title"), if (slug.isNotEmpty()) Modifier.eventLinkPreview(route).clickable { open(route) } else Modifier,
+                            color = Nb.text, fontSize = 13.5.sp, maxLines = 2)
                         val outcomeText = when (outcome.lowercase()) { "yes" -> "Да"; "no" -> "Нет"; else -> outcome.ifBlank { "—" } }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             PlayerBadge(outcomeText, if (outcome.equals("no", true)) Nb.red else Nb.green)

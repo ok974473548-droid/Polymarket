@@ -332,7 +332,7 @@ private fun PaletteRow(
             Column(Modifier.weight(1f)) {
                 Text(label, color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val meta = searchItemMeta(row).ifEmpty { row.optString("subtitle") }
-                if (meta.isNotBlank()) Text(meta, color = Nb.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (meta.isNotBlank()) SiteEllipsisText(meta, color = Nb.muted, fontSize = 11.sp, maxLines = 1)
             }
         }
         SearchBadges(row)

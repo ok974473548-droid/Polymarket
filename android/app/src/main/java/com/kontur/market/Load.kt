@@ -23,13 +23,14 @@ class Loaded<T> {
  * figures on screen (the error shows only when there is nothing to show), as the site does. Signed out → [onSignedOut].
  */
 @Composable
-fun <T> rememberLoad(vararg keys: Any?, everySec: Int = 30, onSignedOut: () -> Unit, load: suspend () -> T): Loaded<T> {
-    val st = remember(*keys) { Loaded<T>() }
-    LaunchedEffect(st, st.nonce) {
+fun <T> rememberLoad(vararg keys: Any?, everySec: Int = 30, onSignedOut: () -> Unit, retained: Loaded<T>? = null, load: suspend () -> T): Loaded<T> {
+    val st = remember(*keys, retained) { retained ?: Loaded<T>() }
+    val page = LocalSitePageReads.current
+    LaunchedEffect(st, st.nonce, page?.revision) {
         while (true) {
             st.busy = true
             try {
-                st.data = load()
+                st.data = page.trackRead(load)
                 st.error = null
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

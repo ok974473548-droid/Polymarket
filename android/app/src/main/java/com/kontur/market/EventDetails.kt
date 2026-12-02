@@ -1,7 +1,6 @@
 package com.kontur.market
 
 import android.net.Uri
-import android.webkit.CookieManager
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -10,65 +9,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.callbackFlow
 import org.json.JSONObject
-
-internal data class FeedMessage(val kind: String, val data: JSONObject)
-
-internal fun liveFeed(api: Api, path: String) = callbackFlow {
-    val connection = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>()
-    val worker =
-        launch(Dispatchers.IO) {
-            while (isActive) {
-                try {
-                    val c = URL(api.base + path).openConnection() as HttpURLConnection
-                    connection.set(c)
-                    c.connectTimeout = 10000
-                    c.readTimeout = 35000
-                    c.setRequestProperty("Accept", "text/event-stream")
-                    CookieManager.getInstance().getCookie(api.base)?.let {
-                        c.setRequestProperty("Cookie", it)
-                    }
-                    c.inputStream.bufferedReader().use { input ->
-                        var kind = ""
-                        val data = StringBuilder()
-                        while (isActive) {
-                            val line = input.readLine() ?: break
-                            when {
-                                line.startsWith("event:") -> kind = line.substringAfter(':').trim()
-                                line.startsWith("data:") ->
-                                    data.appendLine(line.substringAfter(':').trimStart())
-                                line.isEmpty() -> {
-                                    if (kind.isNotEmpty() && data.isNotEmpty())
-                                        runCatching { JSONObject(data.toString()) }
-                                            .getOrNull()
-                                            ?.let { send(FeedMessage(kind, it)) }
-                                    kind = ""
-                                    data.clear()
-                                }
-                            }
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: java.io.IOException) {} finally {
-                    connection.getAndSet(null)?.disconnect()
-                }
-                delay(3000)
-            }
-        }
-    awaitClose {
-        worker.cancel()
-        connection.getAndSet(null)?.disconnect()
-    }
-}
 
 @Composable
 internal fun EventHolders(
@@ -179,7 +126,7 @@ internal fun HolderPanel(
                             ),
                             widths,
                             if (wallet.isBlank()) null
-                            else ({ open("/traders/" + Uri.encode(wallet)) }),
+                            else ({ open("/traders/" + Uri.encode(wallet)) }), wallet = wallet,
                         )
                     }
                 }
@@ -188,8 +135,8 @@ internal fun HolderPanel(
 }
 
 @Composable
-private fun EventTableRow(values: List<String>, widths: List<Int>, click: (() -> Unit)? = null) {
-    Row(if (click == null) Modifier else Modifier.clickable(onClick = click)) {
+private fun EventTableRow(values: List<String>, widths: List<Int>, click: (() -> Unit)? = null, wallet: String? = null) {
+    Row(if (click == null) Modifier else Modifier.traderLinkPreview(wallet).clickable(onClick = click)) {
         values.forEachIndexed { index, value ->
             Text(
                 value,
@@ -297,6 +244,7 @@ internal fun TradesPanel(
         }
     val groups = base.groupBy { eventOutcome(it.optString("outcome", "—")) }
     val filtered = groups[group] ?: base
+    val scale = remember(filtered) { TradeTableScale.fromRows(filtered) }
     NbCard {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             EventChip((if (buy) "☑ " else "☐ ") + "Покупки", buy) { setBuy(!buy) }
@@ -344,7 +292,7 @@ internal fun TradesPanel(
                 )
             filtered.isNotEmpty() ->
                 Column(Modifier.horizontalScroll(rememberScrollState())) {
-                    val widths = listOf(98, 92, 77, 150, 65, 70, 65, 70)
+                    val widths = listOf(98, 92, 77, 150, 65, 130, 108, 130)
                     EventTableRow(
                         listOf(
                             "ВРЕМЯ",
@@ -370,8 +318,8 @@ internal fun TradesPanel(
                                         .joinToString(" · ")
                                 }
                             else null
-                        val size = r.optDouble("size", 0.0)
-                        val price = r.optDouble("price", 0.0)
+                        val size = r.portfolioValue("size") ?: 0.0
+                        val price = r.portfolioValue("price") ?: 0.0
                         Row {
                             val texts =
                                 listOf(
@@ -384,10 +332,6 @@ internal fun TradesPanel(
                                     if (r.optString("side") == "BUY") "Покупка" else "Продажа",
                                     r.optString("title"),
                                     r.optString("outcome"),
-                                    if (size * price < 10) Fmt.usd(size * price)
-                                    else eventDollars(size * price),
-                                    portfolioPrice(price),
-                                    Fmt.shares(size),
                                 )
                             texts.forEachIndexed { i, v ->
                                 val link =
@@ -405,12 +349,17 @@ internal fun TradesPanel(
                                 Text(
                                     v,
                                     Modifier.width(widths[i].dp)
-                                        .clickable(enabled = link != null) { link?.let(open) }
+                                        .eventLinkPreview(link).clickable(enabled = link != null) { link?.let(open) }
                                         .padding(4.dp),
                                     color = Nb.text2,
                                     fontSize = 12.sp,
                                 )
                             }
+                            val value = size * price
+                            TradeTableValue(if (value < 10) Fmt.usd(value) else eventDollars(value), value, scale.amount,
+                                Modifier.width(widths[5].dp).padding(4.dp))
+                            TradeTableValue(portfolioPrice(price), price, scale.price, Modifier.width(widths[6].dp).padding(4.dp))
+                            TradeTableValue(Fmt.shares(size), size, scale.shares, Modifier.width(widths[7].dp).padding(4.dp))
                         }
                     }
                 }
@@ -463,12 +412,14 @@ internal fun EventNewsPanel(
                     week.forEach { r ->
                         val fraction = 1f - (now - r.getLong("at")) / (7f * 86400)
                         val target = r.optString("link")
+                        val title = r.optString("title")
+                        val age = historyAgo(r.getLong("at").toDouble(), now.toDouble())
                         Box(
                             Modifier.offset(x = (maxWidth - 16.dp) * fraction)
                                 .size(18.dp)
-                                .siteDataTip("event-news:$target", r.optString("title") + " · " +
-                                    historyAgo(r.getLong("at").toDouble(), now.toDouble()), tap = false)
-                                .clickable(onClickLabel = r.optString("title")) {
+                                .siteDataTip("event-news:$target", "$title · $age", tap = false)
+                                .semantics { contentDescription = "$title, $age" }
+                                .clickable(onClickLabel = title) {
                                     if (
                                         target.startsWith("https://") ||
                                             target.startsWith("http://")

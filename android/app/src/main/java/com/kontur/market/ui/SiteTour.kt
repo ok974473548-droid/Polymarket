@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -63,8 +64,9 @@ internal fun Modifier.siteTourAnchor(id: String): Modifier {
 }
 
 @Composable
-internal fun SiteTourHost(tour: SiteTour, ready: Boolean, content: @Composable () -> Unit) {
-    if (LocalStill.current || LocalConfiguration.current.screenWidthDp <= 760) {
+internal fun SiteTourHost(tour: SiteTour, ready: Boolean, enabled: Boolean = !LocalStill.current, content: @Composable () -> Unit) {
+    val still = LocalStill.current
+    if (!enabled || LocalConfiguration.current.screenWidthDp <= 760) {
         content()
         return
     }
@@ -127,7 +129,7 @@ internal fun SiteTourHost(tour: SiteTour, ready: Boolean, content: @Composable (
                     androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
             }
             val position = remember(anchor, density) { SiteTourPosition(anchor, with(density) { 12.dp.roundToPx() }) }
-            Popup(position, properties = PopupProperties(focusable = false)) {
+            val card: @Composable () -> Unit = {
                 Column(Modifier.width(320.dp).shadow(14.dp, shape).background(Nb.cardTop, shape)
                     .border(1.dp, Nb.brand3, shape).semantics { paneTitle = "Подсказка" }.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -139,6 +141,12 @@ internal fun SiteTourHost(tour: SiteTour, ready: Boolean, content: @Composable (
                     }
                 }
             }
+            if (still) Layout(modifier = Modifier.matchParentSize(), content = card) { children, constraints ->
+                val popup = children.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+                val at = position.calculatePosition(IntRect.Zero, IntSize(constraints.maxWidth, constraints.maxHeight),
+                    layoutDirection, IntSize(popup.width, popup.height))
+                layout(constraints.maxWidth, constraints.maxHeight) { popup.place(at.x, at.y) }
+            } else Popup(position, properties = PopupProperties(focusable = false), content = card)
         }
     }
 }

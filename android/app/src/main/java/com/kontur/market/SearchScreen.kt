@@ -77,7 +77,8 @@ internal fun SearchScreen(
             notice("${row.optString("title")} — на скамейке автопилота")
         }
     }
-    LaunchedEffect(api, request, guest, retry, homeRevision, providedHome) {
+    val pageReads = LocalSitePageReads.current
+    LaunchedEffect(api, request, guest, retry, homeRevision, providedHome, pageReads?.revision) {
         if (providedHome != null) return@LaunchedEffect
         error = null
         try {
@@ -87,7 +88,7 @@ internal fun SearchScreen(
                     replace("/search")
                     return@LaunchedEffect
                 }
-                val row = api.obj("/api/search/saved").optJSONArray("rows").list().firstOrNull { it.optString("id") == saved }
+                val row = pageReads.trackRead { api.obj("/api/search/saved") }.optJSONArray("rows").list().firstOrNull { it.optString("id") == saved }
                 if (row == null) {
                     notice("Сохранённый поиск не найден")
                     replace("/search")
@@ -96,11 +97,11 @@ internal fun SearchScreen(
                     replace(searchSavedRoute(row))
                 }
             } else if (request.home) {
-                val refreshed = api.obj("/api/search/home")
+                val refreshed = pageReads.trackRead { api.obj("/api/search/home") }
                 if (history.homeRevision == homeRevision) response = refreshed
             } else {
                 val record = history.record(request.phrase, guest)
-                val data = api.obj(request.endpoint(record))
+                val data = pageReads.trackRead { api.obj(request.endpoint(record)) }
                 val link = searchSafeRoute(data.optString("go"))
                 if (link != null) replace(link) else response = data
             }

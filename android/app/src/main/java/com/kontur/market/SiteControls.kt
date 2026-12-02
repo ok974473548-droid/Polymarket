@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.first
 
 @Composable
 internal fun SiteSegment(labels: List<String>, selected: Int, modifier: Modifier = Modifier, previewIndex: Float? = null, onSelect: (Int) -> Unit) {
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     if (labels.isEmpty()) return
     BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(Nb.bg2)
         .border(1.dp, Nb.line, CircleShape).padding(3.dp)) {
@@ -43,10 +42,10 @@ internal fun SiteSegment(labels: List<String>, selected: Int, modifier: Modifier
         Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
             labels.forEachIndexed { i, label ->
                 Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(CircleShape)
-                    .selectable(i == selected, role = Role.Tab) { if (DisplayPrefs.vibration && i != selected) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onSelect(i) }.padding(3.dp), contentAlignment = Alignment.Center) {
-                    Text(label, color = if (i == selected) Nb.text else Nb.text2, fontSize = 13.sp,
+                    .selectable(i == selected, role = Role.Tab) { onSelect(i) }.padding(3.dp), contentAlignment = Alignment.Center) {
+                    SiteEllipsisText(label, color = if (i == selected) Nb.text else Nb.text2, fontSize = 13.sp,
                         fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }
@@ -62,16 +61,26 @@ internal fun SiteOptions(options: List<Pair<String, String>>, selected: String, 
 /** Web `.seg`: individual labels size their buttons, with a shared sliding highlight and horizontal overflow. */
 @Composable
 internal fun SiteScrollableSegment(options: List<Pair<String, String>>, selected: String, select: (String) -> Unit) {
+    SiteScrollableSegment(options, selected, null, select)
+}
+
+@Composable
+internal fun SiteScrollableSegment(options: List<Pair<String, String>>, selected: String, previewIndex: Float?, select: (String) -> Unit) {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val style = TextStyle(fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
     val widths = with(density) { options.map { (_, label) -> textMeasurer.measure(label, style).size.width.toDp() + 26.dp } }
     val index = options.indexOfFirst { it.first == selected }
     val distance = 2.dp
     val target = if (index >= 0) widths.take(index).fold(0.dp) { total, width -> total + width + distance } else 0.dp
     val activeWidth = widths.getOrElse(index) { 0.dp }
-    val (offset, width) = rememberGlide(target, activeWidth)
+    val preview = previewIndex?.coerceIn(0f, options.lastIndex.coerceAtLeast(0).toFloat())
+    val lower = preview?.toInt() ?: index
+    val blend = if (preview == null) 0f else preview - lower
+    val from = widths.getOrElse(lower) { 0.dp }
+    val to = widths.getOrElse(lower + 1) { from }
+    val left = if (preview == null) target else widths.take(lower).fold(0.dp) { x, w -> x + w + distance } + (from + distance) * blend
+    val (offset, width) = rememberGlide(left, from + (to - from) * blend, animate = preview == null)
     val scroll = rememberScrollState()
     val still = LocalStill.current
     LaunchedEffect(index, target, activeWidth, density) {
@@ -95,7 +104,6 @@ internal fun SiteScrollableSegment(options: List<Pair<String, String>>, selected
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(distance)) {
             options.forEachIndexed { i, (key, label) ->
                 Box(Modifier.width(widths[i]).height(40.dp).clip(CircleShape).selectable(i == index, role = Role.Tab) {
-                    if (DisplayPrefs.vibration && i != index) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                     select(key)
                 }, contentAlignment = Alignment.Center) {
                     Text(label, style = style, color = if (i == index) Nb.text else Nb.muted, maxLines = 1, softWrap = false)

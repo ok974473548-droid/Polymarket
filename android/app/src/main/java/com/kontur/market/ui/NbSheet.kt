@@ -307,13 +307,19 @@ private fun SheetLayer(
 
             val dragLatest by rememberUpdatedState<(Float, Boolean) -> Float>(::drag)
             val finishLatest by rememberUpdatedState<(Float, Boolean) -> Unit>(::finish)
-            val connection = remember(state) {
+            val connection = remember(state, bodyScroll, ticketDetents) {
                 object : NestedScrollConnection {
                     private var pulling = false
 
                     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                        if (!pulling || source != NestedScrollSource.UserInput) return Offset.Zero
-                        return Offset(0f, dragLatest(available.y, false))
+                        if (source != NestedScrollSource.UserInput) return Offset.Zero
+                        if (!pulling && (!ticketDetents || !startsAtTop.value || bodyScroll.value != 0 || available.y <= 0f)) {
+                            return Offset.Zero
+                        }
+                        // The ticket follows a downward pull before the scroll view handles overscroll at its top.
+                        val delta = dragLatest(available.y, false)
+                        if (delta > 0f) pulling = true
+                        return Offset(0f, delta)
                     }
 
                     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {

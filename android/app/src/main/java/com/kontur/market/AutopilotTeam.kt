@@ -236,7 +236,7 @@ internal fun AutopilotTeam(api: Api, uri: Uri, signedOut: () -> Unit, open: (Str
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: Exception) {
-                Toast.makeText(context, e.message ?: "Ошибка", Toast.LENGTH_LONG).show()
+                context.siteErrorToast(e.message ?: "Ошибка")
             }
         }
     }
@@ -416,7 +416,7 @@ internal fun TeamBannedCard(player: JSONObject, act: TeamRequest) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             TeamAvatar(player, 32.dp)
             Column(Modifier.weight(1f)) {
-                Text(player.displayName(), fontWeight = FontWeight.Bold, color = Nb.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                SiteEllipsisText(player.displayName(), fontWeight = FontWeight.Bold, color = Nb.text, maxLines = 1)
                 Text(Fmt.nameOf(null, player.wallet()), color = Nb.muted, fontSize = 12.sp)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1064,16 +1064,16 @@ internal fun TeamAvatar(player: JSONObject, diameter: Dp) {
 
 @Composable
 private fun PlayerLink(player: JSONObject, pinned: Boolean, open: (String) -> Unit) {
-    Row(Modifier.clickable(role = Role.Button) { open("/traders/" + player.wallet()) },
+    Row(Modifier.traderLinkPreview(player.wallet()).clickable(role = Role.Button) { open("/traders/" + player.wallet()) },
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (pinned) TeamIcon("pin", Nb.text, 12.dp)
-        Text(player.displayName(), color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        SiteEllipsisText(player.displayName(), color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
     }
 }
 
 @Composable
 private fun TablePlayer(player: JSONObject, diameter: Dp, open: (String) -> Unit, sub: String? = null) {
-    Row(Modifier.clickable(role = Role.Button) { open("/traders/" + player.wallet()) }, horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.traderLinkPreview(player.wallet()).clickable(role = Role.Button) { open("/traders/" + player.wallet()) }, horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
         TeamAvatar(player, diameter)
         Column {
             Cell(player.displayName(), Nb.text, bold = true)

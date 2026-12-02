@@ -80,7 +80,7 @@ internal fun EventPeriods(
                 coordinates = it
                 origin = it.positionInRoot()
             }
-                .pointerInput(options, lifecycle) {
+                .handlesOwnPull().pointerInput(options, lifecycle) {
                     val slop = 8.dp.toPx()
                     val holdDelay = viewConfiguration.longPressTimeoutMillis
                     coroutineScope {

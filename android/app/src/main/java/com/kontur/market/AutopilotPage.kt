@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -152,7 +153,7 @@ internal fun AutopilotScreen(
             } catch (_: SignedOut) {
                 onSignedOut()
             } catch (e: Exception) {
-                Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show()
+                ctx.siteErrorToast(e.message)
             } finally {
                 sending = false
             }
@@ -173,7 +174,8 @@ internal fun AutopilotScreen(
     val chrome = LocalPilotChrome.current
     val externalModalOpen = LocalPilotModalOpen.current
     val density = LocalDensity.current.density
-    val pageScroll = remember { PilotPageScroll() }
+    val wideBridge = LocalConfiguration.current.screenWidthDp > 760
+    val pageScroll = remember(wideBridge) { PilotPageScroll() }
     fun recordScroll() {
         val position = pageScroll.offset
         if (abs(position - pageScroll.lastDockPosition) >= 8 * density) {
@@ -208,14 +210,13 @@ internal fun AutopilotScreen(
     var period by remember(initialPeriod) { mutableStateOf(initialPeriod) }
     var latestSummary by remember { mutableStateOf<JSONObject?>(null) }
     var capsuleOpen by remember(section) { mutableStateOf(false) }
-    var copyEvent by remember { mutableStateOf<FeedMessage?>(null) }
-    val haptic = LocalHapticFeedback.current
+    val siteFeed = LocalSiteLiveFeed.current
     val still = LocalStill.current
-    val recentCopy = copyEvent
-    LaunchedEffect(api.base, still) {
-        if (still) return@LaunchedEffect
+    val recentCopy = siteFeed?.copy
+    LaunchedEffect(siteFeed, api.base, still) {
+        if (still || siteFeed == null) return@LaunchedEffect
         var lastRefresh = 0L
-        liveFeed(api, "/api/stream").collect { event ->
+        siteFeed.events.collect { event ->
             if (event.kind in setOf("copy", "fill", "account", "autopilot", "resync", "prices")) {
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now - lastRefresh >= 1200 || event.kind == "copy") {
@@ -223,23 +224,13 @@ internal fun AutopilotScreen(
                     refresh()
                 }
             }
-            if (event.kind == "copy" && event.data.optString("status") !in setOf("", "skipped", "failed")) {
-                copyEvent = event
-                if (DisplayPrefs.vibration) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
         }
     }
-    LaunchedEffect(recentCopy) {
-        if (recentCopy != null) {
-            delay(3200)
-            copyEvent = null
-        }
-    }
-    val showCap = recentCopy != null || pageScroll.offset > 120 * density
+    val showCap = recentCopy != null || (!wideBridge && pageScroll.offset > 120 * density)
     LaunchedEffect(showCap) { if (!showCap) capsuleOpen = false }
     BackHandler(capsuleOpen) { capsuleOpen = false }
     val capsule = if (showCap) PilotCapsulePresentation(latestSummary.takeIf { section == "overview" }, period, account,
-        capsuleOpen, recentCopy?.data) else null
+        capsuleOpen, recentCopy) else null
     fun jumpToTop() {
         capsuleOpen = false
         chrome?.dockCompact = false
@@ -279,15 +270,16 @@ internal fun AutopilotScreen(
                     capsule.copy, { capsuleOpen = !capsuleOpen }, ::jumpToTop)
                 Column(Modifier.fillMaxWidth().clipToBounds().layout { child, constraints ->
                     val content = child.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-                    pageScroll.measurePrefix(content.height)
-                    val offset = pageScroll.hiddenPrefix.roundToInt()
+                    pageScroll.measurePrefix(if (wideBridge) 160.dp.roundToPx() else content.height)
+                    val offset = if (wideBridge) 0 else pageScroll.hiddenPrefix.roundToInt()
                     layout(content.width, (content.height - offset).coerceIn(0, constraints.maxHeight)) {
                         content.placeRelative(0, -offset)
                     }
                 }.scrollable(prefixDrag, Orientation.Vertical)) {
                     Box(Modifier.fillMaxWidth().siteTourAnchor("bridge")) {
                         PilotHeader(data, null, sending, { setEnabled(it) }, { money = "in" }, { open("/ap/rules") },
-                            enabledOverride = enabled, pause = { pause = true }, resumeAt = requestedResumeAt ?: data.optLong("resume_at"))
+                            enabledOverride = enabled, bridgeScrollDp = if (wideBridge) pageScroll.offset / density else null,
+                            pause = { pause = true }, resumeAt = requestedResumeAt ?: data.optLong("resume_at"))
                     }
                     undo?.let { on -> PilotUndoNotice(on, undoSeconds, sending) { setEnabled(true) } }
                     Box(Modifier.fillMaxWidth().siteTourAnchor("tabs")) {
@@ -300,7 +292,7 @@ internal fun AutopilotScreen(
                         PilotRisk(data) { riskReset = true }
                     }
                 }
-                HorizontalPager(pager, modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(nested)) { index ->
+                HorizontalPager(pager, userScrollEnabled = !wideBridge, modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(nested)) { index ->
                     val page = pilotTabs[index].first
                     if (page == "overview") {
                         val summary = rememberLoad(api.base, revision, summaryRefresh, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
@@ -349,13 +341,15 @@ internal fun PilotButton(
     label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, glyph: String? = null, iconOnly: Boolean = false,
     primary: Boolean = false, enabled: Boolean = true, onHold: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val shape = CircleShape
     Row(modifier.heightIn(min = 36.dp).clip(shape)
         .then(if (primary && enabled) Modifier.background(Nb.grad) else Modifier.background(Nb.cardTop))
         .border(1.dp, Nb.line, shape)
         .combinedClickable(enabled = enabled, role = Role.Button, onClick = onClick,
-            onLongClick = onHold?.let { action -> { if (DisplayPrefs.vibration) haptic.performHapticFeedback(HapticFeedbackType.LongPress); action() } })
+            onLongClick = onHold?.let { action ->
+                { context.siteHaptic(18); action() }
+            })
         .padding(horizontal = if (iconOnly) 10.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         val color = if (enabled) Nb.text else Nb.muted
@@ -421,8 +415,10 @@ internal fun PilotTabs(selected: Int, count: Int, swipeFraction: Float? = null, 
 internal fun PilotHeader(
     state: JSONObject, summary: JSONObject?, switching: Boolean, toggle: (Boolean) -> Unit, money: () -> Unit, rules: () -> Unit,
     enabledOverride: Boolean = state.optBoolean("enabled"), compact: Boolean = false, pause: (() -> Unit)? = null,
-    resumeAt: Long = state.optLong("resume_at"), holdPreview: Boolean = false,
+    resumeAt: Long = state.optLong("resume_at"), holdPreview: Boolean = false, bridgeScrollDp: Float? = null,
 ) {
+    val shrink = if (compact) 1f else ((bridgeScrollDp ?: 0f) / 160f).coerceIn(0f, 1f)
+    val statusAlpha = if (compact) 0f else (1f - ((bridgeScrollDp ?: 0f) - 40f) / 100f).coerceIn(0f, 1f)
     val count = state.optJSONObject("players")?.optJSONArray("active").list().size
     val waiting = state.optJSONObject("risk")?.optBoolean("buy_paused") == true
     val status = when {
@@ -462,13 +458,13 @@ internal fun PilotHeader(
         .background(Brush.linearGradient(listOf(Color(0xD1261E36), Color(0xBF13101D))))
         .border(1.dp, Nb.line, shape).then(beam)
         .animateContentSize(tween(if (still) 0 else 340, easing = siteEnter))
-        .padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 15.dp)) {
+        .padding(horizontal = 14.dp, vertical = (if (bridgeScrollDp != null) 12f - 4f * shrink else 15f - 7f * shrink).dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(if (compact) 30.dp else 40.dp).clip(RoundedCornerShape(13.dp)).background(Nb.grad),
+            Box(Modifier.size(if (bridgeScrollDp != null) (48f * (1f - .28f * shrink)).dp else if (compact) 30.dp else 40.dp).clip(RoundedCornerShape(13.dp)).background(Nb.grad),
                 contentAlignment = Alignment.Center) { Icon(Ic.Helm, null, Modifier.size(22.dp), Color.White) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Автопилот", color = Nb.text, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                if (!compact) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Автопилот", color = Nb.text, fontSize = if (bridgeScrollDp != null) (20f - 2f * shrink).sp else 18.sp, lineHeight = if (bridgeScrollDp != null) (26f - 4f * shrink).sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (statusAlpha > 0f) Row(Modifier.graphicsLayer { alpha = statusAlpha }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (!enabledOverride) Color(0xFF6B6478) else if (waiting) PilotGold else Nb.green))
                     Text(status, color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -610,7 +606,7 @@ internal fun PilotRiskReset(api: Api, wallet: String?, onClose: () -> Unit, onDo
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: Exception) {
-                Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show()
+                ctx.siteErrorToast(e.message)
             } finally {
                 busy = false
             }

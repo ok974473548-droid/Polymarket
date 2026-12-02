@@ -95,7 +95,7 @@ internal fun NbSlider(
         }
     } else Modifier
 
-    Canvas(modifier.fillMaxWidth().height(28.dp).then(gesture)
+    Canvas(modifier.handlesOwnPull().fillMaxWidth().height(28.dp).then(gesture)
         .semantics {
             contentDescription = label
             progressBarRangeInfo = ProgressBarRangeInfo(bounded, limits)

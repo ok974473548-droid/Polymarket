@@ -58,6 +58,7 @@ internal fun TicketSummary(
                         Text(label, color = Nb.muted, fontSize = 11.sp)
                         Text(
                             amount,
+                            modifier = Modifier.peekMoneyFigure(amount),
                             color = if (i == 2) Nb.green else Nb.text,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -136,6 +137,7 @@ internal fun TicketSummary(
                     ?.let {
                         Text(
                             "Ликвидности хватает на " + portfolioMoney(it),
+                            modifier = Modifier.peekAmount(),
                             color = Nb.muted,
                             fontSize = 12.sp,
                         )
@@ -173,6 +175,6 @@ internal fun ticketCalibration(event: JSONObject, price: Double?): TicketCalibra
 private fun SummaryRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = Nb.text2, fontSize = 13.sp)
-        Text(value, color = Nb.text2, fontSize = 13.sp)
+        Text(value, Modifier.peekMoneyFigure(value), color = Nb.text2, fontSize = 13.sp)
     }
 }

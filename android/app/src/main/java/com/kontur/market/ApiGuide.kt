@@ -87,10 +87,13 @@ internal fun ApiGuide(api: Api, user: String, open: (String) -> Unit, menu: () -
     var attempt by remember { mutableIntStateOf(0) }
     var result by remember(selected, attempt) { mutableStateOf<String?>(null) }
     LaunchedEffect(selected, attempt) {
+        if (selected.isNotBlank()) list.animateScrollToItem(groups.size + 1)
+    }
+    val pageReads = LocalSitePageReads.current
+    LaunchedEffect(selected, attempt, pageReads?.revision) {
         if (selected.isBlank()) return@LaunchedEffect
-        launch { list.animateScrollToItem(groups.size + 1) }
         try {
-            result = guideResult(api.guideExample(selected))
+            result = guideResult(pageReads.trackRead { api.guideExample(selected) })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

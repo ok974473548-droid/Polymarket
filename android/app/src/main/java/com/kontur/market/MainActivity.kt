@@ -57,7 +57,8 @@ class MainActivity : FragmentActivity() {
                 }
             }
             else -> i?.getStringExtra(EXTRA_LINK)?.let { path ->
-                app.overlay = if (path.startsWith("/")) path else "/$path"
+                val base = Prefs.server(this) ?: Prefs.DEFAULT_SERVER
+                app.overlay = siteNotificationRoute(base, path) ?: "/"
             }
         }
     }

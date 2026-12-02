@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -39,11 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.Locale
@@ -140,36 +134,8 @@ internal fun siteCopyMessage(data: JSONObject): String? {
     val outcome = when (rawOutcome.lowercase(Locale.ROOT)) { "yes" -> "Да"; "no" -> "Нет"; else -> rawOutcome }
     val amount = data.optDouble("amount").takeIf { it.isFinite() && it > 0 }
     return listOfNotNull(side + if (who.isNotBlank()) ": $who" else "", outcome.takeIf { it.isNotBlank() },
-        amount?.let { "$" + Fmt.shares(it) }, string("title").takeIf { it.isNotBlank() }).joinToString(" · ")
-}
-
-@Composable
-internal fun rememberSiteCopyPulse(api: Api, enabled: Boolean, onAccountChanged: () -> Unit = {}): String? {
-    val accountChanged by rememberUpdatedState(onAccountChanged)
-    val context = LocalContext.current
-    val still = LocalStill.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var pulse by remember(api.base, enabled) { mutableStateOf<String?>(null) }
-    LaunchedEffect(api.base, enabled, still, lifecycle) {
-        if (!enabled || still) return@LaunchedEffect
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            var expire: Job? = null
-            try {
-                liveFeed(api, "/api/stream").collect { event ->
-                    if (event.kind in setOf("resync", "notify", "account", "fill")) accountChanged()
-                    if (event.kind != "copy") return@collect
-                    val message = siteCopyMessage(event.data) ?: return@collect
-                    pulse = message
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) context.siteHaptic(12, 50, 12)
-                    expire?.cancel()
-                    expire = launch { delay(3200); pulse = null }
-                }
-            } finally {
-                pulse = null
-            }
-        }
-    }
-    return pulse
+        amount?.let { if (DisplayPrefs.masked) "••••" else "$" + Fmt.shares(it) },
+        string("title").takeIf { it.isNotBlank() }).joinToString(" · ")
 }
 
 @Composable
@@ -191,8 +157,8 @@ internal fun SitePageCapsule(request: SiteCapsuleRequest?, pulse: String?, modif
             Box(Modifier.size(14.dp).clip(CircleShape).background(Nb.green.copy(alpha = .2f)), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(Nb.green))
             }
-            Text(request?.title ?: "Nebula", Modifier.weight(1f), color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 13.5.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, letterSpacing = 0.sp)
+            SiteEllipsisText(request?.title ?: "Nebula", Modifier.weight(1f), color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 13.5.sp,
+                maxLines = 1, letterSpacing = 0.sp)
             request?.figure?.let { Text(it.value, Modifier.peekAmount(), color = it.color, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold) }
         }
         if (expanded) Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, bottom = 10.dp),

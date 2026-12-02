@@ -23,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -58,7 +57,7 @@ internal fun BrowseMarketsScreen(
     guest: Boolean = false, login: () -> Unit = {},
 ) {
     val query = remember(route) { BrowseMarketRoute.from(route) }
-    var catalog by remember(api, query) { mutableStateOf(BrowseCatalog()) }
+    var catalog by rememberMarketSource("catalog", api to query) { mutableStateOf(BrowseCatalog()) }
     var loading by remember(api, query) { mutableStateOf(false) }
     var refreshing by remember(api, query) { mutableStateOf(false) }
     var error by remember(api, query) { mutableStateOf<String?>(null) }
@@ -91,14 +90,14 @@ internal fun BrowseMarketsScreen(
     }
 
     LaunchedEffect(api, query) {
-        load(false)
+        load(catalog.cards.isNotEmpty())
         while (true) {
             delay(30_000)
             load(true)
         }
     }
     MarketCardHost(api, guest, signedOut) {
-        PullToRefreshBox(refreshing, { scope.launch { load(true) } }, Modifier.fillMaxSize()) {
+        SitePullBox(refreshing, { scope.launch { load(true) } }, Modifier.fillMaxSize()) {
             val fullWidth: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             LazyVerticalGrid(GridCells.Adaptive(browseMarketCellWidth), Modifier.fillMaxSize(), grid,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
@@ -229,7 +228,8 @@ internal fun BrowseTagsScreen(
     LaunchedEffect(external) {
         if (settled != external.trim()) input = external
     }
-    LaunchedEffect(api, input, revision) {
+    val pageReads = LocalSitePageReads.current
+    LaunchedEffect(api, input, revision, pageReads?.revision) {
         val phrase = input.trim()
         if (phrase != settled) delay(400)
         if (phrase != settled) {
@@ -238,7 +238,7 @@ internal fun BrowseTagsScreen(
         }
         suspend fun refresh(visibleError: Boolean) {
             try {
-                data = api.obj(sitePath("/api/tags", mapOf("q" to phrase)))
+                data = pageReads.trackRead { api.obj(sitePath("/api/tags", mapOf("q" to phrase))) }
                 error = null
             } catch (_: SignedOut) {
                 if (!guest) signedOut() else login()
@@ -303,7 +303,7 @@ internal fun BrowseTagRow(
         Row(Modifier.weight(1f).clickable(role = Role.Button, onClick = open).padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("◇", color = Nb.brand, fontSize = 15.sp)
-            Text(label, Modifier.weight(1f), color = Nb.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            SiteEllipsisText(label, Modifier.weight(1f), color = Nb.text, maxLines = 1,
                 fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             if (count != null) Text("${browseInteger(count)} событ.", color = Nb.muted, fontSize = 11.sp, maxLines = 1)
         }
@@ -343,7 +343,7 @@ internal fun BrowseField(
     BasicTextField(field, { next ->
         editor = next
         if (next.text != value) change(next.text)
-    }, modifier.heightIn(min = 44.dp).then(frame).semantics { contentDescription = label }, singleLine = true,
+    }, modifier.handlesOwnPull().heightIn(min = 44.dp).then(frame).semantics { contentDescription = label }, singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = Nb.text, fontSize = 15.sp, letterSpacing = 0.sp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { submit() }),
         cursorBrush = SolidColor(Nb.brand), decorationBox = { content ->

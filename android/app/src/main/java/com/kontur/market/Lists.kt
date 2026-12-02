@@ -50,7 +50,7 @@ internal fun ResultRow(r: JSONObject, onClick: () -> Unit) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 val title = if (r.optString("kind") == "trader") Fmt.nameOf(r.optString("title"), r.optString("key")) else r.optString("title")
-                Text(title, color = Nb.text, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                SiteEllipsisText(title, color = Nb.text, fontSize = 15.sp, maxLines = 2)
                 val sub = when (r.optString("kind")) {
                     "event" -> listOfNotNull(d.optJSONArray("top")?.optJSONObject(0)?.let { "${it.optString("name")} ${Fmt.chance(it.optDouble("price", 0.0))}" },
                         if (d.has("volume")) "объём ${Fmt.compact(d.optDouble("volume"))}" else null).joinToString(" · ")

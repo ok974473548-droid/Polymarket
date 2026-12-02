@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
@@ -20,19 +21,41 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Like navigator.vibrate(), the first number is an ON duration and the second is a pause. */
-internal fun Context.siteHaptic(vararg pattern: Long): Boolean {
-    if (!DisplayPrefs.vibration ||
-        Settings.System.getInt(contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0
-    ) return false
-    val motor = getSystemService(Vibrator::class.java) ?: return false
-    if (!motor.hasVibrator()) return false
-    val durations = if (pattern.isEmpty()) longArrayOf(15L) else pattern
-    val effect = if (durations.size == 1) VibrationEffect.createOneShot(durations[0], VibrationEffect.DEFAULT_AMPLITUDE)
-        else VibrationEffect.createWaveform(longArrayOf(0L) + durations, -1)
-    val touch = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-    motor.vibrate(effect, touch)
+internal fun Context.siteHaptic(vararg pattern: Long): Boolean = dispatchSiteHaptic(
+    pattern,
+    appEnabled = DisplayPrefs.vibration,
+    systemEnabled = { Settings.System.getInt(contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0 },
+    output = output@{
+        val motor = getSystemService(Vibrator::class.java) ?: return@output null
+        if (!motor.hasVibrator()) return@output null
+        { timings ->
+            val effect = if (timings.size == 1) VibrationEffect.createOneShot(timings.single(), VibrationEffect.DEFAULT_AMPLITUDE)
+                else VibrationEffect.createWaveform(timings, -1)
+            val touch = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            motor.vibrate(effect, touch)
+        }
+    },
+)
+
+internal fun dispatchSiteHaptic(
+    pattern: LongArray, appEnabled: Boolean, systemEnabled: () -> Boolean, output: () -> ((LongArray) -> Unit)?,
+): Boolean {
+    if (!appEnabled || !systemEnabled()) return false
+    val vibrate = output() ?: return false
+    // Android waveforms begin with an OFF interval; Web Vibrate begins with an ON interval.
+    val timings = when (pattern.size) {
+        0 -> longArrayOf(15)
+        1 -> pattern
+        else -> longArrayOf(0) + pattern
+    }
+    vibrate(timings)
     return true
+}
+
+internal fun Context.siteErrorToast(message: CharSequence?) {
+    siteHaptic(30, 60, 30)
+    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
 
 @Composable

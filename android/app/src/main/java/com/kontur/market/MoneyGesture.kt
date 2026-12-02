@@ -15,9 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
@@ -28,7 +26,7 @@ import kotlinx.coroutines.launch
 internal fun HoldWithdraw(enabled: Boolean, confirm: () -> Unit) {
     var holding by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(confirm)
-    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     val progress by animateFloatAsState(if (holding) 1f else 0f, if (holding) tween(1200, easing = LinearEasing) else snap(), label = "withdraw")
     Box(Modifier.fillMaxWidth().height(50.dp).clip(CircleShape).background(Nb.cardTop)
         .semantics { role = Role.Button; if (!enabled) disabled()
@@ -36,7 +34,11 @@ internal fun HoldWithdraw(enabled: Boolean, confirm: () -> Unit) {
         .pointerInput(enabled) { if (enabled) detectTapGestures(onPress = {
             coroutineScope {
                 holding = true
-                val commit = launch { delay(1200); if (DisplayPrefs.vibration) haptics.performHapticFeedback(HapticFeedbackType.LongPress); latest() }
+                val commit = launch {
+                    delay(1200)
+                    context.siteHaptic(18)
+                    latest()
+                }
                 try { tryAwaitRelease() } finally { commit.cancel(); holding = false }
             }
         }) }, contentAlignment = Alignment.CenterStart) {
@@ -45,6 +47,16 @@ internal fun HoldWithdraw(enabled: Boolean, confirm: () -> Unit) {
     }
 }
 
+
+/** A formatted amount retains its gesture when its text changes from a mask to a value. */
+internal fun String.isMoneyFigure() = '$' in this || "••••" in this
+
+@Composable
+internal fun Modifier.peekMoneyFigure(value: String): Modifier =
+    if (value.isMoneyFigure()) peekAmount() else this
+
+internal fun maskedMoneyFigure(value: String): String =
+    if (DisplayPrefs.masked && value.isMoneyFigure()) "••••" else value
 
 @Composable
 internal fun Modifier.peekAmount(): Modifier {

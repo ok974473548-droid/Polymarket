@@ -96,7 +96,7 @@ internal fun PilotJournalBody(
                                 Column(Modifier.padding(start = 40.dp, end = 9.dp, bottom = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     PilotInline(pilotDate(at, "d MMM, HH:mm"))
                                     if (wallet.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        JournalLink("Профиль игрока") { open("/traders/$wallet") }
+                                        JournalLink("Профиль игрока", Modifier.traderLinkPreview(wallet)) { open("/traders/$wallet") }
                                         JournalLink("Почему так") { open("/ap/player/$wallet") }
                                     }
                                 }
@@ -128,8 +128,8 @@ private fun JournalVerdict(verdict: JSONObject) {
 }
 
 @Composable
-private fun JournalLink(title: String, open: () -> Unit) {
-    Text(title, Modifier.clickable(onClick = open).padding(vertical = 5.dp), color = Nb.brand, fontSize = 12.sp)
+private fun JournalLink(title: String, modifier: Modifier = Modifier, open: () -> Unit) {
+    Text(title, modifier.clickable(onClick = open).padding(vertical = 5.dp), color = Nb.brand, fontSize = 12.sp)
 }
 
 private fun journalDay(ts: Long, now: Long): String {

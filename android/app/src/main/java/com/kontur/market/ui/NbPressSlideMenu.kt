@@ -110,11 +110,15 @@ internal fun Modifier.pressSlideMenu(state: NbPressSlideState, label: String, op
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (event.changes.count { it.pressed } > 1) break
-                    change.consume()
                     if (!change.pressed) {
-                        state.release()?.invoke()
+                        // Android delivers ACTION_CANCEL as an already-consumed release.
+                        if (!change.isConsumed) {
+                            change.consume()
+                            state.release()?.invoke()
+                        }
                         break
                     }
+                    change.consume()
                     if (change.position != change.previousPosition && state.move(origin[0] + change.position)) context.siteHaptic(6)
                 }
             } finally {

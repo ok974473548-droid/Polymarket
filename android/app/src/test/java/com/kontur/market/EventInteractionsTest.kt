@@ -1,41 +1,21 @@
 package com.kontur.market
 
 import android.net.Uri
-import android.view.InputDevice
 import android.view.MotionEvent
-import android.view.View
-import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Recomposer
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import app.cash.paparazzi.DeviceConfig
-import app.cash.paparazzi.Paparazzi
-import com.android.resources.Density
-import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.CoroutineDispatcher
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Delay
-import kotlinx.coroutines.DisposableHandle
-import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -44,17 +24,10 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import java.util.PriorityQueue
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.resume
 
 class EventInteractionsTest {
-    private var inspectFrame: () -> Unit = {}
-    @get:Rule val paparazzi = Paparazzi(
-        deviceConfig = DeviceConfig.PIXEL_6.copy(screenWidth = 412, screenHeight = 839, density = Density.MEDIUM),
-        theme = "android:Theme.Material.NoActionBar",
-        snapshotHandler = discardFrames { inspectFrame() },
-    )
+    private val driver = SurfaceInteractionDriver()
+    @get:Rule val paparazzi = driver.paparazzi
 
     private fun fixture(name: String) = JSONObject(javaClass.getResource("/fixtures/$name.json")!!.readText())
     private fun event() = fixture("event")
@@ -228,141 +201,120 @@ class EventInteractionsTest {
         )
     }
 
-    private fun interact(content: @Composable () -> Unit, vararg steps: (EventNodes) -> Boolean) {
-        val time = EventTestTime()
-        val clock = BroadcastFrameClock()
-        val runtime = CoroutineScope(time + clock)
-        val recomposer = Recomposer(runtime.coroutineContext)
-        runtime.launch(start = CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
-        val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
-        }
-        var root: ViewRootForTest? = null
-        var localView: View? = null
-        val view = ComposeView(paparazzi.context).apply {
-            setParentCompositionContext(recomposer)
-            setContent {
-                val child = LocalView.current
-                SideEffect { root = child as ViewRootForTest; localView = child }
-                CompositionLocalProvider(LocalStill provides true, LocalLifecycleOwner provides owner) { NebulaTheme(content = content) }
-            }
-        }
-        var step = 0
-        var frame = 0L
-        var dense = emptyList<String>()
-        var gesture: EventSwipe? = null
-        inspectFrame = {
-            time.advanceTo(++frame * 50)
-            Snapshot.sendApplyNotifications()
-            clock.sendFrame(frame * 50_000_000L)
-            val tree = root?.semanticsOwner?.rootSemanticsNode
-            val child = localView
-            val pending = gesture
-            if (pending != null) {
-                if (child != null && pending.dispatch(child, time.now)) gesture = null
-            } else if (tree != null && child != null) {
-                val nodes = EventNodes(tree.testTree().toList(), child, time.now) { gesture = it }
-                dense = nodes.labels()
-                if (step < steps.size && steps[step](nodes)) step++
-            }
-        }
-        try {
-            paparazzi.gif(view, start = 0L, end = 2000L, fps = 20)
-            assertEquals("Stopped at action ${step + 1}, visible labels: $dense", steps.size, step)
-        } finally {
-            inspectFrame = {}
-            view.disposeComposition()
-            recomposer.cancel()
-            runtime.cancel()
-        }
+    @Test fun ticketCalibrationHintTogglesFromTheDisplayedQuestionMark() {
+        val event = event().put("calibration", JSONObject("""{"bins":[{"lo":0,"hi":1,"won":0.46,"n":12345}]}"""))
+        val ticket = eventTicket(event, null, 0)!!
+        val explanation = requireNotNull(ticketCalibration(event, .17)).explanation
+        assertTrue(explanation.contains("решённым ставкам"))
+        interact(
+            {
+                TicketBody(ticket, ticket.outcome, {}, "buy", {}, "", {}, fixture("quote"), null, false, {},
+                    sheetClose = {}, expanded = true)
+            },
+            { nodes ->
+                val bounds = nodes.bounds("Как считается") ?: return@interact false
+                assertFalse(nodes.visible(explanation))
+                nodes.swipe(bounds.center, bounds.center, requireDown = true)
+                true
+            },
+            { nodes ->
+                if (!nodes.visible(explanation)) {
+                    if (nodes.now >= 1950) {
+                        assertTrue("After touch the question mark is ${nodes.stateDescription("Как считается")} at ${nodes.bounds("Как считается")}",
+                            nodes.visible(explanation))
+                    }
+                    return@interact false
+                }
+                val bounds = nodes.bounds("Как считается") ?: return@interact false
+                nodes.swipe(bounds.center, bounds.center, requireDown = true)
+                true
+            },
+            { nodes -> !nodes.visible(explanation) && nodes.visible("Ставка") },
+        )
     }
 
-    private fun SemanticsNode.testTree(): Sequence<SemanticsNode> = sequence {
-        yield(this@testTree)
-        children.forEach { yieldAll(it.testTree()) }
+    @Test fun ticketBodyScrollsBeforeTheSameDownwardGestureCanCloseIt() {
+        val event = event()
+        val ticket = eventTicket(event, null, 0)!!
+        val api = EventFixtureApi(event)
+        var opened by mutableStateOf(true)
+        val draggedPositions = mutableListOf<Float?>()
+        var settledAt = 0L
+        interact(
+            { if (opened) TicketSheet(api, ticket, { opened = false }, {}) },
+            { nodes -> nodes.verticalScroll() != null && nodes.scrollBy(100f) },
+            { nodes ->
+                val (offset, bounds) = nodes.verticalScroll() ?: return@interact false
+                if (offset < 40 || bounds.height < 200) return@interact false
+                val start = Offset(bounds.left + 24f, bounds.top + 24f)
+                nodes.swipe(start, start.copy(y = start.y + 255f), requireDown = true)
+                settledAt = nodes.now + 650L
+                true
+            },
+            { nodes ->
+                assertTrue("A gesture starting in scrolled contents must leave the sheet open", opened)
+                val (offset, bounds) = nodes.verticalScroll() ?: return@interact false
+                if (offset != 0f || nodes.now < settledAt) return@interact false
+                val start = Offset(bounds.left + 24f, bounds.top + 24f)
+                nodes.swipe(start, start.copy(y = start.y + 255f), requireDown = true) {
+                    draggedPositions += it.bounds("Ставка")?.top
+                }
+                true
+            },
+            { nodes ->
+                if (nodes.now >= 1950L) assertFalse("Pull from the top stayed open. Header positions: $draggedPositions", opened)
+                !opened && !nodes.visible("Ставка")
+            },
+        )
     }
 
-    private class EventNodes(
-        private val nodes: List<SemanticsNode>,
-        private val view: View,
-        private val time: Long,
-        private val dispatch: (EventSwipe) -> Unit,
-    ) {
-        private fun SemanticsNode.labels(): List<String> =
-            config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
-                config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-
-        fun labels() = nodes.flatMap { it.labels() }
-        fun visible(label: String) = nodes.any { label in it.labels() }
-        fun edited(text: String) = nodes.any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == text }
-        fun selected(label: String) = nodes.any { label in it.labels() && it.config.getOrNull(SemanticsProperties.Selected) == true }
-        fun bounds(label: String): Rect? = nodes.firstOrNull { label in it.labels() }?.boundsInRoot
-        fun countActions(label: String) = actions(label).size
-        private fun actions(label: String) = nodes.filter {
-            label in it.labels() && !it.config.contains(SemanticsProperties.Disabled) &&
-                it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.height > 0
-        }
-
-        fun click(label: String, bottom: Boolean = false, times: Int = 1): Boolean {
-            val candidates = actions(label)
-            val node = if (bottom) candidates.maxByOrNull { it.boundsInRoot.top } else candidates.minByOrNull { it.boundsInRoot.top }
-            val action = node?.config?.getOrNull(SemanticsActions.OnClick)?.action ?: return false
-            repeat(times) { action() }
-            return true
-        }
-
-        fun swipe(from: Offset, to: Offset, cancel: Boolean = false, requireDown: Boolean = false) {
-            dispatch(EventSwipe(from, to, cancel, requireDown))
-        }
-
-        fun scrollTo(index: Int): Boolean = nodes.firstNotNullOfOrNull {
-            it.config.getOrNull(SemanticsActions.ScrollToIndex)?.action
-        }?.invoke(index) == true
-
-        fun scrollBy(delta: Float): Boolean = nodes.firstNotNullOfOrNull {
-            it.config.getOrNull(SemanticsActions.ScrollBy)?.action
-        }?.invoke(0f, delta) == true
-
-        fun hover(action: Int, at: Offset) {
-            val pointer = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
-            val coords = MotionEvent.PointerCoords().apply { x = at.x; y = at.y }
-            val event = MotionEvent.obtain(time, time, action, 1, arrayOf(pointer), arrayOf(coords), 0, 0, 1f, 1f, 0, 0,
-                InputDevice.SOURCE_MOUSE, 0)
-            try {
-                view.dispatchGenericMotionEvent(event)
-            } finally {
-                event.recycle()
-            }
-        }
+    @Test fun eventDataTipsExplainThinMarketsAndNewsWithoutTakingOverTheNewsLink() {
+        val event = event().put("volume24h", 120)
+        val reason = requireNotNull(marketThinReason(event))
+        val now = 1796212800L
+        val news = fixture("event_parity").getJSONArray("news").list()
+        val first = news.first()
+        val title = first.getString("title")
+        val age = historyAgo(first.getLong("at").toDouble(), now.toDouble())
+        val opened = mutableListOf<String>()
+        val links = object : UriHandler { override fun openUri(uri: String) { opened += uri } }
+        val hints = NbTooltipState()
+        interact(
+            {
+                CompositionLocalProvider(LocalUriHandler provides links) {
+                    NbTooltipHost(hints, Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(top = 85.dp, start = 14.dp, end = 14.dp)) {
+                            EventHeader(event, null, false, {}, {})
+                            EventNewsPanel(news, null, now)
+                        }
+                    }
+                }
+            },
+            { nodes ->
+                val target = nodes.bounds("мало сделок") ?: return@interact false
+                nodes.hover(MotionEvent.ACTION_HOVER_ENTER, target.center)
+                nodes.hover(MotionEvent.ACTION_HOVER_MOVE, target.center)
+                true
+            },
+            { nodes ->
+                if (!nodes.visible(reason)) return@interact false
+                val target = nodes.bounds("$title, $age") ?: return@interact false
+                nodes.hover(MotionEvent.ACTION_HOVER_MOVE, target.center)
+                true
+            },
+            { nodes ->
+                if (!nodes.visible("$title · $age")) return@interact false
+                assertFalse(nodes.visible(reason))
+                val target = nodes.bounds("$title, $age") ?: return@interact false
+                nodes.swipe(target.center, target.center, requireDown = true)
+                true
+            },
+            { opened == listOf(first.getString("link")) },
+        )
     }
 
-    private class EventSwipe(
-        private val from: Offset,
-        private val to: Offset,
-        private val cancel: Boolean,
-        private val requireDown: Boolean,
-    ) {
-        private var index = 0
-        private var start = 0L
-
-        fun dispatch(view: View, time: Long): Boolean {
-            val action = when (index) {
-                0 -> MotionEvent.ACTION_DOWN.also { start = time }
-                7 -> if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP
-                else -> MotionEvent.ACTION_MOVE
-            }
-            val at = from + (to - from) * (index.coerceAtMost(6) / 6f)
-            val pointer = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER }
-            val coords = MotionEvent.PointerCoords().apply { x = at.x; y = at.y; pressure = 1f }
-            val event = MotionEvent.obtain(start, time, action, 1, arrayOf(pointer), arrayOf(coords), 0, 0, 1f, 1f, 0, 0,
-                InputDevice.SOURCE_TOUCHSCREEN, 0)
-            try {
-                val delivered = view.dispatchTouchEvent(event)
-                if (index == 0 && requireDown) assertTrue("Touch down at $at missed the gesture target", delivered)
-            } finally { event.recycle() }
-            return ++index == 8
-        }
-    }
+    private fun interact(content: @Composable () -> Unit, vararg steps: (SurfaceInteractionDriver.EventNodes) -> Boolean) =
+        driver.interact(content, *steps)
 
     private inner class EventFixtureApi(private val e: JSONObject, private val prices: JSONArray = JSONArray()) : Api(paparazzi.context) {
         val watchWrites = mutableListOf<JSONObject>()
@@ -390,38 +342,5 @@ class EventInteractionsTest {
             "/api/quote" -> fixture("quote")
             else -> error("Unexpected fixture write: $path")
         }
-    }
-}
-
-@OptIn(InternalCoroutinesApi::class)
-private class EventTestTime : CoroutineDispatcher(), Delay {
-    private data class Task(val time: Long, val order: Int, val run: Runnable)
-    private val queue = PriorityQueue(compareBy<Task> { it.time }.thenBy { it.order })
-    private var next = 0
-    var now = 0L
-        private set
-
-    override fun isDispatchNeeded(context: CoroutineContext) = false
-    override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
-
-    override fun scheduleResumeAfterDelay(timeMillis: Long, continuation: CancellableContinuation<Unit>) {
-        val task = Task(now + timeMillis, next++, Runnable { continuation.resume(Unit) })
-        queue.add(task)
-        continuation.invokeOnCancellation { queue.remove(task) }
-    }
-
-    override fun invokeOnTimeout(timeMillis: Long, block: Runnable, context: CoroutineContext): DisposableHandle {
-        val task = Task(now + timeMillis, next++, block)
-        queue.add(task)
-        return DisposableHandle { queue.remove(task) }
-    }
-
-    fun advanceTo(target: Long) {
-        while (queue.peek()?.let { it.time <= target } == true) {
-            val task = queue.remove()
-            now = task.time
-            task.run.run()
-        }
-        now = target
     }
 }

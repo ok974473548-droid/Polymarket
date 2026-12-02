@@ -74,7 +74,7 @@ internal fun RoundPlot(points: List<Pair<Long, Double>>, target: Double?, start:
         val time = cursor?.let { fraction -> from + (to-from) * fraction }
         val bar = if (candles && time != null) bars.firstOrNull { time >= it.time && time < it.time + bucket } else null
         val selected = if (bar != null) bar.close else if (!candles && time != null) roundValueAt(points, if (liveLine) minOf(tip,time) else time, liveLine) else null
-        Canvas(Modifier.fillMaxSize().semantics {
+        Canvas(Modifier.fillMaxSize().handlesOwnPull().semantics {
             contentDescription = when {
                 bar != null -> labelFor(bar)
                 selected != null && time != null -> roundTime(time.toLong(), "HH:mm:ss") + " · " + roundMoney(selected)

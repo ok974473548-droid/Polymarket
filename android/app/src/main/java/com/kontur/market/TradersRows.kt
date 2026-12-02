@@ -110,7 +110,7 @@ internal fun TraderRow(
                 Box(Modifier.size(26.dp).clip(CircleShape).background(tone.copy(alpha = .13f)), contentAlignment = Alignment.Center) {
                     Text(rank.toString(), color = tone, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
-                Row(Modifier.weight(1f).ratingHover(onHover).semantics {
+                Row(Modifier.weight(1f).traderLinkPreview(wallet, onHover).semantics {
                     if (pressSlide != null && onBrief != null) onLongClick("Действия с трейдером") { pressSlide.cancel(); onBrief(); true }
                 }.combinedClickable(onClick = onClick, onLongClick = onBrief.takeIf { pressSlide == null }, onLongClickLabel = "Действия с трейдером"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -181,8 +181,8 @@ internal fun RatingAvatar(row: JSONObject, size: Dp) {
 
 @Composable
 private fun RatingTag(title: String) {
-    Text(title, Modifier.clip(CircleShape).background(Nb.brand.copy(alpha = .15f)).padding(horizontal = 5.dp, vertical = 2.dp),
-        color = Nb.text2, fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    SiteEllipsisText(title, Modifier.clip(CircleShape).background(Nb.brand.copy(alpha = .15f)).padding(horizontal = 5.dp, vertical = 2.dp),
+        color = Nb.text2, fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, maxLines = 1)
 }
 
 internal data class TraderPulse(val week: List<JSONObject>, val ranked: List<JSONObject>, val whales: List<JSONObject>)
@@ -276,12 +276,12 @@ private fun PulseList(title: String, image: ImageVector, rows: List<JSONObject>,
         PulseTitle(title, image, all)
         if (rows.isEmpty()) Text("Пока нет данных", color = Nb.muted, fontSize = 12.sp)
         rows.forEachIndexed { index, row ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { open(row.optString("wallet")) }.padding(vertical = 6.dp),
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).traderLinkPreview(row.optString("wallet")).clickable { open(row.optString("wallet")) }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${index + 1}", Modifier.width(14.dp), color = Nb.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 RatingAvatar(row, 26.dp)
-                Text(ratingName(row), Modifier.weight(1f), color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                SiteEllipsisText(ratingName(row), Modifier.weight(1f), color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1)
                 Text(value(row), Modifier.peekAmount(), color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -299,7 +299,7 @@ private fun TraderPassport(row: JSONObject, rank: Int, flipped: Boolean, change:
                 Column(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     RatingAvatar(row, 52.dp)
-                    Text(name, color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    SiteEllipsisText(name, color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     val tag = ratingText(row, "kind_label").ifEmpty { ratingTags(row).firstOrNull()?.let { traderTags[it] ?: it }.orEmpty() }
                     Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) { if (tag.isNotEmpty()) RatingTag(tag) }
                     Text(ratingCompact(row.optDouble("pnl", 0.0), true), Modifier.peekAmount(), color = Nb.green,
@@ -334,7 +334,7 @@ private fun TraderPassport(row: JSONObject, rank: Int, flipped: Boolean, change:
             }
         })
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            RatingAction("Профиль", Modifier.weight(1f), click = profile)
+            RatingAction("Профиль", Modifier.weight(1f).traderLinkPreview(row.optString("wallet")), click = profile)
             RatingAction("Копировать", Modifier.weight(1f), selected = true, click = copy)
         }
     }

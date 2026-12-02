@@ -39,8 +39,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -173,8 +171,7 @@ internal fun MarketCardHost(api: Api?, guest: Boolean, onSignedOut: () -> Unit, 
                         horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         if (request.image.isNotBlank() && request.image != "null") RemoteImage(request.image, 40.dp, 12.dp)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(request.title, color = Nb.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 2,
-                                overflow = TextOverflow.Ellipsis)
+                            SiteEllipsisText(request.title, color = Nb.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                             Text(request.subtitle, Modifier.peekAmount(), color = Nb.muted, fontSize = 12.sp)
                         }
                     }
@@ -231,9 +228,14 @@ internal fun MarketCard(
     val star = marketWatch("event", slug, title, image, onLogin, onSessionChanged)
     val pressHost = LocalMarketPressHost.current
     val tooltip = LocalNbTooltip.current
+    val hero = LocalMarketHero.current?.journey
     val slide = remember(slug) { NbPressSlideState() }
     val volume = "${event.optDouble("volume").takeIf(Double::isFinite)?.let(::eventCompact) ?: "—"} объём"
     fun go(contract: JSONObject? = null, outcome: Int = 0) = open(marketRoute(slug, contract?.optString("condition"), outcome))
+    fun goFromHead() {
+        hero?.prepare(MarketHeroPreview(slug, title, image))
+        go()
+    }
     val pressActions = rememberUpdatedState(marketCardPressActions(star, { go() }) {
         val base = api?.base ?: Prefs.server(context) ?: Prefs.DEFAULT_SERVER
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
@@ -296,7 +298,7 @@ internal fun MarketCard(
     }
     val front: @Composable (() -> Unit) -> Unit = { toggle ->
         MarketSurface(modifier, title, token.isNotBlank(), false, toggle, press) {
-            MarketCardHead(event, press(Modifier)) { go() }
+            MarketCardHead(event, press(Modifier), ::goFromHead)
             if (contractSet.single && first != null) {
                 MarketSingle(first, ticket, hoverSide, { hoverSide = it }, { outcome, index -> buy(first, outcome, index) },
                     { ticket = ticket.choose(it) }, ::submit, { go(first, it) })
@@ -314,7 +316,7 @@ internal fun MarketCard(
     if (token.isBlank()) front({})
     else FlipCard(flipped, ::turn, front) { toggle ->
         MarketSurface(modifier, title, true, true, toggle, press) {
-            MarketCardHead(event, press(Modifier)) { go() }
+            MarketCardHead(event, press(Modifier), ::goFromHead)
             when {
                 bookError != null -> Text(bookError.orEmpty(), color = Nb.muted, fontSize = 12.sp)
                 book == null -> { Placeholder(12); Placeholder(12) }
@@ -361,8 +363,8 @@ private fun MarketCardHead(event: JSONObject, modifier: Modifier, go: () -> Unit
         Box(Modifier.marketHero(event.optString("slug")).clickable(role = Role.Button, onClick = go)) {
             RemoteImage(event.optString("image"), 36.dp, 9.dp)
         }
-        Text(event.optString("title"), Modifier.weight(1f).clickable(role = Role.Button, onClick = go), color = Nb.text, fontSize = 14.sp,
-            lineHeight = 19.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        SiteEllipsisText(event.optString("title"), Modifier.weight(1f).clickable(role = Role.Button, onClick = go), color = Nb.text, fontSize = 14.sp,
+            lineHeight = 19.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 2)
         if (event.optBoolean("live")) {
             val still = LocalStill.current
             val pulse = if (still) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "market live")
@@ -479,8 +481,8 @@ private fun MarketOutcome(
         .border(if (selected == index) 2.dp else 1.dp, tint.copy(alpha = if (selected == index) 1f else .28f), shape)
         .hoverable(source).onFocusChanged { if (it.isFocused) latestPreview() }
         .clickable(role = Role.Button, onClick = tap).padding(horizontal = 10.dp, vertical = 5.dp)) {
-        Text(eventOutcome(outcome.optString("name")), color = tint, fontSize = 11.5.sp, letterSpacing = 0.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+        SiteEllipsisText(eventOutcome(outcome.optString("name")), color = tint, fontSize = 11.5.sp, letterSpacing = 0.sp,
+            maxLines = 1, fontWeight = FontWeight.Medium)
         RollText(marketCents(price), style = TextStyle(fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold))
     }
 }
@@ -536,8 +538,8 @@ private fun MarketMultiple(event: JSONObject, contracts: List<JSONObject>, press
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         contracts.take(2).forEach { c ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(marketContractName(event, c), Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                SiteEllipsisText(marketContractName(event, c), Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp,
+                    maxLines = 1)
                 RollText(eventPercent(marketPrice(c.optJSONArray("outcomes")?.optJSONObject(0))),
                     style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold))
                 listOf("Да" to Nb.green, "Нет" to Nb.red).forEachIndexed { i, (name, color) ->
@@ -599,17 +601,5 @@ private fun MarketBookBody(book: MarketBook) {
 
 @Composable
 private fun MarketTip(key: String, message: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val tooltips = LocalNbTooltip.current
-    var bounds by remember(key) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    val interaction = remember { MutableInteractionSource() }
-    val hover by interaction.collectIsHoveredAsState()
-    val latest by rememberUpdatedState(message)
-    LaunchedEffect(hover) {
-        if (hover) bounds?.let { if (tooltips?.owner != key) tooltips?.toggle(key, it, latest) }
-    }
-    Box(modifier.hoverable(interaction).onGloballyPositioned {
-        bounds = it.boundsInRoot()
-        tooltips?.update(key, bounds!!, message)
-    }.clickable(role = Role.Button) { bounds?.let { tooltips?.toggle(key, it, message) } }
-        .semantics { contentDescription = message }) { content() }
+    Box(modifier.siteDataTip(key, message).semantics { contentDescription = message }) { content() }
 }

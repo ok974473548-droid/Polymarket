@@ -59,10 +59,11 @@ internal object SettingsDensity {
 @Composable
 internal fun <T> rememberSettingsRead(api: Api, path: String, signedOut: () -> Unit, read: suspend () -> T): Loaded<T> {
     val state = remember(api, path) { Loaded<T>() }
-    LaunchedEffect(state, state.nonce) {
+    val page = LocalSitePageReads.current
+    LaunchedEffect(state, state.nonce, page?.revision) {
         state.busy = true
         try {
-            state.data = read()
+            state.data = page.trackRead(read)
             state.error = null
         } catch (error: CancellationException) {
             throw error
@@ -210,15 +211,38 @@ private fun SettingsNotifications(activity: FragmentActivity) {
 
 @Composable
 private fun SettingsPasskeys(activity: FragmentActivity, api: Api, signedOut: () -> Unit) {
+    val device = remember(activity, api) {
+        SettingsPasskeyDevice(
+            locked = Prefs.lockOn(activity),
+            setLock = { Prefs.setLock(activity, it) },
+            lockAvailable = { Lock.unavailable(activity) == null },
+            requestLock = { ok, fail -> Lock.request(activity, "Включить замок", ok, fail) },
+            register = { registerAndroidPasskey(activity, api) },
+        )
+    }
+    SettingsPasskeys(api, device, signedOut)
+}
+
+internal class SettingsPasskeyDevice(
+    val locked: Boolean,
+    val setLock: (Boolean) -> Unit,
+    val lockAvailable: () -> Boolean,
+    val requestLock: (success: () -> Unit, failure: (String) -> Unit) -> Unit,
+    val register: suspend () -> JSONObject,
+)
+
+@Composable
+internal fun SettingsPasskeys(api: Api, device: SettingsPasskeyDevice, signedOut: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val data = rememberSettingsRead(api, "/api/passkeys", signedOut) { api.arr("/api/passkeys").list() }
     var pending by remember { mutableStateOf(false) }
-    var lock by remember { mutableStateOf(Prefs.lockOn(activity)) }
+    var lock by remember(device) { mutableStateOf(device.locked) }
     var error by remember { mutableStateOf<String?>(null) }
-    val localToast: (String) -> Unit = { Toast.makeText(activity, it, Toast.LENGTH_SHORT).show() }
+    val localToast: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
 
     fun setLock(value: Boolean) {
-        Prefs.setLock(activity, value)
+        device.setLock(value)
         lock = value
     }
 
@@ -277,13 +301,10 @@ private fun SettingsPasskeys(activity: FragmentActivity, api: Api, signedOut: ()
                 setLock(false)
                 localToast("Приложение открывается без отпечатка")
             } else {
-                val reason = Lock.unavailable(activity)
-                if (reason != null) {
-                    error = reason
-                } else Lock.ask(activity, "Включить замок", ok = {
+                device.requestLock({
                     setLock(true)
                     localToast("Теперь приложение открывается по отпечатку")
-                }, fail = { error = it })
+                }, { error = it })
             }
         }
         Text(if (lock) "Приложение открывается только после отпечатка и снова просит его, если было свёрнуто дольше 5 минут."
@@ -293,8 +314,8 @@ private fun SettingsPasskeys(activity: FragmentActivity, api: Api, signedOut: ()
     val caption = if (keys.isEmpty()) "Включить вход по отпечатку" else "Добавить ещё одно устройство"
     NbSheetButton(caption, Modifier.fillMaxWidth(), primary = keys.isEmpty(), enabled = !pending) {
         perform {
-            data.data = registerAndroidPasskey(activity, api).getJSONArray("keys").list()
-            val lockAvailable = Lock.unavailable(activity) == null
+            data.data = device.register().getJSONArray("keys").list()
+            val lockAvailable = device.lockAvailable()
             if (lockAvailable) setLock(true)
             localToast(if (lockAvailable) "Готово: теперь приложение открывается по отпечатку" else "Ключ доступа добавлен")
         }

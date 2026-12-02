@@ -166,12 +166,13 @@ internal fun EventLinkPreviewHost(api: Api, content: @Composable () -> Unit) {
         EventLinkPreviewState(scope, EventPreviewCache(scope, api::obj))
     }
     val active = LocalConfiguration.current.screenWidthDp > 760 && !LocalStill.current
-    CompositionLocalProvider(LocalEventLinkPreview provides state.takeIf { active }) { content() }
+    CompositionLocalProvider(LocalEventLinkPreview provides state.takeIf { active }) { TraderLinkPreviewHost(api, content) }
     if (active) state.shown?.let { EventPreviewPopup(it.data, it.anchor) }
 }
 
 @Composable
 internal fun Modifier.eventLinkPreview(route: String?): Modifier {
+    if (route?.startsWith("/traders/") == true) return traderLinkPreview(route.substringAfter("/traders/").substringBefore('?'))
     val state = LocalEventLinkPreview.current ?: return this
     val slug = remember(route) { eventLinkSlug(route) } ?: return this
     val target = remember(state, slug) { Any() }

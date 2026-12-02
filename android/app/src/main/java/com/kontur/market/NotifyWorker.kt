@@ -19,9 +19,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.TimeUnit
 
 /**
@@ -34,46 +31,14 @@ class NotifyWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
     override fun doWork(): Result {
         val base = Prefs.server(applicationContext) ?: return Result.success()
         return try {
-            val items = fetch(base) ?: return Result.success()
-            val seen = Prefs.seen(applicationContext)
-            val ready = Prefs.seenReady(applicationContext)
-            // новые — от старых к свежим, не больше 5 за раз (остальное — в колокольчике приложения)
-            val fresh = items.filter { it.unread && it.id !in seen }.reversed()
-            if (ready && !MainActivity.foreground) {
-                fresh.takeLast(5).forEach { show(applicationContext, base, it) }
-            }
-            seen.addAll(items.map { it.id }.filter { it !in seen })
-            Prefs.saveSeen(applicationContext, seen)
+            val items = fetchSiteNotifications(base, CookieManager.getInstance().getCookie(base)) ?: return Result.success()
+            val delivery = notificationDelivery(items, Prefs.seen(applicationContext), Prefs.seenReady(applicationContext),
+                MainActivity.foreground, notificationsAllowed(applicationContext))
+            delivery.alerts.forEach { show(applicationContext, base, it) }
+            Prefs.saveSeen(applicationContext, delivery.seen)
             Result.success()
         } catch (e: Exception) {
             Result.retry()
-        }
-    }
-
-    data class Item(val id: String, val title: String, val body: String, val link: String, val unread: Boolean)
-
-    private fun fetch(base: String): List<Item>? {
-        val conn = URL("$base/api/notifications").openConnection() as HttpURLConnection
-        conn.connectTimeout = 10_000
-        conn.readTimeout = 15_000
-        CookieManager.getInstance().getCookie(base)?.let { conn.setRequestProperty("Cookie", it) }
-        conn.setRequestProperty("Accept", "application/json")
-        try {
-            if (conn.responseCode != 200) return null // не вошли или сервер недоступен — молча ждём
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val arr = JSONObject(body).optJSONArray("rows") ?: return emptyList()
-            return (0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
-                Item(
-                    o.optString("id"),
-                    o.optString("title"),
-                    o.optString("body"),
-                    o.optString("link", "/").ifEmpty { "/" },
-                    o.optInt("read", 0) == 0,
-                )
-            }
-        } finally {
-            conn.disconnect()
         }
     }
 
@@ -94,14 +59,19 @@ class NotifyWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
             ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
 
-        fun show(ctx: Context, base: String, it: Item) {
+        private fun notificationsAllowed(ctx: Context): Boolean {
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) {
-                return
-            }
+            ) return false
+            val channel = ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)
+            return NotificationManagerCompat.from(ctx).areNotificationsEnabled() &&
+                channel?.importance != NotificationManager.IMPORTANCE_NONE
+        }
+
+        private fun show(ctx: Context, base: String, it: SiteNotification) {
+            if (MainActivity.foreground || !notificationsAllowed(ctx)) return
             val open = Intent(ctx, MainActivity::class.java)
-                .putExtra(MainActivity.EXTRA_LINK, it.link)
+                .putExtra(MainActivity.EXTRA_LINK, siteNotificationRoute(base, it.link) ?: "/")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val pi = PendingIntent.getActivity(
                 ctx, it.id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

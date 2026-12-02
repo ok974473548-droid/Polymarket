@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -223,7 +222,7 @@ internal fun CopyProfileBody(
     val profileVisible = dialog.isEmpty() && deleting == null && sale == null
     if (profileVisible && tab == "positions") drawers.BackLayers()
     if (profileVisible && tab == "activity") SiteRevealRows(activity) { activity.remove(it) }
-    PullToRefreshBox(isRefreshing = data != null && (profiles.busy || rows.busy), onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) {
+    SitePullBox(isRefreshing = data != null && (profiles.busy || rows.busy), onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
             if (profile == null) {
                 item {
@@ -477,7 +476,7 @@ private fun CopyTradeCard(row: JSONObject, busy: Boolean, open: (String) -> Unit
     val inactive = row.optBoolean("paused")
     NbCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Row(Modifier.weight(1f).clickable { open("/traders/${Uri.encode(wallet)}") },
+            Row(Modifier.weight(1f).traderLinkPreview(wallet).clickable { open("/traders/${Uri.encode(wallet)}") },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 TeamAvatar(JSONObject().put("wallet", wallet).put("image", row.optString("leader_image")).put("name", name), 36.dp)
                 Column {

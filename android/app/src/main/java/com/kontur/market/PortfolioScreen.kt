@@ -30,7 +30,7 @@ internal fun PositionRow(p: JSONObject, onClick: () -> Unit) {
     val pnl = p.optDouble("pnl", 0.0)
     val cost = p.optDouble("cost", 0.0)
     NbCard(onClick = onClick) {
-        Text(p.optString("title"), color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        SiteEllipsisText(p.optString("title"), color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2)
         Gap(6)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Pill(p.optString("outcome"), if (p.optString("outcome").equals("No", true)) Nb.red else Nb.green)
@@ -56,7 +56,7 @@ internal fun PositionRow(p: JSONObject, onClick: () -> Unit) {
 @Composable
 internal fun OrderRow(o: JSONObject, cancel: () -> Unit, onClick: () -> Unit) {
     NbCard(onClick = onClick) {
-        Text(o.optString("title"), color = Nb.text, fontSize = 14.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        SiteEllipsisText(o.optString("title"), color = Nb.text, fontSize = 14.5.sp, maxLines = 2)
         Gap(6)
         Row(verticalAlignment = Alignment.CenterVertically) {
             val buy = o.optString("side") == "buy"

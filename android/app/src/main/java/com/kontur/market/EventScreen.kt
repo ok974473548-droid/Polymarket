@@ -106,6 +106,7 @@ fun EventScreen(
 ) {
     val uri = remember(route) { Uri.parse(route) }
     val slug = uri.lastPathSegment.orEmpty()
+    val heroPreview = rememberMarketHeroPreview(slug)
     var tab by
         rememberSaveable(route) {
             mutableStateOf(
@@ -293,7 +294,8 @@ fun EventScreen(
             }
             ?.plus(previous.data.orEmpty())
     val page = rememberLazyListState()
-    val compact by remember { derivedStateOf { page.firstVisibleItemIndex >= 2 } }
+    val heading = remember(slug) { PageHeadingBounds() }
+    val compact = pageCapsuleShown(page, heading, 1)
     val scope = rememberCoroutineScope()
     var cursorPrice by remember(slug, tab, window, start, end) { mutableStateOf<Double?>(null) }
     val singleChart = tab == "chart" && view?.optString("kind") == "single"
@@ -353,7 +355,7 @@ fun EventScreen(
                         pick,
                         watch,
                         tab = tab,
-                        list = page,
+                        list = page, headingBounds = heading,
                         setTab = { tab = it },
                         route = uri,
                         open = open,
@@ -375,6 +377,7 @@ fun EventScreen(
                         news = { if (e != null) EventNews(api, e, onSignedOut) },
                         chartPrice = chartPrice,
                         onChartCursor = if (singleChart) ({ cursorPrice = it }) else null,
+                        heroPreview = heroPreview,
                     ) {
                         if (e != null)
                             when (tab) {
@@ -448,6 +451,8 @@ internal fun EventBody(
     news: @Composable () -> Unit = {},
     chartPrice: Double? = null,
     onChartCursor: ((Double?) -> Unit)? = null,
+    heroPreview: MarketHeroPreview? = null,
+    headingBounds: PageHeadingBounds? = null,
     details: @Composable () -> Unit = {},
 ) {
     val slug = e?.optString("slug")
@@ -483,6 +488,7 @@ internal fun EventBody(
     val changeTab by rememberUpdatedState(setTab)
     val eventPhone = LocalConfiguration.current.screenWidthDp <= 760
     val pane = remember { EventPanePosition() }
+    var tabDrag by remember(tab) { mutableStateOf<SiteTabDrag?>(null) }
     val swipe =
         if (!eventPhone) Modifier else Modifier.onGloballyPositioned { pane.top = it.positionInRoot().y }
             .pointerInput(tab, list) {
@@ -515,8 +521,10 @@ internal fun EventBody(
                             if (kotlin.math.abs(dx) <= kotlin.math.abs(dy) * 1.4f) break
                             dragging = true
                         }
+                        tabDrag = siteTabDrag(index, tabs.size, dx, size.width.toFloat())
                         change.consume()
                     }
+                    tabDrag = null
                 }
             }
     Box(
@@ -528,7 +536,7 @@ internal fun EventBody(
             )
     ) {
         LazyColumn(
-            Modifier.fillMaxSize().then(swipe),
+            Modifier.fillMaxSize().then(headingBounds?.viewport ?: Modifier).then(swipe),
             state = list,
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 74.dp),
             verticalArrangement = rowGap,
@@ -545,6 +553,13 @@ internal fun EventBody(
                 item {
                     if (error != null) PortfolioScreenError(error, refresh)
                     else {
+                        if (heroPreview != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(Modifier.marketHero(heroPreview.slug)) { RemoteImage(heroPreview.image, 48.dp, 12.dp) }
+                                Text(heroPreview.title, color = Nb.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Gap(12)
+                        }
                         Placeholder(320)
                         Gap(12)
                         Placeholder(40)
@@ -556,11 +571,11 @@ internal fun EventBody(
             }
             item {
                 EventBroadcast(e)
-                EventHeader(e, watch, tags, { tags = it }, open)
+                EventHeader(e, watch, tags, { tags = it }, open, headingBounds?.title ?: Modifier, shareThumbnail = heroPreview != null)
             }
             item {
                 Box(Modifier.onGloballyPositioned { pane.tabsBottom = it.boundsInRoot().bottom }) {
-                    SiteScrollableSegment(tabs, tab, setTab)
+                    SiteScrollableSegment(tabs, tab, tabDrag?.indicator, setTab)
                 }
             }
             if (tab != "chart") item { details() }
@@ -863,7 +878,7 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
             Modifier.fillMaxWidth()
                 .height(height)
                 .then(if (event) Modifier.semantics { contentDescription = "График вероятности исходов" } else Modifier)
-                .pointerInput(lines) {
+                .handlesOwnPull().pointerInput(lines) {
                     detectDragGestures(
                         onDragEnd = { touch = null },
                         onDragCancel = { touch = null },

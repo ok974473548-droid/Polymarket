@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -151,6 +152,38 @@ class SiteRevealParityTest {
                 Column {
                     Card("Карточка", "Оборот")
                     TraderCopyActivityRow(event, id in open, { open = if (id in open) open - id else open + id }, {})
+                }
+            },
+        )
+        assertEquals(1, navigated)
+    }
+
+    @Test fun teamPlayerDetailsCloseBeforeAnEarlierCardAndRestoreNavigation() {
+        val state = JSONObject(javaClass.getResource("/fixtures/ap_parity_state.json")!!.readText())
+        val player = state.getJSONObject("players").getJSONArray("active").getJSONObject(0)
+        var navigated = 0
+        val dispatcher = object : OnBackPressedDispatcherOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val onBackPressedDispatcher = OnBackPressedDispatcher(Runnable { navigated++ })
+        }
+        interact(dispatcher,
+            { it.tap("Карточка") },
+            { it.has("Оборот") && it.tap("Подробнее ▾") },
+            { if (!it.has("Зафиксировано")) false else { dispatcher.onBackPressedDispatcher.onBackPressed(); true } },
+            { if (it.has("Зафиксировано")) false else {
+                assertTrue(it.has("Оборот"))
+                dispatcher.onBackPressedDispatcher.onBackPressed()
+                true
+            } },
+            { if (!it.has("Карточка")) false else {
+                assertEquals(0, navigated)
+                dispatcher.onBackPressedDispatcher.onBackPressed()
+                true
+            } },
+            content = {
+                Column {
+                    Card("Карточка", "Оборот")
+                    TeamActiveCard(player, state.getJSONObject("settings"), state, null, {}, {}, { _, _, _ -> })
                 }
             },
         )

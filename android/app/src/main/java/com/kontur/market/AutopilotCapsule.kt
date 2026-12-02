@@ -12,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,15 +52,9 @@ internal fun AutopilotCapsule(
                 Text("↑ Наверх", Modifier.clickable(onClick = toTop).padding(vertical = 8.dp), color = Nb.brand, fontSize = 12.sp)
             }
         }
-        if (copy != null) {
-            val name = copy.optString("who")
-            val outcome = when (val text = copy.optString("outcome")) { "Yes", "yes" -> "Да"; "No", "no" -> "Нет"; else -> text }
-            val title = copy.optString("title")
-            val label = if (copy.optString("side").equals("sell", true)) "Продажа" else "Копия"
-            val message = listOf(label + if (name.isBlank()) "" else ": $name", outcome,
-                copy.optDouble("amount").takeIf { it > 0 }?.let(Fmt::usd).orEmpty(), title)
-                .filter(String::isNotBlank).joinToString(" · ")
-            Text(message, Modifier.padding(horizontal = 11.dp, vertical = 6.dp), color = Nb.text2, fontSize = 12.sp)
+        copy?.let(::siteCopyMessage)?.let { message ->
+            Text(message, Modifier.padding(horizontal = 11.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                color = Nb.text2, fontSize = 12.sp)
         }
     }
 }

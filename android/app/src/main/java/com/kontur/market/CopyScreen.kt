@@ -16,7 +16,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,7 +78,7 @@ internal fun CopyBody(
     data: List<CopyProfile>?, error: String?, busy: Boolean, refresh: () -> Unit, openTrader: (String) -> Unit, openProfile: (String) -> Unit,
     pause: (JSONObject, Boolean) -> Unit, stop: (JSONObject) -> Unit, create: () -> Unit = {}, edit: (JSONObject) -> Unit = {},
 ) {
-    PullToRefreshBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
+    SitePullBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
             item { SectionTitle("Копирование"); TextButton(create) { Text("Создать профиль") } }
             if (data == null) {

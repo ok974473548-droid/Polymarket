@@ -70,10 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -297,7 +294,7 @@ private fun HistoryPlayer(wallet: String, name: String, modifier: Modifier, open
     val hues = listOf(210f, 150f, 280f, 20f, 330f, 190f, 45f, 100f)
     val hash = wallet.drop(2).take(4).toIntOrNull(16) ?: 0
     val hue = hues[hash % hues.size]
-    Row(modifier.clickable(enabled = wallet.isNotEmpty(), role = Role.Button) { open("/traders/${Uri.encode(wallet)}") }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(modifier.traderLinkPreview(wallet).clickable(enabled = wallet.isNotEmpty(), role = Role.Button) { open("/traders/${Uri.encode(wallet)}") }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (picture.isEmpty()) Box(Modifier.size(size.dp).clip(CircleShape).background(Brush.linearGradient(listOf(
             Color.hsl(hue, .7f, .55f), Color.hsl((hue + 60) % 360, .75f, .45f),
         ))))
@@ -319,8 +316,8 @@ private fun HistoryMarket(r: JSONObject, bet: Boolean, description: String, open
             Icon(Ic.Chart, null, Modifier.size(imageSize / 2), tint = Nb.muted)
         } else RemoteImage(picture, imageSize, 7.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(r.text("title").ifEmpty { "Рынок" }, color = if (bet && r.text("status") != "open") Nb.text2 else Nb.text, fontSize = 13.sp,
-                lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            SiteEllipsisText(r.text("title").ifEmpty { "Рынок" }, color = if (bet && r.text("status") != "open") Nb.text2 else Nb.text, fontSize = 13.sp,
+                lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (bet) {
                     HistoryBadge(historyOutcome(outcome).ifEmpty { "—" }, if (outcome.equals("no", true)) Nb.red else Nb.green)
@@ -352,8 +349,8 @@ private fun HistoryToggle(expanded: Boolean, toggle: () -> Unit) {
 private fun HistoryMoneyCell(label: String, value: String, note: String = "", noteColor: Color = Nb.muted, modifier: Modifier = Modifier, bold: Boolean = false) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         HistoryText(label, 11)
-        Text(value, color = Nb.text, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
-        if (note.isNotEmpty()) HistoryText(note, 12, noteColor)
+        Text(maskedMoneyFigure(value), Modifier.peekMoneyFigure(value), color = Nb.text, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+        if (note.isNotEmpty()) Box(Modifier.peekMoneyFigure(note)) { HistoryText(maskedMoneyFigure(note), 12, noteColor) }
     }
 }
 
@@ -538,8 +535,8 @@ private fun HistoryLine(label: String, value: String, note: String = "", color: 
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.weight(1f)) { HistoryText(label, 13, Nb.text2) }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-            Text(value, color = color, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
-            if (note.isNotEmpty()) Text(note, color = Nb.muted, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.End)
+            Text(maskedMoneyFigure(value), Modifier.peekMoneyFigure(value), color = color, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+            if (note.isNotEmpty()) Text(maskedMoneyFigure(note), Modifier.peekMoneyFigure(note), color = Nb.muted, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.End)
         }
     }
     if (divider) Box(Modifier.fillMaxWidth().height(1.dp).drawBehind {
@@ -555,7 +552,7 @@ private fun HistoryLinks(market: String?, wallet: String, copy: Boolean, transac
     Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 8.dp)) {
         if (market != null) HistoryLink("Рынок", Ic.Chart, Modifier.eventLinkPreview(market)) { open(market) }
-        if (wallet.isNotEmpty()) HistoryLink(if (trader) "Профиль трейдера" else "Профиль игрока", Ic.People) { open("/traders/${Uri.encode(wallet)}") }
+        if (wallet.isNotEmpty()) HistoryLink(if (trader) "Профиль трейдера" else "Профиль игрока", Ic.People, Modifier.traderLinkPreview(wallet)) { open("/traders/${Uri.encode(wallet)}") }
         if (copy && transaction.isNotEmpty()) HistoryLink("Сделка в блокчейне", Ic.Next) {
             val uri = Uri.parse("https://polygonscan.com/tx/${Uri.encode(transaction)}")
             try { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: android.content.ActivityNotFoundException) {
@@ -668,8 +665,12 @@ private fun HistorySignals(rows: List<JSONObject>, reason: String?, selectReason
                 if (reason != null) HistoryLink("· сбросить «$reason»") { selectReason(null) }
             }
             Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                for ((category, count) in counts) Box(Modifier.weight(count.toFloat()).height(14.dp).background(category.color)
-                    .semantics { contentDescription = "${category.label}: $count" }.clickable { selectReason(category.label) })
+                for ((category, count) in counts) {
+                    val label = "${category.label}: $count"
+                    Box(Modifier.weight(count.toFloat()).height(14.dp).background(category.color)
+                        .siteDataTip("copy-reason:${category.label}", label, tap = false)
+                        .semantics { contentDescription = label }.clickable { selectReason(category.label) })
+                }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for ((category, count) in counts) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -692,21 +693,15 @@ private fun HistoryDelayHistogram(delays: List<Double>) {
     val median = delays[delays.size / 2]
     val medianBucket = edges.indexOfFirst { median < it }
     val max = counts.max()
-    var tip by remember { mutableStateOf<Int?>(null) }
     HistoryText("Задержка копии")
     Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        for (index in edges.indices) Box(Modifier.weight(1f).height(46.dp).clickable { tip = if (tip == index) null else index }
-            .semantics { contentDescription = "${labels[index]}: ${counts[index]}" }, contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.fillMaxWidth().height((46f * counts[index] / max).coerceAtLeast(2f).dp).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                .background(if (index == medianBucket) Nb.green else Nb.brand.copy(alpha = .55f)))
-            if (tip == index) {
-                val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 32.dp.roundToPx() }
-                Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, -lift), onDismissRequest = { tip = null }, properties = PopupProperties(focusable = true)) {
-                    val shape = RoundedCornerShape(8.dp)
-                    Box(Modifier.clip(shape).background(Nb.cardTop).border(1.dp, Nb.line, shape).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        HistoryText("${labels[index]}: ${counts[index]}", 12, Nb.text)
-                    }
-                }
+        for (index in edges.indices) {
+            val label = "${labels[index]}: ${counts[index]}"
+            Box(Modifier.weight(1f).height(46.dp).siteDataTip("copy-delay:$index", label)
+                .semantics { contentDescription = label }, contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.fillMaxWidth().height((46f * counts[index] / max).coerceAtLeast(2f).dp)
+                    .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                    .background(if (index == medianBucket) Nb.green else Nb.brand.copy(alpha = .55f)))
             }
         }
     }

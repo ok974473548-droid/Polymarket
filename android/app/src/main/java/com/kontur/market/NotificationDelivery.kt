@@ -1,0 +1,62 @@
+package com.kontur.market
+
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import org.json.JSONObject
+
+internal data class SiteNotification(
+    val id: String,
+    val title: String,
+    val body: String,
+    val link: String,
+    val unread: Boolean,
+)
+
+internal data class NotificationDelivery(val seen: List<String>, val alerts: List<SiteNotification>)
+
+internal fun notificationDelivery(
+    items: List<SiteNotification>,
+    seen: List<String>,
+    ready: Boolean,
+    foreground: Boolean,
+    permitted: Boolean,
+): NotificationDelivery {
+    val known = seen.toHashSet()
+    val fresh = items.filter { known.add(it.id) }
+    val alerts = if (ready && !foreground && permitted) fresh.filter { it.unread }.take(5).asReversed() else emptyList()
+    return NotificationDelivery(seen + fresh.map { it.id }, alerts)
+}
+
+internal fun fetchSiteNotifications(base: String, cookie: String?): List<SiteNotification>? {
+    val connection = URL("$base/api/notifications").openConnection() as HttpURLConnection
+    connection.connectTimeout = 10_000
+    connection.readTimeout = 15_000
+    connection.setRequestProperty("Accept", "application/json")
+    cookie?.let { connection.setRequestProperty("Cookie", it) }
+    try {
+        if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+        val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val rows = JSONObject(body).optJSONArray("rows") ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val id = row.optString("id").takeIf { it.isNotBlank() && !row.isNull("id") } ?: return@mapNotNull null
+            SiteNotification(id, row.optString("title"), row.optString("body"), row.optString("link"),
+                !row.optBoolean("read", row.optInt("read", 0) != 0))
+        }
+    } finally {
+        connection.disconnect()
+    }
+}
+
+/** The notification can open an internal route on the currently selected Nebula server. */
+internal fun siteNotificationRoute(base: String, link: String): String? = runCatching {
+    val origin = URI(base)
+    val root = URI(origin.scheme, origin.authority, "/", null, null)
+    val target = root.resolve(link).normalize()
+    fun URI.effectivePort() = if (port >= 0) port else if (scheme.equals("https", true)) 443 else 80
+    if (!target.scheme.equals(origin.scheme, true) || !target.host.equals(origin.host, true) ||
+        target.effectivePort() != origin.effectivePort() || target.userInfo != null || origin.host.isNullOrBlank()) return@runCatching null
+    val path = target.rawPath?.takeIf { it.startsWith("/") && !it.startsWith("//") } ?: return@runCatching null
+    path + target.rawQuery?.let { "?$it" }.orEmpty()
+}.getOrNull()

@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 internal fun GuestRoutes(api: Api, st: AppState, signedIn: () -> Unit, passkey: () -> Unit) {
     val route = st.overlay ?: "/"
     val path = route.substringBefore('?')
-    val uri = remember(route) { Uri.parse(route) }
     var trail by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var login by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf(false) }
@@ -45,33 +44,37 @@ internal fun GuestRoutes(api: Api, st: AppState, signedIn: () -> Unit, passkey: 
             if (path !in setOf("/admin", "/join", "/api") && !path.startsWith("/event/") && !path.startsWith("/traders/"))
                 SitePageBar("", null, headerOpen, showLogin) {}
             Box(Modifier.weight(1f).nestedScroll(dockScroll)) {
-                when {
-                    path == "/" -> HomeScreen(api, {}, open, uri.getQueryParameter("show") == "traders",
-                        { replace(if (it) "/?show=traders" else "/") }, guest = true, onLogin = showLogin)
-                    path == "/join" -> key(route) {
-                        JoinScreen(api, uri.getQueryParameter("invite").orEmpty(), open, showLogin) {
-                            st.overlay = null
-                            signedIn()
+                MarketPageTransition(route) { page ->
+                    val path = page.substringBefore('?')
+                    val uri = remember(page) { Uri.parse(page) }
+                    when {
+                        path == "/" -> HomeScreen(api, {}, open, uri.getQueryParameter("show") == "traders",
+                            { replace(if (it) "/?show=traders" else "/") }, guest = true, onLogin = showLogin)
+                        path == "/join" -> key(page) {
+                            JoinScreen(api, uri.getQueryParameter("invite").orEmpty(), open, showLogin) {
+                                st.overlay = null
+                                signedIn()
+                            }
                         }
-                    }
-                    path == "/admin" -> PeopleAccess("", headerOpen, showLogin)
-                    path == "/api" -> ApiGuide(api, "", headerOpen, showLogin)
-                    path.startsWith("/event/") -> EventScreen(api, route, {}, headerOpen, guest = true, login = showLogin)
-                    path.startsWith("/traders/") -> TraderScreen(api, route, "", true, showLogin, headerOpen, showLogin)
-                    path == "/traders" -> TradersScreen(api, {}, open, route, replace, guest = true, onLogin = showLogin)
-                    path == "/markets" || path.startsWith("/tags/") -> BrowseMarketsScreen(api, route, replace, open, {}, guest = true, login = showLogin)
-                    path == "/tags" -> BrowseTagsScreen(api, route, replace, open, {}, guest = true, login = showLogin)
-                    path == "/watchlist" -> WatchlistScreen(api, {}, open, route, replace, guest = true, login = showLogin)
-                    path == "/search" -> SearchScreen(api, {}, open, route, replace, guest = true, login = showLogin, session = searchSession)
-                    else -> {
-                        val (title, note) = when (path) {
-                            "/copy-trading/new" -> "Копирование сделок" to "Войдите, чтобы настроить копирование."
-                            "/copy-trading", "/copy" -> "Копирование сделок" to "Войдите, чтобы копировать сделки трейдеров на виртуальный счёт."
-                            "/settings", "/app-settings" -> "Настройки" to "Войдите, чтобы настроить вход и приложение."
-                            else -> "Вход в Nebula" to "Войдите, чтобы открыть этот раздел."
-                        }
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 48.dp)) {
-                            PeopleGate(title, note, "Войти", Ic.Shield, action = showLogin)
+                        path == "/admin" -> PeopleAccess("", headerOpen, showLogin)
+                        path == "/api" -> ApiGuide(api, "", headerOpen, showLogin)
+                        path.startsWith("/event/") -> EventScreen(api, page, {}, headerOpen, guest = true, login = showLogin)
+                        path.startsWith("/traders/") -> TraderScreen(api, page, "", true, showLogin, headerOpen, showLogin)
+                        path == "/traders" -> TradersScreen(api, {}, open, page, replace, guest = true, onLogin = showLogin)
+                        path == "/markets" || path.startsWith("/tags/") -> BrowseMarketsScreen(api, page, replace, open, {}, guest = true, login = showLogin)
+                        path == "/tags" -> BrowseTagsScreen(api, page, replace, open, {}, guest = true, login = showLogin)
+                        path == "/watchlist" -> WatchlistScreen(api, {}, open, page, replace, guest = true, login = showLogin)
+                        path == "/search" -> SearchScreen(api, {}, open, page, replace, guest = true, login = showLogin, session = searchSession)
+                        else -> {
+                            val (title, note) = when (path) {
+                                "/copy-trading/new" -> "Копирование сделок" to "Войдите, чтобы настроить копирование."
+                                "/copy-trading", "/copy" -> "Копирование сделок" to "Войдите, чтобы копировать сделки трейдеров на виртуальный счёт."
+                                "/settings", "/app-settings" -> "Настройки" to "Войдите, чтобы настроить вход и приложение."
+                                else -> "Вход в Nebula" to "Войдите, чтобы открыть этот раздел."
+                            }
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 48.dp)) {
+                                PeopleGate(title, note, "Войти", Ic.Shield, action = showLogin)
+                            }
                         }
                     }
                 }

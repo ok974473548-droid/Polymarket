@@ -16,9 +16,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,12 +90,21 @@ private fun NbSelectRows(options: List<Pair<String, String>>, selected: String, 
     searchable: Boolean, choose: (String) -> Unit) {
     var search by remember { mutableStateOf("") }
     val scroll = rememberScrollState()
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val still = LocalStill.current
     val query = search.trim()
     val visible = remember(options, query, searchable) { if (searchable) selectMatches(options, query) else options }
     LaunchedEffect(query) { scroll.scrollTo(0) }
+    LaunchedEffect(searchable) {
+        if (searchable) {
+            focus.requestFocus()
+            if (!still) keyboard?.show()
+        }
+    }
     Column(modifier.heightIn(max = 260.dp).background(menuColor).border(1.dp, Color(0xFF88848D))) {
         if (searchable) BasicTextField(search, { search = it },
-            Modifier.fillMaxWidth().padding(7.dp).heightIn(min = 37.dp).background(Nb.bg, RoundedCornerShape(7.dp))
+            Modifier.fillMaxWidth().focusRequester(focus).padding(7.dp).heightIn(min = 37.dp).background(Nb.bg, RoundedCornerShape(7.dp))
                 .semantics { contentDescription = "Поиск в списке" }.padding(horizontal = 9.dp),
             singleLine = true, textStyle = TextStyle(color = Nb.text, fontSize = 14.sp), cursorBrush = SolidColor(Nb.brand3),
             decorationBox = { field -> Box(contentAlignment = Alignment.CenterStart) {

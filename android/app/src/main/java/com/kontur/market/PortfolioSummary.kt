@@ -119,11 +119,11 @@ internal fun portfolioAccountLabel(account: JSONObject, pilotId: Int) = when {
 }
 
 @Composable
-internal fun PortfolioPageHeader(open: (String) -> Unit) {
+internal fun PortfolioPageHeader(open: (String) -> Unit, titleModifier: Modifier = Modifier) {
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         PortfolioKicker("NEBULA / ВИРТУАЛЬНЫЕ СРЕДСТВА")
         Gap(7)
-        Text("Портфель", color = Nb.text, fontSize = 27.sp, lineHeight = 31.sp, letterSpacing = (-1.16).sp, fontWeight = FontWeight(770))
+        Text("Портфель", modifier = titleModifier, color = Nb.text, fontSize = 27.sp, lineHeight = 31.sp, letterSpacing = (-1.16).sp, fontWeight = FontWeight(770))
         Gap(9)
         Text("Общий капитал всех счетов и подробности выбранного счёта.", color = Nb.text2, fontSize = 13.sp, lineHeight = 21.sp, letterSpacing = 0.sp)
         Gap(24)

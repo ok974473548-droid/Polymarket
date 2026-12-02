@@ -79,8 +79,8 @@ private fun PilotBetHeader(bet: JSONObject, full: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RemoteImage(bet.optString("image"), if (full) 44.dp else 34.dp, 8.dp)
         Column(Modifier.weight(1f)) {
-            Text(bet.optString("title"), color = Nb.text, fontSize = if (full) 17.sp else 14.sp, fontWeight = FontWeight.Bold,
-                maxLines = if (full) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+            SiteEllipsisText(bet.optString("title"), color = Nb.text, fontSize = if (full) 17.sp else 14.sp, fontWeight = FontWeight.Bold,
+                maxLines = if (full) Int.MAX_VALUE else 2)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 val outcome = when (bet.optString("outcome").lowercase()) { "yes" -> "Да"; "no" -> "Нет"; else -> bet.optString("outcome") }
                 Text(outcome, color = if (outcome.equals("Нет", true)) Nb.red else Nb.green, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)

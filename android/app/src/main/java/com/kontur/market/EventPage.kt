@@ -105,10 +105,13 @@ internal fun EventHeader(
     allTags: Boolean,
     setTags: (Boolean) -> Unit,
     open: (String) -> Unit,
+    titleModifier: Modifier = Modifier,
+    shareThumbnail: Boolean = false,
 ) {
     val uri = LocalUriHandler.current
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.marketHero(e.optString("slug"))) { RemoteImage(e.optString("image"), 48.dp, 12.dp) }
+        val thumbnail = if (shareThumbnail) Modifier.marketHero(e.optString("slug")) else Modifier
+        Box(thumbnail) { RemoteImage(e.optString("image"), 48.dp, 12.dp) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val tags = e.optJSONArray("tags").list()
             FlowRow(
@@ -127,6 +130,7 @@ internal fun EventHeader(
             }
             Text(
                 e.optString("title"),
+                modifier = titleModifier,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = Nb.text,

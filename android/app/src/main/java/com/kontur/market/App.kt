@@ -5,13 +5,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import android.widget.Toast
 import org.json.JSONObject
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,21 +98,16 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                 Box(Modifier.fillMaxSize().background(Nb.bg)) {
                     SiteSky(st.account?.portfolioValue("day_change"), Modifier.matchParentSize())
                     when {
-                        st.stage == Stage.MAIN && st.locked -> LockScreen(activity, onUnlocked = { st.locked = false }, onPassword = {
-                            scope.launch {
-                                try { if (!sessionCommands.logout()) return@launch }
-                                catch (_: SignedOut) { /* The remote session has already ended. */ }
-                                catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                                catch (e: Exception) {
-                                    Toast.makeText(activity, e.message, Toast.LENGTH_LONG).show()
-                                    return@launch
-                                }
+                        st.stage == Stage.MAIN && st.locked -> LockedSessionScreen(
+                            sessionCommands, { ok, fail -> Lock.request(activity, "Nebula", ok, fail) },
+                            onUnlocked = { st.locked = false },
+                            onPassword = {
                                 Prefs.setLock(activity, false)
                                 st.overlay = null
                                 st.locked = false
                                 signedOut()
-                            }
-                        })
+                            },
+                        )
                         st.stage == Stage.CHECKING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nebula", color = Nb.muted, fontSize = 22.sp) }
                         st.stage == Stage.OFFLINE -> Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
                             ErrorCard(st.offline) { scope.launch { check() } }
@@ -186,8 +174,8 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
     val portfolioCapsule = portfolioHeader.takeIf { tab == Tab.PORTFOLIO && pageOverlay == null }
     val refreshes = remember(api) { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     fun refreshAccount() { refreshes.tryEmit(Unit) }
-    val pulse = rememberSiteCopyPulse(api, enabled = tab != Tab.AUTOPILOT || pageOverlay != null,
-        onAccountChanged = ::refreshAccount)
+    val siteFeed = rememberSiteLiveFeed(api, ::refreshAccount)
+    val pulse = if (usesPilotDock) null else siteFeed.copy?.let(::siteCopyMessage)
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     LaunchedEffect(api, st.user) {
@@ -300,21 +288,9 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
         },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).nestedScroll(dockScroll)) {
-            // a page over the tabs rises from below; the tabs cross-fade (fade + 8 dp, as the site's page change)
-            androidx.compose.animation.SharedTransitionLayout {
-                val hero = this
-                AnimatedContent(
-                targetState = pageOverlay ?: "tab:" + tab.name,
-                contentKey = { if (it.substringBefore('?') in setOf("/tags","/search","/watchlist")) it.substringBefore('?') else it },
-                transitionSpec = {
-                    if (targetState.startsWith("tab:") && initialState.startsWith("tab:")) fadeIn(tween(340, easing = siteEnter)) togetherWith fadeOut(tween(210, easing = siteExit))
-                    else if (!targetState.startsWith("tab:")) (slideInVertically(tween(340)) { it / 12 } + fadeIn(tween(340, easing = siteEnter))) togetherWith fadeOut(tween(210, easing = siteExit))
-                    else fadeIn(tween(340, easing = siteEnter)) togetherWith (slideOutVertically(tween(220)) { it / 12 } + fadeOut(tween(210, easing = siteExit)))
-                },
-                label = "screen",
-            ) { key ->
-                CompositionLocalProvider(LocalMarketHero provides MarketHeroScope(hero, this), LocalSitePageCapsule provides shellCapsule,
-                    LocalSitePinCache provides marketPins) {
+            MarketPageTransition(pageOverlay ?: "tab:" + tab.name) { key ->
+                CompositionLocalProvider(LocalSitePageCapsule provides shellCapsule, LocalSitePinCache provides marketPins,
+                    LocalSiteLiveFeed provides siteFeed) {
                 if (!key.startsWith("tab:")) {
                     Column(Modifier.fillMaxSize()) {
                         val path = key.substringBefore('?')
@@ -372,7 +348,6 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionComm
                     Tab.MARKETS -> BrowseMarketsScreen(api, marketsRoute, { marketsRoute = it }, open, signedOut)
                     Tab.TRADERS -> TradersScreen(api, signedOut, open, route = tradersRoute, onRouteChange = { tradersRoute = it })
                     Tab.HOME -> HomeScreen(api, signedOut, open, homeTraders, { homeTraders = it }, onSessionChanged = ::refreshAccount)
-                }
                 }
                 }
             }

@@ -158,13 +158,11 @@ internal fun PortfolioAccountBody(
     var previewSort by rememberSaveable { mutableStateOf("value") }
     val positionDrawers = remember(accountId) { PortfolioPositionDrawers() }
     if (section == "positions" && sub == "open") positionDrawers.BackLayers()
-    val density = LocalDensity.current.density
+    val heading = remember { PageHeadingBounds() }
+    val showCapsule = pageCapsuleShown(list, heading, if (hotStrip == null) 0 else 1)
     val onHeader by rememberUpdatedState(extras.onHeaderAmount)
     val capital = account?.portfolioValue("total")?.let { portfolioMoney(it) }
-    LaunchedEffect(list, density, capital) {
-        snapshotFlow { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset / density >= 90f }
-            .collect { show -> onHeader(if (show) capital else null) }
-    }
+    LaunchedEffect(showCapsule, capital) { onHeader(if (showCapsule) capital else null) }
     DisposableEffect(Unit) { onDispose { onHeader(null) } }
     val pts = history.data?.let(::points)
     val label = account?.let { portfolioAccountLabel(it, pilotId) }.orEmpty()
@@ -172,14 +170,14 @@ internal fun PortfolioAccountBody(
     val tooltip = remember { NbTooltipState() }
     NbTooltipHost(tooltip, Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF201126), Nb.bg, Nb.bg), endY = 450f))) {
-            LazyColumn(state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 68.dp),
+            LazyColumn(modifier = heading.viewport, state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 68.dp),
                 verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 if (hotStrip != null) item(key = "hot") { hotStrip() }
                 if (account == null || accountId == null) {
                     item { if (error == null) PortfolioScreenLoading() else PortfolioScreenError(error, retry) }
                     return@LazyColumn
                 }
-                item { PortfolioPageHeader(open) }
+                item { PortfolioPageHeader(open, heading.title) }
                 item { PortfolioAggregateCard(accounts) }
                 item { PortfolioAccountSelector(accounts, account, pilotId, select) }
                 item { PortfolioCapitalCard(account, pilotId, pts, money, open) }

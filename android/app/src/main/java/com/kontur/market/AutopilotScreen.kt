@@ -19,8 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -81,15 +79,8 @@ internal fun AutopilotBody(
         if (listState.isScrollInProgress || bet != null) hints.close()
     }
     BackHandler(fan && bet == null && hints.owner == null) { fan = false }
-    val pullState = rememberPullToRefreshState()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val reachedThreshold = pullState.distanceFraction >= 1f
-    LaunchedEffect(reachedThreshold) {
-        if (reachedThreshold && !busy) context.siteHaptic(8)
-    }
     NbTooltipHost(hints, Modifier.fillMaxSize()) {
-        PullToRefreshBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize(), state = pullState,
-            indicator = { NbPullIndicator(pullState.distanceFraction, busy && data != null, Modifier.align(Alignment.TopCenter)) }) {
+        SitePullBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (data == null) {
@@ -290,7 +281,7 @@ private fun PilotDayTile(amount: Double, day: JSONObject, bets: List<JSONObject>
                 val route = marketRoute(b.optString("event_slug"))
                 Row(Modifier.fillMaxWidth().eventLinkPreview(route).clickable { open(route) },
                     horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(b.optString("title"), Modifier.weight(1f), color = Nb.text2, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    SiteEllipsisText(b.optString("title"), Modifier.weight(1f), color = Nb.text2, fontSize = 10.sp, maxLines = 1)
                     Text(b.amount("pnl", Fmt::signedUsd), color = Nb.sign(b.optDouble("pnl")), fontSize = 10.sp)
                 }
             }
@@ -341,7 +332,7 @@ private fun PilotContributions(state: JSONObject, open: (String) -> Unit) {
     rows.forEach { (player, copies) ->
         val wallet = player.optString("wallet")
         val pnl = copies.optDouble("pnl")
-        Row(Modifier.fillMaxWidth().clickable { open("/traders/$wallet") }.padding(vertical = 5.dp),
+        Row(Modifier.fillMaxWidth().traderLinkPreview(wallet).clickable { open("/traders/$wallet") }.padding(vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             RemoteImage(player.optString("image"), 24.dp, 12.dp)
             Text(Fmt.nameOf(player.optString("name"), wallet), Modifier.weight(1.3f), color = Nb.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

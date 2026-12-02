@@ -62,12 +62,17 @@ internal suspend fun registerAndroidPasskey(activity: Activity, api: Api): JSONO
 
 @Composable
 internal fun PasskeyLogin(activity: Activity, api: Api, onBack: () -> Unit, onDone: () -> Unit) {
+    PasskeyLogin(onBack, onDone) { usePasskey(activity, api) }
+}
+
+@Composable
+internal fun PasskeyLogin(onBack: () -> Unit, onDone: () -> Unit, authenticate: suspend () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     BackHandler(onBack = onBack)
     LaunchedEffect(attempt) {
         error = null
-        try { usePasskey(activity, api); onDone() }
+        try { authenticate(); onDone() }
         catch (e: CancellationException) { throw e }
         catch (_: GetCredentialCancellationException) { onBack() }
         catch (_: NoCredentialException) { error = "На устройстве нет ключа для этого сервера." }

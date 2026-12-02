@@ -95,7 +95,8 @@ internal fun AdminInviteSheet(
         Gap(12)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             var value by remember(link) {
-                mutableStateOf(TextFieldValue(link, if (initialCopied) TextRange.Zero else TextRange(0, link.length)))
+                // Select the whole URL with the active end at its beginning so the host stays visible.
+                mutableStateOf(TextFieldValue(link, if (initialCopied) TextRange.Zero else TextRange(link.length, 0)))
             }
             val shape = RoundedCornerShape(12.dp)
             BasicTextField(value, { value = it }, Modifier.weight(1f).clip(shape).background(Nb.bg2)

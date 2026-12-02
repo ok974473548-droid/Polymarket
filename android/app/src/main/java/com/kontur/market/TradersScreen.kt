@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -235,7 +234,7 @@ internal fun TradersBody(
             }
         }
     }
-    PullToRefreshBox(isRefreshing = busy && rows != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
+    SitePullBox(isRefreshing = busy && rows != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF23152F), Color.Transparent), endY = 440f)),
             state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 42.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             if (hotStrip != null) item("hot") { hotStrip() }

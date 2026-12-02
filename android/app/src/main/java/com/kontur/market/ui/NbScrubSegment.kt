@@ -59,7 +59,7 @@ internal fun NbScrubSegment(
             else starts.getOrNull(active) ?: 0.dp
         val (offset, span) = rememberGlide(left, width, animate = finger == null)
         Box(Modifier.clip(CircleShape).background(Color(0xFF111019)).border(1.dp, Nb.line, CircleShape).padding(3.dp)
-            .pointerInput(options, widths) {
+            .handlesOwnPull().pointerInput(options, widths) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }

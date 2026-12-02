@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -17,7 +16,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
@@ -40,7 +39,7 @@ internal fun Modifier.holdToAction(
     val tap by rememberUpdatedState(onTap)
     val hold by rememberUpdatedState(onHold)
     val pressed by rememberUpdatedState(held)
-    val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     return semantics {
         this.role = role
         if (enabled) {
@@ -81,7 +80,7 @@ internal fun Modifier.holdToAction(
                 }
                 if (result == null) {
                     pressed(false)
-                    if (DisplayPrefs.vibration) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    context.siteHaptic(18)
                     hold()
                 } else if (result) tap()
             } finally {

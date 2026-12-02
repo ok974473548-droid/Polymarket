@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +54,33 @@ import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import kotlin.math.roundToInt
+
+private data class TraderAnchor(val owner: Any, val wallet: String, val bounds: Rect)
+private val LocalTraderAnchor = staticCompositionLocalOf<((Any, String, Rect?) -> Unit)?> { null }
+private val traderWallet = Regex("0x[0-9a-fA-F]{40}")
+
+@Composable
+internal fun TraderLinkPreviewHost(api: Api, content: @Composable () -> Unit) {
+    var current by remember(api, api.base) { mutableStateOf<TraderAnchor?>(null) }
+    val cache = remember(api, api.base) { mutableMapOf<String, JSONObject>() }
+    val change: (Any, String, Rect?) -> Unit = remember(api, api.base) {
+        { owner, wallet, bounds ->
+            if (bounds != null) current = TraderAnchor(owner, wallet, bounds)
+            else if (current?.owner === owner) current = null
+        }
+    }
+    CompositionLocalProvider(LocalTraderAnchor provides change, content = content)
+    if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler(current != null) { current = null }
+    current?.let { TraderHoverPopup(api, it.wallet, it.bounds, cache) {} }
+}
+
+@Composable
+internal fun Modifier.traderLinkPreview(wallet: String?, fallback: ((Rect?) -> Unit)? = null): Modifier {
+    val change = LocalTraderAnchor.current ?: return ratingHover(fallback)
+    if (wallet == null || !traderWallet.matches(wallet)) return this
+    val owner = remember(wallet) { Any() }
+    return ratingHover { change(owner, wallet, it) }
+}
 
 /** Mouse and keyboard use the cached brief while touch uses the row's actions. */
 @Composable

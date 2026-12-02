@@ -1,5 +1,6 @@
 package com.kontur.market
 
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -12,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewRootForTest
@@ -27,13 +30,21 @@ import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.Assert.*
+import java.util.PriorityQueue
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.resume
 import kotlin.math.abs
 
-internal class BrowseSearchTestDriver {
+internal class BrowseSearchTestDriver(private val virtualDelay: Boolean = false) {
     private var inspectFrame: () -> Unit = {}
 
     val paparazzi = Paparazzi(
@@ -45,7 +56,8 @@ internal class BrowseSearchTestDriver {
 
     fun interact(content: @Composable () -> Unit, vararg steps: (Nodes) -> Boolean) {
         val clock = BroadcastFrameClock()
-        val scope = CoroutineScope(Dispatchers.Unconfined + clock)
+        val timer = if (virtualDelay) SurfaceTestTimer() else null
+        val scope = CoroutineScope((timer ?: Dispatchers.Unconfined) + clock)
         val recomposer = Recomposer(scope.coroutineContext)
         scope.launch(start = CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
         var owner: View? = null
@@ -61,6 +73,7 @@ internal class BrowseSearchTestDriver {
         var step = 0
         var labels = emptyList<String>()
         inspectFrame = {
+            timer?.advanceTo((frame + 1) * 50)
             Snapshot.sendApplyNotifications()
             clock.sendFrame(++frame * 50_000_000L)
             owner?.let { androidView ->
@@ -93,6 +106,8 @@ internal class BrowseSearchTestDriver {
         fun visible(label: String) = count(label) > 0
         fun count(label: String) = nodes.count { label in it.labels() }
         fun disabled(label: String) = nodes.any { label in it.labels() && it.config.contains(SemanticsProperties.Disabled) }
+        fun focused(label: String) = nodes.any { label in it.labels() && it.config.getOrNull(SemanticsProperties.Focused) == true }
+        fun bounds(label: String): Rect? = nodes.firstOrNull { label in it.labels() && !it.boundsInRoot.isEmpty }?.boundsInRoot
         fun editable(label: String) = nodes.firstNotNullOfOrNull { node ->
             if (label in node.labels()) node.config.getOrNull(SemanticsProperties.EditableText)?.text else null
         }
@@ -128,10 +143,8 @@ internal class BrowseSearchTestDriver {
         }
 
         fun drag(label: String, xDelta: Float = 0f, yDelta: Float = 0f, millis: Long = 500): Boolean {
-            val bounds = nodes.firstOrNull { label in it.labels() }?.boundsInRoot ?: return false
-            if (bounds.isEmpty) return false
-            val start = bounds.center
-            val end = start + androidx.compose.ui.geometry.Offset(xDelta, yDelta)
+            val start = bounds(label)?.center ?: return false
+            val end = start + Offset(xDelta, yDelta)
             if (end.x !in 0f..<view.width.toFloat() || end.y !in 0f..<view.height.toFloat()) return false
             return stroke(start.x, start.y, end.x, end.y, millis)
         }
@@ -149,6 +162,60 @@ internal class BrowseSearchTestDriver {
             touch(MotionEvent.ACTION_UP, 1f, millis)
             return true
         }
+
+        fun hover(label: String): Boolean {
+            val center = bounds(label)?.center ?: return false
+            mouse(MotionEvent.ACTION_HOVER_ENTER, center)
+            mouse(MotionEvent.ACTION_HOVER_MOVE, center)
+            return true
+        }
+
+        fun leavePointer(): Boolean {
+            mouse(MotionEvent.ACTION_HOVER_MOVE, Offset(view.width - 2f, view.height - 2f))
+            mouse(MotionEvent.ACTION_HOVER_EXIT, Offset(-2f, -2f))
+            return true
+        }
+
+        private fun mouse(action: Int, at: Offset) {
+            val pointer = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+            val coordinates = MotionEvent.PointerCoords().apply { x = at.x; y = at.y; pressure = 0f }
+            val now = android.os.SystemClock.uptimeMillis()
+            val event = MotionEvent.obtain(now, now, action, 1, arrayOf(pointer), arrayOf(coordinates),
+                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
+            try { view.dispatchGenericMotionEvent(event) } finally { event.recycle() }
+        }
     }
 
+}
+
+@OptIn(InternalCoroutinesApi::class)
+private class SurfaceTestTimer : CoroutineDispatcher(), Delay {
+    private data class Task(val time: Long, val order: Int, val run: Runnable)
+    private val queue = PriorityQueue(compareBy<Task> { it.time }.thenBy { it.order })
+    private var order = 0
+    private var now = 0L
+
+    override fun isDispatchNeeded(context: CoroutineContext) = false
+    override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+
+    override fun scheduleResumeAfterDelay(timeMillis: Long, continuation: CancellableContinuation<Unit>) {
+        val task = Task(now + timeMillis, order++, Runnable { continuation.resume(Unit) })
+        queue.add(task)
+        continuation.invokeOnCancellation { queue.remove(task) }
+    }
+
+    override fun invokeOnTimeout(timeMillis: Long, block: Runnable, context: CoroutineContext): DisposableHandle {
+        val task = Task(now + timeMillis, order++, block)
+        queue.add(task)
+        return DisposableHandle { queue.remove(task) }
+    }
+
+    fun advanceTo(target: Long) {
+        while (queue.peek()?.let { it.time <= target } == true) {
+            val task = queue.remove()
+            now = task.time
+            task.run.run()
+        }
+        now = target
+    }
 }

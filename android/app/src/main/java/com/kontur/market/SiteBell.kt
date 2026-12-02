@@ -4,12 +4,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,7 +92,7 @@ internal fun NotificationsBody(
                 Text("Пока вас не было · ${bellSince(digest.optLong("since"), nowMillis)}", color = Nb.muted, fontSize = 13.sp)
                 val result = digest.optDouble("result")
                 if (result.isFinite() && abs(result) >= 0.01) {
-                    Text(Fmt.signedUsd(result), color = Nb.sign(result), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(Fmt.signedUsd(result), Modifier.peekAmount(), color = Nb.sign(result), fontWeight = FontWeight.Bold, fontSize = 20.sp)
                     Text("итог автопилота", color = Nb.text2, fontSize = 12.sp)
                 }
                 val counts = bellDigestCounts(digest)
@@ -117,7 +120,7 @@ internal fun NotificationsBody(
                     if (fresh > 0) Text("$fresh ${pilotPlural(fresh, "новое", "новых", "новых")}", color = Nb.brand3, fontSize = 12.sp)
                 }
             }
-            items(if (expanded[group] == true) notes else notes.take(4), key = { it.getLong("id") }) { note ->
+            val noteItem: @Composable LazyItemScope.(JSONObject) -> Unit = { note ->
                 val id = note.getLong("id")
                 SwipeRow("Скрыть", {
                     if (hidden.put(id, true) == null) scope.launch {
@@ -137,8 +140,16 @@ internal fun NotificationsBody(
                     }
                 }
             }
-            if (notes.size > 4) item(key = group.name + "-more") {
-                PilotButton(if (expanded[group] == true) "Свернуть" else "Ещё ${notes.size - 4}") { expanded[group] = expanded[group] != true }
+            items(notes.take(4), key = { it.getLong("id") }, itemContent = noteItem)
+            if (notes.size > 4) {
+                val openGroup = expanded[group] == true
+                item(key = group.name + "-more") {
+                    PilotButton(if (openGroup) "Свернуть" else "Ещё ${notes.size - 4}",
+                        Modifier.semantics { stateDescription = if (openGroup) "Развёрнуто" else "Свёрнуто" }) {
+                        expanded[group] = !openGroup
+                    }
+                }
+                if (openGroup) items(notes.drop(4), key = { it.getLong("id") }, itemContent = noteItem)
             }
         }
     }

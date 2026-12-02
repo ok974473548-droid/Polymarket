@@ -17,7 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -92,7 +91,7 @@ internal fun MarketsBody(
     list: androidx.compose.foundation.lazy.LazyListState, openEvent: (String) -> Unit, buy: (JSONObject, JSONObject, Int) -> Unit,
     openSearch: () -> Unit = {}, title: String = "Рынки", showSearch: Boolean = true,
 ) {
-    PullToRefreshBox(isRefreshing = busy && rows.isNotEmpty(), onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
+    SitePullBox(isRefreshing = busy && rows.isNotEmpty(), onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
             item { Eyebrow(title); Gap(6) }
             if (showSearch) item {
@@ -131,7 +130,7 @@ internal fun EventCard(e: JSONObject, onClick: () -> Unit, buy: (JSONObject, JSO
         Row(verticalAlignment = Alignment.CenterVertically) {
             RemoteImage(e.optString("image"), 44.dp)
             Spacer(Modifier.width(12.dp))
-            Text(e.optString("title"), color = Nb.text, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            SiteEllipsisText(e.optString("title"), color = Nb.text, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f))
             if (e.optBoolean("live")) { Spacer(Modifier.width(8.dp)); Pill("идёт", Nb.red) }
         }
         Gap(10)
@@ -144,7 +143,7 @@ internal fun EventCard(e: JSONObject, onClick: () -> Unit, buy: (JSONObject, JSO
         } else {
             contracts.sortedByDescending { yesPrice(it) }.take(3).forEach { c ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(c.optString("label").ifBlank { c.optString("question") }, color = Nb.text2, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    SiteEllipsisText(c.optString("label").ifBlank { c.optString("question") }, color = Nb.text2, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
                     Text(Fmt.chance(yesPrice(c)), color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(10.dp))
                     SmallBuy("Да", Nb.green) { buy(e, c, 0) }

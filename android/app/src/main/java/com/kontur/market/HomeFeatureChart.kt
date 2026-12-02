@@ -74,7 +74,7 @@ internal fun HomeFeatureChart(labels: List<String>, colors: List<Color>, history
     val density = LocalDensity.current
     val axis = with(density) { 41.dp.toPx() }
     BoxWithConstraints(Modifier.fillMaxWidth().height(250.dp)) {
-        Canvas(Modifier.fillMaxSize().pointerInput(history, axis) {
+        Canvas(Modifier.fillMaxSize().handlesOwnPull().pointerInput(history, axis) {
             detectTapGestures(onPress = { p ->
                 cursor = (p.x / (size.width - axis).coerceAtLeast(1f)).coerceIn(0f, 1f)
                 tryAwaitRelease()

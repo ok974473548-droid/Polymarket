@@ -59,6 +59,7 @@ internal fun TraderLead(
     watch: Watch,
     copy: () -> Unit,
     compare: () -> Unit,
+    titleModifier: Modifier = Modifier,
     bets: () -> Unit,
 ) {
     val s = d.optJSONObject("stats") ?: JSONObject()
@@ -81,6 +82,7 @@ internal fun TraderLead(
             Column {
                 Text(
                     name + (if (rank in 1..100) "  #$rank" else ""),
+                    modifier = titleModifier,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = Nb.text,

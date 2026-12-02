@@ -45,7 +45,7 @@ fun WatchlistScreen(
         return
     }
     var tab by remember(route) { mutableStateOf(browseWatchTab(route)) }
-    val watches = rememberLoad("browse-watchlist", api, everySec = 30, onSignedOut = onSignedOut) {
+    val watches = rememberMarketLoad("browse-watchlist", api, everySec = 30, onSignedOut = onSignedOut) {
         when (val reply = api.get("/api/watchlist")) {
             is JSONArray -> reply.list()
             else -> throw ApiError("Сервер вернул неожиданный ответ")
@@ -54,7 +54,7 @@ fun WatchlistScreen(
     val selected = watches.data.orEmpty().filter { it.optString("kind") == tab.kind }
     val cache = remember(api) { mutableMapOf<Pair<String, String>, JSONObject>() }
     val keys = selected.map { it.optString("key") }
-    val details = rememberLoad("browse-watch-details", api, tab.kind, keys, everySec = 30, onSignedOut = onSignedOut) {
+    val details = rememberMarketLoad("browse-watch-details", api, tab.kind, keys, everySec = 30, onSignedOut = onSignedOut) {
         watchDetails(tab.kind, keys, cache, api::get)
     }
     val reload = {
@@ -178,17 +178,17 @@ private fun WatchTraderRow(saved: JSONObject, detail: JSONObject?, watch: Watch,
     val pnl = browseFinite(overall, "pnl") ?: browseFinite(stats, "pnl")
     val worth = browseFinite(detail, "networth")
     val win = browseFinite(stats, "win_rate")
-    NbCard {
+    NbCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = if (SettingsDensity.enabled) 5.dp else 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             BrowseStar(watch)
-            Row(Modifier.weight(1f).clickable(role = Role.Button, onClick = open), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.weight(1f).traderLinkPreview(key).clickable(role = Role.Button, onClick = open), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 RatingAvatar(JSONObject().put("wallet", key).put("image", avatar), 28.dp)
-                Text(name, color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                SiteEllipsisText(name, color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
             }
             PilotButton("Копировать", onClick = copy)
         }
-        Gap(8)
+        Gap(if (SettingsDensity.enabled) 5 else 8)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             WatchMetric("Ранг", rank?.let { "#${browseInteger(it)}" } ?: "—", Modifier.weight(1f))
             WatchMetric("PnL", browseCompact(pnl), Modifier.weight(1f), if ((pnl ?: 0.0) < 0) Nb.red else Nb.green)

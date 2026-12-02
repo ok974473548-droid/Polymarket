@@ -138,8 +138,8 @@ internal fun SearchResultItem(
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SearchIdentityIcon(row, if (width > 760) 40.dp else 32.dp)
             Column(Modifier.weight(1f)) {
-                Text(title, color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (subtitle.isNotEmpty()) Text(subtitle, color = Nb.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                SiteEllipsisText(title, color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                if (subtitle.isNotEmpty()) SiteEllipsisText(subtitle, color = Nb.muted, fontSize = 11.sp, maxLines = 1)
                 if (kind == "trader") SearchTagChips(data.optJSONArray("tags").searchStrings())
             }
         }
@@ -188,11 +188,10 @@ internal fun SearchMetric(label: String, value: String, color: Color = Nb.text) 
 
 @Composable
 internal fun SearchTradeTable(rows: List<JSONObject>, open: (String) -> Unit) {
-    val widths = listOf(116, 166, 88, 224, 94, 90, 80, 90).map { it.dp }
+    val widths = listOf(116, 166, 88, 224, 94, 130, 108, 130).map { it.dp }
     val padding = if (SettingsDensity.enabled) 5.dp else 9.dp
     val headers = listOf("Время", "Трейдер", "Сторона", "Рынок", "Исход", "Сумма", "Цена", "Акции")
-    val maxValue = rows.maxOf { it.optDouble("size", 0.0) * it.optDouble("price", 0.0) }.coerceAtLeast(1.0)
-    val maxShares = rows.maxOf { it.optDouble("size", 0.0) }.coerceAtLeast(1.0)
+    val scale = remember(rows) { TradeTableScale.fromRows(rows) }
     val formatter = remember { SimpleDateFormat("d MMM yy, HH:mm", Locale.forLanguageTag("ru-RU")) }
     val shape = RoundedCornerShape(12.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(Nb.card).border(1.dp, Nb.line, shape)
@@ -201,8 +200,8 @@ internal fun SearchTradeTable(rows: List<JSONObject>, open: (String) -> Unit) {
             headers.forEachIndexed { index, text -> TradeCell(widths[index]) { Text(text, color = Nb.muted, fontSize = 12.sp) } }
         }
         rows.forEach { row ->
-            val size = row.optDouble("size", 0.0)
-            val price = row.optDouble("price", 0.0)
+            val size = row.portfolioValue("size") ?: 0.0
+            val price = row.portfolioValue("price") ?: 0.0
             val value = size * price
             val wallet = row.optString("proxy_wallet")
             val slug = row.optString("event_slug")
@@ -216,11 +215,11 @@ internal fun SearchTradeTable(rows: List<JSONObject>, open: (String) -> Unit) {
                 }
                 TradeCell(widths[1]) {
                     Column {
-                        Row(Modifier.clickable(enabled = wallet.isNotBlank()) { open("/traders/${encodeSitePart(wallet)}") },
+                        Row(Modifier.traderLinkPreview(wallet).clickable(enabled = wallet.isNotBlank()) { open("/traders/${encodeSitePart(wallet)}") },
                             horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                             SearchIdentityIcon(JSONObject().put("kind", "trader").put("key", wallet)
                                 .put("image", row.optString("profile_image")).put("title", name), 22.dp)
-                            Text(name, color = Nb.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            SiteEllipsisText(name, color = Nb.text, fontSize = 12.sp, maxLines = 1)
                         }
                         SearchTagChips(row.optJSONArray("tags").searchStrings())
                     }
@@ -231,13 +230,13 @@ internal fun SearchTradeTable(rows: List<JSONObject>, open: (String) -> Unit) {
                     Row(Modifier.eventLinkPreview(route).clickable(enabled = slug.isNotBlank()) { open(route) },
                         horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                         RemoteImage(row.optString("icon"), 24.dp, 5.dp)
-                        Text(row.optString("title"), color = Nb.text, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        SiteEllipsisText(row.optString("title"), color = Nb.text, fontSize = 12.sp, maxLines = 2)
                     }
                 }
                 TradeCell(widths[4]) { Text(row.optString("outcome"), color = Nb.text, fontSize = 12.sp, maxLines = 2) }
-                TradeCell(widths[5]) { TradeValue(if (value < 10) Fmt.usd(value) else Fmt.wholeMoney(value), value / maxValue) }
-                TradeCell(widths[6]) { TradeValue(Fmt.cents(price), price) }
-                TradeCell(widths[7]) { TradeValue(Fmt.shares(size), size / maxShares) }
+                TradeCell(widths[5]) { TradeTableValue(if (value < 10) Fmt.usd(value) else Fmt.wholeMoney(value), value, scale.amount) }
+                TradeCell(widths[6]) { TradeTableValue(Fmt.cents(price), price, scale.price) }
+                TradeCell(widths[7]) { TradeTableValue(Fmt.shares(size), size, scale.shares) }
             }
         }
     }
@@ -246,15 +245,4 @@ internal fun SearchTradeTable(rows: List<JSONObject>, open: (String) -> Unit) {
 @Composable
 private fun TradeCell(width: Dp, content: @Composable () -> Unit) {
     Box(Modifier.width(width).padding(horizontal = 7.dp)) { content() }
-}
-
-@Composable
-private fun TradeValue(label: String, portion: Double) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(label, color = Nb.text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
-        Box(Modifier.width(42.dp).height(3.dp).background(Nb.line)) {
-            Box(Modifier.fillMaxWidth(portion.takeIf(Double::isFinite)?.coerceIn(0.0, 1.0)?.toFloat() ?: 0f)
-                .fillMaxHeight().background(Nb.brand))
-        }
-    }
 }

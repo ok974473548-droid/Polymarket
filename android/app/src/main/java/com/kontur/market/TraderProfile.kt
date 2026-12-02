@@ -335,12 +335,8 @@ internal fun TraderProfileBody(
     val h = d.profile
     val hints = remember { NbTooltipState(initialHint) }
     val scope = rememberCoroutineScope()
-    val compact by remember {
-        derivedStateOf {
-            list.firstVisibleItemIndex > 1 ||
-                list.firstVisibleItemIndex == 1 && list.firstVisibleItemScrollOffset > 100
-        }
-    }
+    val heading = remember(h?.optString("wallet")) { PageHeadingBounds() }
+    val compact = h != null && pageCapsuleShown(list, heading, 1)
     var crumbs by rememberSaveable { mutableStateOf(initialCrumbs) }
     fun changeTab(next: String) {
         if (next == q.tab) return
@@ -422,7 +418,7 @@ internal fun TraderProfileBody(
                     }
                 Box(Modifier.weight(1f)) {
                     LazyColumn(
-                        Modifier.fillMaxSize(),
+                        Modifier.fillMaxSize().then(heading.viewport),
                         state = list,
                         contentPadding =
                             PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 78.dp),
@@ -466,7 +462,7 @@ internal fun TraderProfileBody(
                         }
                         item("hero") {
                             if (h != null)
-                                TraderLead(h, a.watch, a.copy, a.compare) { changeTab("positions") }
+                                TraderLead(h, a.watch, a.copy, a.compare, heading.title) { changeTab("positions") }
                             else if (d.error != null) ErrorCard(d.error, a.retry)
                             else Placeholder(200)
                         }

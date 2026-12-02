@@ -127,7 +127,7 @@ internal fun MoneyHistoryPlot(
         val plotWidth = (chartWidth - 31.dp).coerceAtLeast(1.dp)
         fun androidx.compose.ui.unit.Density.pick(x: Float): Int = (((x - 16.dp.toPx()) / plotWidth.toPx().coerceAtLeast(1f)) * points.lastIndex)
             .roundToInt().coerceIn(points.indices)
-        Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }
+        Canvas(Modifier.fillMaxSize().handlesOwnPull().semantics { contentDescription = description }
             .pointerInput(points) {
                 detectTapGestures(onTap = { cursor = pick(it.x).takeIf { p -> p != cursor } },
                     onLongPress = { cursor = pick(it.x) })

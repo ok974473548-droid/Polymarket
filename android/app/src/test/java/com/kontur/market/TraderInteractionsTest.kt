@@ -54,6 +54,32 @@ class TraderInteractionsTest {
         snapshotHandler = discardFrames { inspectFrame() },
     )
 
+    @Test fun heldRatingRowChoosesOnlyTheCommandUnderTheReleasedFinger() {
+        val api = FixtureApi()
+        val routes = mutableListOf<String>()
+        var down = 0L
+        var target = Offset.Zero
+        interact({ rating(api, routes) },
+            {
+                val row = it.bounds("Орион", bottom = true) ?: return@interact false
+                down = it.now
+                it.finger(MotionEvent.ACTION_DOWN, row.center, down)
+                true
+            },
+            {
+                val option = it.bounds("Открыть профиль") ?: return@interact false
+                assertTrue(routes.isEmpty())
+                target = option.center
+                it.finger(MotionEvent.ACTION_MOVE, target, down)
+                true
+            },
+            { it.finger(MotionEvent.ACTION_UP, target, down); true },
+            { routes.isNotEmpty() && !it.has("Открыть профиль") },
+        )
+        assertEquals(listOf("/traders/${api.wallet}"), routes)
+        assertTrue(api.writes.isEmpty())
+    }
+
     @Test fun ratingsDotOpensTheFourthPassportAndDragDismissesTheUnappliedFilter() {
         val api = FixtureApi()
         val routes = mutableListOf<String>()
@@ -238,6 +264,8 @@ class TraderInteractionsTest {
         private fun SemanticsNode.labels() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
             config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
 
+        val now get() = time
+        fun finger(action: Int, point: Offset, down: Long) = motion(view, down, time, action, point, false)
         fun labels() = nodes.flatMap { it.labels() }
         fun has(label: String) = nodes.any { label in it.labels() }
         fun selected(label: String) = nodes.any { label in it.labels() && it.config.getOrNull(SemanticsProperties.Selected) == true }

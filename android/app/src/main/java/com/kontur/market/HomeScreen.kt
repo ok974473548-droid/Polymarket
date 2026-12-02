@@ -54,18 +54,18 @@ internal fun HomeScreen(
     val prefs = LocalContext.current.getSharedPreferences("kontur", 0)
     val hideKey = "hidden-first-steps:" + api.base
     var hidden by remember(hideKey) { mutableStateOf(prefs.getBoolean(hideKey, false)) }
-    var featuredRows by remember(api.base) { mutableStateOf<List<JSONObject>?>(null) }
-    val overview = rememberLoad(api.base, everySec = 60, onSignedOut = signedOut) {
+    var featuredRows by rememberMarketSource("home-featured-list", api.base) { mutableStateOf<List<JSONObject>?>(null) }
+    val overview = rememberMarketLoad("home-volume", api.base, everySec = 60, onSignedOut = signedOut) {
         api.obj("/api/home").also { fresh ->
             if (featuredRows == null) featuredRows = fresh.optJSONObject("featured")?.optJSONArray("data").list()
         }
     }
-    val first = rememberLoad(api.base, guest, hidden, everySec = 60, onSignedOut = signedOut) {
+    val first = rememberMarketLoad("home-first-steps", api.base, guest, hidden, everySec = 60, onSignedOut = signedOut) {
         if (guest || hidden) JSONObject() else api.obj("/api/first-steps")
     }
-    val popular = rememberLoad(api.base, everySec = 120, onSignedOut = signedOut) { api.arr("/api/hot").list() }
-    var marketRows by remember(api.base, traders) { mutableStateOf(emptyList<JSONObject>()) }
-    val catalog = rememberLoad(api.base, traders, everySec = 60, onSignedOut = signedOut) {
+    val popular = rememberMarketLoad("home-popular", api.base, everySec = 120, onSignedOut = signedOut) { api.arr("/api/hot").list() }
+    var marketRows by rememberMarketSource("home-market-order", api.base to traders) { mutableStateOf(emptyList<JSONObject>()) }
+    val catalog = rememberMarketLoad("home-market-list", api.base, traders, everySec = 60, onSignedOut = signedOut) {
         if (traders) api.obj("/api/traders?size=10").optJSONArray("rows").list()
         else {
             val incoming = api.obj("/api/markets?order=oi&tag=&offset=0").optJSONArray("data").list()
@@ -76,7 +76,7 @@ internal fun HomeScreen(
     var slide by rememberSaveable { mutableIntStateOf(0) }
     val index = if (events.isEmpty()) 0 else Math.floorMod(slide, events.size)
     val slug = events.getOrNull(index)?.optString("slug").orEmpty()
-    val feature = rememberLoad(slug, everySec = 60, onSignedOut = signedOut) {
+    val feature = rememberMarketLoad("home-featured-event", api.base, slug, everySec = 60, onSignedOut = signedOut) {
         if (slug.isEmpty()) JSONObject() else api.obj("/api/event?slug=" + marketEncode(slug)).getJSONObject("data")
     }
     val candidates = homeCandidates(feature.data)
@@ -250,7 +250,7 @@ private fun HomeHot(hot: List<JSONObject>, open: (String) -> Unit, api: Api?) {
         if (hot.isEmpty()) item { Text("Рейтинг загружается…", color = Nb.muted, fontSize = 12.sp) }
         itemsIndexed(hot) { i, t ->
             val wallet = t.optString("wallet")
-            Row(Modifier.clickable { open("/traders/" + marketEncode(wallet)) }.padding(vertical = 6.dp),
+            Row(Modifier.traderLinkPreview(wallet).clickable { open("/traders/" + marketEncode(wallet)) }.padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("#${t.optInt("hot_rank", i + 1)}", color = Nb.muted, fontSize = 11.sp)
                 RemoteImage(t.optString("image"), 18.dp, 9.dp)
@@ -303,8 +303,7 @@ private fun HomeFeatured(
                 if (!candidate.image.isNullOrBlank() && candidate.image != image) RemoteImage(candidate.image, 36.dp, 8.dp)
                 else Box(Modifier.size(9.dp).clip(CircleShape).background(homeChartColors[i]))
                 Column(Modifier.weight(1f)) {
-                    Text(candidate.label, color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, letterSpacing = 0.sp)
+                    SiteEllipsisText(candidate.label, color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, letterSpacing = 0.sp)
                     candidate.volume?.let { Text(eventDollars(it) + " объём", Modifier.peekAmount(), color = Nb.muted, fontSize = 11.5.sp) }
                 }
                 candidate.change?.let { HomeDelta(it * 100, 0) }
