@@ -11,10 +11,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -118,6 +126,7 @@ class AutopilotTeamTest {
     @Test fun candidates() = paparazzi.snapshot { Candidates(true) }
     @Test fun candidatesUnfiltered() = paparazzi.snapshot { Candidates(false) }
     @Test fun candidatesSearch() = paparazzi.snapshot { Candidates(false, query = "игрок отбора") }
+    @Test fun candidatesSearchFocused() = paparazzi.snapshot { Candidates(false, query = "игрок отбора", focusedView = true) }
     @Test fun candidatesEmpty() = paparazzi.snapshot { Candidates(true, empty = true) }
     @Test fun candidatesLoading() = paparazzi.snapshot { Candidates(true, loading = true) }
     @Test fun candidatesError() = paparazzi.snapshot { Candidates(true, error = true) }
@@ -129,26 +138,121 @@ class AutopilotTeamTest {
         }
     }
 
+    @Test fun candidateTooltip() = paparazzi.snapshot {
+        val candidates = JSONObject(fixture("candidates")).getJSONArray("rows").list()
+        val row = candidates.first { !it.optBoolean("passed") && it.isNull("state") }
+        val failed = row.getJSONArray("failed")
+        val hint = List(failed.length()) { failed.getString(it) }.joinToString(", ")
+        Frame {
+            Box(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                Column(Modifier.padding(top = 80.dp)) { TeamNearMiss(candidates, { _, _, _ -> }, { _, _, _ -> }) }
+                TeamTipLabel(hint, Modifier.align(Alignment.TopEnd).padding(top = 123.dp, end = 18.dp))
+            }
+        }
+    }
+
+    @Test fun bannedTooltip() = paparazzi.snapshot {
+        val player = players(state(), "banned").getJSONObject(0)
+        Frame {
+            Box(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                Column(Modifier.padding(top = 55.dp)) {
+                    SectionTitle("Исключённые вручную")
+                    TeamBannedCard(player) { _, _, _ -> }
+                }
+                TeamTipLabel("Автопилот снова сможет выбрать игрока сам", Modifier.align(Alignment.TopEnd).padding(top = 105.dp))
+            }
+        }
+    }
+
+    @Test fun benchDrag() = paparazzi.snapshot {
+        val state = state()
+        Frame {
+            PilotHeader(state, null, false, {}, {}, {})
+            PilotTabs(2, players(state, "active").length() + players(state, "bench").length()) {}
+            TeamRosterBench(state, "bench", {
+                TeamPath(state, 13.0, "bench", "roster", { _, _ -> }, {}, true, {})
+            }, emptyMap(), {}, {}, { _, _, _ -> }, { _, _, _ -> }, now = moment(state))
+        }
+    }
+
+    @Test fun benchPlayer() = paparazzi.snapshot {
+        val state = state()
+        val player = JSONObject(fixture("bench_player"))
+        Frame {
+            Box(Modifier.fillMaxSize()) {
+                RosterOrBench(state, "bench")
+                PilotPlayerSheet(player, JSONArray(fixture("decisions")), null, player.getString("wallet"), state, {}, {})
+            }
+        }
+    }
+
+    @Test fun addressPending() = paparazzi.snapshot { Candidates(true, address = address, pending = true) }
+    @Test fun addressInvalid() {
+        assertFalse(isTeamAddress("0x123"))
+        assertTrue(isTeamAddress(address))
+        paparazzi.snapshot { Candidates(true, address = "0x123", invalidAddress = true) }
+    }
+
+    @Test fun addressGuard() = runBlocking {
+        val sent = CompletableDeferred<Unit>()
+        val api = object : Api(paparazzi.context) {
+            var count = 0
+            override suspend fun post(path: String, body: JSONObject): JSONObject {
+                count++
+                assertEquals("/api/autopilot/action", path)
+                assertEquals(address, body.getString("wallet"))
+                assertEquals("bench", body.getString("action"))
+                sent.await()
+                return JSONObject().put("card", JSONObject().put("state", "bench"))
+            }
+        }
+        val submission = TeamSubmission()
+        var returnedState: String? = null
+        val run = launch(start = CoroutineStart.UNDISPATCHED) {
+            assertTrue(submission.send(api, address, "bench") {
+                returnedState = it?.optJSONObject("card")?.getString("state")
+            })
+        }
+        assertTrue(submission.sending)
+        assertFalse(submission.send(api, address, "bench") { error("Duplicate request completed") })
+        assertEquals(1, api.count)
+        sent.complete(Unit)
+        run.join()
+        assertFalse(submission.sending)
+        assertEquals("bench", returnedState)
+    }
+
+    private val address = "0x00000000000000000000000000000000000000c7"
+
     @Composable
-    private fun Candidates(passed: Boolean, query: String = "", empty: Boolean = false, loading: Boolean = false, error: Boolean = false) {
+    private fun Candidates(
+        passed: Boolean, query: String = "", empty: Boolean = false, loading: Boolean = false, error: Boolean = false,
+        address: String = "", pending: Boolean = false, invalidAddress: Boolean = false, focusedView: Boolean = false,
+    ) {
         val state = state(empty)
         val candidates = JSONObject(fixture("candidates"))
+        val near = candidates.getJSONArray("rows").list()
         if (empty) candidates.put("rows", JSONArray())
         else candidates.put("rows", JSONArray(candidates.getJSONArray("rows").list().filter {
             (!passed || it.optBoolean("passed")) &&
                 (it.optString("name").contains(query, ignoreCase = true) || it.optString("wallet").contains(query, ignoreCase = true))
         }))
         Frame {
-            PilotHeader(state, null, false, {}, {}, {})
-            PilotTabs(2, players(state, "active").length() + players(state, "bench").length()) {}
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Header(state, "candidates")
-                TeamCandidateFilters(query, {}, passed, {}, "", {}, true, {})
+            if (!focusedView) {
+                PilotHeader(state, null, false, {}, {}, {})
+                PilotTabs(2, players(state, "active").length() + players(state, "bench").length()) {}
+            }
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, top = if (focusedView) 180.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!focusedView) Header(state, "candidates")
+                TeamCandidateFilters(query, {}, passed, {}, address, {}, !pending, {},
+                    addressError = invalidAddress, showSearchFocus = query.isNotEmpty())
                 when {
                     loading -> Placeholder(170)
                     error -> TeamCandidateError("Проверка: сервер временно недоступен")
                     else -> TeamCandidateTable(candidates, true, "score", false, {}, {}, { _, _, _ -> })
                 }
+                if (focusedView) TeamNearMiss(near, { _, _, _ -> }, { _, _, _ -> })
             }
         }
     }

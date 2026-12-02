@@ -23,10 +23,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -36,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -87,12 +92,14 @@ internal fun PilotIntroBody(count: Int, onStart: () -> Unit) {
 }
 
 @Composable
-internal fun PilotEnableSheet(api: Api, state: JSONObject, main: JSONObject?, close: () -> Unit, onDone: () -> Unit, signedOut: () -> Unit) {
+internal fun PilotEnableSheet(
+    api: Api, state: JSONObject, main: JSONObject?, close: () -> Unit, onDone: () -> Unit, signedOut: () -> Unit,
+    initialCount: Int? = null, showCountOptions: Boolean = false,
+) {
     val cash = main?.optDouble("cash", 0.0) ?: 0.0
     val settings = state.optJSONObject("settings") ?: state.optJSONObject("defaults") ?: JSONObject()
-    val choices = listOf(3, 5, 8, 10, 12, 15, 20)
-    var count by remember { mutableIntStateOf(settings.optInt("active_count", 3).takeIf { it in choices } ?: 3) }
-    var selecting by remember { mutableStateOf(false) }
+    val choices = listOf("3", "5", "8", "10", "12", "15", "20")
+    var count by remember { mutableStateOf((initialCount ?: settings.optInt("active_count", 3)).toString().takeIf { it in choices } ?: "3") }
     var budget by remember { mutableStateOf(floor(cash / 2).toLong().toString()) }
     val value = budget.pilotDecimal()
     var error by remember { mutableStateOf<String?>(null) }
@@ -107,7 +114,7 @@ internal fun PilotEnableSheet(api: Api, state: JSONObject, main: JSONObject?, cl
         error = null
         scope.launch {
             try {
-                api.post("/api/autopilot/settings", JSONObject().put("active_count", count))
+                api.post("/api/autopilot/settings", JSONObject().put("active_count", count.toInt()))
                 api.post("/api/autopilot/enable", JSONObject().put("on", true).put("budget", amount))
                 Toast.makeText(ctx, "Автопилот включён. Идёт поиск игроков", Toast.LENGTH_SHORT).show()
                 onDone()
@@ -129,30 +136,17 @@ internal fun PilotEnableSheet(api: Api, state: JSONObject, main: JSONObject?, cl
             color = Nb.muted, fontSize = 14.sp, lineHeight = 21.sp)
         PilotAmountInput("Бюджет, $", budget, !sending, { budget = it }, ::enable)
         PilotAmountChips(cash, !sending, selected = null) { budget = it }
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.zIndex(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("Игроков в составе", color = Nb.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            val shape = RoundedCornerShape(14.dp)
-            Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(shape).background(Color(0xFF100E17))
-                .border(1.dp, Nb.line, shape).clickable(enabled = !sending) { selecting = true }.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(count.toString(), Modifier.weight(1f), color = Nb.text2, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("⌄", color = Nb.muted, fontSize = 13.sp)
-            }
+            NbSelect(choices.map { it to it }, count, { count = it }, enabled = !sending,
+                initiallyOpen = showCountOptions, label = "Игроков в составе")
         }
         Text("Остальные параметры можно поменять в настройках. Копия ставки — ${Fmt.shares(settings.optDouble("copy_pct", 0.0))}% доли игрока.",
             color = Nb.muted, fontSize = 12.sp, lineHeight = 18.sp)
         error?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
         NbSheetButton("Включить", Modifier.fillMaxWidth(), enabled = !sending && ((value ?: 0.0) >= 0)) { enable() }
     }
-    if (selecting) NbSheet("Игроков в составе", { selecting = false }) {
-        choices.forEach { option ->
-            PilotButton(option.toString(), Modifier.fillMaxWidth(), primary = count == option) {
-                count = option
-                selecting = false
-            }
-            Gap(5)
-        }
-    }
+
 }
 
 @Composable
@@ -311,12 +305,35 @@ private fun PilotMoneySource(label: String, detail: String, selected: Boolean, e
 }
 
 @Composable
-private fun PilotAmountInput(label: String, text: String, enabled: Boolean, change: (String) -> Unit, submit: () -> Unit) {
+internal fun PilotAmountInput(
+    label: String,
+    text: String,
+    enabled: Boolean,
+    change: (String) -> Unit,
+    submit: () -> Unit,
+    autoFocus: Boolean = false,
+) {
+    val still = LocalStill.current
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(autoFocus, still) {
+        if (autoFocus && !still) {
+            withFrameNanos { }
+            focus.requestFocus()
+            keyboard?.show()
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(label, color = Nb.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        val shape = RoundedCornerShape(14.dp)
+        val shape = RoundedCornerShape(if (autoFocus) 8.dp else 14.dp)
+        val ring = if (autoFocus && (focused || still)) {
+            Modifier.border(2.dp, Color(0xFFC4B5FD), RoundedCornerShape(9.dp)).padding(3.dp)
+        } else Modifier
         BasicTextField(text, { if (decimalInput.matches(it)) change(it) },
-            Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(shape).background(Color(0xFF100E17)).border(1.dp, Nb.line, shape),
+            Modifier.fillMaxWidth().then(ring).heightIn(min = 38.dp).clip(shape).background(Color(0xFF100E17))
+                .border(1.dp, if (autoFocus && (focused || still)) Nb.brand else Nb.line, shape)
+                .focusRequester(focus).onFocusChanged { focused = it.isFocused },
             enabled = enabled, singleLine = true, cursorBrush = SolidColor(Nb.brand),
             textStyle = LocalTextStyle.current.copy(color = Nb.text2, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
@@ -326,8 +343,8 @@ private fun PilotAmountInput(label: String, text: String, enabled: Boolean, chan
 }
 
 @Composable
-private fun PilotAmountChips(free: Double?, enabled: Boolean, selected: Double?, change: (String) -> Unit) {
-    val options = if (free == null) listOf(100, 500, 1000, 5000).map { Fmt.wholeMoney(it.toDouble()) to it.toDouble() }
+internal fun PilotAmountChips(free: Double?, enabled: Boolean, selected: Double?, change: (String) -> Unit) {
+    val options = if (free == null) listOf(100, 500, 1000, 5000).map { "$" + Fmt.shares(it.toDouble()) to it.toDouble() }
     else listOf(25, 50, 100).map { (if (it == 100) "Всё" else "$it%") to floor(free * it) / 100 }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { (label, amount) ->
@@ -342,4 +359,4 @@ private fun PilotAmountChips(free: Double?, enabled: Boolean, selected: Double?,
 }
 
 private val decimalInput = Regex("[0-9]*[.,]?[0-9]{0,2}")
-private fun String.pilotDecimal() = replace(',', '.').toDoubleOrNull()?.takeIf(Double::isFinite)
+internal fun String.pilotDecimal() = replace(',', '.').toDoubleOrNull()?.takeIf(Double::isFinite)

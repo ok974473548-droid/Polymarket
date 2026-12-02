@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -54,6 +55,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -64,12 +66,21 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -104,6 +115,7 @@ private val teamLine = Color(0x2EEBE0FF)
 private val teamLink = Color(0xFFD4C2FF)
 private val pathSteps = listOf("candidates", "bench", "roster")
 private val walletPattern = Regex("0x[0-9a-fA-F]{40}")
+internal fun isTeamAddress(value: String) = walletPattern.matches(value)
 private val ru = Locale("ru", "RU")
 
 private fun JSONObject.number(key: String) = optDouble(key).takeIf { it.isFinite() }
@@ -164,6 +176,28 @@ private val actionSuccess = mapOf(
     "review" to "Пересмотр запущен. Решения появятся во вкладке «Решения»",
 )
 
+internal class TeamSubmission {
+    var sending by mutableStateOf(false)
+        private set
+
+    suspend fun send(api: Api, wallet: String, action: String, done: (JSONObject?) -> Unit): Boolean {
+        if (sending) return false
+        sending = true
+        try {
+            val body = JSONObject().apply { if (wallet.isNotBlank()) put("wallet", wallet) }
+            val path = when (action) {
+                "review" -> "/api/autopilot/review"
+                "risk" -> "/api/autopilot/risk/reset"
+                else -> "/api/autopilot/action".also { body.put("action", action) }
+            }
+            done(api.post(path, body) as? JSONObject)
+            return true
+        } finally {
+            sending = false
+        }
+    }
+}
+
 private typealias TeamRequest = (wallet: String, action: String, addressForm: Boolean) -> Unit
 private typealias TeamDrop = (wallet: String, point: Offset, commit: Boolean) -> Unit
 
@@ -174,7 +208,8 @@ internal fun AutopilotTeam(api: Api, uri: Uri, signedOut: () -> Unit, open: (Str
     var page by rememberSaveable(uri.toString()) {
         mutableStateOf(uri.getQueryParameter("view")?.takeIf { it in pathSteps } ?: "roster")
     }
-    var pending by remember { mutableStateOf(false) }
+    val submission = remember { TeamSubmission() }
+    val pending = submission.sending
     var revision by remember { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf<Pair<String, String>?>(null) }
     val pathCount = rememberLoad("candidate-count", onSignedOut = signedOut) {
@@ -183,36 +218,27 @@ internal fun AutopilotTeam(api: Api, uri: Uri, signedOut: () -> Unit, open: (Str
     val decisions = remember { mutableStateMapOf<String, Loaded<List<JSONObject>>>() }
 
     fun request(wallet: String, action: String, addressForm: Boolean = false) {
-        if (pending) return
-        pending = true
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val payload = JSONObject().apply { if (wallet.isNotBlank()) put("wallet", wallet) }
-                val path = when (action) {
-                    "review" -> "/api/autopilot/review"
-                    "risk" -> "/api/autopilot/risk/reset"
-                    else -> "/api/autopilot/action".also { payload.put("action", action) }
+                submission.send(api, wallet, action) { result ->
+                    val message = when {
+                        addressForm -> "Игрок добавлен на скамейку. Его история проверяется в фоне"
+                        action == "restore" -> if (result?.optJSONObject("card")?.optString("state") == "active") "Игрок вернулся в состав"
+                            else "Состав заполнен: игрок на скамейке, войдёт после испытания"
+                        else -> actionSuccess[action].orEmpty()
+                    }
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    refresh()
+                    pathCount.refresh()
+                    revision++
+                    if (addressForm) page = "bench"
                 }
-                val result = api.post(path, payload) as? JSONObject
-                val message = when {
-                    addressForm -> "Игрок добавлен на скамейку. Его история проверяется в фоне"
-                    action == "restore" -> if (result?.optJSONObject("card")?.optString("state") == "active") "Игрок вернулся в состав"
-                        else "Состав заполнен: игрок на скамейке, войдёт после испытания"
-                    else -> actionSuccess[action].orEmpty()
-                }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                refresh()
-                pathCount.refresh()
-                revision++
-                if (addressForm) page = "bench"
             } catch (e: CancellationException) {
                 throw e
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: Exception) {
                 Toast.makeText(context, e.message ?: "Ошибка", Toast.LENGTH_LONG).show()
-            } finally {
-                pending = false
             }
         }
     }
@@ -392,11 +418,14 @@ internal fun TeamBannedCard(player: JSONObject, act: TeamRequest) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             TeamAvatar(player, 32.dp)
             Column(Modifier.weight(1f)) {
-                Text(player.displayName(), fontWeight = FontWeight.Bold, color = Nb.text)
+                Text(player.displayName(), fontWeight = FontWeight.Bold, color = Nb.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(Fmt.nameOf(null, player.wallet()), color = Nb.muted, fontSize = 12.sp)
             }
-            TeamButton("В состав", "arrow", primary = true) { act(player.wallet(), "restore", false) }
-            TeamButton("Снять запрет", hint = "Автопилот снова сможет выбрать игрока сам") { act(player.wallet(), "unban", false) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TeamButton("В состав", "arrow", Modifier.fillMaxWidth(), primary = true) { act(player.wallet(), "restore", false) }
+                TeamButton("Снять запрет", modifier = Modifier.fillMaxWidth(),
+                    hint = "Автопилот снова сможет выбрать игрока сам") { act(player.wallet(), "unban", false) }
+            }
         }
     }
 }
@@ -624,8 +653,10 @@ internal fun TeamBenchCard(player: JSONObject, settings: JSONObject, open: (Stri
                     analysis.optBoolean("sufficient") -> "${num(analysis.number("events"))} событий"
                     else -> "мало данных: ${num(analysis.number("events"))} событий"
                 }
-                Text("⌁  ${analysis.optInt("selected_days")} дн. · $statusText" + if (analysis.optBoolean("partial")) " · частичная история" else "",
-                    color = Nb.muted, fontSize = 12.sp)
+                TeamTooltip(analysis.optString("reason")) {
+                    Text("⌁  ${analysis.optInt("selected_days")} дн. · $statusText" + if (analysis.optBoolean("partial")) " · частичная история" else "",
+                        color = Nb.muted, fontSize = 12.sp)
+                }
             }
             TeamActions {
                 TeamButton("Подробнее", "info") { open("/ap/player/$wallet") }
@@ -656,6 +687,7 @@ private fun TeamCandidates(
     var sort by rememberSaveable { mutableStateOf(uri.getQueryParameter("sort")?.takeIf { it in candidateSortKeys } ?: "score") }
     var asc by rememberSaveable { mutableStateOf(uri.getQueryParameter("dir") == "asc") }
     var address by rememberSaveable { mutableStateOf("") }
+    var addressError by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     LaunchedEffect(input) {
         delay(400)
@@ -672,16 +704,22 @@ private fun TeamCandidates(
         if (near.data != null) near.refresh()
     }
 
-    val valid = walletPattern.matches(address.trim())
     fun addAddress() {
-        if (!valid || pending) return
+        if (pending) return
+        if (!isTeamAddress(address)) {
+            addressError = true
+            return
+        }
         focus.clearFocus()
-        act(address.trim(), "bench", true)
+        act(address, "bench", true)
     }
     LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = rowGap) {
         item("team-header") { header(); Gap(4) }
         item("team-candidate-filters") {
-            TeamCandidateFilters(input, { input = it }, passed, { passed = it }, address, { address = it }, !pending, ::addAddress)
+            TeamCandidateFilters(input, { input = it }, passed, { passed = it }, address, {
+                address = it
+                addressError = false
+            }, !pending, ::addAddress, addressError = addressError)
         }
         item("team-candidate-table") {
             val candidates = data.data
@@ -707,14 +745,18 @@ private fun TeamCandidates(
 internal fun TeamCandidateFilters(
     query: String, search: (String) -> Unit, passed: Boolean, filter: (Boolean) -> Unit,
     address: String, editAddress: (String) -> Unit, enabled: Boolean, addAddress: () -> Unit,
+    addressError: Boolean = false, showSearchFocus: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CandidateField(query, search, "Имя или адрес", "Поиск игрока", Modifier.width(202.dp), search = true)
+        CandidateField(query, search, "Имя или адрес", "Поиск игрока", Modifier.width(202.dp),
+            search = true, showFocus = showSearchFocus)
         CandidateToggle(passed, filter)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            CandidateField(address, editAddress, "Добавить по адресу 0x…", "Адрес игрока", Modifier.weight(1f), onSubmit = addAddress)
+            CandidateField(address, editAddress, "Добавить по адресу 0x…", "Адрес игрока", Modifier.weight(1f),
+                onSubmit = addAddress, error = addressError)
             TeamButton("На скамейку", "plus", enabled = enabled, onClick = addAddress)
         }
+        if (addressError) Text("Введите адрес: 0x и 40 шестнадцатеричных символов.", color = Nb.red, fontSize = 12.sp)
     }
 }
 
@@ -761,7 +803,9 @@ internal fun TeamCandidateTable(
             "n" -> Cell(num(r.number("n")))
             "wr" -> Cell(pct(r.number("wr")))
             "events" -> Cell(num(r.optJSONObject("analysis")?.number("events")))
-            "skill" -> Cell(pct(r.number("skill_edge"), true), roiTone(r.number("skill_edge")))
+            "skill" -> TeamTooltip("Историческая доходность копии с поправкой на объём истории; не прогноз") {
+                Cell(pct(r.number("skill_edge"), true), roiTone(r.number("skill_edge")))
+            }
             "lb" -> Cell(pct(r.number("lb")))
             "roi" -> Cell(pct(r.number("roi"), true), roiTone(r.number("roi")))
             "new" -> Cell(num(r.number("new_14d")))
@@ -934,7 +978,8 @@ private fun TeamButton(
             .hoverable(hover, hint != null)
             .combinedClickable(enabled = enabled, role = Role.Button, onClick = onClick,
                 onLongClick = hint?.let { { shown = !shown } })
-            .padding(horizontal = if (iconOnly) 8.dp else 9.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(horizontal = if (iconOnly) 8.dp else 9.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) TeamIcon(icon, label)
             if (!iconOnly) Text(text, color = label, fontSize = 12.5.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
@@ -1056,14 +1101,29 @@ internal fun TeamTooltip(message: String?, content: @Composable () -> Unit) {
 
 @Composable
 private fun TeamTipPopup(message: String, close: () -> Unit) {
-    androidx.compose.ui.window.Popup(
-        alignment = Alignment.BottomStart, offset = androidx.compose.ui.unit.IntOffset(0, 18),
-        onDismissRequest = close, properties = androidx.compose.ui.window.PopupProperties(focusable = false),
-    ) {
-        val shape = RoundedCornerShape(12.dp)
-        Text(message, Modifier.widthIn(max = 290.dp).clip(shape).background(Nb.cardTop)
-            .border(1.dp, Nb.brand.copy(alpha = .55f), shape).padding(10.dp), color = Nb.text2, fontSize = 12.5.sp)
+    val density = LocalDensity.current
+    val position = remember(density) {
+        val gap = with(density) { 8.dp.roundToPx() }
+        val topBar = with(density) { 64.dp.roundToPx() }
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                val x = (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(gap, (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap))
+                val above = anchorBounds.top - popupContentSize.height - gap
+                return IntOffset(x, if (above >= topBar) above else anchorBounds.bottom + gap)
+            }
+        }
     }
+    Popup(popupPositionProvider = position, onDismissRequest = close, properties = PopupProperties(focusable = false)) {
+        TeamTipLabel(message)
+    }
+}
+
+@Composable
+internal fun TeamTipLabel(message: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(11.dp)
+    Text(message, modifier.widthIn(max = 300.dp).clip(shape).background(Color(0xEB1E182C))
+        .border(1.dp, Color(0x29E5E0FF), shape).padding(horizontal = 11.dp, vertical = 8.dp),
+        color = Nb.text, fontSize = 12.5.sp, lineHeight = 17.5.sp)
 }
 
 @Composable
@@ -1136,15 +1196,28 @@ private fun Cell(text: String, color: Color = Nb.text2, bold: Boolean = false) {
 @Composable
 internal fun CandidateField(
     value: String, change: (String) -> Unit, hint: String, label: String, modifier: Modifier,
-    search: Boolean = false, onSubmit: (() -> Unit)? = null,
+    search: Boolean = false, onSubmit: (() -> Unit)? = null, error: Boolean = false, showFocus: Boolean = false,
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val visibleFocus = focused || showFocus
     val shape = if (search) RoundedCornerShape(8.dp) else CircleShape
+    val line = when {
+        error -> Nb.red
+        visibleFocus -> teamLink
+        search -> teamLine
+        else -> Nb.line
+    }
     BasicTextField(value, change, modifier.heightIn(min = if (search) 46.dp else 32.dp)
-        .clip(shape).background(if (search) Nb.bg2 else Color(0xB30F0B15)).border(1.dp, if (search) teamLine else Nb.line, shape)
+        .onFocusChanged { focused = it.hasFocus }
+        .clip(shape).background(if (search) Nb.bg2 else Color(0xB30F0B15)).border(if (visibleFocus || error) 2.dp else 1.dp, line, shape)
         .semantics { contentDescription = label },
         textStyle = TextStyle(color = Nb.text, fontSize = 13.sp), singleLine = true, cursorBrush = SolidColor(Nb.brand),
-        keyboardOptions = KeyboardOptions(imeAction = if (search) ImeAction.Search else ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onSubmit?.invoke() }),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (search) KeyboardType.Text else KeyboardType.Ascii,
+            imeAction = if (search) ImeAction.Search else ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onDone = { onSubmit?.invoke() }, onSearch = { focus.clearFocus() }),
         decorationBox = { inner ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1152,6 +1225,12 @@ internal fun CandidateField(
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty()) Text(hint, color = Nb.muted, maxLines = 1, fontSize = 13.sp)
                     inner()
+                }
+                if (search && visibleFocus && value.isNotEmpty()) {
+                    Box(Modifier.size(24.dp).clickable(role = Role.Button) { change("") }
+                        .semantics { contentDescription = "Очистить поиск" }, contentAlignment = Alignment.Center) {
+                        TeamIcon("x", Nb.text, 13.dp)
+                    }
                 }
             }
         })

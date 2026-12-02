@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -37,15 +38,16 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -71,81 +73,94 @@ internal fun AutopilotBody(
     switching: Boolean = false, onToggle: (Boolean) -> Unit = {}, onMoney: () -> Unit = {}, includeHeader: Boolean = true,
     initialPeriod: String = "all", api: Api? = null, signedOut: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(), initialFan: Boolean = false, initialDayFlipped: Boolean = false,
-    onPeriodChange: (String) -> Unit = {},
+    onPeriodChange: (String) -> Unit = {}, initialHint: String? = null,
 ) {
     var period by rememberSaveable(initialPeriod) { mutableStateOf(initialPeriod.takeIf { key -> periods.any { it.first == key } } ?: "all") }
     LaunchedEffect(period) { onPeriodChange(period) }
     var fan by rememberSaveable { mutableStateOf(initialFan) }
     var bet by remember { mutableStateOf<Pair<JSONObject, Rect?>?>(null) }
-    BackHandler(fan && bet == null) { fan = false }
-    PullToRefreshBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (data == null) {
-                item { if (error != null) PilotLoadError(error, if (includeHeader) refresh else null) else Placeholder(300) }
-                return@LazyColumn
-            }
-            val sum = data.summary
-            if (includeHeader) item { PilotHeader(data.state, sum, switching, onToggle, onMoney, { open("/ap/rules") }) }
-            item { PilotTotals(sum, data.state, period) { period = it } }
-            item { OverviewTiles(sum, data.state, period, open, initialDayFlipped) }
-            val attention = sum.optJSONArray("attention").list().filter { it.optString("kind") == "leader_out" }
-            attention.forEach { row ->
+    val hints = remember(initialHint) { NbTooltipState(initialHint) }
+    LaunchedEffect(listState.isScrollInProgress, bet) {
+        if (listState.isScrollInProgress || bet != null) hints.close()
+    }
+    BackHandler(fan && bet == null && hints.owner == null) { fan = false }
+    val pullState = rememberPullToRefreshState()
+    val haptic = LocalHapticFeedback.current
+    val reachedThreshold = pullState.distanceFraction >= 1f
+    LaunchedEffect(reachedThreshold) {
+        if (reachedThreshold && !busy && DisplayPrefs.vibration) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+    NbTooltipHost(hints, Modifier.fillMaxSize()) {
+        PullToRefreshBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize(), state = pullState,
+            indicator = { NbPullIndicator(pullState.distanceFraction, busy && data != null, Modifier.align(Alignment.TopCenter)) }) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (data == null) {
+                    item { if (error != null) PilotLoadError(error, if (includeHeader) refresh else null) else Placeholder(300) }
+                    return@LazyColumn
+                }
+                val sum = data.summary
+                if (includeHeader) item { PilotHeader(data.state, sum, switching, onToggle, onMoney, { open("/ap/rules") }) }
+                item { PilotTotals(sum, data.state, period) { period = it } }
+                item { OverviewTiles(sum, data.state, period, open, initialDayFlipped) }
+                val attention = sum.optJSONArray("attention").list().filter { it.optString("kind") == "leader_out" }
+                attention.forEach { row ->
+                    item {
+                        val shape = RoundedCornerShape(13.dp)
+                        Row(Modifier.fillMaxWidth().clip(shape).background(PilotGold.copy(alpha = .08f)).border(1.dp, PilotGold.copy(alpha = .19f), shape)
+                            .clickable { open("/event/" + row.optString("event_slug")) }.padding(11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("ⓘ", color = PilotGold, fontSize = 14.sp)
+                            Text(Fmt.nameOf(row.optString("player"), row.optString("wallet")) + " вышел из «" + row.optString("title") +
+                                "» — наша копия открыта" + if (row.isNull("result")) "" else ": " + row.amount("result", Fmt::signedUsd),
+                                Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp)
+                            Icon(Ic.Next, null, Modifier.size(13.dp), Nb.muted)
+                        }
+                    }
+                }
+                val bets = sum.optJSONArray("open").list()
                 item {
-                    val shape = RoundedCornerShape(13.dp)
-                    Row(Modifier.fillMaxWidth().clip(shape).background(PilotGold.copy(alpha = .08f)).border(1.dp, PilotGold.copy(alpha = .19f), shape)
-                        .clickable { open("/event/" + row.optString("event_slug")) }.padding(11.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("ⓘ", color = PilotGold, fontSize = 14.sp)
-                        Text(Fmt.nameOf(row.optString("player"), row.optString("wallet")) + " вышел из «" + row.optString("title") +
-                            "» — наша копия открыта" + if (row.isNull("result")) "" else ": " + row.amount("result", Fmt::signedUsd),
-                            Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp)
-                        Icon(Ic.Next, null, Modifier.size(13.dp), Nb.muted)
-                    }
-                }
-            }
-            val bets = sum.optJSONArray("open").list()
-            item {
-                NbCard(Modifier.animateContentSize()) {
-                    PilotCardHead("Открытые ставки" + if (bets.isEmpty()) "" else " · ${bets.size}", action = "Все ставки") {
-                        open("/autopilot?tab=bets")
-                    }
-                    Gap(10)
-                    if (bets.isEmpty()) PilotInline("Открытых ставок нет. Новые появятся, когда игроки из состава сделают ставки.")
-                    else if (!fan && bets.size > 1) Box(Modifier.padding(bottom = 15.dp)) {
-                        val sheets = if (bets.size >= 3) 2 else 1
-                        for (i in sheets downTo 1) {
-                            Box(Modifier.matchParentSize().padding(horizontal = (i * 8).dp).offset(y = (i * 8).dp)
-                                .clip(RoundedCornerShape(15.dp)).background(Nb.cardTop).border(1.dp, Nb.line, RoundedCornerShape(15.dp)))
+                    NbCard(Modifier.animateContentSize()) {
+                        PilotCardHead("Открытые ставки" + if (bets.isEmpty()) "" else " · ${bets.size}", action = "Все ставки") {
+                            open("/autopilot?tab=bets")
                         }
-                        OverviewTicket(bets.first(), sum.optLong("at")) { fan = true }
-                    } else {
-                        bets.take(8).forEachIndexed { i, row ->
-                            if (i > 0) Gap(8)
-                            OverviewTicket(row, sum.optLong("at")) { bounds -> bet = row to bounds }
+                        Gap(10)
+                        if (bets.isEmpty()) PilotInline("Открытых ставок нет. Новые появятся, когда игроки из состава сделают ставки.")
+                        else if (!fan && bets.size > 1) Box(Modifier.padding(bottom = 15.dp)) {
+                            val sheets = if (bets.size >= 3) 2 else 1
+                            for (i in sheets downTo 1) {
+                                Box(Modifier.matchParentSize().padding(horizontal = (i * 8).dp).offset(y = (i * 8).dp)
+                                    .clip(RoundedCornerShape(15.dp)).background(Nb.cardTop).border(1.dp, Nb.line, RoundedCornerShape(15.dp)))
+                            }
+                            OverviewTicket(bets.first(), sum.optLong("at")) { fan = true }
+                        } else {
+                            bets.take(8).forEachIndexed { i, row ->
+                                if (i > 0) Gap(8)
+                                OverviewTicket(row, sum.optLong("at")) { bounds -> bet = row to bounds }
+                            }
+                            if (bets.size > 1) Text("Свернуть стопку", Modifier.align(Alignment.CenterHorizontally).clickable { fan = false }.padding(8.dp),
+                                color = Nb.muted, fontSize = 13.sp)
                         }
-                        if (bets.size > 1) Text("Свернуть стопку", Modifier.align(Alignment.CenterHorizontally).clickable { fan = false }.padding(8.dp),
-                            color = Nb.muted, fontSize = 13.sp)
+                        if (bets.size > 8) PilotButton("Все ставки · ${bets.size}", icon = Ic.Next, onClick = { open("/autopilot?tab=bets") })
                     }
-                    if (bets.size > 8) PilotButton("Все ставки · ${bets.size}", icon = Ic.Next, onClick = { open("/autopilot?tab=bets") })
                 }
-            }
-            item {
-                NbCard {
-                    PilotCardHead("Кто принёс", whoHint, "Команда") { open("/autopilot?tab=team") }
-                    Gap(8)
-                    PilotContributions(data.state, open)
-                }
-            }
-            item {
-                val raw = points(sum.optJSONArray("daily"))
-                NbCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("По дням", Modifier.weight(1f), color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        PilotInline("${raw.size} дн. · ${raw.count { it.second > 0 }} в плюс")
+                item {
+                    NbCard {
+                        PilotCardHead("Кто принёс", whoHint, "Команда") { open("/autopilot?tab=team") }
+                        Gap(8)
+                        PilotContributions(data.state, open)
                     }
-                    Gap(8)
-                    ResultDays(raw)
+                }
+                item {
+                    val raw = points(sum.optJSONArray("daily"))
+                    NbCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("По дням", Modifier.weight(1f), color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            PilotInline("${raw.size} дн. · ${raw.count { it.second > 0 }} в плюс")
+                        }
+                        Gap(8)
+                        ResultDays(raw)
+                    }
                 }
             }
         }
@@ -187,22 +202,31 @@ private fun PilotTotals(sum: JSONObject, state: JSONObject, period: String, sele
 
 @Composable
 private fun PeriodScrubber(period: String, select: (String) -> Unit) {
-    var width by remember { mutableIntStateOf(0) }
+    val buttonBounds = remember { mutableStateMapOf<String, Rect>() }
+    var hovered by remember { mutableStateOf<String?>(null) }
+    var scrubOrigin by remember { mutableStateOf(Offset.Zero) }
     val onPick by rememberUpdatedState(select)
     Row(Modifier.clip(CircleShape).background(Nb.bg2).border(1.dp, Nb.line, CircleShape)
-        .onSizeChanged { width = it.width }.pointerInput(width) {
-            fun pick(x: Float) {
-                if (width > 0) onPick(periods[(x * periods.size / width).toInt().coerceIn(periods.indices)].first)
-            }
-            detectHorizontalDragGestures(onDragStart = { pick(it.x) }) { change, _ ->
+        .onGloballyPositioned { scrubOrigin = it.positionInRoot() }.pointerInput(Unit) {
+            fun under(x: Float): String? = buttonBounds.entries.firstOrNull { (_, r) -> x >= r.left && x <= r.right }?.key
+            detectHorizontalDragGestures(
+                onDragStart = { hovered = under(it.x) },
+                onDragEnd = {
+                    hovered?.let(onPick)
+                    hovered = null
+                },
+                onDragCancel = { hovered = null },
+            ) { change, _ ->
                 change.consume()
-                pick(change.position.x)
+                hovered = under(change.position.x)
             }
         }.padding(2.dp)) {
         periods.forEach { (key, title) ->
-            Text(title, Modifier.clip(CircleShape).background(if (key == period) Nb.brandSoft else Color.Transparent)
+            val active = key == (hovered ?: period)
+            Text(title, Modifier.onGloballyPositioned { buttonBounds[key] = it.boundsInRoot().translate(-scrubOrigin) }
+                .clip(CircleShape).background(if (active) Nb.brandSoft else Color.Transparent)
                 .clickable(role = Role.Tab) { select(key) }.padding(horizontal = 7.dp, vertical = 5.dp),
-                color = if (key == period) Nb.text else Nb.muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                color = if (active) Nb.text else Nb.muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
@@ -343,7 +367,7 @@ private fun Curve(raw: JSONArray?, since: Long?) {
     }
     val lo = minOf(0.0, pts.min())
     val range = (maxOf(0.0, pts.max()) - lo).takeIf { it > 0 } ?: 1.0
-    Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(120.dp).blockChartSwipe()) {
         val duration = (window.last().first - window.first().first).coerceAtLeast(1L)
         fun x(i: Int) = 4.dp.toPx() + (size.width - 10.dp.toPx()) * ((window[i].first - window.first().first).toDouble() / duration).toFloat()
         fun y(v: Double) = size.height - 10.dp.toPx() - ((v - lo) / range).toFloat() * (size.height - 24.dp.toPx())
@@ -363,26 +387,24 @@ private fun Curve(raw: JSONArray?, since: Long?) {
 @Composable
 private fun ResultDays(days: List<Pair<Long, Double>>) {
     if (days.isEmpty()) { PilotInline("По дням появится после первого дня работы."); return }
-    var picked by remember { mutableStateOf<Pair<Long, Double>?>(null) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val hints = LocalNbTooltip.current
     val peak = days.maxOf { abs(it.second) }.coerceAtLeast(.01)
-    Box {
-        Canvas(Modifier.fillMaxWidth().height(96.dp).pointerInput(days) {
+    Canvas(Modifier.fillMaxWidth().height(96.dp).blockChartSwipe().onGloballyPositioned { origin = it.positionInRoot() }
+        .pointerInput(days, hints) {
             detectTapGestures { point ->
-                picked = days[(point.x * days.size / size.width).toInt().coerceIn(days.indices)]
+                val i = (point.x * days.size / size.width.coerceAtLeast(1)).toInt().coerceIn(days.indices)
+                val (t, v) = days[i]
+                val at = origin + point
+                hints?.toggle("days-$t", Rect(at, at), pilotDate(t, "d MMM") + ": " + Fmt.signedUsd(v))
             }
         }) {
-            val w = size.width / days.size
-            val mid = size.height / 2
-            drawLine(Nb.text.copy(alpha = .18f), Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx())
-            days.forEachIndexed { i, (_, v) ->
-                val h = ((abs(v) / peak).toFloat() * (mid - 3.dp.toPx())).coerceAtLeast(1.2.dp.toPx())
-                drawRect(if (v >= 0) Nb.green else Nb.red, Offset((i + .12f) * w, if (v >= 0) mid - h else mid), Size(w * .76f, h))
-            }
-        }
-        picked?.let { (t, v) ->
-            Popup(Alignment.TopCenter, onDismissRequest = { picked = null }, properties = PopupProperties(focusable = true)) {
-                Pill(pilotDate(t, "d MMM") + ": " + Fmt.signedUsd(v))
-            }
+        val w = size.width / days.size
+        val mid = size.height / 2
+        drawLine(Nb.text.copy(alpha = .18f), Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx())
+        days.forEachIndexed { i, (_, v) ->
+            val h = ((abs(v) / peak).toFloat() * (mid - 3.dp.toPx())).coerceAtLeast(1.2.dp.toPx())
+            drawRect(if (v >= 0) Nb.green else Nb.red, Offset((i + .12f) * w, if (v >= 0) mid - h else mid), Size(w * .76f, h))
         }
     }
 }
@@ -391,23 +413,7 @@ private fun ResultDays(days: List<Pair<Long, Double>>) {
 internal fun PilotLabel(label: String, hint: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, color = Nb.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        PilotHint(hint)
-    }
-}
-
-@Composable
-internal fun PilotHint(text: String) {
-    var visible by remember { mutableStateOf(false) }
-    Box(contentAlignment = Alignment.Center) {
-        Text("?", Modifier.size(17.dp).clip(CircleShape).border(1.dp, Nb.brand.copy(alpha = .35f), CircleShape)
-            .clickable(role = Role.Button) { visible = true }, color = Nb.brand, fontSize = 11.sp,
-            lineHeight = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.Bold)
-        if (visible) Popup(Alignment.BottomCenter, onDismissRequest = { visible = false }, properties = PopupProperties(focusable = true)) {
-            Box(Modifier.widthIn(max = 270.dp).background(Nb.cardTop, RoundedCornerShape(12.dp))
-                .border(1.dp, Nb.line, RoundedCornerShape(12.dp)).padding(12.dp)) {
-                Text(text, color = Nb.text2, fontSize = 13.sp, lineHeight = 17.sp)
-            }
-        }
+        NbHint(label, hint)
     }
 }
 
@@ -418,7 +424,7 @@ internal fun PilotInline(text: String) = Text(text, color = Nb.muted, fontSize =
 private fun PilotCardHead(title: String, hint: String? = null, action: String, open: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(title, color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        hint?.let { PilotHint(it) }
+        hint?.let { NbHint(title, it) }
         Spacer(Modifier.weight(1f))
         Text("$action ›", Modifier.clickable(onClick = open).padding(vertical = 3.dp), color = Nb.brand, fontSize = 12.sp)
     }
@@ -451,41 +457,11 @@ internal fun PilotLoadError(message: String, retry: (() -> Unit)? = null) {
     }
 }
 
+private fun Modifier.blockChartSwipe(): Modifier = pointerInput(Unit) {
+    detectHorizontalDragGestures { change, _ -> change.consume() }
+}
+
 private fun Modifier.pilotFlip(angle: Float, back: Boolean): Modifier = graphicsLayer {
     rotationY = if (back) angle - 180 else angle
     cameraDistance = 12f * density
-}
-
-@Composable
-internal fun PilotRollText(text: String, color: Color = Nb.text) {
-    val style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-    if (LocalStill.current || DisplayPrefs.hideMoney) {
-        Text(text, Modifier.peekAmount(), color = color, style = style)
-        return
-    }
-    Row(Modifier.clipToBounds()) {
-        text.forEachIndexed { index, char ->
-            key(text.length - index) {
-                if (char.isDigit()) PilotRollDigit(char.digitToInt(), style, color)
-                else Text(char.toString(), color = color, style = style)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PilotRollDigit(digit: Int, style: TextStyle, color: Color) {
-    val position = remember { Animatable(digit.toFloat()) }
-    LaunchedEffect(digit) {
-        val last = position.value.roundToInt()
-        val distance = Math.floorMod(digit - last + 5, 10) - 5
-        position.animateTo((last + distance).toFloat(), tween(310, easing = siteEnter))
-        position.snapTo(digit.toFloat())
-    }
-    val current = kotlin.math.floor(position.value).toInt()
-    val fraction = position.value - current
-    Box(Modifier.height(23.dp).clipToBounds()) {
-        Text(Math.floorMod(current, 10).toString(), Modifier.offset(y = (-23 * fraction).dp), color = color, style = style)
-        if (fraction > 0) Text(Math.floorMod(current + 1, 10).toString(), Modifier.offset(y = (23 * (1 - fraction)).dp), color = color, style = style)
-    }
 }

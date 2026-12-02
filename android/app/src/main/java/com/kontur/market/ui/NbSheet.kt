@@ -116,13 +116,15 @@ internal fun NbSheet(
     bodyScrollState: ScrollState = rememberScrollState(),
     bodySpacing: Dp = 12.dp,
     enterFromBottom: Boolean = true,
+    onDismissRequest: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val still = LocalStill.current
     val dismiss = remember { SheetDismiss() }
     val layer: @Composable () -> Unit = {
         SheetLayer(title, onClose, tall, fullScreen, scrollBody, canDismiss, hideHeader, startExpanded,
-            modifier, containerColor, headerColor, fillHeight, bodyPadding, titleSize, bodyScrollState, bodySpacing, enterFromBottom, dismiss, content)
+            modifier, containerColor, headerColor, fillHeight, bodyPadding, titleSize, bodyScrollState, bodySpacing,
+            enterFromBottom, onDismissRequest, dismiss, content)
     }
     // Paparazzi captures a single window; use the same layer in its snapshot frame.
     if (still) {
@@ -172,6 +174,7 @@ private fun SheetLayer(
     bodyScroll: ScrollState,
     bodySpacing: Dp,
     enterFromBottom: Boolean,
+    onDismissRequest: (() -> Unit)?,
     dismissAction: SheetDismiss,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -180,6 +183,7 @@ private fun SheetLayer(
     val still = LocalStill.current
     val latestClose by rememberUpdatedState(onClose)
     val latestCanDismiss by rememberUpdatedState(canDismiss)
+    val latestDismissRequest by rememberUpdatedState(onDismissRequest)
     val initial = if (tall && !startExpanded) SheetDetent.Half else SheetDetent.Expanded
     val state = remember(initial) {
         AnchoredDraggableState(
@@ -298,7 +302,13 @@ private fun SheetLayer(
                 }
             }
 
-            SideEffect { dismissAction.run = { dismiss(); Unit } }
+            SideEffect {
+                dismissAction.run = {
+                    val request = latestDismissRequest
+                    if (request == null) dismiss()
+                    else if (!closing && latestCanDismiss()) request()
+                }
+            }
             val y = position().coerceIn(expanded, viewport)
             val visibleY = if (dragOrigin.isNaN()) y else dragOrigin.coerceIn(expanded, viewport)
             val translation = (y - visibleY).coerceAtLeast(0f)

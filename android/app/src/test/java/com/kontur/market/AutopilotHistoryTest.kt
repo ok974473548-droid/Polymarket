@@ -16,8 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.android.resources.Density
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import java.util.TimeZone
@@ -98,6 +101,8 @@ class AutopilotHistoryTest {
     @Test fun copiesEmpty() = view(copies = true, empty = true)
     @Test fun copiesError() = view(copies = true, error = serviceError)
 
+    @Test fun rulesSummary() = rules(0)
+    @Test fun rulesDetails() = rules(4)
     @Test fun rulesComparison() = capture {
         Column(Modifier.padding(14.dp)) { BacktestComparison(state.getJSONObject("stats"), JSONObject(fixture("backtest")), null) }
     }
@@ -111,5 +116,56 @@ class AutopilotHistoryTest {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             PilotBacktestBody(state, response, error, running, {}, now) {}
         }
+    }
+
+    private fun rules(index: Int) = capture {
+        PilotPolicyBody(state, JSONObject(fixture("backtest")), null, {}, {}, {}, rememberLazyListState(index)) {}
+    }
+
+    @Test fun rulesDeposit() = money(AccountMoneyAction.Deposit, "100")
+    @Test fun rulesWithdraw() = money(AccountMoneyAction.Withdraw, "25")
+    @Test fun rulesWithdrawHold() = money(AccountMoneyAction.Withdraw, "25", hold = .25f)
+    @Test fun rulesDepositError() = money(AccountMoneyAction.Deposit, "100", error = "Проверка: операция отклонена")
+    @Test fun rulesWithdrawError() = money(AccountMoneyAction.Withdraw, "25", error = "Проверка: операция отклонена")
+    @Test fun rulesDepositDraftRestored() = restoredMoney(AccountMoneyAction.Deposit, "100")
+    @Test fun rulesWithdrawDraftRestored() = restoredMoney(AccountMoneyAction.Withdraw, "25")
+
+    private fun money(action: AccountMoneyAction, amount: String, error: String? = null, hold: Float? = null) = capture {
+        AccountMoneyDialogBody(action, amount, error, sending = false, close = {}, onAmount = {}, holdProgress = hold) {}
+    }
+
+    private fun restoredMoney(action: AccountMoneyAction, amount: String) {
+        val drafts = AccountMoneyDrafts()
+        drafts.update(action, accountId = 2, amount = amount, now = 10)
+        money(action, drafts.amount(action, accountId = 2, now = 1_000))
+    }
+
+    @Test fun accountAmountDraftExpiresAndStaysWithItsActionAndAccount() {
+        val drafts = AccountMoneyDrafts()
+        drafts.update(AccountMoneyAction.Deposit, 2, "100", now = 10)
+        assertEquals("", drafts.amount(AccountMoneyAction.Withdraw, 2, now = 30))
+        assertEquals("", drafts.amount(AccountMoneyAction.Deposit, 3, now = 30))
+        assertEquals("100", drafts.amount(AccountMoneyAction.Deposit, 2, now = 600_009))
+        assertEquals("", drafts.amount(AccountMoneyAction.Deposit, 2, now = 600_010))
+    }
+
+    @Test fun accountAmountRequestsUseExplicitAccountAndValidateMinimum() = runBlocking {
+        val requests = mutableListOf<Pair<String, JSONObject>>()
+        val api = object : Api(paparazzi.context) {
+            override suspend fun post(path: String, body: JSONObject): Any {
+                requests += path to body
+                return JSONObject()
+            }
+        }
+        api.sendAccountMoney(AccountMoneyAction.Deposit, 2, 100.0)
+        api.sendAccountMoney(AccountMoneyAction.Withdraw, 2, 25.0)
+        api.sendAccountMoney(AccountMoneyAction.Deposit, null, 100.0)
+        assertEquals(listOf("/api/account/deposit", "/api/account/withdraw", "/api/account/deposit"), requests.map { it.first })
+        assertEquals(listOf(100.0, 25.0, 100.0), requests.map { it.second.getDouble("amount") })
+        assertEquals(2, requests[0].second.getInt("id"))
+        assertEquals(2, requests[1].second.getInt("id"))
+        assertFalse(requests[2].second.has("id"))
+        assertFalse(runCatching { api.sendAccountMoney(AccountMoneyAction.Withdraw, 2, .99) }.isSuccess)
+        assertEquals(3, requests.size)
     }
 }

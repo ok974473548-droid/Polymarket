@@ -1,0 +1,61 @@
+package com.kontur.market
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+private val drumEasing = Easing { t -> 1f - (1f - t) * (1f - t) * (1f - t) }
+
+internal fun nextDrumPosition(current: Float, digit: Int): Int {
+    val shown = current.roundToInt()
+    val steps = Math.floorMod(digit - shown, 10)
+    return shown + if (steps > 5) steps - 10 else steps
+}
+
+@Composable
+internal fun RollText(text: String, color: Color = Nb.text) {
+    val style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+    if (LocalStill.current || DisplayPrefs.hideMoney) {
+        Text(text, Modifier.peekAmount(), color = color, style = style)
+        return
+    }
+    Row(Modifier.clipToBounds().clearAndSetSemantics { contentDescription = text }) {
+        var place = text.count(Char::isDigit)
+        text.forEach { char ->
+            if (char.isDigit()) key(--place) { DrumDigit(char.digitToInt(), style, color) }
+            else Text(char.toString(), color = color, style = style)
+        }
+    }
+}
+
+@Composable
+private fun DrumDigit(digit: Int, style: TextStyle, color: Color) {
+    val position = remember { Animatable(digit.toFloat()) }
+    LaunchedEffect(digit) {
+        position.animateTo(nextDrumPosition(position.value, digit).toFloat(), tween(600, easing = drumEasing))
+        position.snapTo(digit.toFloat())
+    }
+    val current = floor(position.value).toInt()
+    val fraction = position.value - current
+    Box(Modifier.height(23.dp).clipToBounds()) {
+        Text(Math.floorMod(current, 10).toString(), Modifier.offset(y = (-23 * fraction).dp), color = color, style = style)
+        if (fraction > 0) Text(Math.floorMod(current + 1, 10).toString(), Modifier.offset(y = (23 * (1 - fraction)).dp), color = color, style = style)
+    }
+}

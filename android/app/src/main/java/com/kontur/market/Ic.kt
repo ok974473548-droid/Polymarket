@@ -33,7 +33,12 @@ object Ic {
     val Bolt = line("bolt", "M13 3 5 14h6l-1 7 8-11h-6z", 1.8f)
     val Clock = line("clock", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2", 1.8f)
     val Trend = line("trend", "m3 17 6-6 4 4 8-8M15 7h6v6", 1.8f)
+    val Arrow = line("arrow", "M5 12h14m-6-6 6 6-6 6", 1.8f)
+    val Swap = line("swap", "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", 1.8f)
+    val Trophy = line("trophy", "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3a3 3 0 0 1-3 4M7 6H4a3 3 0 0 0 3 4", 1.8f)
     val Pause = line("pause", "M7 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm8 0h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", 1.8f)
     val Shield = line("shield", "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z", 1.8f)
+    val Play = line("play", "M7 5v14l12-7z", 1.8f)
+    val Check = line("check", "m5 12 5 5 9-10", 1.8f)
     val Helm = line("helm", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M12 3v6.5M4.5 15.5l5.3-2.2M19.5 15.5l-5.3-2.2", 1.8f)
 }

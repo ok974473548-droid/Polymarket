@@ -34,12 +34,16 @@ class AutopilotOverviewTest {
     }
 
     @Composable
-    private fun Overview(period: String = "all", first: Int = 0, fan: Boolean = false, flip: Boolean = false, summary: JSONObject = summary(), state: JSONObject = state()) {
+    private fun Overview(
+        period: String = "all", first: Int = 0, fan: Boolean = false, flip: Boolean = false,
+        summary: JSONObject? = summary(), state: JSONObject = state(), hint: String? = null, scroll: Int = 0,
+        error: String? = null,
+    ) {
         Column(Modifier.fillMaxSize()) {
             PilotHeader(state, summary, false, {}, {}, {})
             PilotTabs(0, state.getJSONObject("players").optJSONArray("active").list().size + state.getJSONObject("players").optJSONArray("bench").list().size) {}
-            AutopilotBody(Pilot(summary, state), null, false, {}, {}, includeHeader = false, initialPeriod = period,
-                listState = rememberLazyListState(first), initialFan = fan, initialDayFlipped = flip)
+            AutopilotBody(summary?.let { Pilot(it, state) }, error, false, {}, {}, includeHeader = false, initialPeriod = period,
+                listState = rememberLazyListState(first, scroll), initialFan = fan, initialDayFlipped = flip, initialHint = hint)
         }
     }
 
@@ -47,17 +51,44 @@ class AutopilotOverviewTest {
     @Test fun overview7d() = paparazzi.snapshot { Frame { Overview("7d") } }
     @Test fun overview30d() = paparazzi.snapshot { Frame { Overview("30d") } }
     @Test fun overview1d() = paparazzi.snapshot { Frame { Overview("1d") } }
+    @Test fun overviewHint() = paparazzi.snapshot { Frame { Overview(hint = "Итог") } }
+    @Test fun overviewDrawdownHint() = paparazzi.snapshot { Frame { Overview(hint = "Спад", scroll = 140) } }
+    @Test fun overviewLower() = paparazzi.snapshot { Frame { Overview(first = 2) } }
+    @Test fun summaryError() = paparazzi.snapshot { Frame { Overview(summary = null, error = "Проверка: сервер временно недоступен") } }
     @Test fun overviewDayFlip() = paparazzi.snapshot { Frame { Overview(first = 1, flip = true) } }
     @Test fun overviewBetFan() = paparazzi.snapshot { Frame { Overview(first = 3, fan = true) } }
     @Test fun overviewResults() = paparazzi.snapshot { Frame { Overview(first = 4) } }
-    @Test fun overviewEmpty() = paparazzi.snapshot {
+    @Test fun overviewEmpty() = EmptyOverview(0)
+    @Test fun overviewEmptyLower() = EmptyOverview(2)
+
+    private fun EmptyOverview(first: Int) = paparazzi.snapshot {
         Frame {
             val data = summary().apply {
                 listOf("open", "attention", "curve", "daily", "day_bets").forEach { put(it, JSONArray()) }
             }
             val emptyState = state().put("players", JSONObject())
-            Overview(summary = data, state = emptyState)
+            Overview(first = first, summary = data, state = emptyState)
         }
+    }
+
+    @Test fun enableCountOpen() = countPicker()
+    @Test fun enableCountSelected() = countPicker(count = 12)
+
+    private fun countPicker(count: Int? = null) = paparazzi.snapshot {
+        Frame {
+            val initial = state().put("account", JSONObject.NULL)
+            val accounts = JSONObject(requireNotNull(javaClass.getResource("/fixtures/accounts.json")).readText())
+            PilotIntroBody(8) {}
+            PilotEnableSheet(Api(paparazzi.context), initial, accounts.getJSONArray("accounts").getJSONObject(0),
+                {}, {}, {}, initialCount = count, showCountOptions = count == null)
+        }
+    }
+
+    @Test fun drumWrapsInShortestDirection() {
+        org.junit.Assert.assertEquals(10, nextDrumPosition(9f, 0))
+        org.junit.Assert.assertEquals(-1, nextDrumPosition(0f, 9))
+        org.junit.Assert.assertEquals(7, nextDrumPosition(2f, 7))
+        org.junit.Assert.assertEquals(11, nextDrumPosition(9.3f, 1))
     }
 
     @Test fun guest() = paparazzi.snapshot { Frame { AutopilotGuest(Api(paparazzi.context), {}, {}, {}) } }

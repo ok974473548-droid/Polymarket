@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -210,7 +211,7 @@ internal fun PilotBetsBody(
             Gap(10)
         }
         when {
-            rows == null -> item { if (error == null) HistorySkeleton() else HistoryError(error) }
+            rows == null -> item { if (error == null) TableSkeleton() else HistoryError(error) }
             visible.isEmpty() -> item {
                 Box(Modifier.fillMaxWidth().clip(tableShape).background(Brush.linearGradient(listOf(Nb.cardTop, Nb.bg2)))
                     .border(1.dp, Nb.line, tableShape).padding(20.dp)) {
@@ -609,31 +610,6 @@ private fun HistoryError(error: String) {
     }
 }
 
-@Composable
-private fun HistorySkeleton() {
-    val shape = RoundedCornerShape(22.dp)
-    val still = LocalStill.current
-    val sweep = if (still) .15f else {
-        val transition = rememberInfiniteTransition(label = "table loading")
-        val value by transition.animateFloat(-1f, 2f, infiniteRepeatable(tween(1500, easing = androidx.compose.animation.core.LinearEasing)), label = "highlight")
-        value
-    }
-    Box(Modifier.fillMaxWidth().height(328.dp).clip(shape).background(Brush.linearGradient(listOf(Nb.cardTop, Nb.bg2)))
-        .border(1.dp, Nb.line, shape).padding(14.dp).drawBehind {
-            val height = 40.dp.toPx()
-            val gap = 16.dp.toPx()
-            val first = 40.dp.toPx()
-            val brush = Brush.linearGradient(listOf(Nb.brand.copy(alpha = .05f), Nb.brand.copy(alpha = .16f), Nb.brand.copy(alpha = .05f)),
-                start = Offset((sweep - .5f) * size.width, 0f), end = Offset((sweep + .5f) * size.width, size.height))
-            repeat(6) { index ->
-                val top = (height + gap) * index
-                for ((left, right) in listOf(0f to first, first + gap to size.width * .58f, size.width * .74f to size.width)) {
-                    if (right > left) drawRect(brush, Offset(left, top), androidx.compose.ui.geometry.Size(right - left, (size.height - top).coerceIn(0f, height)))
-                }
-            }
-        })
-}
-
 private data class ReasonCategory(val regex: Regex, val label: String, val color: Color)
 private val historyReasons = listOf(
     ReasonCategory(Regex("меньше \\$|мелк", RegexOption.IGNORE_CASE), "Меньше порога суммы", Color(0xFF6B6478)),
@@ -800,43 +776,77 @@ private fun historyDuration(seconds: Double) = when {
 }
 
 @Composable
-internal fun PilotPolicy(api: Api, signedOut: () -> Unit, open: (String) -> Unit, state: JSONObject, openMoney: (String) -> Unit) {
+internal fun PilotPolicy(
+    api: Api,
+    signedOut: () -> Unit,
+    open: (String) -> Unit,
+    state: JSONObject,
+    refresh: () -> Unit,
+    openMoney: (String) -> Unit,
+) {
+    val compare = rememberLoad("backtest comparison", everySec = 3600, onSignedOut = signedOut) { api.obj("/api/autopilot/backtest") }
+    val drafts = rememberSaveable(api.base, saver = AccountMoneyDrafts.Saver) { AccountMoneyDrafts() }
+    var action by rememberSaveable { mutableStateOf<AccountMoneyAction?>(null) }
+    val accountId = state.optJSONObject("account")?.optInt("id")?.takeIf { it > 0 }
+    PilotPolicyBody(state, compare.data, compare.error, open, openTransfer = { openMoney("in") }, openAccountMoney = { action = it }) {
+        PilotBacktest(api, state, signedOut, open)
+    }
+    val current = action
+    if (current != null && accountId != null) {
+        AccountMoneyDialog(api, current, accountId, drafts, close = { action = null }, onDone = refresh, signedOut = signedOut)
+    }
+}
+
+@Composable
+internal fun PilotPolicyBody(
+    state: JSONObject,
+    comparison: JSONObject?,
+    comparisonError: String?,
+    open: (String) -> Unit,
+    openTransfer: () -> Unit,
+    openAccountMoney: (AccountMoneyAction) -> Unit,
+    listState: LazyListState = rememberLazyListState(),
+    backtest: @Composable () -> Unit,
+) {
     val settings = state.optJSONObject("settings") ?: JSONObject()
     val account = state.optJSONObject("account") ?: JSONObject()
     val risk = state.optJSONObject("risk") ?: JSONObject()
     val trial = risk.optJSONObject("trial") ?: JSONObject()
-    val compare = rememberLoad("backtest comparison", everySec = 3600, onSignedOut = signedOut) { api.obj("/api/autopilot/backtest") }
-    LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val hasAccount = account.optInt("id") > 0
+    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             NbCard {
-                PolicyHeading("Стратегия") { HistoryButton("Все настройки", Ic.Sliders, primary = true) { open("/ap/rules") } }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Стратегия", color = Nb.text, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
+                    PolicyAction("Все настройки", Ic.Sliders, primary = true) { open("/ap/rules") }
+                }
                 Gap(10)
                 RuleSentence(state, settings) { group -> open("/ap/rules?group=$group") }
             }
         }
         item {
             NbCard {
-                PolicyHeading("Деньги автопилота") {
-                    HistoryText("капитал ${historyMoney(account.number("total"))} · свободно ${historyMoney(account.number("cash"))} · в ставках ${historyMoney(account.number("positions"))}")
-                }
+                PolicyHeading("Деньги автопилота", size = 14)
                 Gap(10)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HistoryButton("Перевести с основного", Ic.Next) { openMoney("in") }
-                    HistoryButton("Пополнить", Ic.Wallet) { openMoney("deposit") }
-                    HistoryButton("Вывести", Ic.Wallet) { openMoney("out") }
+                HistoryText("капитал ${historyMoney(account.number("total"))} · свободно ${historyMoney(account.number("cash"))} · в ставках ${historyMoney(account.number("positions"))}")
+                Gap(10)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PolicyAction("Перевести с основного", Ic.Arrow, Modifier.weight(1f), hasAccount, onClick = openTransfer)
+                    PolicyAction("Пополнить", Ic.Plus, Modifier.weight(1f), hasAccount) { openAccountMoney(AccountMoneyAction.Deposit) }
+                    PolicyAction("Вывести", Ic.Bank, Modifier.weight(1f), hasAccount) { openAccountMoney(AccountMoneyAction.Withdraw) }
                 }
             }
         }
         item {
             NbCard {
-                PolicyHeading("Просадка")
+                PolicyHeading("Просадка", size = 14)
                 Gap(10)
                 DrawdownScale(risk, settings)
             }
         }
         item {
             NbCard {
-                PolicyHeading("Бюджет испытания")
+                PolicyHeading("Бюджет испытания", size = 14)
                 Gap(10)
                 val used = trial.number("used")
                 val budget = trial.number("budget")
@@ -854,7 +864,7 @@ internal fun PilotPolicy(api: Api, signedOut: () -> Unit, open: (String) -> Unit
                 HistoryText("Общий для всех игроков на испытании: ${historyNumber(settings.number("trial_budget_pct"))}% капитала.")
             }
         }
-        item { PolicyHeading("Подробно") }
+        item { PolicyHeading("Подробно", size = 14) }
         val limitOrder = settings.text("copy_mode") == "limit"
         val retentionLegacy = settings.text("retention_mode") == "legacy"
         val tiles = listOf(
@@ -862,34 +872,37 @@ internal fun PilotPolicy(api: Api, signedOut: () -> Unit, open: (String) -> Unit
                 "До ${historyMoney((account.number("total") ?: 0.0) * (settings.number("event_cap_pct") ?: 0.0) / 100)} на одно событие"),
             PolicyTile(Ic.Chart, "История", if (settings.text("history_window") == "auto") "Авто: 90 → 180 дней" else "${settings.text("history_window")} дней",
                 "От ${settings.text("history_min_events")} завершённых событий; окна 7 и 30 дней — для текущей формы"),
-            PolicyTile(Ic.Pilot, "Отбор", if (settings.text("selection") == "skill") "Модельная доходность" else "Доля выигрышей",
+            PolicyTile(Ic.Trophy, "Отбор", if (settings.text("selection") == "skill") "Модельная доходность" else "Доля выигрышей",
                 "${settings.text("min_recent")} новых ставок за 14 дней, проскальзывание до ${historyPrice(settings.number("max_slip"))}"),
-            PolicyTile(Ic.Chart, "Исполнение", if (limitOrder) "По цене игрока" else "Сразу по рынку", if (limitOrder)
+            PolicyTile(Ic.Trend, "Исполнение", if (limitOrder) "По цене игрока" else "Сразу по рынку", if (limitOrder)
                 "Лимитная заявка ждёт ${settings.text("limit_wait_min")} минут" else "Допуск ${historyPrice(settings.number("copy_slip"))} и ${historyNumber(settings.number("copy_slip_pct"))}%"),
             PolicyTile(Ic.People, "Испытание", "До ${historyNumber(settings.number("trial_budget_pct"))}% капитала",
                 "Общий бюджет всех новых игроков · на скамейке ${settings.text("probation_days")} дней без вложений"),
-            PolicyTile(Ic.Next, "Удержание", if (retentionLegacy) "Прежние правила" else "Результат собственных копий", if (retentionLegacy)
+            PolicyTile(Ic.Swap, "Удержание", if (retentionLegacy) "Прежние правила" else "Результат собственных копий", if (retentionLegacy)
                 "Серия ${settings.text("loss_streak")} проигрышей и доля побед могут вызвать замену"
                 else "До порога — наблюдение и снижение доли; возврат ${historyNumber(settings.number("profit_giveback_pct"))}% значимой прибыли → пауза покупок"),
-            PolicyTile(Ic.Pilot, "Общая просадка", "До ${historyNumber(settings.number("max_portfolio_drawdown_pct"))}%",
+            PolicyTile(Ic.Shield, "Общая просадка", "До ${historyNumber(settings.number("max_portfolio_drawdown_pct"))}%",
                 "От пика капитала без учёта пополнений и выводов; превышение останавливает покупки"),
         )
         itemsIndexed(tiles, key = { _, tile -> tile.title }) { _, tile ->
-            NbCard {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Nb.brandSoft), contentAlignment = Alignment.Center) {
-                        Icon(tile.icon, null, Modifier.size(19.dp), tint = Nb.brand)
+            NbCard(Modifier.heightIn(min = 142.dp)) {
+                Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                    val iconShape = RoundedCornerShape(14.dp)
+                    Box(Modifier.size(40.dp).clip(iconShape).background(Brush.linearGradient(listOf(
+                        Nb.brand.copy(alpha = .32f), Nb.brand2.copy(alpha = .16f),
+                    ))).border(1.dp, Color(0x33C4A5FF), iconShape), contentAlignment = Alignment.Center) {
+                        Icon(tile.icon, null, Modifier.size(18.dp), tint = Color(0xFFF3EAFF))
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        HistoryText(tile.title)
-                        Text(tile.value, color = Nb.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        HistoryText(tile.note, 12, Nb.text2)
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(tile.title, color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
+                        Text(tile.value, color = Nb.text, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
+                        Text(tile.note, color = Nb.text2, fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
                     }
                 }
             }
         }
-        item { BacktestComparison(state.optJSONObject("stats") ?: JSONObject(), compare.data, compare.error) }
-        item { PilotBacktest(api, state, signedOut, open) }
+        item { BacktestComparison(state.optJSONObject("stats") ?: JSONObject(), comparison, comparisonError) }
+        item { backtest() }
         item { Gap(24) }
     }
 }
@@ -897,10 +910,31 @@ internal fun PilotPolicy(api: Api, signedOut: () -> Unit, open: (String) -> Unit
 private data class PolicyTile(val icon: ImageVector, val title: String, val value: String, val note: String)
 
 @Composable
-private fun PolicyHeading(title: String, aside: @Composable () -> Unit = {}) {
+private fun PolicyHeading(title: String, size: Int = 17, aside: @Composable () -> Unit = {}) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, color = Nb.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = Nb.text, fontSize = size.sp, lineHeight = (size * 1.4).sp, fontWeight = FontWeight.SemiBold)
         aside()
+    }
+}
+
+@Composable
+private fun PolicyAction(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    primary: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val brush = if (primary) Nb.grad else Brush.verticalGradient(listOf(Color(0x13FFFFFF), Color(0x09FFFFFF)))
+    Box(modifier.height(44.dp).background(brush, CircleShape).border(1.dp, Color(0x2EEBE0FF), CircleShape)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Row(Modifier.wrapContentWidth(unbounded = true).padding(horizontal = if (primary) 12.dp else 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            val tint = if (enabled) Nb.text else Nb.muted
+            Icon(icon, null, Modifier.size(14.dp), tint)
+            Text(label, color = tint, fontSize = 12.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        }
     }
 }
 
@@ -927,11 +961,11 @@ private fun RuleSentence(state: JSONObject, settings: JSONObject, openGroup: (In
     }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val font = androidx.compose.material3.LocalTextStyle.current.fontFamily
-    val style = androidx.compose.ui.text.TextStyle(fontFamily = font, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    val style = androidx.compose.ui.text.TextStyle(fontFamily = font, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val inline = values.mapIndexed { index, (group, label) ->
         val width = with(density) { (measurer.measure(label, style).size.width.toDp() + 18.dp).toSp() }
-        "group$index" to InlineTextContent(androidx.compose.ui.text.Placeholder(width, 25.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)) {
+        "group$index" to InlineTextContent(androidx.compose.ui.text.Placeholder(width, 36.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)) {
             val chip = RoundedCornerShape(10.dp)
             Box(Modifier.fillMaxSize().clip(chip).background(Nb.brandSoft).border(1.dp, Nb.brand.copy(alpha = .35f), chip)
                 .clickable(role = Role.Button) { openGroup(group) }, contentAlignment = Alignment.Center) {
@@ -939,7 +973,7 @@ private fun RuleSentence(state: JSONObject, settings: JSONObject, openGroup: (In
             }
         }
     }.toMap()
-    androidx.compose.foundation.text.BasicText(text, style = style.copy(color = Nb.text2, lineHeight = 30.sp, fontWeight = FontWeight.Normal), inlineContent = inline)
+    androidx.compose.foundation.text.BasicText(text, style = style.copy(color = Nb.text2, lineHeight = 31.5.sp, fontWeight = FontWeight.Normal), inlineContent = inline)
 }
 
 @Composable

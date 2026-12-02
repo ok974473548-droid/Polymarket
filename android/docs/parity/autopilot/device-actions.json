@@ -1,0 +1,79 @@
+{
+  "runtime": "AOSP API 28 x86_64 emulator, software CPU and GPU; 824 × 1678 px at 320 dpi",
+  "apk_sha256": "76b576355ac52d938f7561749fe090d17a55de33e0db19d06f871116c05809be",
+  "api": "loopback-only fixture server, configured before launch via debug app preferences and ADB reverse",
+  "snapshots": {
+    "posts-before-actions": [],
+    "posts-after-hold": [],
+    "posts-after-pause": [
+      {
+        "route": "/api/autopilot/enable",
+        "body": {
+          "on": false,
+          "hours": 1
+        }
+      }
+    ],
+    "posts-before-deposit": [
+      {
+        "route": "/api/autopilot/enable",
+        "body": {
+          "on": false,
+          "hours": 1
+        }
+      }
+    ],
+    "posts-updated-final": [
+      {
+        "route": "/api/autopilot/enable",
+        "body": {
+          "on": false,
+          "hours": 1
+        }
+      },
+      {
+        "route": "/api/account/deposit",
+        "body": {
+          "id": 2,
+          "amount": 100
+        }
+      }
+    ]
+  },
+  "ticket": {
+    "fixture_price_requests": 2,
+    "closed_after": [
+      "Android Back",
+      "downward swipe from body"
+    ],
+    "market_opened": false
+  },
+  "settings": {
+    "open": "toolbar",
+    "closed_after": "Android Back",
+    "draft_changed": false,
+    "detent": "upward drag expanded the sheet",
+    "slider": [
+      8,
+      10
+    ],
+    "synchronized": [
+      "input",
+      "group summary",
+      "pending diff"
+    ],
+    "defaults": 8,
+    "discard_confirmation": true,
+    "settings_post_on_discard": 0,
+    "value_after_discard": 8,
+    "save_posts": [
+      {
+        "route": "/api/autopilot/settings",
+        "body": {
+          "active_count": 10
+        }
+      }
+    ],
+    "value_after_save": 10
+  }
+}

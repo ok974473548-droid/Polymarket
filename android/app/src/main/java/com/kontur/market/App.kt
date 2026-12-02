@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -27,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,10 +120,13 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
     var pilotRoute by rememberSaveable { mutableStateOf("/autopilot") }
     var pilotRevision by remember { mutableStateOf(0) }
     var pilotSnapshot by remember { mutableStateOf<JSONObject?>(null) }
+    val pilotChrome = remember { PilotChrome() }
     val pilotSheet = st.overlay?.takeIf { it.substringBefore('?') == "/ap/rules" || it.startsWith("/ap/player/") }
     val pageOverlay = st.overlay.takeUnless { it == pilotSheet }
     var homeTraders by rememberSaveable { mutableStateOf(false) }
     var ticket by remember { mutableStateOf<TicketFor?>(null) }
+    val pilotModalOpen = pilotSheet != null || menu || ticket != null
+    val pilotCapsule = pilotChrome.capsule.takeIf { tab == Tab.AUTOPILOT && pageOverlay == null }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var trail by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -173,7 +178,11 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
     Scaffold(
         containerColor = Nb.bg,
         topBar = {
-            if (pageOverlay == null) Row(Modifier.fillMaxWidth().background(Nb.bg2).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (pageOverlay == null && tab == Tab.AUTOPILOT) {
+                Box(Modifier.fillMaxWidth().background(Nb.bg).statusBarsPadding()) {
+                    PilotSiteTop(st.user, pilotCapsule != null, { open("/") }, { open("/search") }, { open("/notify") }, { menu = true })
+                }
+            } else if (pageOverlay == null) Row(Modifier.fillMaxWidth().background(Nb.bg2).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.nebula_mark), null, Modifier.height(32.dp))
                 Text("Nebula", color = Nb.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
                 androidx.compose.material3.OutlinedButton({ open("/search") }, Modifier.weight(1f)) { Icon(Ic.Search, null, Modifier.height(15.dp)); Text("Поиск") }
@@ -182,7 +191,9 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
             }
         },
         bottomBar = {
-            SiteDock(tab, compact, { compact = false }, { tab = it; st.overlay = null; trail = arrayListOf(); compact = false },
+            SiteDock(tab, if (tab == Tab.AUTOPILOT) pilotChrome.dockCompact else compact,
+                { compact = false; pilotChrome.dockCompact = false },
+                { tab = it; st.overlay = null; trail = arrayListOf(); compact = false; pilotChrome.dockCompact = false },
                 menu = { menu = true }, search = { open("/search") })
         },
     ) { pad ->
@@ -252,7 +263,9 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
                     }
                 } else when (Tab.valueOf(key.removePrefix("tab:"))) {
                     Tab.PORTFOLIO -> PortfolioScreen(api, signedOut, open, portfolioRoute)
-                    Tab.AUTOPILOT -> PilotSections(api, pilotRoute, { pilotRoute = it }, open, signedOut, st.account, pilotRevision) { pilotSnapshot = it }
+                    Tab.AUTOPILOT -> CompositionLocalProvider(LocalPilotChrome provides pilotChrome, LocalPilotModalOpen provides pilotModalOpen) {
+                        PilotSections(api, pilotRoute, { pilotRoute = it }, open, signedOut, st.account, pilotRevision) { pilotSnapshot = it }
+                    }
                     Tab.MARKETS -> MarketsScreen(api, signedOut, { slug -> open("/event/$slug") }, buy, openSearch = { open("/search") })
                     Tab.TRADERS -> TradersScreen(api, signedOut) { w -> open("/traders/$w") }
                     Tab.HOME -> HomeScreen(api, signedOut, open, buy, homeTraders, { homeTraders = it })
@@ -260,11 +273,17 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
             }
         }
     }
+    if (pilotCapsule != null) {
+        Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 5.dp, end = 52.dp)) {
+            AutopilotCapsule(pilotCapsule.summary, pilotCapsule.period, pilotCapsule.account, pilotCapsule.expanded,
+                pilotCapsule.copy, { pilotChrome.toggleCapsule() }, { pilotChrome.scrollToTop() })
+        }
+    }
     pilotSheet?.let { sheet ->
         val uri = android.net.Uri.parse(sheet)
         if (uri.path == "/ap/rules") {
             RulesScreen(api, signedOut, ::back, initialGroup = uri.getQueryParameter("group")?.toIntOrNull() ?: 0,
-                onChanged = { pilotRevision++ })
+                onChanged = { pilotRevision++ }, stateAtOpen = pilotSnapshot)
         } else {
             PilotPlayer(api, uri.lastPathSegment.orEmpty(), signedOut,
                 open = open, onClose = ::back, state = pilotSnapshot, onDone = { pilotRevision++ })

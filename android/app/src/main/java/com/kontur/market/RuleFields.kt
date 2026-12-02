@@ -6,8 +6,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,21 +29,22 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -193,16 +194,24 @@ internal fun RuleFieldCard(
     total: Double?,
     share: Double?,
     focusRequester: FocusRequester,
+    sliderStartsFocused: Boolean,
+    dropdownStartsOpen: Boolean,
     change: (String) -> Unit,
 ) {
     val shape = RoundedCornerShape(11.dp)
     val active = applicable && enabled
     val number = field.value(draft) as? Double
     var focused by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().alpha(if (applicable) 1f else .65f).clip(shape)
-        .background(Brush.linearGradient(listOf(Color(0x85291D3A), Color(0x941E152A))))
-        .border(1.dp, if (focused) Nb.brand3.copy(alpha = .52f) else Color(0x24AF9ACD), shape)
-        .drawBehind { if (dirty) drawRect(rulesDirty, size = Size(3.dp.toPx(), size.height)) }
+    var sliderFocused by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().alpha(if (applicable) 1f else .65f)
+        .background(Brush.linearGradient(listOf(Color(0x85291D3A), Color(0x941E152A))), shape)
+        .border(1.dp, if (focused || sliderFocused || dropdownStartsOpen) Nb.brand3.copy(alpha = .52f) else Color(0x24AF9ACD), shape)
+        .drawBehind {
+            if (dirty) {
+                val outline = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(11.dp.toPx()))) }
+                clipPath(outline) { drawRect(rulesDirty, size = Size(3.dp.toPx(), size.height)) }
+            }
+        }
         .heightIn(min = 115.dp).padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(field.label, Modifier.weight(1f), color = Nb.text, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
@@ -211,7 +220,8 @@ internal fun RuleFieldCard(
         when (field.unit) {
             "bool" -> RuleSwitch(draft == "true", active) { change(it.toString()) }
             "select" -> if (field.choices.size <= 3) RuleChoices(field.choices, draft, active, change)
-            else RuleDropdown(field.choices, draft, active, change)
+            else NbSelect(field.choices.map { it.key to it.label }, draft, change, enabled = active,
+                initiallyOpen = dropdownStartsOpen, label = field.label, fieldHeight = 44.dp, menuColor = rulesWell)
             else -> {
                 RuleInput(draft, change, active, modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     description = field.label, keyboard = if ((field.range?.start ?: 0.0) < 0) KeyboardType.Text else KeyboardType.Decimal, numeric = true,
@@ -227,9 +237,15 @@ internal fun RuleFieldCard(
                     }
                     var previous by remember { mutableStateOf(number?.toFloat() ?: limits.start) }
                     SideEffect { if (number != null) previous = number.toFloat() }
+                    val sliderFocus = remember { FocusRequester() }
+                    LaunchedEffect(sliderStartsFocused, active) {
+                        if (sliderStartsFocused && active) sliderFocus.requestFocus()
+                    }
                     NbSlider(number?.toFloat() ?: previous, limits, field.label,
                         { value -> change(ruleString(BigDecimal(value.toString()).setScale(digits, RoundingMode.HALF_UP))) },
-                        enabled = active, step = if (field.integer) 1f else span.toFloat() / 100f)
+                        modifier = Modifier.focusRequester(sliderFocus), enabled = active,
+                        step = if (field.integer) 1f else span.toFloat() / 100f,
+                        onFocus = { sliderFocused = it })
                 }
             }
         }
@@ -294,12 +310,25 @@ internal fun RuleInput(
 
 @Composable
 private fun RuleSwitch(checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
-    val offset by animateDpAsState(if (checked) 21.dp else 3.dp,
-        tween(if (LocalStill.current) 0 else 210, easing = siteEnter), label = "rule switch")
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = change),
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val still = LocalStill.current
+    val offset by animateDpAsState(if (checked) (if (pressed) 15 else 20).dp else 3.dp,
+        tween(if (still) 0 else 500, easing = siteEnter), label = "rule switch offset")
+    val thumbWidth by animateDpAsState(if (pressed) 24.dp else 19.dp,
+        tween(if (still) 0 else 210, easing = siteEnter), label = "rule switch thumb")
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(checked, interactionSource = interaction, indication = null,
+            enabled = enabled, role = Role.Switch, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(43.dp, 25.dp).clip(CircleShape).background(if (checked) Color(0xFF5624AB) else Color(0xFF605274))) {
-            Box(Modifier.offset(x = offset, y = 3.dp).size(19.dp).background(Color(0xFFEDE8F4), CircleShape))
+        Box(Modifier.size(42.dp, 25.dp).then(
+            if (checked) Modifier.drawBehind {
+                val halo = 3.dp.toPx()
+                drawRoundRect(Color(0x248B5CF6), topLeft = Offset(-halo, -halo),
+                    size = Size(size.width + 2 * halo, size.height + 2 * halo), cornerRadius = CornerRadius((size.height + 2 * halo) / 2))
+            }.background(Nb.grad, CircleShape)
+            else Modifier.background(Color(0x1AFFFFFF), CircleShape).border(1.dp, Color(0x2EEBE0FF), CircleShape),
+        )) {
+            Box(Modifier.offset(x = offset, y = 3.dp).size(thumbWidth, 19.dp).background(Color.White, CircleShape))
         }
         Text(if (checked) "Включено" else "Выключено", color = Color(0xFFC5B7D8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -321,34 +350,6 @@ private fun RuleChoices(choices: List<RuleChoice>, current: String, enabled: Boo
                     .background(if (selected) Nb.brandSoft else Color(0x08FFFFFF))
                     .border(1.dp, if (selected) Nb.brand else Color(0x2EEBE0FF), shape).padding(11.dp, 9.dp),
                     color = Nb.text2, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun RuleDropdown(choices: List<RuleChoice>, current: String, enabled: Boolean, change: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
-    val offset = with(LocalDensity.current) { 44.dp.roundToPx() }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val menuWidth = maxWidth
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(rulesWell)
-            .border(1.dp, rulesEdge, shape).clickable(enabled = enabled, role = Role.DropdownList) { open = true }
-            .padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(choices.firstOrNull { it.key == current }?.label.orEmpty(), Modifier.weight(1f), color = Nb.text, fontSize = 16.sp)
-            Text("⌄", color = rulesMuted, fontSize = 18.sp)
-        }
-        if (open && enabled) Popup(alignment = Alignment.TopStart, offset = IntOffset(0, offset), onDismissRequest = { open = false },
-            properties = PopupProperties(focusable = true)) {
-            Column(Modifier.width(menuWidth).heightIn(max = 260.dp).clip(shape).background(rulesWell).border(1.dp, rulesEdge, shape)
-                .verticalScroll(rememberScrollState()).selectableGroup()) {
-                choices.forEach { choice ->
-                    val selected = current == choice.key
-                    Text(choice.label, Modifier.fillMaxWidth().background(if (selected) Nb.brandSoft else Color.Transparent)
-                        .selectable(selected, role = Role.RadioButton) { open = false; change(choice.key) }.padding(12.dp),
-                        color = Nb.text, fontSize = 16.sp)
-                }
             }
         }
     }

@@ -167,7 +167,7 @@ internal fun PilotBetDetails(api: Api?, bet: JSONObject, now: Long, close: () ->
             if (bounds == null && coordinates.size.height > 0) bounds = coordinates.boundsInWindow()
         }
     NbSheet(bet.optString("title"), close, hideHeader = true, modifier = transform, enterFromBottom = !morph,
-        containerColor = Nb.card, bodySpacing = 0.dp, bodyPadding = PaddingValues(18.dp)) {
+        containerColor = Nb.card, bodySpacing = 0.dp, bodyPadding = PaddingValues(18.dp), onDismissRequest = ::closeBack) {
         PilotBetDetailsBody(bet, now, prices.orEmpty(), ::closeBack, { destination -> close(); open(destination) })
     }
 }

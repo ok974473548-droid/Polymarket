@@ -11,9 +11,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -29,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -39,11 +41,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -64,6 +68,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -96,12 +101,20 @@ internal fun AutopilotScreen(
     var riskReset by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var requested by remember { mutableStateOf<Boolean?>(null) }
+    var requestedResumeAt by remember { mutableStateOf<Long?>(null) }
+    var pauseMessage by remember { mutableStateOf<String?>(null) }
     var undo by remember { mutableStateOf<Boolean?>(null) }
     var undoSeconds by remember { mutableIntStateOf(0) }
     var summaryRefresh by remember { mutableIntStateOf(0) }
     fun refresh() { state.refresh(); summaryRefresh++ }
     val enabled = requested ?: data.optBoolean("enabled")
-    LaunchedEffect(data) { requested = null }
+    LaunchedEffect(data) { requested = null; requestedResumeAt = null }
+    LaunchedEffect(pauseMessage) {
+        if (pauseMessage != null) {
+            delay(4200)
+            pauseMessage = null
+        }
+    }
     LaunchedEffect(undo) {
         when (undo) {
             true -> { delay(3200); undo = null }
@@ -122,13 +135,14 @@ internal fun AutopilotScreen(
                 hours?.takeIf { it > 0 }?.let { body.put("hours", it) }
                 val result = api.post("/api/autopilot/enable", body) as? JSONObject
                 requested = on
+                requestedResumeAt = result?.optLong("resume_at", 0L) ?: 0L
                 if (timed) {
                     pause = false
-                    val until = result?.optLong("resume_at") ?: 0
-                    val note = if (until > 0) "Пауза до " + pilotDate(until, "EEE, HH:mm")
+                    val until = requestedResumeAt ?: 0L
+                    pauseMessage = if (until > 0) "Пауза до " + pilotDate(until, "EEE HH:mm")
                         else "Автопилот на паузе, пока вы его не включите"
-                    Toast.makeText(ctx, note, Toast.LENGTH_SHORT).show()
                 } else {
+                    pauseMessage = null
                     if (!on) undoSeconds = 5
                     undo = on
                 }
@@ -156,16 +170,38 @@ internal fun AutopilotScreen(
     }
     val players = data.optJSONObject("players")
     val count = players?.optJSONArray("active").list().size + players?.optJSONArray("bench").list().size
-    var offset by remember(pageIndex) { mutableFloatStateOf(0f) }
+    val chrome = LocalPilotChrome.current
+    val externalModalOpen = LocalPilotModalOpen.current
     val density = LocalDensity.current.density
-    val nested = remember(pageIndex, density) {
+    val pageScroll = remember { PilotPageScroll() }
+    fun recordScroll() {
+        val position = pageScroll.offset
+        if (abs(position - pageScroll.lastDockPosition) >= 8 * density) {
+            chrome?.dockCompact = position > pageScroll.lastDockPosition && position > 160 * density
+            pageScroll.lastDockPosition = position
+        }
+    }
+    val afterScroll by rememberUpdatedState<() -> Unit>(::recordScroll)
+    val nested = remember(pageScroll) {
         object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y >= 0f) return Offset.Zero
+                val consumed = pageScroll.movePrefix(available.y)
+                afterScroll()
+                return Offset(0f, consumed)
+            }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                offset = (offset - consumed.y / density).coerceIn(0f, 160f)
-                return Offset.Zero
+                pageScroll.bodyOffset = (pageScroll.bodyOffset - consumed.y).coerceAtLeast(0f)
+                val restored = if (available.y > 0f) {
+                    pageScroll.bodyOffset = 0f
+                    pageScroll.movePrefix(available.y)
+                } else 0f
+                afterScroll()
+                return Offset(0f, restored)
             }
         }
     }
+    val prefixDrag = rememberScrollableState { delta -> pageScroll.movePrefix(delta).also { afterScroll() } }
     val risk = data.optJSONObject("risk")
     val overviewScroll = rememberLazyListState()
     val initialPeriod = Uri.parse(route).getQueryParameter("p") ?: "all"
@@ -199,35 +235,56 @@ internal fun AutopilotScreen(
             copyEvent = null
         }
     }
-    if (offset <= 120f && capsuleOpen) LaunchedEffect(offset) { capsuleOpen = false }
+    val showCap = recentCopy != null || pageScroll.offset > 120 * density
+    LaunchedEffect(showCap) { if (!showCap) capsuleOpen = false }
     BackHandler(capsuleOpen) { capsuleOpen = false }
-    Box(Modifier.fillMaxSize().nestedScroll(nested)) {
-        Column(Modifier.fillMaxSize().padding(bottom = 57.dp)) {
-            val showCap = recentCopy != null || (offset > 120f && section == "overview")
-            if (showCap) AutopilotCapsule(latestSummary, period, account, capsuleOpen, recentCopy?.data,
-                { capsuleOpen = !capsuleOpen }) {
-                capsuleOpen = false
-                offset = 0f
-                scope.launch { overviewScroll.animateScrollToItem(0) }
+    val capsule = if (showCap) PilotCapsulePresentation(latestSummary.takeIf { section == "overview" }, period, account,
+        capsuleOpen, recentCopy?.data) else null
+    fun jumpToTop() {
+        capsuleOpen = false
+        chrome?.dockCompact = false
+        scope.launch {
+            overviewScroll.scrollToItem(0)
+            val hidden = pageScroll.hiddenPrefix
+            animate(hidden, 0f, animationSpec = tween(if (still) 0 else 340, easing = siteEnter)) { value, _ ->
+                pageScroll.hiddenPrefix = value.coerceAtMost(pageScroll.prefixHeight.toFloat())
             }
-            PilotHeader(data, null, sending, { setEnabled(it) }, { money = "in" }, { open("/ap/rules") },
-                enabledOverride = enabled, compact = offset > 100f, pause = { pause = true })
-            undo?.let { on ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
-                    .clip(RoundedCornerShape(13.dp)).background(if (on) Nb.green.copy(alpha = .09f) else Nb.brandSoft).padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (on) "✓" else "Ⅱ", color = if (on) Nb.green else Nb.brand, fontSize = 14.sp)
-                    Text(if (on) "Автопилот работает: новые копии снова делаются." else "Покупки остановлены. Продажи и погашения продолжаются.",
-                        Modifier.weight(1f), color = Nb.text2, fontSize = 12.sp, lineHeight = 15.sp)
-                    if (!on && undoSeconds > 0) PilotButton("Вернуть · $undoSeconds", enabled = !sending) { setEnabled(true) }
+            pageScroll.bodyOffset = 0f
+            pageScroll.lastDockPosition = 0f
+        }
+    }
+    DisposableEffect(chrome) {
+        onDispose { chrome?.capsule = null; chrome?.dockCompact = false }
+    }
+    SideEffect {
+        chrome?.capsule = capsule
+        chrome?.toggleCapsule = { capsuleOpen = !capsuleOpen }
+        chrome?.scrollToTop = ::jumpToTop
+    }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(bottom = 57.dp)) {
+            if (chrome == null && capsule != null) AutopilotCapsule(capsule.summary, period, account, capsuleOpen,
+                capsule.copy, { capsuleOpen = !capsuleOpen }, ::jumpToTop)
+            Column(Modifier.fillMaxWidth().clipToBounds().layout { child, constraints ->
+                val content = child.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                pageScroll.measurePrefix(content.height)
+                val offset = pageScroll.hiddenPrefix.roundToInt()
+                layout(content.width, (content.height - offset).coerceIn(0, constraints.maxHeight)) {
+                    content.placeRelative(0, -offset)
+                }
+            }.scrollable(prefixDrag, Orientation.Vertical)) {
+                PilotHeader(data, null, sending, { setEnabled(it) }, { money = "in" }, { open("/ap/rules") },
+                    enabledOverride = enabled, pause = { pause = true }, resumeAt = requestedResumeAt ?: data.optLong("resume_at"))
+                undo?.let { on -> PilotUndoNotice(on, undoSeconds, sending) { setEnabled(true) } }
+                PilotTabs(pager.currentPage, count, swipeFraction = pager.currentPageOffsetFraction.takeIf { pager.isScrollInProgress }) {
+                    select(pilotTabs[it].first)
+                }
+                if (risk != null && (risk.optBoolean("buy_paused") || risk.optBoolean("data_paused") ||
+                        risk.optBoolean("drawdown_latched") || pilotTrialFull(data))) {
+                    PilotRisk(data) { riskReset = true }
                 }
             }
-            PilotTabs(pager.currentPage, count) { select(pilotTabs[it].first) }
-            if (risk != null && (risk.optBoolean("buy_paused") || risk.optBoolean("data_paused") ||
-                    risk.optBoolean("drawdown_latched") || pilotTrialFull(data))) {
-                PilotRisk(data) { riskReset = true }
-            }
-            HorizontalPager(pager, modifier = Modifier.fillMaxWidth().weight(1f)) { index ->
+            HorizontalPager(pager, modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(nested)) { index ->
                 val page = pilotTabs[index].first
                 if (page == "overview") {
                     val summary = rememberLoad(api.base, revision, summaryRefresh, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
@@ -238,18 +295,35 @@ internal fun AutopilotScreen(
                 } else otherSection(page, data, ::refresh) { money = it }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).clip(CircleShape)
-            .background(Nb.card).border(1.dp, Nb.line, CircleShape).padding(5.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            PilotButton(if (enabled) "Пауза" else "Включить", primary = !enabled, enabled = !sending,
-                glyph = if (enabled) "Ⅱ" else "▷", onHold = if (enabled) ({ pause = true }) else null) { setEnabled(!enabled) }
-            PilotButton("Настроить", icon = Ic.Sliders, iconOnly = true) { open("/ap/rules") }
-            PilotButton("Деньги", icon = Ic.Wallet, primary = true) { money = "in" }
+        if (!pause && money == null && !riskReset && !externalModalOpen) {
+            PilotToolbar(enabled, sending, { setEnabled(!enabled) }, { pause = true }, { open("/ap/rules") }, { money = "in" },
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
         }
+        pauseMessage?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)) }
     }
     if (pause) PilotPauseSheet(sending, onClose = { pause = false }) { setEnabled(false, it, timed = true) }
     money?.let { mode -> PilotMoneySheet(api, account, sessionAccount, mode, { money = null }, ::refresh, onSignedOut) }
     if (riskReset) PilotRiskReset(api, null, { riskReset = false }, ::refresh, onSignedOut)
+}
+
+private class PilotPageScroll {
+    var prefixHeight = 0
+        private set
+    var hiddenPrefix by mutableFloatStateOf(0f)
+    var bodyOffset by mutableFloatStateOf(0f)
+    var lastDockPosition = 0f
+    val offset get() = hiddenPrefix + bodyOffset
+
+    fun measurePrefix(height: Int) {
+        prefixHeight = height
+        if (hiddenPrefix > height) hiddenPrefix = height.toFloat()
+    }
+
+    fun movePrefix(delta: Float): Float {
+        val previous = hiddenPrefix
+        hiddenPrefix = (previous - delta).coerceIn(0f, prefixHeight.toFloat())
+        return previous - hiddenPrefix
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -275,7 +349,7 @@ internal fun PilotButton(
 }
 
 @Composable
-internal fun PilotTabs(selected: Int, count: Int, select: (Int) -> Unit) {
+internal fun PilotTabs(selected: Int, count: Int, swipeFraction: Float? = null, select: (Int) -> Unit) {
     val icons = listOf(Ic.Helm, Ic.Trend, Ic.People, Ic.Clock, Ic.Sliders)
     val widths = listOf(91, 97, 144, 110, 116).map { it.dp }
     val edges = widths.runningFold(0.dp) { edge, width -> edge + width + 4.dp }
@@ -284,8 +358,12 @@ internal fun PilotTabs(selected: Int, count: Int, select: (Int) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 15.dp)
         .clip(CircleShape).background(Color(0xB30C0A10)).border(1.dp, Nb.line, CircleShape)) {
         val previous = rememberScrollState()
-        val offset by animateDpAsState(edges[selected], tween(if (still) 0 else 500, easing = siteEnter), label = "pilot tab position")
-        val width by animateDpAsState(widths[selected], tween(if (still) 0 else 500, easing = siteEnter), label = "pilot tab width")
+        val fraction = swipeFraction ?: 0f
+        val neighbor = (selected + if (fraction < 0f) -1 else 1).coerceIn(widths.indices)
+        val offset by animateDpAsState(edges[selected] + (edges[neighbor] - edges[selected]) * abs(fraction),
+            tween(if (still || swipeFraction != null) 0 else 500, easing = siteEnter), label = "pilot tab position")
+        val width by animateDpAsState(widths[selected] + (widths[neighbor] - widths[selected]) * abs(fraction),
+            tween(if (still || swipeFraction != null) 0 else 500, easing = siteEnter), label = "pilot tab width")
         val viewport = with(density) { maxWidth.roundToPx() }
         LaunchedEffect(selected, viewport) {
             val left = with(density) { edges[selected].roundToPx() }
@@ -326,20 +404,20 @@ internal fun PilotTabs(selected: Int, count: Int, select: (Int) -> Unit) {
 internal fun PilotHeader(
     state: JSONObject, summary: JSONObject?, switching: Boolean, toggle: (Boolean) -> Unit, money: () -> Unit, rules: () -> Unit,
     enabledOverride: Boolean = state.optBoolean("enabled"), compact: Boolean = false, pause: (() -> Unit)? = null,
+    resumeAt: Long = state.optLong("resume_at"), holdPreview: Boolean = false,
 ) {
     val count = state.optJSONObject("players")?.optJSONArray("active").list().size
-    val until = state.optLong("resume_at")
     val waiting = state.optJSONObject("risk")?.optBoolean("buy_paused") == true
     val status = when {
-        !enabledOverride -> if (until > 0) "Пауза до ${pilotDate(until, "EEE, HH:mm")} · включится сам" else "Выключен · новые копии не делаются"
+        !enabledOverride -> if (resumeAt > 0) "Пауза до ${pilotDate(resumeAt, "EEE HH:mm")} · включится сам" else "Выключен · новые копии не делаются"
         waiting -> "Покупки на паузе · сопровождает открытые"
         else -> "Включён · $count ${pilotPlural(count, "игрок", "игрока", "игроков")}"
     }
     val shape = RoundedCornerShape(22.dp)
-    val haptic = LocalHapticFeedback.current
     val still = LocalStill.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
+    var held by remember { mutableStateOf(false) }
+    val pressed = held || holdPreview
+    val pressScale by animateFloatAsState(if (pressed) .95f else 1f, tween(if (still) 0 else 500, easing = siteEnter), label = "switch hold")
     val knobWidth by animateDpAsState(if (pressed) 24.dp else 19.dp, tween(if (still) 0 else 210), label = "switch knob width")
     val knob by animateDpAsState(if (!enabledOverride) 3.dp else if (pressed) 15.dp else 20.dp,
         tween(if (still) 0 else 500, easing = siteEnter), label = "autopilot switch")
@@ -375,20 +453,19 @@ internal fun PilotHeader(
                 Text("Автопилот", color = Nb.text, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 if (!compact) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (!enabledOverride) Color(0xFF6B6478) else if (waiting) PilotGold else Nb.green))
-                    Text(status, color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(status, color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val switchShape = RoundedCornerShape(10.dp)
-                Box(Modifier.size(68.dp, 44.dp).clip(switchShape).background(Color(0x44705D91)).border(1.dp, Nb.line, switchShape)
-                    .combinedClickable(interactionSource = interaction, indication = null, enabled = !switching, role = Role.Switch,
-                        onClickLabel = if (enabledOverride) "Работает" else "Выключен", onClick = { toggle(!enabledOverride) },
-                        onLongClick = if (enabledOverride && pause != null) ({
-                            if (DisplayPrefs.vibration) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            pause()
-                        }) else null,
-                    ).semantics { toggleableState = if (enabledOverride) ToggleableState.On else ToggleableState.Off },
+                Box(Modifier.size(68.dp, 44.dp).graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                    .clip(switchShape).background(Color(0x44705D91)).border(1.dp, Nb.line, switchShape)
+                    .holdToAction(!switching, Role.Switch, if (enabledOverride) "Работает" else "Выключен", { held = it },
+                        { toggle(!enabledOverride) }, pause.takeIf { enabledOverride })
+                    .semantics { toggleableState = if (enabledOverride) ToggleableState.On else ToggleableState.Off },
                     contentAlignment = Alignment.Center) {
+                    if (pressed) Box(Modifier.matchParentSize().background(Color(0x09FFFFFF)))
                     if (enabledOverride) Box(Modifier.size(48.dp, 31.dp).clip(CircleShape).background(Color(0x248B5CF6)))
                     Box(Modifier.size(42.dp, 25.dp).clip(CircleShape)
                         .then(if (enabledOverride) Modifier.background(Nb.grad) else Modifier.background(Color(0x1AFFFFFF))),
@@ -404,7 +481,7 @@ internal fun PilotHeader(
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Капитал", Modifier.alignByBaseline(), color = Nb.muted, fontSize = 11.5.sp)
             val total = state.optJSONObject("account")?.amount("total") ?: summary?.amount("equity") ?: "—"
-            Box(Modifier.alignByBaseline()) { PilotRollText(total) }
+            Box(Modifier.alignByBaseline()) { RollText(total) }
         }
     }
 }
@@ -539,7 +616,7 @@ internal fun PilotPauseSheet(busy: Boolean, onClose: () -> Unit, pause: (Double)
     }
     NbSheet("Пауза автопилота", onClose, canDismiss = { !busy }) {
         Text("Новые копии не делаются, открытые ставки сопровождаются. По сроку автопилот включится сам.",
-            color = Nb.muted, fontSize = 14.sp, lineHeight = 21.sp)
+            color = Nb.muted, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.sp)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             listOf(1.0 to "На час", 4.0 to "На 4 часа", hours to "До утра (09:00)", 24.0 to "На сутки", 0.0 to "Пока не включу").forEach { (h, label) ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))

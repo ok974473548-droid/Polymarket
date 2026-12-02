@@ -8,7 +8,7 @@ const root = resolve(__dirname, "../..");
 const out = join(root, "android/docs/parity/autopilot");
 const directory = join(root, "android/app/src/test/resources/fixtures");
 const groups = (process.env.AP_CAPTURE || "").split(",").filter(Boolean);
-const names = ["state", "summary", "bets", "events", "journal", "backtest", "player", "decisions", "candidates"];
+const names = ["state", "summary", "bets", "events", "journal", "backtest", "player", "decisions", "candidates", "bench_player"];
 const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".png": "image/png" };
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const external = [];
@@ -56,6 +56,7 @@ async function main() {
   let settingsDraft = {};
   let enabledOverride = null;
   let resumeAt = null;
+  let teamActionRequests = 0;
   const routeApi = (url) => {
     const status = url.searchParams.get("status");
     switch (url.pathname) {
@@ -91,9 +92,10 @@ async function main() {
           (!q || row.name.toLowerCase().includes(q) || row.wallet === q) && (url.searchParams.get("passed") !== "1" || row.passed));
         return { ...mock.candidates, rows };
       }
-      case "/api/autopilot/player": return scenario === "player-collecting"
-        ? { ...mock.player, metrics: null, verdict: null }
-        : mock.player;
+      case "/api/autopilot/player": {
+        const player = url.searchParams.get("wallet") === mock.bench_player.wallet ? mock.bench_player : mock.player;
+        return scenario === "player-collecting" ? { ...player, metrics: null, verdict: null } : player;
+      }
       case "/api/autopilot/decisions": return mock.decisions;
       case "/api/autopilot/backtest": return scenario === "history-empty" ? { result: null } : mock.backtest;
       case "/api/prices": return Array.from({ length: 35 }, (_, index) => [now - (34 - index) * 5400, .235 + Math.cos(index / 5) * .03]);
@@ -117,6 +119,17 @@ async function main() {
       if (url.pathname === "/api/autopilot/settings") {
         Object.assign(settingsDraft, params);
         return route.fulfill({ json: {} });
+      }
+      if (scenario === "rules-money-error" && ["/api/account/deposit", "/api/account/withdraw"].includes(url.pathname)) {
+        return route.fulfill({ status: 400, json: { error: "Проверка: операция отклонена" } });
+      }
+      if (url.pathname === "/api/autopilot/action" && scenario === "team-address") {
+        teamActionRequests++;
+        if (params.action !== "bench" || params.wallet !== "0x00000000000000000000000000000000000000c7") {
+          return route.fulfill({ status: 400, json: { error: "Неверная форма тестового запроса" } });
+        }
+        await delay(2200);
+        return route.fulfill({ json: { card: { state: "bench" } } }).catch(() => {});
       }
       if (url.pathname === "/api/autopilot/backtest" && scenario === "backtest-running") await delay(2200);
       if (["/api/autopilot/action", "/api/autopilot/review", "/api/autopilot/backtest"].includes(url.pathname)) {
@@ -204,6 +217,24 @@ async function main() {
       await show("#en-form");
       await snap("enable");
     });
+    await section("overview/enable-count", async () => {
+      const picker = "#en-form select[name=count]";
+      await fresh("", "intro", ".ap-intro");
+      await click("#ap-start");
+      await show(picker);
+      await click(picker);
+      if (await css(picker).evaluate((node) => node.matches(":open"))) {
+        await snap("enable-count-open", 80);
+      } else {
+        console.log("Native count picker omitted by this Chromium session");
+      }
+      await page.keyboard.press("Escape");
+      await fresh("", "intro", ".ap-intro");
+      await click("#ap-start");
+      await show(picker);
+      await css(picker).selectOption("12");
+      await snap("enable-count-selected");
+    });
     await section("overview/empty", async () => {
       await fresh("", "empty", ".apo-open .ap-empty-inline");
       await snap("overview-empty");
@@ -246,6 +277,40 @@ async function main() {
       await click(".nb-cap.on .cap-main");
       await show(".nb-cap.open .cap-more");
       await snap("overview-capsule");
+    });
+    await section("overview/tooltips", async () => {
+      const hints = [
+        [".apo-total .qh", "overview-hint"],
+        [".apo-ddrow .qh", "overview-drawdown-hint"],
+        [".t-wins .qh", "overview-wins-hint"],
+        [".t-day .qh", "overview-day-hint"],
+        [".t-play .qh", "overview-in-play-hint"],
+      ];
+      for (const [target, name] of hints) {
+        await fresh("", "", ".apo-hero");
+        await upper(target, 250);
+        await css(target).tap();
+        await show(".qh-bubble");
+        await page.waitForFunction((selector) => document.querySelector(selector)?.getAttribute("aria-expanded") === "true", target);
+        await snap(name);
+      }
+      await fresh("?tab=bets&view=copies", "", "#act .ap-hist i[data-tip]");
+      await upper("#act .ap-hist", 225);
+      await css("#act .ap-hist i[data-tip]:visible").tap();
+      await show("#nb-tip.on");
+      await snap("copies-delay-tooltip");
+    });
+    await section("overview/scroll-risk", async () => {
+      await fresh("", "risk", ".apo-hero");
+      await upper(".ap-tabs", 78);
+      await show(".nb-cap.on");
+      await snap("tabs-scrolled");
+      await upper(".apo-hero", 80);
+      await show(".nb-cap.on");
+      await snap("risk-scrolled");
+      await click(".nb-cap.on .cap-main");
+      await show(".nb-cap.open .cap-more");
+      await snap("risk-capsule");
     });
     await section("overview/risk", async () => {
       await fresh("", "risk", '[data-risk-reset="portfolio"]');
@@ -377,6 +442,32 @@ async function main() {
       await show("dialog[open]");
       await snap("team-roster-ban");
     });
+    await section("team/review-hold", async () => {
+      await fresh("?tab=team", "", "#ap-review");
+      const review = page.waitForRequest((request) =>
+        request.method() === "POST" && new URL(request.url()).pathname === "/api/autopilot/review");
+      await click("#ap-review");
+      await review;
+      await page.getByText("Пересмотр запущен.", { exact: false }).first().waitFor();
+      await snap("team-review");
+      const card = ".pl-grid .pl-card.pl-row";
+      const confirmation = 'dialog[open] [data-ok].hold-btn';
+      for (const action of ["replace", "ban"]) {
+        await fresh("?tab=team", "", card);
+        await click(card + " .pl-more > summary");
+        await click(card + ' [data-act="' + action + '"]');
+        await show(confirmation);
+        await page.waitForTimeout(450);
+        await touch("touchStart", await center(confirmation));
+        try {
+          await page.waitForFunction((selector) =>
+            parseFloat(document.querySelector(selector + " .hold-fill")?.style.width ?? "") >= 20, confirmation);
+          await snap("team-roster-" + action + "-hold", 20);
+        } finally {
+          await touch("touchEnd");
+        }
+      }
+    });
     await section("team/flip-player", async () => {
       const card = ".pl-grid .pl-card.pl-row";
       await fresh("?tab=team", "", card);
@@ -473,6 +564,54 @@ async function main() {
       await fresh(query, "empty", "#c-table .empty-box");
       await snap("team-candidates-empty");
     });
+    await section("team/additional-evidence", async () => {
+      const candidates = "?tab=team&view=candidates";
+      await fresh(candidates, "", ".ap-near .ap-near-row em");
+      await upper(".ap-near");
+      await css(".ap-near .ap-near-row em").tap();
+      await show("#nb-tip.on");
+      await snap("team-candidate-tooltip");
+      await fresh(candidates + "&passed=0", "", "#c-q");
+      await upper("#c-q", 180);
+      await fill("#c-q", "игрок отбора");
+      await page.waitForFunction(() => {
+        const search = document.querySelector("#c-q");
+        const rows = document.querySelectorAll("#c-table tbody tr");
+        return document.activeElement === search && rows.length === 1 && rows[0].textContent.includes("Игрок отбора");
+      });
+      await snap("team-candidates-search-focused");
+      await fresh(candidates, "team-address", "#c-add");
+      await upper("#c-add", 260);
+      await fill("#c-add input", "0x123");
+      await click("#c-add button");
+      if (!await css("#c-add input").evaluate((input) => input.validity.patternMismatch)) {
+        throw new Error("invalid address did not fail validation");
+      }
+      if (teamActionRequests !== 0) throw new Error("invalid form issued a request");
+      await snap("team-address-invalid");
+      await fill("#c-add input", "0x00000000000000000000000000000000000000c7");
+      await click("#c-add button");
+      await css("#c-add").evaluate((form) => form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true })));
+      await show('#c-add[aria-busy="true"] button:disabled');
+      await snap("team-address-pending", 90);
+      await page.waitForFunction(() => document.querySelector(".toast")?.textContent.includes("Игрок добавлен на скамейку"));
+      if (teamActionRequests !== 1) throw new Error("duplicate form submission was not blocked");
+      await fresh("?tab=team&view=bench", "", ".pl-card.bench");
+      const roster = ".ap-path a:nth-of-type(3)";
+      const data = await page.evaluateHandle(() => new DataTransfer());
+      await css(roster).dispatchEvent("dragover", { dataTransfer: data });
+      await show(roster + ".drop");
+      await snap("team-bench-drag");
+      await css(roster).dispatchEvent("dragleave", { dataTransfer: data });
+      await click('.pl-card.bench [data-detail]');
+      await show('dialog[open] .pl-id');
+      await snap("team-bench-player");
+      await fresh("?tab=team&view=bench", "", '[data-act="unban"]');
+      await upper('[data-act="unban"]', 140);
+      await css('[data-act="unban"]').hover();
+      await show("#nb-tip.on");
+      await snap("team-banned-tooltip");
+    });
     await section("journal/states", async () => {
       await fresh("?tab=journal", "", "#ap-journal .apj");
       await snap("journal");
@@ -510,6 +649,87 @@ async function main() {
       await click("#bt-run");
       await page.locator('#bt-run:disabled').getByText("Считаю…").waitFor();
       await snap("rules-backtest-running", 65);
+    });
+    await section("settings/rules-money", async () => {
+      for (const [kind, amount] of [["deposit", "100"], ["withdraw", "25"]]) {
+        const scene = ".ap-wallet-actions [data-" + kind + "]";
+        const form = "#money-form";
+        const input = form + ' input[name="amount"]';
+        const primary = form + " button.btn-primary";
+        await fresh("?tab=settings", "rules-money-error", scene);
+        await click(scene);
+        await show(form);
+        await fill(input, amount);
+        await snap("rules-" + kind);
+        if (kind === "withdraw") {
+          await touch("touchStart", await center(primary));
+          try {
+            await show(primary + ".holding");
+            await snap("rules-withdraw-hold", 285);
+          } finally {
+            await touch("touchEnd");
+          }
+        }
+        const sent = page.waitForRequest((request) =>
+          request.method() === "POST" && new URL(request.url()).pathname === "/api/account/" + kind);
+        await css(input).press("Enter");
+        const submission = (await sent).postDataJSON();
+        if (submission.id !== mock.state.account.id || submission.amount !== Number(amount)) {
+          throw new Error("Unexpected rules money request");
+        }
+        await show(form + " .form-error:not([hidden])");
+        await snap("rules-" + kind + "-error");
+      }
+    });
+    await section("settings/rules-money-draft", async () => {
+      for (const [kind, entered] of [["deposit", "100"], ["withdraw", "25"]]) {
+        const opener = ".ap-wallet-actions [data-" + kind + "]";
+        const amount = '#money-form input[name="amount"]';
+        await fresh("?tab=settings", "", opener);
+        await click(opener);
+        await show(amount);
+        await fill(amount, entered);
+        await page.waitForTimeout(400);
+        await slide(await center("dialog[open] .modal-head"), 0, 190);
+        await page.locator("dialog[open]").waitFor({ state: "hidden" });
+        await click(opener);
+        await show(amount);
+        if ((await css(amount).inputValue()) !== entered) throw new Error("Money draft was not restored");
+        await snap("rules-" + kind + "-draft-restored");
+      }
+    });
+    await section("settings/impact-carousel", async () => {
+      const track = ".ap-settings-v2 .apf-impact";
+      await fresh("?tab=settings", "", ".ap-rules");
+      await click("#ap-settings-page");
+      await show(track);
+      await expand();
+      const bounds = await css(track).boundingBox();
+      await slide({ x: bounds.x + bounds.width - 27, y: bounds.y + bounds.height / 2 }, -235, 0);
+      await page.waitForFunction((selector) => document.querySelector(selector)?.scrollLeft > 30, track);
+      await snap("settings-impact-carousel");
+    });
+    await section("settings/switch-and-dropdown", async () => {
+      await fresh("?tab=settings", "", ".ap-rules");
+      await click("#ap-settings-page");
+      await show("#set-form");
+      await expand();
+      await click('[data-set-mode="all"]');
+      await click('[data-set-tab="4"]');
+      const early = '[data-field-key="allow_early"]';
+      await css(early).scrollIntoViewIfNeeded();
+      await css(early + " .apf-switch-track").tap();
+      await page.waitForFunction((target) => !document.querySelector(target + " input").checked, early);
+      await snap("settings-switch-off");
+      await click('[data-set-tab="1"]');
+      const picker = '#set-form select[name="history_window"]';
+      await click(picker);
+      if (await css(picker).evaluate((node) => node.matches(":open"))) {
+        await snap("settings-dropdown", 80);
+      } else {
+        console.log("Native history period picker omitted by this Chromium session");
+      }
+      await page.keyboard.press("Escape");
     });
     await section("settings/editor", async () => {
       await fresh("?tab=settings", "", ".ap-rules");

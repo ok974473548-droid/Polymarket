@@ -21,7 +21,7 @@ internal fun PilotSections(
             "bets" -> PilotBets(api, signedOut, pageUri, open, state.optJSONObject("settings") ?: JSONObject()) { open("/ap/rules") }
             "team" -> AutopilotTeam(api, pageUri, signedOut, open, state, refresh)
             "journal" -> PilotJournal(api, signedOut, pageUri, open, state)
-            "settings" -> PilotPolicy(api, signedOut, open, state, openMoney)
+            "settings" -> PilotPolicy(api, signedOut, open, state, refresh, openMoney)
         }
     }
 }

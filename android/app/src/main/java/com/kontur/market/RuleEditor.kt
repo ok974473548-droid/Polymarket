@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,19 +41,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -72,18 +80,28 @@ internal data class RuleEditorStart(
     val edits: Map<String, String> = emptyMap(),
     val discard: Boolean = false,
     val invalidField: String? = null,
+    val scrollDp: Int = 0,
+    val firstRule: String? = null,
+    val impactScrollDp: Int = 0,
+    val focusedSlider: String? = null,
+    val openDropdown: String? = null,
+    val resetDefaults: Boolean = false,
 )
 
 @Composable
 internal fun RulesScreen(api: Api, signedOut: () -> Unit, close: () -> Unit,
     initialGroup: Int = 0, onChanged: () -> Unit = {},
+    stateAtOpen: JSONObject? = null,
 ) {
     val context = LocalContext.current
-    val state = rememberLoad("ap-rules", everySec = 3600, onSignedOut = signedOut) { api.obj("/api/autopilot") }
+    val snapshot = remember { stateAtOpen }
+    val state = if (snapshot == null) rememberLoad("ap-rules", everySec = 3600, onSignedOut = signedOut) {
+        api.obj("/api/autopilot")
+    } else null
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
-    RulesBody(state.data, state.error, state::refresh, saving, failure, close, submit = { patch ->
+    RulesBody(snapshot ?: state?.data, state?.error, { state?.refresh() }, saving, failure, close, submit = { patch ->
         if (!saving) {
             saving = true
             failure = null
@@ -123,7 +141,20 @@ internal fun RulesBody(
     fun original(key: String): String = ruleString(
         if (saved != null && saved.has(key)) saved.opt(key) else defaults?.opt(key),
     )
-    var changesJson by rememberSaveable { mutableStateOf(JSONObject(initial.edits).toString()) }
+    fun withDefaults(draft: JSONObject): JSONObject {
+        fields.forEach { field ->
+            val value = defaults?.opt(field.key)
+            if (value != null && value != JSONObject.NULL) {
+                val raw = ruleString(value)
+                if (raw == original(field.key)) draft.remove(field.key) else draft.put(field.key, raw)
+            }
+        }
+        return draft
+    }
+    var changesJson by rememberSaveable {
+        val seed = JSONObject(initial.edits)
+        mutableStateOf((if (initial.resetDefaults) withDefaults(seed) else seed).toString())
+    }
     val changes = remember(changesJson) { JSONObject(changesJson) }
     fun read(key: String) = if (changes.has(key)) changes.getString(key) else original(key)
     val diff = fields.filter { field ->
@@ -144,6 +175,7 @@ internal fun RulesBody(
     var discard by remember { mutableStateOf(initial.discard) }
     var formatError by remember { mutableStateOf<String?>(null) }
     var revealField by remember { mutableStateOf(initial.invalidField) }
+    var revealAttempt by remember { mutableIntStateOf(0) }
     val canDismiss: () -> Boolean = {
         if (!saving && diff.isNotEmpty()) discard = true
         !saving && diff.isEmpty()
@@ -181,28 +213,34 @@ internal fun RulesBody(
             } else {
                 val total = state.optJSONObject("account")?.optDouble("total")?.takeIf { it.isFinite() }
                 val share = state.optDouble("share").takeIf { it.isFinite() }
-                val imeHeight = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
+                val density = LocalDensity.current
+                val imeHeight = with(density) { WindowInsets.ime.getBottom(this).toDp() }
                 val config = LocalConfiguration.current
                 val phone = config.screenWidthDp <= 760
                 val compact = config.screenHeightDp.dp - imeHeight <= 700.dp
                 val activeFields = visible[selectedGroup]
-                val list = rememberLazyListState()
-                LaunchedEffect(selectedGroup, revealField) {
-                    val key = revealField
-                    if (key == null) {
-                        if (list.firstVisibleItemIndex > 1) list.scrollToItem(1)
-                    } else {
-                        val index = activeFields.indexOfFirst { it.key == key }
-                        if (index >= 0) {
-                            val field = activeFields[index]
-                            formatError = problems[key]
-                            val extraOffset = (list.layoutInfo.viewportSize.height / 3).coerceAtLeast(120)
-                            list.scrollToItem(index + 3, -extraOffset)
-                            if (field.range != null && field.applies(::read)) {
-                                withFrameNanos { }
-                                val requester = focus.getValue(key)
-                                runCatching { requester.requestFocus() }
-                            }
+                val firstIndex = activeFields.indexOfFirst { it.key == initial.firstRule }.takeIf { it >= 0 }?.plus(3) ?: 0
+                val startScroll = with(density) { initial.scrollDp.dp.roundToPx() }
+                val list = rememberLazyListState(firstIndex, if (firstIndex != 0) startScroll else 0)
+                val impactScroll = rememberScrollState(with(density) { initial.impactScrollDp.dp.roundToPx() })
+                var lastGroup by remember { mutableIntStateOf(selectedGroup) }
+                LaunchedEffect(list) {
+                    if (firstIndex == 0 && startScroll > 0) list.scrollBy(startScroll.toFloat())
+                }
+                LaunchedEffect(selectedGroup) {
+                    if (lastGroup != selectedGroup && revealField == null && list.firstVisibleItemIndex > 1) list.scrollToItem(1)
+                    lastGroup = selectedGroup
+                }
+                LaunchedEffect(revealField, revealAttempt) {
+                    val key = revealField ?: return@LaunchedEffect
+                    val index = activeFields.indexOfFirst { it.key == key }
+                    if (index >= 0) {
+                        val field = activeFields[index]
+                        val offset = list.layoutInfo.viewportSize.height / 2
+                        list.scrollToItem(index + 3, -offset)
+                        if (field.range != null && field.applies(::read)) {
+                            withFrameNanos { }
+                            runCatching { focus.getValue(key).requestFocus() }
                         }
                     }
                 }
@@ -211,7 +249,7 @@ internal fun RulesBody(
                     LazyColumn(listHeight.fillMaxWidth().background(Color(0xFF1B1326)), state = list,
                         contentPadding = PaddingValues(bottom = 20.dp)) {
                         item(key = "heading") {
-                            RuleHeading(phone, compact, total, share, ::read, original("active_count"), diff.size, filter, all, !saving,
+                            RuleHeading(phone, compact, total, share, ::read, original("active_count"), diff.size, filter, all, !saving, impactScroll,
                                 search = { filter = it }, mode = { all = it })
                         }
                         stickyHeader(key = "categories") {
@@ -243,25 +281,24 @@ internal fun RulesBody(
                                 color = Color(0xFFA894C4), fontSize = 12.sp)
                         }
                         items(activeFields, key = { it.key }) { field ->
-                            Box(Modifier.padding(start = 15.dp, end = 15.dp, bottom = 12.dp)) {
+                            val openDropdown = initial.openDropdown == field.key
+                            Box(Modifier.zIndex(if (openDropdown) 1f else 0f).padding(start = 15.dp, end = 15.dp, bottom = 12.dp)) {
                                 RuleFieldCard(field, read(field.key), field in diff, field.applies(::read), !saving,
-                                    problems[field.key], total, share, focus.getValue(field.key)) { raw ->
+                                    problems[field.key], total, share, focus.getValue(field.key),
+                                    initial.focusedSlider == field.key, openDropdown) { raw ->
                                     change(field, raw)
                                     formatError = null
                                     clearFailure()
                                 }
                             }
                         }
+                        val validationMessage = formatError
+                        if (phone && validationMessage != null) item(key = "error") { RuleFormError(validationMessage) }
                     }
-                    val message = failure ?: formatError
-                    if (message != null) Text(message, Modifier.fillMaxWidth().background(Color(0x1AF54C50)).padding(10.dp, 9.dp),
-                        color = Color(0xFFFFC0BC), fontSize = 12.sp)
+                    (failure ?: formatError.takeUnless { phone })?.let { RuleFormError(it) }
                     RuleFooter(phone, compact, diff, ::original, ::read, saving,
                         defaults = {
-                            for (field in fields) {
-                                val value = defaults?.opt(field.key)
-                                if (value != null && value != JSONObject.NULL) change(field, ruleString(value))
-                            }
+                            changesJson = withDefaults(JSONObject(changesJson)).toString()
                             formatError = null
                             clearFailure()
                             Toast.makeText(context, "Значения по умолчанию подготовлены. Чтобы применить их, нажмите «Сохранить».", Toast.LENGTH_SHORT).show()
@@ -278,6 +315,7 @@ internal fun RulesBody(
                                 filter = ""
                                 group = groups.indexOfFirst { section -> section.fields.any { it.key == invalid } }.coerceAtLeast(0)
                                 revealField = invalid
+                                revealAttempt++
                                 formatError = problems[invalid]
                                 clearFailure()
                             }
@@ -296,12 +334,19 @@ internal fun RulesBody(
     }
 }
 
+@Composable
+private fun RuleFormError(message: String) {
+    Text(message, Modifier.fillMaxWidth().background(Color(0x1AF54C50)).padding(10.dp, 9.dp),
+        color = Color(0xFFFFC0BC), fontSize = 12.sp)
+}
+
 private fun String.toDoubleNormalized() = trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
 
 @Composable
 private fun RuleHeading(
     phone: Boolean, compact: Boolean, total: Double?, share: Double?, read: (String) -> String, activeCount: String,
-    changed: Int, filter: String, all: Boolean, enabled: Boolean, search: (String) -> Unit, mode: (Boolean) -> Unit,
+    changed: Int, filter: String, all: Boolean, enabled: Boolean, impactScroll: ScrollState,
+    search: (String) -> Unit, mode: (Boolean) -> Unit,
 ) {
     val changeColor = if (changed > 0) Color(0xFFE8CA85) else Color(0xFFAE9AC9)
     val countChange = read("active_count").toDoubleNormalized() != activeCount.toDoubleNormalized()
@@ -326,7 +371,7 @@ private fun RuleHeading(
         if (!compact || phone) {
             val shape = RoundedCornerShape(12.dp)
             Row(Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(Color(0xA3312246), Color(0x8A1A1225))))
-                .border(1.dp, Color(0x38946ED7), shape).then(if (phone) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                .border(1.dp, Color(0x38946ED7), shape).then(if (phone) Modifier.horizontalScroll(impactScroll) else Modifier)
                 .height(IntrinsicSize.Min)) {
                 val cell = if (phone) Modifier.widthIn(min = 128.dp) else Modifier.weight(1f)
                 RuleImpact("Капитал автопилота", ruleMoney(total), "Виртуальные средства", phone, cell)
@@ -445,16 +490,7 @@ private fun RuleFooter(
             Column(Modifier.fillMaxWidth().background(Nb.bg2, shape).border(1.dp, Nb.line, shape).padding(10.dp, 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 diff.take(6).forEach { field ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(field.label, Modifier.weight(1f), color = Nb.text2, fontSize = 12.sp, lineHeight = 16.sp)
-                        Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(field.display(original(field.key)), Modifier.weight(1f, fill = false), color = Nb.red.copy(alpha = .8f),
-                                textDecoration = TextDecoration.LineThrough, fontSize = 12.sp, lineHeight = 16.sp)
-                            Text("→", color = Nb.text, fontSize = 12.sp, lineHeight = 16.sp)
-                            Text(field.display(read(field.key)), Modifier.weight(1f, fill = false), color = Nb.green,
-                                fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp)
-                        }
-                    }
+                    RuleDiffRow(field.label, field.display(original(field.key)), field.display(read(field.key)))
                 }
                 if (diff.size > 6) Text("и ещё ${diff.size - 6}", color = Nb.muted, fontSize = 12.sp, lineHeight = 16.sp)
             }
@@ -471,6 +507,32 @@ private fun RuleFooter(
             RuleAction(if (saving) "Сохранение…" else "Сохранить" + (if (diff.isEmpty()) "" else " · ${diff.size}"),
                 save, Modifier.weight(if (phone) 1.43f else 1.6f), enabled = diff.isNotEmpty() && !saving,
                 gradient = ruleSaveGradient, icon = if (saving) ruleIcons.getValue("clock") else ruleCheck)
+        }
+    }
+}
+
+@Composable
+private fun RuleDiffRow(label: String, old: String, new: String) {
+    Layout(
+        content = {
+            Text(label, color = Nb.text2, fontSize = 12.sp, lineHeight = 16.sp)
+            Text(buildAnnotatedString {
+                withStyle(SpanStyle(color = Nb.red.copy(alpha = .8f), textDecoration = TextDecoration.LineThrough)) { append(old) }
+                append(" → ")
+                withStyle(SpanStyle(color = Nb.green, fontWeight = FontWeight.Bold)) { append(new) }
+            }, color = Nb.text, fontSize = 12.sp, lineHeight = 16.sp)
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { (description, change), constraints ->
+        val gap = 10.dp.roundToPx()
+        val available = (constraints.maxWidth - gap).coerceAtLeast(0)
+        val minimumLabel = description.minIntrinsicWidth(Constraints.Infinity).coerceAtMost(available)
+        val valueWidth = change.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(available - minimumLabel)
+        val labelPlaceable = description.measure(Constraints(maxWidth = available - valueWidth))
+        val valuePlaceable = change.measure(Constraints(maxWidth = available - labelPlaceable.width))
+        layout(constraints.maxWidth, maxOf(labelPlaceable.height, valuePlaceable.height)) {
+            labelPlaceable.placeRelative(0, 0)
+            valuePlaceable.placeRelative(constraints.maxWidth - valuePlaceable.width, 0)
         }
     }
 }
