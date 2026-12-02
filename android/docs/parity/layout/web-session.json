@@ -1,0 +1,18 @@
+{
+  "browser": "Chromium / Pixel 7",
+  "user": "Orion",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "body": {}
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "body": {
+        "username": "Orion"
+      }
+    }
+  ]
+}

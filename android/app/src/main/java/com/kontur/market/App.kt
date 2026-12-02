@@ -45,6 +45,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 enum class Stage { CHECKING, OFFLINE, LOGIN, SERVER, PASSKEY, MAIN }
@@ -67,6 +74,7 @@ class AppState {
 fun NebulaApp(activity: FragmentActivity, st: AppState) {
     val api = remember(activity) { DisplayPrefs.load(activity); SettingsDensity.load(activity); Api(activity) }
     val scope = rememberCoroutineScope()
+    val sessionCommands = remember(api) { SiteSessionCommands(api) }
 
     suspend fun check() {
         st.stage = Stage.CHECKING
@@ -83,7 +91,13 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
         }
     }
     LaunchedEffect(Unit) { if (st.stage == Stage.CHECKING) check() }
-    val signedOut: () -> Unit = { st.stage = Stage.LOGIN }
+    val signedOut: () -> Unit = {
+        st.user = ""
+        st.admin = false
+        st.unread = 0
+        st.account = null
+        st.stage = Stage.LOGIN
+    }
 
     NebulaTheme {
         Box(Modifier.fillMaxSize().background(Nb.bg)) {
@@ -91,7 +105,7 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
             when {
                 st.stage == Stage.MAIN && st.locked -> LockScreen(activity, onUnlocked = { st.locked = false }, onPassword = {
                     scope.launch {
-                        try { api.post("/api/auth/logout") }
+                        try { if (!sessionCommands.logout()) return@launch }
                         catch (_: SignedOut) { /* The remote session has already ended. */ }
                         catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Exception) {
@@ -101,7 +115,7 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                         Prefs.setLock(activity, false)
                         st.overlay = null
                         st.locked = false
-                        st.stage = Stage.LOGIN
+                        signedOut()
                     }
                 })
                 st.stage == Stage.CHECKING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nebula", color = Nb.muted, fontSize = 22.sp) }
@@ -119,7 +133,7 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                 st.stage == Stage.SERVER -> LoginScreen(api, onSignedIn = { scope.launch { check() } },
                     onPasskey = { st.stage = Stage.PASSKEY }, editAddress = true)
                 st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = { scope.launch { check() } })
-                else -> Main(activity, api, st, signedOut)
+                else -> Main(activity, api, st, sessionCommands, signedOut)
             }
         }
     }
@@ -135,7 +149,7 @@ private fun TopBar(title: String, onBack: () -> Unit) {
 
 @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable
-private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: () -> Unit) {
+private fun Main(activity: FragmentActivity, api: Api, st: AppState, sessionCommands: SiteSessionCommands, signedOut: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var palette by rememberSaveable { mutableStateOf(false) }
@@ -165,15 +179,27 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
     val dockScroll = rememberSiteDockScroll(dockMotion, dockSection != null && !usesPilotDock, pilotModalOpen)
     val pilotCapsule = pilotChrome.capsule.takeIf { tab == Tab.AUTOPILOT && pageOverlay == null }
     val portfolioCapsule = portfolioHeader.takeIf { tab == Tab.PORTFOLIO && pageOverlay == null }
-    val pulse = rememberSiteCopyPulse(api, enabled = tab != Tab.AUTOPILOT || pageOverlay != null)
+    val refreshes = remember(api) { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    fun refreshAccount() { refreshes.tryEmit(Unit) }
+    val pulse = rememberSiteCopyPulse(api, enabled = tab != Tab.AUTOPILOT || pageOverlay != null,
+        onAccountChanged = ::refreshAccount)
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    fun refreshAccount() {
-        scope.launch {
-            try { st.account = api.obj("/api/session").optJSONObject("account") }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: SignedOut) { signedOut() }
-            catch (_: ApiError) { /* The next visit rechecks the active account. */ }
+    LaunchedEffect(api, st.user) {
+        activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val periodic = flow { while (true) { delay(30_000); emit(Unit) } }
+            merge(periodic, refreshes).conflate().collect {
+                try {
+                    val session = api.obj("/api/session")
+                    if (session.optJSONObject("user") == null) signedOut()
+                    else {
+                        st.account = session.optJSONObject("account")
+                        st.unread = session.optInt("unread")
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: SignedOut) { signedOut() }
+                catch (_: ApiError) { /* Keep the last known balance through a transient outage. */ }
+            }
         }
     }
     var trail by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -200,7 +226,11 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
     SiteKeyHost(enabled = !pilotModalOpen, openSearch = { palette = true }, open = open)
     fun logout() {
         scope.launch {
-            try { api.post("/api/auth/logout"); st.overlay = null; signedOut() }
+            try {
+                if (!sessionCommands.logout()) return@launch
+                st.overlay = null
+                signedOut()
+            }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: SignedOut) { signedOut() }
             catch (e: Exception) { Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show() }
@@ -371,8 +401,8 @@ private fun Main(activity: FragmentActivity, api: Api, st: AppState, signedOut: 
         }
     }
     if (menu) SiteMenu(st.admin, { menu = false; expandDock() }, open, logout = ::logout)
-    if (accountMenu) SiteAccountSheet(api, st.user, st.admin, { accountMenu = false }, open, ::logout, signedOut)
-    if (bell) NbSheet("Уведомления", { bell = false }, scrollBody = false) {
+    if (accountMenu) SiteAccountMenu(api, st.user, st.admin, { accountMenu = false }, open, ::logout, signedOut)
+    if (bell) SiteHeaderMenu("Уведомления", wide = true, close = { bell = false }) {
         NotificationsScreen(api, signedOut, { bell = false; open(it) }) { st.unread = 0 }
     }
 }

@@ -144,7 +144,8 @@ internal fun siteCopyMessage(data: JSONObject): String? {
 }
 
 @Composable
-internal fun rememberSiteCopyPulse(api: Api, enabled: Boolean): String? {
+internal fun rememberSiteCopyPulse(api: Api, enabled: Boolean, onAccountChanged: () -> Unit = {}): String? {
+    val accountChanged by rememberUpdatedState(onAccountChanged)
     val context = LocalContext.current
     val still = LocalStill.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -155,6 +156,7 @@ internal fun rememberSiteCopyPulse(api: Api, enabled: Boolean): String? {
             var expire: Job? = null
             try {
                 liveFeed(api, "/api/stream").collect { event ->
+                    if (event.kind in setOf("resync", "notify", "account", "fill")) accountChanged()
                     if (event.kind != "copy") return@collect
                     val message = siteCopyMessage(event.data) ?: return@collect
                     pulse = message

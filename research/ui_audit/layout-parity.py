@@ -57,6 +57,20 @@ try:
             "destinations": destinations, "digest": digest, "fifth_copy_visible_after_touch": expanded, "filter": "Поиски",
             "requests": [e for e in log if e["path"].startswith("/api/notifications") or e["path"] == "/api/accounts/summary"]},
             ensure_ascii=False, indent=2) + "\n")
+        page.keyboard.press("Escape")
+        page.get_by_role("button", name="Меню аккаунта").click()
+        page.locator("#top-account-links button[data-logout]").click()
+        page.locator("#top button[data-login]").click()
+        form = page.locator("#login-form")
+        form.locator("input[name=username]").fill("Orion")
+        form.locator("input[name=password]").fill("fixture-only")
+        form.get_by_role("button", name="Войти", exact=True).click()
+        page.get_by_role("button", name="Меню аккаунта").wait_for()
+        log = json.load(urlopen(origin + "/_test/requests"))
+        auth = [e for e in log if e["method"] == "POST" and e["path"].startswith("/api/auth/")]
+        assert [e["path"] for e in auth] == ["/api/auth/logout", "/api/auth/login"]
+        (OUT / "web-session.json").write_text(json.dumps({"browser": "Chromium / Pixel 7", "user": "Orion",
+            "requests": auth}, ensure_ascii=False, indent=2) + "\n")
         browser.close()
 finally:
     proc.terminate()

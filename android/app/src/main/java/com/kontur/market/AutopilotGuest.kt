@@ -33,8 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 @Composable
 internal fun AutopilotGuest(
@@ -84,28 +84,27 @@ internal fun PilotLoginSheet(api: Api, onClose: () -> Unit, onSignedIn: () -> Un
     var login by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var sending by remember { mutableStateOf(false) }
+    val commands = remember(api) { SiteSessionCommands(api) }
+    val sending by commands.sending.collectAsState()
     val scope = rememberCoroutineScope()
 
     fun submit() {
-        if (sending || login.isBlank() || password.isEmpty()) return
-        sending = true
+        if (commands.sending.value || login.isBlank() || password.isEmpty()) return
+        val username = login
+        val pass = password
         error = null
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                api.post("/api/auth/login", JSONObject().put("username", login.trim()).put("password", password))
-                onSignedIn()
+                if (commands.login(username, pass)) onSignedIn()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 error = e.message
-            } finally {
-                sending = false
             }
         }
     }
 
-    NbSheet("Вход в Nebula", onClose, canDismiss = { !sending }, bodySpacing = 0.dp) {
+    NbSheet("Вход в Nebula", onClose, canDismiss = { !commands.sending.value }, bodySpacing = 0.dp) {
         PilotLoginField("Логин", login, { login = it }, false, !sending, ::submit)
         Gap()
         PilotLoginField("Пароль", password, { password = it }, true, !sending, ::submit)
@@ -113,7 +112,9 @@ internal fun PilotLoginSheet(api: Api, onClose: () -> Unit, onSignedIn: () -> Un
         Gap()
         NbSheetButton("Войти", Modifier.fillMaxWidth(), enabled = !sending, onClick = ::submit)
         Gap(8)
-        NbSheetButton("Войти по отпечатку или лицу", Modifier.fillMaxWidth(), enabled = !sending, primary = false, onClick = onPasskey)
+        NbSheetButton("Войти по отпечатку или лицу", Modifier.fillMaxWidth(), enabled = !sending, primary = false) {
+            if (!commands.sending.value) onPasskey()
+        }
         Gap()
         Text("Нет аккаунта? Попросите у администратора ссылку-приглашение.", color = Nb.muted, fontSize = 13.sp)
     }

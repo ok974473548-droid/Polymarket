@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,8 +35,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /**
  * Sign in with the name and password of the site. The server address is shown under the form and can be changed
@@ -48,23 +50,24 @@ fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAdd
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+    val commands = remember(api) { SiteSessionCommands(api) }
+    val busy by commands.sending.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     var editServer by remember { mutableStateOf(editAddress) }
     var server by remember { mutableStateOf(api.base) }
 
     fun submit() {
-        if (busy || user.isBlank() || pass.isEmpty()) return
-        busy = true
+        if (commands.sending.value || user.isBlank() || pass.isEmpty()) return
+        val username = user
+        val password = pass
         error = null
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                api.post("/api/auth/login", JSONObject().put("username", user.trim()).put("password", pass))
-                onSignedIn()
+                if (commands.login(username, password)) onSignedIn()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 error = e.message
-            } finally {
-                busy = false
             }
         }
     }
@@ -86,7 +89,9 @@ fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAdd
             )
             error?.let { Text(it, color = Nb.red, fontSize = 14.sp) }
             BrandButton(if (busy) "Входим…" else "Войти", Modifier.fillMaxWidth(), enabled = !busy && user.isNotBlank() && pass.isNotEmpty()) { submit() }
-            TextButton(onPasskey, Modifier.fillMaxWidth()) { Text("Войти по отпечатку (ключ доступа)", color = Nb.text2) }
+            TextButton({ if (!commands.sending.value) onPasskey() }, Modifier.fillMaxWidth(), enabled = !busy) {
+                Text("Войти по отпечатку (ключ доступа)", color = Nb.text2)
+            }
 
             if (!editServer) {
                 TextButton({ editServer = true }, Modifier.fillMaxWidth()) {

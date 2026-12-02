@@ -1,5 +1,7 @@
 package com.kontur.market
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -88,7 +90,7 @@ internal fun NotificationsScreen(api: Api, onSignedOut: () -> Unit, open: (Strin
         val groups = rows.groupBy(::bellGroup)
         val active = filter?.takeIf { it in groups }
         if (groups.size > 1) item {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (group in listOf(null) + BellGroup.entries.filter { it in groups }) {
                     PilotButton(group?.label ?: "Все", primary = group == active) { filter = group }
                 }
@@ -116,9 +118,12 @@ internal fun NotificationsScreen(api: Api, onSignedOut: () -> Unit, open: (Strin
                     }
                 }, "", {}) {
                     NbCard(onClick = { open(note.optString("link").takeUnless { it.isBlank() || it == "null" } ?: "/copy-trading") }) {
-                        Text(note.optString("title"), color = Nb.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        val read = note.optBoolean("read") || note.optInt("read") != 0
+                        Text(note.optString("title"), color = Nb.text,
+                            fontWeight = if (read) FontWeight.Medium else FontWeight.Bold, fontSize = 14.sp)
                         Text(note.optString("body"), color = Nb.text2, fontSize = 13.sp)
-                        Text(historyAgo(note.optDouble("at"), System.currentTimeMillis() / 1000.0), color = Nb.muted, fontSize = 12.sp)
+                        val at = note.optDouble("at")
+                        if (at.isFinite() && at > 0) Text(historyAgo(at, System.currentTimeMillis() / 1000.0), color = Nb.muted, fontSize = 12.sp)
                     }
                 }
             }

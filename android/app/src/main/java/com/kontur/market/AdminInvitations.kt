@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -227,22 +228,25 @@ internal fun JoinBody(
 
 @Composable
 internal fun InitialAccountScreen(api: Api, created: () -> Unit) {
-    var busy by remember { mutableStateOf(false) }
+    val commands = remember(api) { SiteSessionCommands(api) }
+    val busy by commands.sending.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     JoinBody(false, null, error, busy, {}, {}, setup = true) { name, password ->
-        if (!busy) {
-            busy = true
+        if (!commands.sending.value) {
             error = null
-            scope.launch {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
-                    api.post("/api/auth/setup", JSONObject().put("username", name).put("password", password))
-                    Toast.makeText(ctx, "Учётная запись создана", Toast.LENGTH_SHORT).show()
-                    created()
-                } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { error = e.message }
-                finally { busy = false }
+                    if (commands.setup(name, password)) {
+                        Toast.makeText(ctx, "Учётная запись создана", Toast.LENGTH_SHORT).show()
+                        created()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = e.message
+                }
             }
         }
     }
