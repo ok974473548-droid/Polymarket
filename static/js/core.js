@@ -527,7 +527,9 @@ export function sheetSwipe(sheet, close, { phoneOnly = true, skip = null } = {})
   sheet.addEventListener("touchstart", (e) => {
     t = null;
     if (e.touches.length !== 1 || (phoneOnly && !window.matchMedia?.("(max-width: 760px)").matches)) return;
-    if (e.target.closest("input, textarea, select, canvas, [data-no-swipe], [data-scrub], .plot, .apf-chart, .seg, .tabs")) return;
+    // 1.45.1: only what moves under a finger itself keeps the touch (sliders, charts, a text being selected); a field, a
+    // switch or a button may start the pull — a vertical drag on them is never a tap
+    if (e.target.closest("input[type=range], textarea, canvas, [data-no-swipe], [data-scrub], .plot, .apf-chart")) return;
     if (!atTop(e.target) || skip?.(e)) return;
     t = { y0: e.touches[0].clientY, x0: e.touches[0].clientX, dy: 0, lock: null, trail: [[e.timeStamp, e.touches[0].clientY]] };
   }, { passive: true });

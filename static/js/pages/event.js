@@ -357,7 +357,7 @@ function openTicketSheet(root) {
   // 1.35: three heights — peek, half, full (UI Lab 5, N6); a tap on the grab zone switches half ⇄ full
   detents(box, () => box.dispatchEvent(new CustomEvent("sheet-close")));
   // 1.43: pulled down from anywhere on the form (scrolled to its top) the ticket closes too; the grab strip keeps resizing
-  sheetSwipe(box, () => box.dispatchEvent(new CustomEvent("sheet-close")), { skip: (e) => !box.classList.contains("sheet-open") || e.touches[0].clientY - box.getBoundingClientRect().top < 46 });
+  sheetSwipe(box, () => box.dispatchEvent(new CustomEvent("sheet-close")), { skip: () => !box.classList.contains("sheet-open") });
   box.addEventListener("sheet-close", close, { once: true });
   doneLayer = pushLayer(close);   // 1.45: the phone's back closes the ticket, the page stays
   box.focus?.({ preventScroll: true });

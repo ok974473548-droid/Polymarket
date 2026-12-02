@@ -109,17 +109,23 @@ export function detents(sheet, close, { grab = 46 } = {}) {
   if (sheet._detents) { set("half"); return; }
   sheet._detents = true;
   set("half");
-  let y0 = null, h0 = 0, moved = false, trail = [];
+  let y0 = null, h0 = 0, moved = false, down = false, trail = [];
   sheet.addEventListener("pointerdown", (e) => {
     if (!sheet.classList.contains("sheet-open") || e.button !== 0 || !phone()) return;
     if (e.clientY - sheet.getBoundingClientRect().top > grab || e.target.closest("button, a, input, select")) return;
-    y0 = e.clientY; h0 = sheet.offsetHeight; moved = false; trail = [[e.timeStamp, e.clientY]];
+    y0 = e.clientY; h0 = sheet.offsetHeight; moved = false; down = false; trail = [[e.timeStamp, e.clientY]];
     sheet.setPointerCapture?.(e.pointerId);
     sheet.classList.add("dragging");
   });
+  // 1.45.1: while the grab is held upward the page must not scroll the form instead (it took the touch and cancelled the pull)
+  sheet.addEventListener("touchmove", (e) => { if (y0 != null && !down) e.preventDefault(); }, { passive: false });
   sheet.addEventListener("pointermove", (e) => {
     if (y0 == null) return;
     const dy = y0 - e.clientY, hs = H();
+    // 1.45.1: a pull down belongs to the sheet's swipe (sheetSwipe: it follows the finger and closes); the grab only
+    // grows the sheet up and switches heights on a tap
+    if (dy < -5 && !moved) { down = true; return; }
+    if (down) return;
     if (Math.abs(dy) > 5) moved = true;
     // 1.37 (UI Lab 7, S4): past the top the sheet resists like rubber instead of stopping dead
     let h = h0 + dy;
@@ -132,6 +138,7 @@ export function detents(sheet, close, { grab = 46 } = {}) {
     if (y0 == null) return;
     y0 = null;
     sheet.classList.remove("dragging");
+    if (down) return;
     if (!moved) {
       set(sheet.dataset.detent === "full" ? "half" : sheet.scrollHeight > H().half + 8 || sheet.dataset.detent === "peek" ? "full" : "half");
       return;
@@ -141,7 +148,8 @@ export function detents(sheet, close, { grab = 46 } = {}) {
     const [t0, ya] = trail[0], [t1, yb] = trail[trail.length - 1], v = (yb - ya) / Math.max(1, t1 - t0);
     if (v > 0.8) { close(); return; }
     if (v < -0.8) { set("full"); return; }
-    if (h < hs.peek - 50) { close(); return; }
+    // 1.45.1: pulled down by a quarter of its height (at most 140 px), the sheet goes — as every other sheet does
+    if (h0 - h > Math.min(140, h0 * 0.25)) { close(); return; }
     set(Object.entries(hs).sort((a, b) => Math.abs(a[1] - h) - Math.abs(b[1] - h))[0][0]);
   };
   sheet.addEventListener("pointerup", up);

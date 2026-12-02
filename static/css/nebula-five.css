@@ -527,3 +527,6 @@ tr.swiping td { background: var(--surface, #1b1429); }
   .mobilebar, .mobilebar > *, .nb-compact-head.nb-cap, .nb-toolbar, .pass-in, .apo-bet, .mc-big .mc-btn, .apo-full, .slide-go * { transition: none !important; }
   html[data-swipe] [data-swipe-pane], .apo-bets.stack.fan > .apo-bet, .mc-tk, .ap-undo, .slide-go.nudge .sg-th { animation: none !important; }
 }
+/* 1.45.1: the slide to buy is opaque — the rows of the form passing under it (sticky in the ticket sheet) never show through */
+.slide-go { background: #221a32; }
+.ticket.sheet-open > .slide-go { background: #221a32; box-shadow: 0 -14px 18px 4px #1a1525, 0 10px 0 6px #1a1525, inset 0 0 0 1px var(--border-strong); }
