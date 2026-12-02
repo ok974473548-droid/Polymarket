@@ -19,8 +19,10 @@ class MainActivity : FragmentActivity() {
     private var hiddenAt = 0L
     internal var siteKeys: ((KeyEvent) -> Boolean)? = null
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        super.dispatchKeyEvent(event) || siteKeys?.invoke(event) == true
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.isPaletteShortcut()) return siteKeys?.invoke(event) == true || super.dispatchKeyEvent(event)
+        return super.dispatchKeyEvent(event) || siteKeys?.invoke(event) == true
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

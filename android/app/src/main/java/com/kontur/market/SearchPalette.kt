@@ -118,7 +118,7 @@ internal fun SearchPalette(
     val selectedRow = flat.getOrNull(selected)
     LaunchedEffect(result) {
         selected = 0
-        if (entries.isNotEmpty()) listState.scrollToItem(0)
+        if (entries.isNotEmpty()) listState.requestScrollToItem(0)
     }
     LaunchedEffect(scrollSelection) {
         if (scrollSelection > 0) {
@@ -173,7 +173,12 @@ internal fun SearchPalette(
         val closeAnimated: () -> Unit = { keyboard?.hide(); dismiss(null) }
         val closeLatest by rememberUpdatedState(closeAnimated)
         MarketCardHost(api, guest, signedOut) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().onPreviewKeyEvent { key ->
+                if (!key.nativeKeyEvent.isPaletteShortcut()) false else {
+                    fill(input)
+                    true
+                }
+            }) {
                 val headerSwipe = if (!compact) Modifier else Modifier.pointerInput(Unit) {
                     var distance = 0f
                     detectVerticalDragGestures(
@@ -203,7 +208,7 @@ internal fun SearchPalette(
                                     Key.Escape -> { closeAnimated(); true }
                                     else -> false
                                 }
-                            }, framed = false) { submit(false) }
+                            }, framed = false, onClear = { fill("") }) { submit(false) }
                         if (compact) Text("Отмена", Modifier.clickable(onClick = closeAnimated).padding(vertical = 9.dp, horizontal = 4.dp),
                             color = Nb.brand, fontSize = 13.sp)
                         else SearchIconButton("Закрыть поиск", null, glyph = "×", click = closeAnimated)
@@ -217,7 +222,12 @@ internal fun SearchPalette(
                     val error = failure
                     when {
                         error != null -> Column(Modifier.weight(1f).padding(14.dp)) {
-                            ErrorCard(error) { result = null; attempt++ }
+                            ErrorCard(error) {
+                                if (failure != null) {
+                                    failure = null
+                                    attempt++
+                                }
+                            }
                         }
                         result != null && entries.isEmpty() -> Column(Modifier.weight(1f).padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -234,13 +244,14 @@ internal fun SearchPalette(
                                 val section = entry.section
                                 val row = entry.row
                                 if (section != null) {
+                                    val recent = section.title == "Недавние запросы"
                                     val action = when {
-                                        section.title == "Недавние запросы" -> "Очистить"
+                                        recent -> "Очистить"
                                         section.more > 0 -> "ещё ${section.more}"
                                         else -> null
                                     }
-                                    PaletteGroup(section.title, action) {
-                                        if (section.title == "Недавние запросы") mutation.send(searchClearHistory()) {
+                                    PaletteGroup(section.title, action, enabled = !recent || !mutation.busy(searchClearHistoryKey)) {
+                                        if (recent) mutation.send(searchClearHistory()) {
                                             searchSession.invalidate()
                                             notice("История поиска очищена")
                                         } else section.route?.let { move(it) }
@@ -293,11 +304,12 @@ private fun PaletteChips(chips: List<String>) {
 }
 
 @Composable
-private fun PaletteGroup(title: String, action: String?, click: () -> Unit) {
+private fun PaletteGroup(title: String, action: String?, enabled: Boolean, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = Nb.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        if (action != null) Text(action, Modifier.clickable(onClick = click).padding(3.dp), color = Nb.brand, fontSize = 11.sp)
+        if (action != null) Text(action, Modifier.clickable(enabled = enabled, onClick = click).padding(3.dp),
+            color = if (enabled) Nb.brand else Nb.muted, fontSize = 11.sp)
     }
 }
 

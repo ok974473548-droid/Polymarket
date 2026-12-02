@@ -50,7 +50,10 @@ internal class SiteShortcutKeys {
     }
 }
 
-/** Registers application shortcuts after Android has offered the key to the focused field. */
+internal fun KeyEvent.isPaletteShortcut(): Boolean = action == KeyEvent.ACTION_DOWN && repeatCount == 0 &&
+    keyCode == KeyEvent.KEYCODE_K && (isCtrlPressed || isMetaPressed)
+
+/** The search chord takes precedence over text editing. Other shortcuts follow the focused field. */
 @Composable
 internal fun SiteKeyHost(enabled: Boolean, openSearch: () -> Unit, open: (String) -> Unit) {
     val activity = LocalContext.current as? MainActivity ?: return
@@ -62,7 +65,12 @@ internal fun SiteKeyHost(enabled: Boolean, openSearch: () -> Unit, open: (String
     LaunchedEffect(enabled, help) { if (!enabled || help) keys.reset() }
     DisposableEffect(activity, keys) {
         val handler: (KeyEvent) -> Boolean = { event ->
-            if (!active || event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0 ||
+            if (!active) false
+            else if (event.isPaletteShortcut()) {
+                keys.reset()
+                search()
+                true
+            } else if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0 ||
                 event.isCtrlPressed || event.isMetaPressed || event.isAltPressed
             ) false else {
                 val action = keys.accept(event.unicodeChar.toChar(), event.eventTime)

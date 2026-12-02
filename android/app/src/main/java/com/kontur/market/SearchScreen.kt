@@ -54,14 +54,17 @@ internal fun SearchScreen(
     var retry by remember(api, request, guest) { mutableIntStateOf(0) }
     var save by remember(request) { mutableStateOf(false) }
     val homeRevision = if (request.home && request.saved == null) history.homeRevision else 0
-    val submit: () -> Unit = {
-        focus.clearFocus()
-        val target = searchSubmitRoute(route, input)
-        if (target != route) open(target) else if (response != null || error != null) {
+    val reload: () -> Unit = {
+        if (response != null || error != null) {
             response = null
             error = null
             retry++
         }
+    }
+    val submit: () -> Unit = {
+        focus.clearFocus()
+        val target = searchSubmitRoute(route, input)
+        if (target != route) open(target) else reload()
     }
     val follow: (JSONObject) -> Unit = { row ->
         searchSafeRoute(row.optString("url"))?.let {
@@ -123,7 +126,7 @@ internal fun SearchScreen(
             val data = providedHome ?: response
             val failure = error
             when {
-                failure != null -> ErrorCard(failure) { retry++ }
+                failure != null -> ErrorCard(failure, reload)
                 request.saved != null -> Placeholder(110)
                 request.home -> {
                     if (wide) SearchTip(searchHomeTip)
@@ -326,10 +329,11 @@ private fun SearchResults(
 }
 
 @Composable
-internal fun SearchGroupHeading(title: String, action: String? = null, click: () -> Unit = {}) {
+internal fun SearchGroupHeading(title: String, action: String? = null, enabled: Boolean = true, click: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(title, color = Nb.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        if (action != null) Text(action, Modifier.clickable(onClick = click).padding(4.dp), color = Nb.brand, fontSize = 12.sp)
+        if (action != null) Text(action, Modifier.clickable(enabled = enabled, onClick = click).padding(4.dp),
+            color = if (enabled) Nb.brand else Nb.muted, fontSize = 12.sp)
     }
 }
 
@@ -374,7 +378,7 @@ private fun SearchHome(
     }
     val recent = if (guest) emptyList() else data.optJSONArray("recent").searchStrings()
     if (recent.isNotEmpty()) {
-        SearchGroupHeading("Недавние запросы", "Очистить историю") { change(searchClearHistory()) }
+        SearchGroupHeading("Недавние запросы", "Очистить историю", enabled = !busy(searchClearHistoryKey)) { change(searchClearHistory()) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             for (query in recent) BrowseChip(query, open = { open(searchPhraseRoute(query)) })
         }

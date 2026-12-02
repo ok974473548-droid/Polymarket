@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -65,10 +66,11 @@ internal fun BrowseMarketsScreen(
     suspend fun load(refresh: Boolean) {
         if (loading || refreshing || (!refresh && !catalog.hasMore)) return
         if (refresh) refreshing = true else loading = true
+        val hadCards = catalog.cards.isNotEmpty()
         try {
             val page = browseMarketPage(api.get(query.endpoint(if (refresh) 0 else catalog.nextOffset)))
             catalog = if (refresh) catalog.refresh(page) else catalog.append(page)
-            error = null
+            if (!refresh || !hadCards) error = null
         } catch (_: SignedOut) {
             if (!guest) signedOut() else login()
         } catch (cancelled: CancellationException) {
@@ -323,7 +325,7 @@ internal fun BrowseHeading(title: String, note: String? = null, kicker: String? 
 @Composable
 internal fun BrowseField(
     value: String, change: (String) -> Unit, placeholder: String, label: String,
-    modifier: Modifier = Modifier.fillMaxWidth(), framed: Boolean = true, submit: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(), framed: Boolean = true, onClear: (() -> Unit)? = null, submit: () -> Unit,
 ) {
     val shape = RoundedCornerShape(11.dp)
     var editor by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
@@ -344,8 +346,14 @@ internal fun BrowseField(
                         softWrap = false, overflow = TextOverflow.Clip, maxLines = 1)
                     content()
                 }
-                if (value.isNotEmpty()) Text("×", Modifier.clickable { change("") }.semantics { contentDescription = "Очистить" }
-                    .padding(horizontal = 4.dp), color = Nb.muted, fontSize = 18.sp)
+                if (value.isNotEmpty() && onClear == null) Text("×", Modifier.clickable { change("") }
+                    .semantics { contentDescription = "Очистить" }.padding(horizontal = 4.dp), color = Nb.muted, fontSize = 18.sp)
+                if (value.isNotEmpty() && onClear != null) {
+                    Box(Modifier.size(28.dp).clip(CircleShape).background(Nb.brandSoft).clickable(role = Role.Button, onClick = onClear)
+                        .semantics { contentDescription = "Очистить" }, contentAlignment = Alignment.Center) {
+                        Text("×", color = Nb.text, fontSize = 18.sp)
+                    }
+                }
             }
         })
 }
