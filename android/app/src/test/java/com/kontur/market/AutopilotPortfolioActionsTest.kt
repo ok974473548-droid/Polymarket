@@ -4,6 +4,8 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -11,7 +13,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import kotlinx.coroutines.CompletableDeferred
@@ -63,7 +69,11 @@ class AutopilotPortfolioActionsTest {
                     it.clickTwice("Повторить расчёт")
                 }
             },
-            { it.visible("Вы получите") && it.clickTwice(sell) },
+            { it.visible("Вы получите") && !it.disabled(sell) && it.finishInput(input) },
+            {
+                assertTrue("Готово на клавиатуре не отправляет продажу", api.bodies("/api/order").isEmpty())
+                it.clickTwice(sell)
+            },
             {
                 if (!it.disabled("25%")) false else {
                     assertTrue(it.disabled(input))
@@ -199,6 +209,45 @@ class AutopilotPortfolioActionsTest {
     }
 
     @Test
+    fun compactWithdrawalKeepsTheActionInBoundsAndImeDoneDoesNotMoveMoney() {
+        val api = FixtureApi { _, _ -> throw ApiError("Операция отклонена") }
+        val drafts = AccountMoneyDrafts()
+        val field = "Сумма, $"
+        val withdraw = AccountMoneyAction.Withdraw
+        ui.interact({
+            val density = LocalDensity.current
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.size(320.dp, 340.dp)) {
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.5f)) {
+                        AccountMoneyDialog(api, withdraw, 17, drafts, {}, {}, {})
+                    }
+                }
+            }
+        },
+            { it.disabled(withdraw.button) && it.click(field) },
+            { it.focused(field) && it.write(field, "0,99") },
+            { it.disabled(withdraw.button) && it.visible("Введите сумму от 1 $.") && it.write(field, "12,34") },
+            {
+                if (it.disabled(withdraw.button)) false else {
+                    val button = requireNotNull(it.bounds(withdraw.button))
+                    val heading = requireNotNull(it.bounds(withdraw.title))
+                    assertTrue(heading.top >= 0f && heading.bottom < button.top)
+                    assertTrue(button.height >= 48f && button.bottom <= 340f)
+                    it.finishInput(field)
+                }
+            },
+            {
+                assertTrue(api.posts.isEmpty())
+                it.click(withdraw.button)
+            },
+            { it.visible("Операция отклонена") },
+        )
+        val request = api.bodies("/api/account/withdraw").single()
+        assertEquals(12.34, request.getDouble("amount"), 0.0)
+        assertEquals(17, request.getInt("id"))
+    }
+
+    @Test
     fun autopilotMoneyRestoresSourceAndAmountAndKeepsThemAfterFailure() {
         val deposit = CompletableDeferred<JSONObject>()
         val api = FixtureApi { path, _ ->
@@ -218,9 +267,12 @@ class AutopilotPortfolioActionsTest {
             } else Text("Экран пересоздаётся")
         },
             { it.click("Новые виртуальные", Role.RadioButton) },
-            { it.visible(submit) && it.write(input, "12,34") },
+            { it.disabled(submit) && it.write(input, "1000000000,01") },
+            { it.disabled(submit) && it.visible("Максимальная сумма — 1 млрд $.") && it.write(input, "12,34") },
+            { !it.disabled(submit) && it.finishInput(input) },
             {
                 if (it.editable(input) != "12,34") false else {
+                    assertTrue(api.posts.isEmpty())
                     mounted = false
                     true
                 }

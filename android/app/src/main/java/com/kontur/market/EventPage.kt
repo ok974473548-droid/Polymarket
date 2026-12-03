@@ -166,7 +166,7 @@ internal fun EventHeader(
     ) {
         watch?.let {
             val shape = CircleShape
-            MarketStar(it, modifier = Modifier.weight(1f).height(36.dp)
+            MarketStar(it, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                 .background(Nb.cardTop, shape).border(1.dp, Nb.line, shape))
         }
         PilotButton("Polymarket", Modifier.weight(1f), glyph = "↗") {
@@ -178,16 +178,14 @@ internal fun EventHeader(
 @Composable
 internal fun EventChip(label: String, selected: Boolean = false, action: () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
-    Text(
-        label,
-        Modifier.clip(shape)
+    Box(
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(shape)
             .background(if (selected) Nb.brandSoft else Nb.bg2)
             .border(1.dp, Nb.line, shape)
             .clickable(role = Role.Button, onClick = action)
             .padding(horizontal = 11.dp, vertical = 7.dp),
-        fontSize = 12.sp,
-        color = Nb.text2,
-    )
+        contentAlignment = Alignment.Center,
+    ) { Text(label, fontSize = 12.sp, color = Nb.text2) }
 }
 
 internal fun remainingRulesLabel(lines: Int): String {

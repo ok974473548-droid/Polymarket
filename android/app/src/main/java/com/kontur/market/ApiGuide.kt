@@ -25,6 +25,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -140,7 +141,7 @@ internal fun ApiGuideBody(
         }
         LazyColumn(
             state = list,
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 24.dp).withSiteDock(),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item("header") {
@@ -198,9 +199,7 @@ internal fun SitePageBar(
 }
 
 @Composable
-private fun GuideTable(group: GuideGroup, index: Int, offset: Int, onTry: (String) -> Unit) {
-    // The table keeps all five columns together. On a phone one horizontal scroll reveals the
-    // description and example.
+internal fun GuideTable(group: GuideGroup, index: Int, offset: Int, onTry: (String) -> Unit) {
     val widths =
         when (index) {
             0 -> listOf(60, 105, 221, 91, 122)
@@ -222,48 +221,61 @@ private fun GuideTable(group: GuideGroup, index: Int, offset: Int, onTry: (Strin
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
         )
-        Column(Modifier.horizontalScroll(rememberScrollState(offset))) {
-            Row(Modifier.background(Nb.bg2)) {
-                listOf("МЕТОД", "МАРШРУТ", "ПАРАМЕТРЫ", "ОПИСАНИЕ", "").forEachIndexed { i, title ->
+        BoxWithConstraints {
+            val hasExamples = group.routes.any { it.method == "GET" && it.sample.startsWith("/api/") }
+            val actionWidth = if (hasExamples) {
+                val labelWidth = (widths.last() * LocalDensity.current.fontScale).dp
+                minOf(maxWidth * .44f, maxOf(122.dp, labelWidth))
+            } else 0.dp
+            GuideRows(group, widths, actionWidth, offset, onTry)
+        }
+    }
+}
+
+@Composable
+private fun GuideRows(group: GuideGroup, widths: List<Int>, actionWidth: Dp, offset: Int, onTry: (String) -> Unit) {
+    // The header and all data rows share one horizontal position. Actions stay inside the viewport.
+    val scroll = rememberScrollState(offset)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().background(Nb.bg2)) {
+            Row(Modifier.weight(1f).horizontalScroll(scroll)) {
+                listOf("МЕТОД", "МАРШРУТ", "ПАРАМЕТРЫ", "ОПИСАНИЕ").forEachIndexed { i, title ->
                     Text(
                         title,
                         Modifier.width(widths[i].dp).padding(horizontal = 8.dp, vertical = 9.dp),
-                        color = Nb.muted,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        color = Nb.muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )
                 }
             }
-            group.routes.forEach { row ->
-                Spacer(Modifier.width(widths.sum().dp).height(1.dp).background(Nb.line))
-                Row {
+            Spacer(Modifier.width(actionWidth))
+        }
+        group.routes.forEach { row ->
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
+            Row(Modifier.fillMaxWidth()) {
+                Row(Modifier.weight(1f).horizontalScroll(scroll)) {
                     val tone = if (row.method == "GET") Nb.green else Color(0xFFC1B1D8)
                     Box(Modifier.width(widths[0].dp).padding(8.dp)) {
                         Text(
                             row.method,
                             Modifier.background(tone.copy(alpha = .13f), RoundedCornerShape(4.dp))
                                 .padding(horizontal = 5.dp, vertical = 2.dp),
-                            color = tone,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
+                            color = tone, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                     listOf(row.path, row.params, row.description).forEachIndexed { n, text ->
                         Text(
-                            text,
-                            Modifier.width(widths[n + 1].dp).padding(8.dp),
+                            text, Modifier.width(widths[n + 1].dp).padding(8.dp),
                             color = if (n == 1) Nb.muted else Nb.text,
-                            fontSize = 12.5.sp,
-                            letterSpacing = 0.sp,
-                            lineHeight = 19.sp,
+                            fontSize = 12.5.sp, letterSpacing = 0.sp, lineHeight = 19.sp,
                             fontFamily = if (n == 0) FontFamily.Monospace else null,
                         )
                     }
-                    Box(Modifier.width(widths[4].dp).padding(8.dp)) {
-                        if (row.method == "GET" && row.sample.startsWith("/api/"))
-                            PilotButton("Попробовать", onClick = { onTry(row.sample) })
+                }
+                if (actionWidth > 0.dp) Box(Modifier.width(actionWidth).padding(horizontal = 4.dp)) {
+                    if (row.method == "GET" && row.sample.startsWith("/api/")) {
+                        PilotButton("Попробовать", Modifier.heightIn(min = 48.dp), labelLines = 2, onClick = { onTry(row.sample) })
                     }
                 }
             }

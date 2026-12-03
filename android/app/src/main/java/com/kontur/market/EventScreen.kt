@@ -422,6 +422,7 @@ private class EventPanePosition {
 }
 
 /** The event page drawn from data — also used by the screenshot tests. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EventBody(
     e: JSONObject?,
@@ -527,7 +528,7 @@ internal fun EventBody(
                     tabDrag = null
                 }
             }
-    Box(
+    Column(
         Modifier.fillMaxSize()
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -536,9 +537,9 @@ internal fun EventBody(
             )
     ) {
         LazyColumn(
-            Modifier.fillMaxSize().then(headingBounds?.viewport ?: Modifier).then(swipe),
+            Modifier.fillMaxWidth().weight(1f).then(headingBounds?.viewport ?: Modifier).then(swipe),
             state = list,
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 74.dp).withSiteDock(),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = rowGap,
         ) {
             item {
@@ -699,7 +700,7 @@ internal fun EventBody(
                             (if (multiple) outs.indices.take(2) else listOf(index)).forEach { i ->
                                 val tone = if (i == 0) Nb.green else Nb.red
                                 Box(
-                                    Modifier.weight(1f)
+                                    Modifier.weight(1f).heightIn(min = 48.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(tone.copy(alpha = .10f))
                                         .clickable(
@@ -776,16 +777,17 @@ internal fun EventBody(
             item { news() }
         }
         if (active)
-            Row(
-                Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = 6.dp + LocalSiteDockClearance.current)
+            FlowRow(
+                Modifier.align(Alignment.CenterHorizontally)
+                    .padding(bottom = 6.dp)
                     .clip(RoundedCornerShape(30.dp))
                     .background(Nb.card)
                     .padding(5.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (markets.size > 1)
-                    PilotButton("Сделать ставку", glyph = "+", primary = true) {
+                    PilotButton("Сделать ставку", Modifier.heightIn(min = 48.dp), glyph = "+", primary = true) {
                         buy(e, ticket.contract, ticket.outcome)
                     }
                 else
@@ -795,13 +797,15 @@ internal fun EventBody(
                         PilotButton(
                             eventOutcome(o.optString("name")) +
                                 " " +
-                                portfolioPrice(o.portfolioValue("price"))
+                                portfolioPrice(o.portfolioValue("price")),
+                            Modifier.heightIn(min = 48.dp),
+                            labelLines = 2,
                         ) {
                             buy(e, ticket.contract, index)
                         }
                     }
                 watch?.let {
-                    MarketStar(it, text = false, modifier = Modifier.size(36.dp))
+                    MarketStar(it, text = false)
                 }
             }
     }

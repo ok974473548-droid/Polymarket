@@ -244,83 +244,97 @@ internal fun RulesBody(
                         }
                     }
                 }
-                Column(Modifier.fillMaxSize()) {
-                    val listHeight = if (activeFields.isEmpty()) Modifier.weight(1f, fill = false) else Modifier.weight(1f)
-                    LazyColumn(listHeight.fillMaxWidth().background(Color(0xFF1B1326)), state = list,
-                        contentPadding = PaddingValues(bottom = 20.dp)) {
-                        item(key = "heading") {
-                            RuleHeading(phone, compact, total, share, ::read, original("active_count"), diff.size, filter, all, !saving, impactScroll,
-                                search = { filter = it }, mode = { all = it })
-                        }
-                        stickyHeader(key = "categories") {
-                            RuleTabs(groups, selectedGroup, visible, diff, query, !saving, ::read) {
-                                revealField = null
-                                group = it
-                            }
-                        }
-                        item {
-                            val section = groups[selectedGroup]
-                            Column(Modifier.padding(start = 15.dp, top = 17.dp, end = 15.dp, bottom = 13.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                                    Box(Modifier.size(37.dp).clip(RoundedCornerShape(11.dp)).background(Color(0x1267E8F9))
-                                        .border(1.dp, Nb.brandSoft, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                                        Text((selectedGroup + 1).toString().padStart(2, '0'), color = Color(0xFFD9C9FC), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    Column {
-                                        Text(section.title, color = Nb.text, fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
-                                        Text(section.note, color = Color(0xFF907CAD), fontSize = 11.sp, lineHeight = 14.sp)
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val shortBody = maxHeight < 340.dp || density.fontScale >= 1.3f
+                    val compactActions = compact || maxWidth < (340 * density.fontScale).dp
+                    val footerError = failure ?: formatError.takeUnless { phone }
+                    LaunchedEffect(shortBody, failure) {
+                        if (shortBody && failure != null) list.scrollToItem(0)
+                    }
+                    Column(Modifier.fillMaxSize()) {
+                        val listHeight = if (activeFields.isEmpty()) Modifier.weight(1f, fill = false) else Modifier.weight(1f)
+                        LazyColumn(listHeight.fillMaxWidth().background(Color(0xFF1B1326)), state = list,
+                            contentPadding = PaddingValues(bottom = 20.dp)) {
+                            item(key = "heading") {
+                                RuleHeading(phone, compact, total, share, ::read, original("active_count"), diff.size, filter, all, !saving, impactScroll,
+                                    search = { filter = it }, mode = { all = it })
+                                if (shortBody) {
+                                    footerError?.let { RuleFormError(it) }
+                                    if (diff.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                        RuleChanges(diff, ::original, ::read)
                                     }
                                 }
-                                Text(section.description, Modifier.padding(top = 12.dp), color = Color(0xFFAE9DC7), fontSize = 12.sp, lineHeight = 18.sp)
                             }
+                            stickyHeader(key = "categories") {
+                                RuleTabs(groups, selectedGroup, visible, diff, query, !saving, ::read) {
+                                    revealField = null
+                                    group = it
+                                }
+                            }
+                            item {
+                                val section = groups[selectedGroup]
+                                Column(Modifier.padding(start = 15.dp, top = 17.dp, end = 15.dp, bottom = 13.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                                        Box(Modifier.size(37.dp).clip(RoundedCornerShape(11.dp)).background(Color(0x1267E8F9))
+                                            .border(1.dp, Nb.brandSoft, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                                            Text((selectedGroup + 1).toString().padStart(2, '0'), color = Color(0xFFD9C9FC), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        Column {
+                                            Text(section.title, color = Nb.text, fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+                                            Text(section.note, color = Color(0xFF907CAD), fontSize = 11.sp, lineHeight = 14.sp)
+                                        }
+                                    }
+                                    Text(section.description, Modifier.padding(top = 12.dp), color = Color(0xFFAE9DC7), fontSize = 12.sp, lineHeight = 18.sp)
+                                }
+                            }
+                            if (activeFields.isEmpty()) item {
+                                Text("Нет подходящих параметров. Попробуйте изменить поиск или включить все параметры.",
+                                    Modifier.fillMaxWidth().padding(horizontal = 15.dp).ruleDashBorder(rulesEdge, 10.dp)
+                                        .padding(horizontal = 15.dp, vertical = 26.dp),
+                                    color = Color(0xFFA894C4), fontSize = 12.sp)
+                            }
+                            items(activeFields, key = { it.key }) { field ->
+                                val openDropdown = initial.openDropdown == field.key
+                                Box(Modifier.zIndex(if (openDropdown) 1f else 0f).padding(start = 15.dp, end = 15.dp, bottom = 12.dp)) {
+                                    RuleFieldCard(field, read(field.key), field in diff, field.applies(::read), !saving,
+                                        problems[field.key], total, share, focus.getValue(field.key),
+                                        initial.focusedSlider == field.key, openDropdown) { raw ->
+                                        change(field, raw)
+                                        formatError = null
+                                        clearFailure()
+                                    }
+                                }
+                            }
+                            val validationMessage = formatError
+                            if (phone && validationMessage != null) item(key = "error") { RuleFormError(validationMessage) }
                         }
-                        if (activeFields.isEmpty()) item {
-                            Text("Нет подходящих параметров. Попробуйте изменить поиск или включить все параметры.",
-                                Modifier.fillMaxWidth().padding(horizontal = 15.dp).ruleDashBorder(rulesEdge, 10.dp)
-                                    .padding(horizontal = 15.dp, vertical = 26.dp),
-                                color = Color(0xFFA894C4), fontSize = 12.sp)
-                        }
-                        items(activeFields, key = { it.key }) { field ->
-                            val openDropdown = initial.openDropdown == field.key
-                            Box(Modifier.zIndex(if (openDropdown) 1f else 0f).padding(start = 15.dp, end = 15.dp, bottom = 12.dp)) {
-                                RuleFieldCard(field, read(field.key), field in diff, field.applies(::read), !saving,
-                                    problems[field.key], total, share, focus.getValue(field.key),
-                                    initial.focusedSlider == field.key, openDropdown) { raw ->
-                                    change(field, raw)
-                                    formatError = null
+                        if (!shortBody) footerError?.let { RuleFormError(it) }
+                        RuleFooter(phone, compactActions, diff, ::original, ::read, saving, showChanges = !shortBody,
+                            defaults = {
+                                changesJson = withDefaults(JSONObject(changesJson)).toString()
+                                formatError = null
+                                clearFailure()
+                                Toast.makeText(context, "Значения по умолчанию подготовлены. Чтобы применить их, нажмите «Сохранить».", Toast.LENGTH_SHORT).show()
+                            },
+                            cancel = { dismiss(null) },
+                            save = {
+                                val invalid = problems.keys.firstOrNull()
+                                if (invalid == null) {
+                                    val patch = JSONObject()
+                                    diff.forEach { field -> patch.put(field.key, field.value(read(field.key))) }
+                                    submit(patch)
+                                } else {
+                                    all = true
+                                    filter = ""
+                                    group = groups.indexOfFirst { section -> section.fields.any { it.key == invalid } }.coerceAtLeast(0)
+                                    revealField = invalid
+                                    revealAttempt++
+                                    formatError = problems[invalid]
                                     clearFailure()
                                 }
-                            }
-                        }
-                        val validationMessage = formatError
-                        if (phone && validationMessage != null) item(key = "error") { RuleFormError(validationMessage) }
+                            },
+                        )
                     }
-                    (failure ?: formatError.takeUnless { phone })?.let { RuleFormError(it) }
-                    RuleFooter(phone, compact, diff, ::original, ::read, saving,
-                        defaults = {
-                            changesJson = withDefaults(JSONObject(changesJson)).toString()
-                            formatError = null
-                            clearFailure()
-                            Toast.makeText(context, "Значения по умолчанию подготовлены. Чтобы применить их, нажмите «Сохранить».", Toast.LENGTH_SHORT).show()
-                        },
-                        cancel = { dismiss(null) },
-                        save = {
-                            val invalid = problems.keys.firstOrNull()
-                            if (invalid == null) {
-                                val patch = JSONObject()
-                                diff.forEach { field -> patch.put(field.key, field.value(read(field.key))) }
-                                submit(patch)
-                            } else {
-                                all = true
-                                filter = ""
-                                group = groups.indexOfFirst { section -> section.fields.any { it.key == invalid } }.coerceAtLeast(0)
-                                revealField = invalid
-                                revealAttempt++
-                                formatError = problems[invalid]
-                                clearFailure()
-                            }
-                        },
-                    )
                 }
             }
         }
@@ -384,9 +398,18 @@ private fun RuleHeading(
                 RuleImpact("Бюджет испытания", preview("trial_budget_pct", total?.takeIf { it >= 0 }), "Общий для всех новых игроков", phone, cell)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RuleInput(filter, search, enabled, Modifier.weight(1f), "Поиск по настройкам", "Найти параметр: копия, испытание, замены…")
-            RuleMode(all, enabled, compact, mode)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stacked = maxWidth < (300 * LocalDensity.current.fontScale).dp
+            val input: @Composable (Modifier) -> Unit = { bounds ->
+                RuleInput(filter, search, enabled, bounds, "Поиск по настройкам", "Найти параметр: копия, испытание, замены…")
+            }
+            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                input(Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                RuleMode(all, enabled, compact, mode, stacked = true)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                input(Modifier.weight(1f))
+                RuleMode(all, enabled, compact, mode)
+            }
         }
     }
 }
@@ -407,20 +430,21 @@ private fun RuleImpact(label: String, value: String, note: String, phone: Boolea
 }
 
 @Composable
-private fun RuleMode(all: Boolean, enabled: Boolean, compact: Boolean, select: (Boolean) -> Unit) {
+private fun RuleMode(all: Boolean, enabled: Boolean, compact: Boolean, select: (Boolean) -> Unit, stacked: Boolean = false) {
     val shape = RoundedCornerShape(9.dp)
-    Row(Modifier.clip(shape).background(Color(0x990E0A14)).border(1.dp, Color(0x36AB94CB), shape)
+    Row((if (stacked) Modifier.fillMaxWidth() else Modifier).clip(shape).background(Color(0x990E0A14)).border(1.dp, Color(0x36AB94CB), shape)
         .padding(3.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         listOf("Основные", "Все параметры").forEachIndexed { index, label ->
             val selected = (index == 1) == all
             val button = RoundedCornerShape(7.dp)
-            Box(Modifier.clip(button).height(if (compact) 40.dp else 44.dp)
+            val bounds = if (stacked) Modifier.weight(1f).heightIn(min = 48.dp) else Modifier.height(if (compact) 40.dp else 44.dp)
+            Box(bounds.clip(button)
                 .background(if (selected) Color(0xFF37264E) else Color.Transparent)
                 .then(if (selected) Modifier.border(1.dp, Nb.brandSoft, button) else Modifier)
                 .selectable(selected, enabled = enabled, role = Role.Tab) { select(index == 1) }
                 .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                 Text(label, color = if (selected) Nb.text else Color(0xFFA493BC), fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    fontWeight = FontWeight.SemiBold, maxLines = if (stacked) 2 else 1)
             }
         }
     }
@@ -475,39 +499,48 @@ private fun RuleTabs(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RuleFooter(
     phone: Boolean, compact: Boolean, diff: List<RuleField>, original: (String) -> String, read: (String) -> String,
-    saving: Boolean, defaults: () -> Unit, cancel: () -> Unit, save: () -> Unit,
+    saving: Boolean, showChanges: Boolean, defaults: () -> Unit, cancel: () -> Unit, save: () -> Unit,
 ) {
     val countLabel = if (diff.isEmpty()) "Изменений нет" else "Изменено параметров: ${diff.size}"
     Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
     Column(Modifier.fillMaxWidth().background(rulesWell).semantics { stateDescription = countLabel }
         .padding(horizontal = 12.dp, vertical = if (compact) 8.dp else 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (diff.isNotEmpty()) {
-            val shape = RoundedCornerShape(10.dp)
-            Column(Modifier.fillMaxWidth().background(Nb.bg2, shape).border(1.dp, Nb.line, shape).padding(10.dp, 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                diff.take(6).forEach { field ->
-                    RuleDiffRow(field.label, field.display(original(field.key)), field.display(read(field.key)))
-                }
-                if (diff.size > 6) Text("и ещё ${diff.size - 6}", color = Nb.muted, fontSize = 12.sp, lineHeight = 16.sp)
-            }
-        }
+        if (showChanges && diff.isNotEmpty()) RuleChanges(diff, original, read)
         if (!phone && !compact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             RuleAction("По умолчанию", defaults, enabled = !saving, icon = ruleBack, dashed = true)
             Spacer(Modifier.weight(1f))
             Text(countLabel, color = Color(0xFFAA9BBF), fontSize = 11.sp)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (compact) RuleAction("", defaults, Modifier.width(44.dp), enabled = !saving, icon = ruleBack, description = "По умолчанию", dashed = true)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (compact) RuleAction("", defaults, Modifier.width(48.dp), enabled = !saving, icon = ruleBack, description = "По умолчанию", dashed = true)
             else if (phone) RuleAction("По умолчанию", defaults, enabled = !saving, icon = ruleBack, dashed = true)
-            RuleAction("Отмена", cancel, Modifier.weight(1f), enabled = !saving)
+            // At large font sizes let a whole button move to the next line before its label breaks.
+            val horizontalPadding = if (compact) 7.dp else 11.dp
+            RuleAction("Отмена", cancel, if (compact) Modifier else Modifier.weight(1f), enabled = !saving, horizontalPadding = horizontalPadding)
             RuleAction(if (saving) "Сохранение…" else "Сохранить" + (if (diff.isEmpty()) "" else " · ${diff.size}"),
-                save, Modifier.weight(if (phone) 1.43f else 1.6f), enabled = diff.isNotEmpty() && !saving,
-                gradient = ruleSaveGradient, icon = if (saving) ruleIcons.getValue("clock") else ruleCheck)
+                save, if (compact) Modifier else Modifier.weight(if (phone) 1.43f else 1.6f),
+                enabled = diff.isNotEmpty() && !saving, gradient = ruleSaveGradient,
+                icon = if (compact) null else if (saving) ruleIcons.getValue("clock") else ruleCheck,
+                horizontalPadding = horizontalPadding)
         }
+    }
+}
+
+@Composable
+private fun RuleChanges(diff: List<RuleField>, original: (String) -> String, read: (String) -> String) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(Modifier.fillMaxWidth().background(Nb.bg2, shape).border(1.dp, Nb.line, shape).padding(10.dp, 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        diff.take(6).forEach { field ->
+            RuleDiffRow(field.label, field.display(original(field.key)), field.display(read(field.key)))
+        }
+        if (diff.size > 6) Text("и ещё ${diff.size - 6}", color = Nb.muted, fontSize = 12.sp, lineHeight = 16.sp)
     }
 }
 
@@ -541,17 +574,18 @@ private fun RuleDiffRow(label: String, old: String, new: String) {
 private fun RuleAction(
     label: String, action: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, gradient: Brush? = null,
     icon: ImageVector? = null, description: String? = null, dashed: Boolean = false,
+    horizontalPadding: Dp = if (dashed) 14.dp else 11.dp,
 ) {
     val shape = RoundedCornerShape(22.dp)
     val text = if (gradient != null) Color.White else Nb.text
-    Row(modifier.heightIn(min = 44.dp).alpha(if (enabled) 1f else .43f).clip(shape)
+    Row(modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else .43f).clip(shape)
         .then(if (gradient != null) Modifier.background(gradient) else Modifier.background(Color(0x0FFFFFFF)))
         .then(if (dashed) Modifier.ruleDashBorder(Color(0x2EEBE0FF), 22.dp) else Modifier.border(1.dp, if (gradient != null) Color.Transparent else Color(0x2EEBE0FF), shape))
-        .clickable(enabled = enabled, role = Role.Button, onClick = action).padding(horizontal = if (dashed) 14.dp else 11.dp, vertical = 8.dp),
+        .clickable(enabled = enabled, role = Role.Button, onClick = action).padding(horizontal = horizontalPadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (icon != null) Icon(icon, description, Modifier.size(15.dp), tint = text)
         if (label.isNotEmpty()) Text(label, Modifier.padding(start = if (icon == null) 0.dp else 5.dp), color = text,
-            fontSize = if (label == "По умолчанию") 11.sp else 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            fontSize = if (label == "По умолчанию") 11.sp else 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

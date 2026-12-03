@@ -65,7 +65,24 @@ internal fun EventAlertBody(
     val now = ((out?.portfolioValue("price") ?: .5) * 100).roundToInt()
     var up by rememberSaveable { mutableStateOf(true) }
     var cents by rememberSaveable { mutableStateOf((now + 10).coerceIn(1, 99).toString()) }
-    NbSheet("Оповестить о цене", close, canDismiss = { !sending }) {
+    NbSheet("Оповестить о цене", close, canDismiss = { !sending }, footer = {
+        SheetActionFooter {
+            NbSheetButton(
+                "Отмена",
+                Modifier.weight(1f),
+                enabled = !sending,
+                primary = false,
+                onClick = close,
+            )
+            NbSheetButton(
+                "Создать",
+                Modifier.weight(1f),
+                enabled = !sending && cents.toIntOrNull() in 1..99,
+            ) {
+                cents.toIntOrNull()?.let { submit(up, it) }
+            }
+        }
+    }) {
         Text(
             "Сообщи, когда «" +
                 eventOutcome(out?.optString("name").orEmpty()) +
@@ -99,21 +116,5 @@ internal fun EventAlertBody(
             fontSize = 13.sp,
         )
         error?.let { Text(it, color = Nb.red) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NbSheetButton(
-                "Отмена",
-                Modifier.weight(1f),
-                enabled = !sending,
-                primary = false,
-                onClick = close,
-            )
-            NbSheetButton(
-                "Создать",
-                Modifier.weight(1f),
-                enabled = !sending && cents.toIntOrNull() in 1..99,
-            ) {
-                cents.toIntOrNull()?.let { submit(up, it) }
-            }
-        }
     }
 }

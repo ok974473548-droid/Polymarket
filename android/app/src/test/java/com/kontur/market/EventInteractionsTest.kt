@@ -146,9 +146,13 @@ class EventInteractionsTest {
             },
             { nodes ->
                 assertTrue(chosen.isEmpty())
-                val strip = nodes.bounds("График") ?: return@interact false
-                val y = strip.bottom + 162f
-                nodes.swipe(Offset(356f, y), Offset(38f, y))
+                val legend = nodes.bounds("Jon Ossoff 17%") ?: return@interact false
+                val viewport = nodes.verticalScroll()?.second ?: return@interact false
+                // The legend scrolls horizontally. Swipe in the visible chart area below it.
+                assertTrue(legend.bottom < viewport.bottom)
+                val y = (legend.bottom + viewport.bottom) / 2
+                nodes.swipe(Offset(viewport.right - 32f, y), Offset(viewport.left + 32f, y),
+                    requireDown = true)
                 true
             },
             { nodes -> nodes.selected("Крупные держатели") },

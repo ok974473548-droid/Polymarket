@@ -281,24 +281,22 @@ internal fun AutopilotScreen(
                         PilotRisk(data) { riskReset = true }
                     }
                 }
-                CompositionLocalProvider(LocalSiteDockClearance provides (LocalSiteDockClearance.current + 57.dp)) {
-                    HorizontalPager(pager, userScrollEnabled = !wideBridge, modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(nested)) { index ->
-                        val page = pilotTabs[index].first
-                        if (page == "overview") {
-                            val summary = rememberLoad(api.base, revision, summaryRefresh, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
-                            LaunchedEffect(summary.data) { summary.data?.let { latestSummary = it } }
-                            AutopilotBody(summary.data?.let { Pilot(it, data) }, summary.error, summary.busy,
-                                ::refresh, open, includeHeader = false, initialPeriod = initialPeriod, api = api, signedOut = onSignedOut,
-                                listState = overviewScroll, onPeriodChange = { period = it })
-                        } else otherSection(page, data, ::refresh) { money = it }
-                    }
+                HorizontalPager(pager, userScrollEnabled = !wideBridge, modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(nested)) { index ->
+                    val page = pilotTabs[index].first
+                    if (page == "overview") {
+                        val summary = rememberLoad(api.base, revision, summaryRefresh, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
+                        LaunchedEffect(summary.data) { summary.data?.let { latestSummary = it } }
+                        AutopilotBody(summary.data?.let { Pilot(it, data) }, summary.error, summary.busy,
+                            ::refresh, open, includeHeader = false, initialPeriod = initialPeriod, api = api, signedOut = onSignedOut,
+                            listState = overviewScroll, onPeriodChange = { period = it })
+                    } else otherSection(page, data, ::refresh) { money = it }
+                }
+                if (!pause && money == null && !riskReset && !externalModalOpen) {
+                    PilotToolbar(enabled, sending, { setEnabled(!enabled) }, { pause = true }, { open("/ap/rules") }, { money = "in" },
+                        Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
                 }
             }
-            if (!pause && money == null && !riskReset && !externalModalOpen) {
-                PilotToolbar(enabled, sending, { setEnabled(!enabled) }, { pause = true }, { open("/ap/rules") }, { money = "in" },
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp + LocalSiteDockClearance.current))
-            }
-            pauseMessage?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp + LocalSiteDockClearance.current)) }
+            pauseMessage?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)) }
         }
     }
     if (pause) PilotPauseSheet(sending, onClose = { pause = false }) { setEnabled(false, it, timed = true) }
@@ -329,7 +327,7 @@ private class PilotPageScroll {
 @Composable
 internal fun PilotButton(
     label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, glyph: String? = null, iconOnly: Boolean = false,
-    primary: Boolean = false, enabled: Boolean = true, onHold: (() -> Unit)? = null, onClick: () -> Unit,
+    primary: Boolean = false, enabled: Boolean = true, onHold: (() -> Unit)? = null, labelLines: Int = 1, onClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val shape = CircleShape
@@ -345,7 +343,7 @@ internal fun PilotButton(
         val color = if (enabled) Nb.text else Nb.muted
         icon?.let { Icon(it, if (iconOnly) label else null, Modifier.size(15.dp), color) }
         glyph?.let { Text(it, color = color, fontSize = 15.sp) }
-        if (!iconOnly) Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (!iconOnly) Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = labelLines)
     }
 }
 

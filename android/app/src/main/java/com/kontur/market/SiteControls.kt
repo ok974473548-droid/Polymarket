@@ -28,6 +28,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 
 @Composable
+internal fun SheetActionFooter(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        content = content)
+}
+
+@Composable
 internal fun SiteSegment(labels: List<String>, selected: Int, modifier: Modifier = Modifier, previewIndex: Float? = null, onSelect: (Int) -> Unit) {
     if (labels.isEmpty()) return
     BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(Nb.bg2)

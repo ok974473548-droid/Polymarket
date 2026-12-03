@@ -88,7 +88,8 @@ class ScreensTest {
         val e = JSONObject(text("event.json"))
         val c = e.getJSONArray("contracts").getJSONObject(0)
         Frame {
-            TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "25", {}, JSONObject(text("quote.json")), null, false, {})
+            TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "25", {}, JSONObject(text("quote.json")), null, false, {},
+                sheetClose = {}, expanded = true)
         }
     }
 
@@ -128,7 +129,7 @@ class ScreensTest {
         val c = e.getJSONArray("contracts").getJSONObject(0)
         Frame {
             TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "100", {}, JSONObject(text("quote_limit.json")), null, false, {},
-                type = "limit", priceText = "0,165", book = JSONObject(text("book.json")))
+                type = "limit", priceText = "0,165", book = JSONObject(text("book.json")), sheetClose = {}, expanded = true)
         }
     }
 

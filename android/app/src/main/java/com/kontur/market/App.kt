@@ -6,6 +6,8 @@ import android.widget.Toast
 import org.json.JSONObject
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
@@ -146,7 +148,7 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                                 }
                             }
                         }
-                        st.stage == Stage.OFFLINE -> Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+                        st.stage == Stage.OFFLINE -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
                             ErrorCard(st.offline, check)
                             Gap()
                             androidx.compose.material3.TextButton({ st.stage = Stage.SERVER }) { Text("Сменить сервер", color = Nb.text2) }

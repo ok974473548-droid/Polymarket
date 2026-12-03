@@ -80,7 +80,7 @@ internal fun NotificationsBody(
         catch (_: SignedOut) { onSignedOut() }
         catch (e: Exception) { error = e.message }
     }
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 650.dp), contentPadding = PaddingValues(16.dp).withSiteDock(),
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 650.dp), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)) {
         if (payload == null) {
             item { if (data.error == null) Text("Загрузка…", color = Nb.muted) else ErrorCard(data.error.orEmpty()) { data.refresh() } }

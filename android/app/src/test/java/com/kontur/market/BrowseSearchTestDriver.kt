@@ -114,6 +114,9 @@ internal class BrowseSearchTestDriver(private val virtualDelay: Boolean = false)
         fun write(label: String, text: String) = nodes.firstNotNullOfOrNull { node ->
             if (label in node.labels()) node.config.getOrNull(SemanticsActions.SetText)?.action else null
         }?.invoke(AnnotatedString(text)) == true
+        fun finishInput(label: String) = nodes.firstNotNullOfOrNull { node ->
+            if (label in node.labels()) node.config.getOrNull(SemanticsActions.OnImeAction)?.action else null
+        }?.invoke() == true
         private fun clickAction(label: String, role: Role? = null) = nodes.firstNotNullOfOrNull { node ->
             if (label in node.labels() && (role == null || node.config.getOrNull(SemanticsProperties.Role) == role) &&
                 !node.config.contains(SemanticsProperties.Disabled)) node.config.getOrNull(SemanticsActions.OnClick)?.action else null

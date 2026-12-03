@@ -124,6 +124,10 @@ internal class SurfaceInteractionDriver(private val unmerged: Boolean = false) {
         }
         fun bounds(label: String): Rect? = nodes.firstOrNull { label in it.labels() }?.boundsInRoot
             ?.takeIf { it.width > 0f && it.height > 0f }
+        fun fullyVisibleBounds(label: String): Rect? = nodes.firstNotNullOfOrNull { node ->
+            node.boundsInRoot.takeIf { bounds -> label in node.labels() && !bounds.isEmpty &&
+                bounds.width >= node.size.width - 1 && bounds.height >= node.size.height - 1 }
+        }
         fun boundsWithText(label: String): Rect? = nodes.firstNotNullOfOrNull { node ->
             node.boundsInRoot.takeIf { !it.isEmpty && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == label } }
         }

@@ -21,6 +21,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +38,38 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 
+private class StillSelectMenu(
+    val anchor: () -> IntRect,
+    val position: PopupPositionProvider,
+    val content: @Composable () -> Unit,
+)
+
+private val LocalStillSelectMenu = staticCompositionLocalOf<MutableState<StillSelectMenu?>?> { null }
+
+/** Layoutlib draws one window. Paint menus above the sheet's clipped scroll body. */
+@Composable
+internal fun SheetSnapshotFrame(content: @Composable () -> Unit) {
+    val menu = remember { mutableStateOf<StillSelectMenu?>(null) }
+    var origin by remember { mutableStateOf(IntOffset.Zero) }
+    SubcomposeLayout(Modifier.fillMaxSize().onPlaced { origin = it.positionInRoot().round() }) { constraints ->
+        // NbSelect lives in BoxWithConstraints. Measure the sheet before composing the popup,
+        // so even a single-frame snapshot receives a field that was initially open.
+        val sheet = subcompose("sheet") {
+            CompositionLocalProvider(LocalStillSelectMenu provides menu, content = content)
+        }.single().measure(constraints)
+        val popup = menu.value
+        val item = popup?.let { subcompose("menu", it.content).single().measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        layout(sheet.width, sheet.height) {
+            sheet.place(0, 0)
+            if (item != null && popup != null) {
+                val at = popup.position.calculatePosition(popup.anchor().translate(-origin),
+                    IntSize(sheet.width, sheet.height), layoutDirection, IntSize(item.width, item.height))
+                item.place(at.x, at.y)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun NbSelect(
     options: List<Pair<String, String>>,
@@ -44,17 +79,22 @@ internal fun NbSelect(
     enabled: Boolean = true,
     initiallyOpen: Boolean = false,
     label: String = "",
-    fieldHeight: Dp = 38.dp,
+    fieldHeight: Dp = 48.dp,
     menuColor: Color = Color(0xFF393640),
     preferBelow: Boolean = false,
     searchable: Boolean = false,
 ) {
     var open by remember { mutableStateOf(initiallyOpen) }
     val shape = RoundedCornerShape(if (open) 6.dp else 10.dp)
-    BoxWithConstraints(modifier.fillMaxWidth().zIndex(if (open && preferBelow) 1f else 0f)) {
+    val stillLayer = LocalStillSelectMenu.current
+    var anchor by remember { mutableStateOf(IntRect.Zero) }
+    val measureAnchor = if (open && stillLayer != null) Modifier.onPlaced {
+        anchor = IntRect(it.positionInRoot().round(), it.size)
+    } else Modifier
+    BoxWithConstraints(modifier.fillMaxWidth().then(measureAnchor).zIndex(if (open && preferBelow) 1f else 0f)) {
         val width = maxWidth
         val selectedLabel = options.firstOrNull { it.first == selected }?.second.orEmpty()
-        Row(Modifier.fillMaxWidth().heightIn(min = fieldHeight).clip(shape).background(Color(0xFF110E17))
+        Row(Modifier.fillMaxWidth().heightIn(min = maxOf(fieldHeight, 48.dp)).clip(shape).background(Color(0xFF110E17))
             .border(if (open) 2.dp else 1.dp, if (open) Color(0xFFC4A5FF) else Nb.line, shape)
             .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
             .semantics { if (label.isNotBlank()) contentDescription = "$label, $selectedLabel" }
@@ -69,7 +109,14 @@ internal fun NbSelect(
                     onSelect(key)
                 }
             }
-            if (LocalStill.current) {
+            if (stillLayer != null) {
+                val latestMenu by rememberUpdatedState(menu)
+                DisposableEffect(stillLayer, preferBelow) {
+                    val popup = StillSelectMenu({ anchor }, NbSelectPosition(preferBelow)) { latestMenu() }
+                    stillLayer.value = popup
+                    onDispose { if (stillLayer.value === popup) stillLayer.value = null }
+                }
+            } else if (LocalStill.current) {
                 // Layoutlib renders child layouts in the frame. Keep the same menu and its field-relative position.
                 Layout(modifier = Modifier.matchParentSize(), content = menu) { children, constraints ->
                     val placeable = children.single().measure(Constraints(maxWidth = constraints.maxWidth, maxHeight = 260.dp.roundToPx()))
@@ -104,7 +151,7 @@ private fun NbSelectRows(options: List<Pair<String, String>>, selected: String, 
     }
     Column(modifier.heightIn(max = 260.dp).background(menuColor).border(1.dp, Color(0xFF88848D))) {
         if (searchable) BasicTextField(search, { search = it },
-            Modifier.fillMaxWidth().focusRequester(focus).padding(7.dp).heightIn(min = 37.dp).background(Nb.bg, RoundedCornerShape(7.dp))
+            Modifier.fillMaxWidth().focusRequester(focus).padding(7.dp).heightIn(min = 48.dp).background(Nb.bg, RoundedCornerShape(7.dp))
                 .semantics { contentDescription = "Поиск в списке" }.padding(horizontal = 9.dp),
             singleLine = true, textStyle = TextStyle(color = Nb.text, fontSize = 14.sp), cursorBrush = SolidColor(Nb.brand3),
             decorationBox = { field -> Box(contentAlignment = Alignment.CenterStart) {
@@ -124,7 +171,7 @@ private fun NbSelectRows(options: List<Pair<String, String>>, selected: String, 
                         append(caption.substring(match + query.length))
                     }
                 }
-                Box(Modifier.fillMaxWidth().heightIn(min = 29.dp)
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .background(if (current) Color(0xFF9AC9FA) else Color.Transparent)
                     .selectable(current, role = Role.RadioButton) { choose(id) }.padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart) {

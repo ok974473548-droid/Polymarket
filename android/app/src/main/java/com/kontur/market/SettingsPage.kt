@@ -104,7 +104,7 @@ internal fun NativeSettingsScreen(
 ) {
     val context = LocalContext.current
     var password by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalSiteDockClearance.current).padding(16.dp), verticalArrangement = rowGap) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = rowGap) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Icon(Ic.Sliders, null, Modifier.size(20.dp), tint = Nb.brand)
             Text("Настройки", color = Nb.text, fontSize = 27.sp, fontWeight = FontWeight.Bold)
@@ -338,32 +338,39 @@ private fun SettingsPassword(api: Api, close: () -> Unit, signedOut: () -> Unit)
     var repeated by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    NbSheet("Смена пароля", close, canDismiss = { !busy }) {
+    fun savePassword() {
+        if (busy) return
+        val body = runCatching { settingsPasswordBody(current, next, repeated) }.getOrElse { error = it.message; return }
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                api.post("/api/auth/password", body)
+                Toast.makeText(context, "Пароль изменён. Другие сеансы завершены.", Toast.LENGTH_SHORT).show()
+                close()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: SignedOut) {
+                signedOut()
+            } catch (e: Exception) {
+                error = e.message
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    NbSheet("Смена пароля", close, canDismiss = { !busy }, footer = {
+        SheetActionFooter {
+            BrandButton("Сохранить пароль", Modifier.fillMaxWidth(),
+                enabled = !busy && current.isNotEmpty() && next.isNotEmpty() && repeated.isNotEmpty(),
+                onClick = ::savePassword)
+        }
+    }) {
         SettingsPasswordField("Текущий пароль", current, { current = it }, !busy)
         SettingsPasswordField("Новый пароль", next, { next = it }, !busy)
         SettingsPasswordField("Повторите новый пароль", repeated, { repeated = it }, !busy)
         error?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
-        BrandButton("Сохранить пароль", Modifier.fillMaxWidth(), !busy && current.isNotEmpty() && next.isNotEmpty() && repeated.isNotEmpty()) {
-            if (busy) return@BrandButton
-            val body = runCatching { settingsPasswordBody(current, next, repeated) }.getOrElse { error = it.message; return@BrandButton }
-            busy = true
-            error = null
-            scope.launch {
-                try {
-                    api.post("/api/auth/password", body)
-                    Toast.makeText(context, "Пароль изменён. Другие сеансы завершены.", Toast.LENGTH_SHORT).show()
-                    close()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: SignedOut) {
-                    signedOut()
-                } catch (e: Exception) {
-                    error = e.message
-                } finally {
-                    busy = false
-                }
-            }
-        }
     }
 }
 

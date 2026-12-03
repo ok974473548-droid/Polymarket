@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -179,14 +180,16 @@ fun Pill(text: String, color: Color = Nb.text2, bg: Color = Nb.brandSoft) {
 @Composable
 fun BrandButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Button(
-        onClick, modifier.height(50.dp), enabled = enabled, shape = RoundedCornerShape(999.dp),
+        onClick, modifier.heightIn(min = 50.dp), enabled = enabled, shape = RoundedCornerShape(999.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
     ) {
         Box(
-            Modifier.fillMaxWidth().height(50.dp).background(if (enabled) Nb.grad else Brush.linearGradient(listOf(Nb.card, Nb.card))),
+            Modifier.fillMaxWidth().heightIn(min = 50.dp).background(if (enabled) Nb.grad else Brush.linearGradient(listOf(Nb.card, Nb.card)))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(text, color = Color(0xFF1A1024), fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+        ) { Text(text, color = if (enabled) Color(0xFF1A1024) else Nb.muted, fontWeight = FontWeight.SemiBold,
+            fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
     }
 }
 

@@ -122,7 +122,7 @@ internal fun SearchScreen(
         }
     }
     MarketCardHost(api.takeIf { providedHome == null }, guest, signedOut) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalSiteDockClearance.current).padding(horizontal = 14.dp, vertical = 14.dp),
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (request.saved == null) {
                 BrowseHeading("Поиск", "Пишите как думаете: по-русски, с опечатками, в любой раскладке, с условиями — «трейдеры политика винрейт > 70%».")
@@ -411,7 +411,12 @@ private fun SearchSaveSheet(request: SearchRoute, kind: String, busy: Boolean, c
     val submit: () -> Unit = {
         if (!busy) saveSearch(request, kind, name, notify, pinned)?.let(save)
     }
-    NbSheet("Сохранить поиск", close, canDismiss = { !busy }) {
+    NbSheet("Сохранить поиск", close, canDismiss = { !busy }, footer = {
+        SheetActionFooter {
+            PilotButton("Отмена", Modifier.weight(1f), enabled = !busy, onClick = close)
+            PilotButton("Сохранить", Modifier.weight(1f), enabled = !busy && name.isNotBlank(), primary = true, onClick = submit)
+        }
+    }) {
         Text("Название", color = Nb.muted, fontSize = 12.sp)
         BrowseField(name, { if (!busy) name = it.take(80) }, "Название", "Название", submit = submit)
         val detail = "Запрос: ${request.phrase.ifEmpty { "—" }}" +
@@ -421,9 +426,5 @@ private fun SearchSaveSheet(request: SearchRoute, kind: String, busy: Boolean, c
         Text("Проверка раз в 5 минут. Уведомление придёт в колокольчик, когда появится новый рынок, трейдер или сделка.",
             color = Nb.muted, fontSize = 11.sp, lineHeight = 16.sp)
         CandidateToggle(pinned, { if (!busy) pinned = it }, "Показывать в быстром поиске")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            PilotButton("Отмена", enabled = !busy, onClick = close)
-            PilotButton("Сохранить", enabled = !busy && name.isNotBlank(), primary = true, onClick = submit)
-        }
     }
 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -588,6 +587,7 @@ internal fun PortfolioSale(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PortfolioSaleSheet(
     row: JSONObject,
@@ -605,52 +605,56 @@ internal fun PortfolioSaleSheet(
     quoting: Boolean = false,
     retryQuote: (() -> Unit)? = null,
     canDismiss: () -> Boolean = { !sending },
-) = NbSheet("Продать позицию", close, canDismiss = canDismiss, bodySpacing = 12.dp) {
+) {
     val max = row.portfolioValue("shares") ?: 0.0
     val canSell = ready && !sending && validPortfolioSaleShares(shares, max) != null
-    val heading = androidx.compose.ui.text.buildAnnotatedString {
-        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold))
-        append(row.optString("title"))
-        pop()
-        append(" · " + portfolioOutcome(row.optString("outcome")))
-    }
-    Text(heading, color = Nb.text, fontSize = 14.sp, lineHeight = 20.sp)
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        val caption = "Акции (у вас ${portfolioShares(max)})"
-        Text(caption, color = Nb.text2, fontSize = 13.sp, lineHeight = 19.sp)
-        val shape = RoundedCornerShape(13.dp)
-        BasicTextField(shares, editShares, Modifier.fillMaxWidth().height(38.dp).clip(shape)
-            .background(Color(0xFF110E17)).border(1.dp, Nb.line, shape).semantics { contentDescription = caption },
-            enabled = !sending, singleLine = true, cursorBrush = SolidColor(Nb.brand),
-            textStyle = TextStyle(color = Nb.text, fontSize = 16.sp, fontWeight = FontWeight.Medium),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (canSell) sell() }),
-            decorationBox = { field -> Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) { field() } },
-        )
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(25, 50, 75, 100).forEach { part ->
-            Box(Modifier.height(44.dp).clip(CircleShape)
-                .background(if (part == selected) Color(0x19FFFFFF) else Color(0xFF17121E))
-                .border(1.dp, Nb.line, CircleShape).clickable(enabled = !sending, role = Role.Button) { fraction(part) }
-                .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                Text(if (part == 100) "Макс." else "$part%", color = Nb.text2, fontSize = 12.sp)
+    NbSheet("Продать позицию", close, canDismiss = canDismiss, bodySpacing = 12.dp, footer = {
+        SheetActionFooter {
+            NbSheetButton("Продать по рынку", Modifier.fillMaxWidth(), enabled = canSell, onClick = sell)
+        }
+    }) {
+        val heading = androidx.compose.ui.text.buildAnnotatedString {
+            pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold))
+            append(row.optString("title"))
+            pop()
+            append(" · " + portfolioOutcome(row.optString("outcome")))
+        }
+        Text(heading, color = Nb.text, fontSize = 14.sp, lineHeight = 20.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            val caption = "Акции (у вас ${portfolioShares(max)})"
+            Text(caption, color = Nb.text2, fontSize = 13.sp, lineHeight = 19.sp)
+            val shape = RoundedCornerShape(13.dp)
+            BasicTextField(shares, editShares, Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(shape)
+                .background(Color(0xFF110E17)).border(1.dp, Nb.line, shape).semantics { contentDescription = caption },
+                enabled = !sending, singleLine = true, cursorBrush = SolidColor(Nb.brand),
+                textStyle = TextStyle(color = Nb.text, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                decorationBox = { field -> Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) { field() } },
+            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(25, 50, 75, 100).forEach { part ->
+                Box(Modifier.heightIn(min = 44.dp).clip(CircleShape)
+                    .background(if (part == selected) Color(0x19FFFFFF) else Color(0xFF17121E))
+                    .border(1.dp, Nb.line, CircleShape).clickable(enabled = !sending, role = Role.Button) { fraction(part) }
+                    .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                    Text(if (part == 100) "Макс." else "$part%", color = Nb.text2, fontSize = 12.sp)
+                }
             }
         }
+        if (quoting) Text("Рассчитываем продажу…", color = Nb.muted, fontSize = 13.sp)
+        if (quoteError != null) {
+            Text(quoteError, color = Nb.red, fontSize = 13.sp)
+            if (retryQuote != null) NbSheetButton("Повторить расчёт", primary = false, onClick = retryQuote)
+        }
+        if (quote != null) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            PortfolioSaleFigure("Ср. цена", portfolioPrice(quote.portfolioValue("avg")))
+            val fees = quote.portfolioValue("fees")
+            if (fees != null && fees != 0.0) PortfolioSaleFigure("Комиссия", portfolioMoney(fees))
+            PortfolioSaleFigure("Вы получите", portfolioMoney(quote.portfolioValue("receive")), strong = true)
+        }
+        if (actionError != null) Text(actionError, color = Nb.red, fontSize = 13.sp)
     }
-    if (quoting) Text("Рассчитываем продажу…", color = Nb.muted, fontSize = 13.sp)
-    if (quoteError != null) {
-        Text(quoteError, color = Nb.red, fontSize = 13.sp)
-        if (retryQuote != null) NbSheetButton("Повторить расчёт", primary = false, onClick = retryQuote)
-    }
-    if (quote != null) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        PortfolioSaleFigure("Ср. цена", portfolioPrice(quote.portfolioValue("avg")))
-        val fees = quote.portfolioValue("fees")
-        if (fees != null && fees != 0.0) PortfolioSaleFigure("Комиссия", portfolioMoney(fees))
-        PortfolioSaleFigure("Вы получите", portfolioMoney(quote.portfolioValue("receive")), strong = true)
-    }
-    if (actionError != null) Text(actionError, color = Nb.red, fontSize = 13.sp)
-    NbSheetButton("Продать по рынку", Modifier.fillMaxWidth(), enabled = canSell, onClick = sell)
 }
 
 @Composable

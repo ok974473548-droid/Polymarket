@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -175,7 +174,7 @@ internal fun PilotBetsBody(
         else -> ""
     }
     val tableShape = RoundedCornerShape(22.dp)
-    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp).withSiteDock()) {
+    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
         item {
             SiteScrollableSegment(listOf("bets" to "Ставки", "copies" to "Копии сделок"), if (activity) "copies" else "bets") { onView(it == "copies") }
             Gap(12)
@@ -796,7 +795,7 @@ internal fun PilotPolicyBody(
     val risk = state.optJSONObject("risk") ?: JSONObject()
     val trial = risk.optJSONObject("trial") ?: JSONObject()
     val hasAccount = account.optInt("id") > 0
-    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp).withSiteDock(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             NbCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -813,10 +812,11 @@ internal fun PilotPolicyBody(
                 Gap(10)
                 HistoryText("капитал ${historyMoney(account.number("total"))} · свободно ${historyMoney(account.number("cash"))} · в ставках ${historyMoney(account.number("positions"))}")
                 Gap(10)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PolicyAction("Перевести с основного", Ic.Arrow, Modifier.weight(1f), hasAccount, onClick = openTransfer)
-                    PolicyAction("Пополнить", Ic.Plus, Modifier.weight(1f), hasAccount) { openAccountMoney(AccountMoneyAction.Deposit) }
-                    PolicyAction("Вывести", Ic.Bank, Modifier.weight(1f), hasAccount) { openAccountMoney(AccountMoneyAction.Withdraw) }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PolicyAction("Перевести с основного", Ic.Arrow, enabled = hasAccount, onClick = openTransfer)
+                    PolicyAction("Пополнить", Ic.Plus, enabled = hasAccount) { openAccountMoney(AccountMoneyAction.Deposit) }
+                    PolicyAction("Вывести", Ic.Bank, enabled = hasAccount) { openAccountMoney(AccountMoneyAction.Withdraw) }
                 }
             }
         }
@@ -910,13 +910,13 @@ private fun PolicyAction(
     onClick: () -> Unit,
 ) {
     val brush = if (primary) Nb.grad else Brush.verticalGradient(listOf(Color(0x13FFFFFF), Color(0x09FFFFFF)))
-    Box(modifier.height(44.dp).background(brush, CircleShape).border(1.dp, Color(0x2EEBE0FF), CircleShape)
+    Box(modifier.heightIn(min = 48.dp).background(brush, CircleShape).border(1.dp, Color(0x2EEBE0FF), CircleShape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Row(Modifier.wrapContentWidth(unbounded = true).padding(horizontal = if (primary) 12.dp else 6.dp),
+        Row(Modifier.padding(horizontal = if (primary) 12.dp else 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             val tint = if (enabled) Nb.text else Nb.muted
             Icon(icon, null, Modifier.size(14.dp), tint)
-            Text(label, color = tint, fontSize = 12.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            Text(label, color = tint, fontSize = 12.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

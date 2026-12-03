@@ -2,6 +2,7 @@ package com.kontur.market
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,6 +13,8 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -61,7 +64,7 @@ internal class AccountMoneyDrafts {
 }
 
 internal suspend fun Api.sendAccountMoney(action: AccountMoneyAction, accountId: Int?, amount: Double) {
-    require(amount.isFinite() && amount >= 1.0)
+    require(amount in 1.0..maxMoneyAmount)
     val body = JSONObject().put("amount", amount)
     if (accountId != null) body.put("id", accountId)
     post(action.route, body)
@@ -84,7 +87,7 @@ internal fun AccountMoneyDialog(
     var sending by remember { mutableStateOf(false) }
 
     fun send() {
-        val value = amount.pilotDecimal()?.takeIf { it >= 1.0 } ?: return
+        val value = amount.moneyAmount(minimum = 1.0) ?: return
         if (sending) return
         sending = true
         error = null
@@ -109,6 +112,7 @@ internal fun AccountMoneyDialog(
 
     AccountMoneyDialogBody(action, amount, error, sending, close, onAmount = { value ->
         amount = value
+        error = null
         drafts.update(action, accountId, value)
     }, submit = ::send)
 }
@@ -123,19 +127,47 @@ internal fun AccountMoneyDialogBody(
     onAmount: (String) -> Unit,
     holdProgress: Float? = null,
     submit: () -> Unit,
-) = NbSheet(action.title, close, canDismiss = { !sending }) {
-    val available = !sending
-    val withdraw = action == AccountMoneyAction.Withdraw
-    Text(action.explanation, color = Nb.muted, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.sp)
-    PilotAmountInput("Сумма, $", amount, available, onAmount, submit, autoFocus = true)
-    PilotAmountChips(free = null, enabled = available, selected = null, change = onAmount)
-    error?.let { Text(it, color = Nb.red, fontSize = 13.sp, lineHeight = 18.sp) }
-
-    if (withdraw && holdProgress != null) {
-        SheetButtonSurface(action.button, Modifier.fillMaxWidth(), available, primary = true, danger = false, progress = holdProgress)
-    } else if (withdraw) {
-        HoldButton(action.button, Modifier.fillMaxWidth(), available, onConfirm = submit)
-    } else {
-        NbSheetButton(action.button, Modifier.fillMaxWidth(), enabled = available, onClick = submit)
+) {
+    val valid = amount.moneyAmount(minimum = 1.0) != null
+    NbSheet(action.title, close, canDismiss = { !sending }, footer = {
+        MoneySheetAction(action.button, !sending && valid, hold = action == AccountMoneyAction.Withdraw,
+            holdProgress = holdProgress, submit = submit)
+    }) {
+        Text(action.explanation, color = Nb.muted, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.sp)
+        PilotAmountInput("Сумма, $", amount, !sending, onAmount, autoFocus = true)
+        PilotAmountChips(free = null, enabled = !sending, selected = null, change = onAmount)
+        if (!valid) MoneyAmountHint(amount, "Введите сумму от 1 $.")
+        error?.let { Text(it, color = Nb.red, fontSize = 13.sp, lineHeight = 18.sp) }
     }
+}
+
+@Composable
+internal fun MoneySheetAction(
+    label: String,
+    enabled: Boolean,
+    hold: Boolean = false,
+    holdProgress: Float? = null,
+    submit: () -> Unit,
+) {
+    SheetActionFooter {
+        val button = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        when {
+            hold && holdProgress != null -> SheetButtonSurface(label, button, enabled, primary = true, danger = false, progress = holdProgress)
+            hold -> HoldButton(label, button.semantics(mergeDescendants = true) {}, enabled, onConfirm = submit)
+            else -> NbSheetButton(label, button, enabled = enabled, onClick = submit)
+        }
+    }
+}
+
+// The server accepts positive amounts up to one billion virtual dollars.
+private const val maxMoneyAmount = 1_000_000_000.0
+
+private fun String.moneyDecimal() = replace(',', '.').toDoubleOrNull()
+
+internal fun String.moneyAmount(minimum: Double): Double? = moneyDecimal()?.takeIf { it in minimum..maxMoneyAmount }
+
+@Composable
+internal fun MoneyAmountHint(amount: String, minimumHint: String) {
+    val message = if ((amount.moneyDecimal() ?: 0.0) > maxMoneyAmount) "Максимальная сумма — 1 млрд $." else minimumHint
+    Text(message, color = Nb.muted, fontSize = 13.sp, lineHeight = 18.sp)
 }

@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -109,7 +110,7 @@ internal fun PilotEnableSheet(
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
 
-    fun amount() = if (budget.isBlank()) 0.0 else budget.pilotDecimal()?.takeIf { it >= 0 }
+    fun amount() = if (budget.isBlank()) 0.0 else budget.moneyAmount(minimum = 0.0)
     fun enable() {
         if (sending) return
         val value = amount() ?: return
@@ -136,11 +137,20 @@ internal fun PilotEnableSheet(
         }
     }
 
-    NbSheet("Включить автопилот", close, canDismiss = { !sending }) {
+    fun changeBudget(value: String) {
+        if (sending) return
+        budget = value
+        error = null
+    }
+
+    NbSheet("Включить автопилот", close, canDismiss = { !sending }, footer = {
+        MoneySheetAction("Включить", !sending && amount() != null, submit = ::enable)
+    }) {
         Text("Автопилот работает на отдельном бюджете. Переведите на него деньги с основного счёта (свободно ${Fmt.usd(cash)}).",
             color = Nb.muted, fontSize = 14.sp, lineHeight = 21.sp)
-        PilotAmountInput("Бюджет, $", budget, !sending, { if (!sending) budget = it }, ::enable)
-        PilotAmountChips(cash, !sending, selected = null) { if (!sending) budget = it }
+        PilotAmountInput("Бюджет, $", budget, !sending, ::changeBudget)
+        PilotAmountChips(cash, !sending, selected = null, change = ::changeBudget)
+        if (amount() == null) MoneyAmountHint(budget, "Введите бюджет или оставьте поле пустым.")
         Column(Modifier.zIndex(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("Игроков в составе", color = Nb.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             NbSelect(choices.map { it to it }, count, { if (!sending) count = it }, enabled = !sending,
@@ -149,7 +159,6 @@ internal fun PilotEnableSheet(
         Text("Остальные параметры можно поменять в настройках. Копия ставки — ${Fmt.shares(settings.optDouble("copy_pct", 0.0))}% доли игрока.",
             color = Nb.muted, fontSize = 12.sp, lineHeight = 18.sp)
         error?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
-        NbSheetButton("Включить", Modifier.fillMaxWidth(), enabled = !sending && amount() != null, onClick = ::enable)
     }
 
 }
@@ -181,7 +190,7 @@ internal fun PilotMoneySheet(
     var busy by remember { mutableStateOf(false) }
     fun send() {
         if (busy) return
-        val value = amountText.pilotDecimal()?.takeIf { it >= .01 } ?: return
+        val value = amountText.moneyAmount(minimum = .01) ?: return
         val withdraw = mode == "out"
         val deposit = newMoney
         busy = true
@@ -208,8 +217,10 @@ internal fun PilotMoneySheet(
     }
 
     PilotMoneyBody(PilotMoneyForm(mode, newMoney, amountText, apFree, mainFree, total, busy, error), close,
-        selectMode = { if (!busy) mode = it }, selectSource = { if (!busy) newMoney = it },
-        changeAmount = { if (!busy) amountText = it }, onSubmit = ::send, canDismiss = { !busy })
+        selectMode = { mode = it; error = null },
+        selectSource = { newMoney = it; error = null },
+        changeAmount = { amountText = it; error = null },
+        onSubmit = ::send, canDismiss = { !busy })
 }
 
 internal data class PilotMoneyForm(
@@ -233,39 +244,41 @@ internal fun PilotMoneyBody(
     onSubmit: () -> Unit,
     holdProgress: Float? = null,
     canDismiss: () -> Boolean = { !form.busy },
-) = NbSheet("Деньги автопилота", close, canDismiss = canDismiss) {
+) {
     val withdraw = form.mode == "out"
-    val amount = form.amountText.pilotDecimal()
+    val amount = form.amountText.moneyAmount(minimum = .01)
     val available = !form.busy
-    val submitEnabled = available && amount != null && amount >= .01
-    PilotMoneyTabs(form.mode, available, selectMode)
-    if (withdraw) Text("Свободные деньги автопилота вернутся на основной счёт. Свободно ${Fmt.usd(form.apFree)}; деньги в открытых ставках остаются в ставках.",
-        color = Nb.muted, fontSize = 13.sp, lineHeight = 19.5.sp)
-    else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PilotMoneySource("С основного счёта", "свободно ${Fmt.usd(form.mainFree)}", !form.newMoney, available, Modifier.weight(1f)) { selectSource(false) }
-        PilotMoneySource("Новые виртуальные", "добавить на счёт автопилота", form.newMoney, available, Modifier.weight(1f)) { selectSource(true) }
+    val label = when {
+        withdraw -> "Удерживайте: вывести на основной счёт"
+        form.newMoney -> "Пополнить автопилот"
+        else -> "Перевести в автопилот"
     }
-    PilotAmountInput("Сумма, $", form.amountText, available, changeAmount, onSubmit)
-    PilotAmountChips(if (withdraw) form.apFree else if (form.newMoney) null else form.mainFree, available,
-        selected = amount, change = changeAmount)
-    val preview = buildAnnotatedString {
-        if (amount != null && amount > 0) {
-            val next = (form.total + if (withdraw) -amount else amount).coerceAtLeast(0.0)
-            append("Капитал автопилота: ")
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(Fmt.usd(form.total)) }
-            append(" → ")
-            withStyle(SpanStyle(color = if (withdraw) Nb.text2 else Nb.green, fontWeight = FontWeight.Bold)) { append(Fmt.usd(next)) }
+    NbSheet("Деньги автопилота", close, canDismiss = canDismiss, footer = {
+        MoneySheetAction(label, available && amount != null, hold = withdraw, holdProgress = holdProgress, submit = onSubmit)
+    }) {
+        PilotMoneyTabs(form.mode, available, selectMode)
+        if (withdraw) Text("Свободные деньги автопилота вернутся на основной счёт. Свободно ${Fmt.usd(form.apFree)}; деньги в открытых ставках остаются в ставках.",
+            color = Nb.muted, fontSize = 13.sp, lineHeight = 19.5.sp)
+        else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PilotMoneySource("С основного счёта", "свободно ${Fmt.usd(form.mainFree)}", !form.newMoney, available, Modifier.weight(1f)) { selectSource(false) }
+            PilotMoneySource("Новые виртуальные", "добавить на счёт автопилота", form.newMoney, available, Modifier.weight(1f)) { selectSource(true) }
         }
+        PilotAmountInput("Сумма, $", form.amountText, available, changeAmount)
+        PilotAmountChips(if (withdraw) form.apFree else if (form.newMoney) null else form.mainFree, available,
+            selected = amount, change = changeAmount)
+        if (amount == null) MoneyAmountHint(form.amountText, "Введите сумму от 0,01 $.")
+        else {
+            val preview = buildAnnotatedString {
+                val next = (form.total + if (withdraw) -amount else amount).coerceAtLeast(0.0)
+                append("Капитал автопилота: ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(Fmt.usd(form.total)) }
+                append(" → ")
+                withStyle(SpanStyle(color = if (withdraw) Nb.text2 else Nb.green, fontWeight = FontWeight.Bold)) { append(Fmt.usd(next)) }
+            }
+            Text(preview, color = Nb.text2, fontSize = 13.5.sp, lineHeight = 19.sp, modifier = Modifier.peekAmount())
+        }
+        form.error?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
     }
-    Text(preview, color = Nb.text2, fontSize = 13.5.sp, lineHeight = 19.sp,
-        modifier = Modifier.heightIn(min = 19.dp).peekAmount())
-    form.error?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
-    if (withdraw) {
-        val label = "Удерживайте: вывести на основной счёт"
-        if (holdProgress == null) HoldButton(label, Modifier.fillMaxWidth(), submitEnabled, onConfirm = onSubmit)
-        else SheetButtonSurface(label, Modifier.fillMaxWidth(), submitEnabled, primary = true, danger = false, progress = holdProgress)
-    } else NbSheetButton(if (form.newMoney) "Пополнить автопилот" else "Перевести в автопилот", Modifier.fillMaxWidth(),
-        enabled = available, onClick = onSubmit)
 }
 
 @Composable
@@ -283,7 +296,7 @@ private fun PilotMoneyTabs(mode: String, enabled: Boolean, select: (String) -> U
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             listOf(Triple("in", "Пополнить", Ic.Plus), Triple("out", "Вывести", Ic.Bank)).forEach { (key, label, icon) ->
                 val tint = if (key == mode) Nb.text else Nb.muted
-                Row(Modifier.weight(1f).height(43.dp).clip(CircleShape)
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
                     .selectable(key == mode, enabled = enabled, role = Role.Tab) { select(key) },
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -313,12 +326,12 @@ internal fun PilotAmountInput(
     text: String,
     enabled: Boolean,
     change: (String) -> Unit,
-    submit: () -> Unit,
     autoFocus: Boolean = false,
 ) {
     val still = LocalStill.current
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(autoFocus, still) {
         if (autoFocus && !still) {
@@ -334,25 +347,29 @@ internal fun PilotAmountInput(
             Modifier.border(2.dp, Color(0xFFC4B5FD), RoundedCornerShape(9.dp)).padding(3.dp)
         } else Modifier
         BasicTextField(text, { if (decimalInput.matches(it)) change(it) },
-            Modifier.fillMaxWidth().then(ring).heightIn(min = 38.dp).clip(shape).background(Color(0xFF100E17))
+            Modifier.fillMaxWidth().then(ring).heightIn(min = 48.dp).clip(shape).background(Color(0xFF100E17))
                 .border(1.dp, if (autoFocus && (focused || still)) Nb.brand else Nb.line, shape)
                 .semantics { contentDescription = label }
                 .focusRequester(focus).onFocusChanged { focused = it.isFocused },
             enabled = enabled, singleLine = true, cursorBrush = SolidColor(Nb.brand),
             textStyle = LocalTextStyle.current.copy(color = Nb.text2, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
+            keyboardActions = KeyboardActions(onDone = {
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }),
             decorationBox = { field -> Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) { field() } })
     }
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun PilotAmountChips(free: Double?, enabled: Boolean, selected: Double?, change: (String) -> Unit) {
     val options = if (free == null) listOf(100, 500, 1000, 5000).map { "$" + Fmt.shares(it.toDouble()) to it.toDouble() }
     else listOf(25, 50, 100).map { (if (it == 100) "Всё" else "$it%") to floor(free * it) / 100 }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { (label, amount) ->
-            Box(Modifier.height(44.dp).clip(CircleShape).background(if (amount == selected) Color(0x15FFFFFF) else Color(0x66100E17))
+            Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(CircleShape).background(if (amount == selected) Color(0x15FFFFFF) else Color(0x66100E17))
                 .border(1.dp, Nb.line, CircleShape).clickable(enabled = enabled, role = Role.Button) {
                     change(if (amount % 1.0 == 0.0) amount.toLong().toString() else amount.toString())
                 }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
@@ -363,4 +380,3 @@ internal fun PilotAmountChips(free: Double?, enabled: Boolean, selected: Double?
 }
 
 private val decimalInput = Regex("[0-9]*[.,]?[0-9]{0,2}")
-internal fun String.pilotDecimal() = replace(',', '.').toDoubleOrNull()?.takeIf(Double::isFinite)

@@ -1,10 +1,15 @@
 package com.kontur.market
 
 import android.view.KeyEvent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -137,6 +142,21 @@ class SearchRecoveryTest {
         assertEquals(listOf("Trump", "Trump"), api.requests("/api/search").map { siteQuery(it)["q"] })
         assertEquals("/api/search/recent/clear", api.posts.single().first)
         assertEquals(0, api.posts.single().second.length())
+    }
+
+    @Test
+    fun allResultsIsReachableBesideThePrefixesAt320Dp() {
+        var opened = 0
+        ui.interact(
+            { Box(Modifier.fillMaxSize()) { Box(Modifier.width(320.dp)) { PaletteFooter(true, {}, { opened++ }) } } },
+            { nodes ->
+                val button = nodes.bounds("Все результаты") ?: return@interact false
+                assertTrue("Кнопка целиком в пределах 320 dp: $button", button.left >= 0f && button.right <= 320f)
+                assertTrue("Цель нажатия не ниже 48 dp: $button", button.height >= 48f)
+                nodes.click("Все результаты", role = Role.Button)
+            },
+        )
+        assertEquals(1, opened)
     }
 
     @Test

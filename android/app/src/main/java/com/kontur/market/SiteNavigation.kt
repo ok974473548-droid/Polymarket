@@ -8,21 +8,13 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -47,8 +39,6 @@ internal fun siteDockSection(route: String): Tab? {
     }
 }
 
-internal val LocalSiteDockClearance = staticCompositionLocalOf { 0.dp }
-
 @Composable
 private fun dockIsLandscape(): Boolean = with(LocalConfiguration.current) {
     screenWidthDp <= 760 && screenHeightDp <= 500 && screenWidthDp > screenHeightDp
@@ -58,25 +48,10 @@ private fun dockIsLandscape(): Boolean = with(LocalConfiguration.current) {
 internal fun SiteDockHost(
     tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit,
 ) {
-    val landscape = dockIsLandscape()
-    val density = LocalDensity.current
-    var clearance by remember(landscape, density) { mutableStateOf(if (landscape) 56.dp else 72.dp) }
-    Box(modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalSiteDockClearance provides clearance, content = content)
-        SiteDock(tab, select, menu, Modifier.align(Alignment.BottomCenter).onSizeChanged {
-            clearance = with(density) { it.height.toDp() }
-        })
+    Column(modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) { content() }
+        SiteDock(tab, select, menu)
     }
-}
-
-/** Reserve the last row inside scrollable content, so its background continues behind the floating dock. */
-@Composable
-internal fun PaddingValues.withSiteDock(): PaddingValues {
-    val direction = LocalLayoutDirection.current
-    return PaddingValues(
-        start = calculateStartPadding(direction), top = calculateTopPadding(),
-        end = calculateEndPadding(direction), bottom = calculateBottomPadding() + LocalSiteDockClearance.current,
-    )
 }
 
 @Composable

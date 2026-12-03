@@ -35,17 +35,17 @@ class PortfolioChartHistoryTest {
     private fun Frame(section: String? = null, history: Boolean = false, body: @Composable () -> Unit) {
         CompositionLocalProvider(LocalStill provides true) {
             NebulaTheme {
-                SiteDockHost(Tab.PORTFOLIO, {}, {}) {
-                    Column(Modifier.fillMaxSize().background(Nb.bg)) {
+                SiteDockHost(Tab.PORTFOLIO, {}, {}, modifier = Modifier.background(Nb.bg)) {
+                    Column(Modifier.fillMaxSize()) {
                         Box {
                             PilotSiteTop("Тестовый пользователь", true, {}, {}, {}, {})
                             Box(Modifier.fillMaxWidth().padding(top = 5.dp, end = 52.dp)) {
                                 PortfolioCapsule(portfolioMoney(account().portfolioValue("total"))) {}
                             }
                         }
-                        Box(Modifier.weight(1f)) {
+                        Column(Modifier.fillMaxWidth().weight(1f)) {
                             Column(
-                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 9.dp),
+                                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 9.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 if (section != null) {
@@ -55,9 +55,8 @@ class PortfolioChartHistoryTest {
                                     SiteScrollableSegment(listOf("ledger" to "Движение средств", "orders" to "Заявки"), if (history) "orders" else "ledger", {})
                                 }
                                 body()
-                                Spacer(Modifier.height(48.dp + LocalSiteDockClearance.current))
                             }
-                            PortfolioFloatingActions(account(), 2, {}, {}, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp + LocalSiteDockClearance.current))
+                            PortfolioFloatingActions(account(), 2, {}, {}, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 7.dp))
                         }
                     }
                 }
@@ -74,7 +73,7 @@ class PortfolioChartHistoryTest {
 
     @Test fun guest() = paparazzi.snapshot {
         CompositionLocalProvider(LocalStill provides true) {
-            NebulaTheme { AutopilotGuest(Api(paparazzi.context), {}, {}, {}, section = Tab.PORTFOLIO) }
+            NebulaTheme { Box(Modifier.fillMaxSize().background(Nb.bg)) { AutopilotGuest(Api(paparazzi.context), {}, {}, {}, section = Tab.PORTFOLIO) } }
         }
     }
     @Test fun login() = paparazzi.snapshot {

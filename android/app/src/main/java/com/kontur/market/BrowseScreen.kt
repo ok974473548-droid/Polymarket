@@ -105,7 +105,7 @@ internal fun BrowseMarketsScreen(
         SitePullBox(refreshing, { scope.launch { load(true) } }, Modifier.fillMaxSize()) {
             val fullWidth: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             LazyVerticalGrid(GridCells.Adaptive(browseMarketCellWidth), Modifier.fillMaxSize(), grid,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp).withSiteDock(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (slug == null) {
                     item(key = "heading", span = fullWidth) {
@@ -185,7 +185,7 @@ private fun BrowseScreener(search: (String) -> Unit) {
     fun choose(key: String, value: String) { conditions = HashMap(conditions + (key to value)) }
     val phrase = screenerPhrase(conditions)
     NbCard {
-        Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).clickable(role = Role.Button) { expanded = !expanded },
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { expanded = !expanded },
             horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Ic.Sliders, null, Modifier.size(16.dp), tint = Nb.brand)
             Text("Подобрать рынки фразой", Modifier.weight(1f), color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -270,7 +270,7 @@ internal fun BrowseTagsScreen(
         }
     }
     MarketCardHost(api, guest, signedOut) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp).withSiteDock(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 BrowseHeading("Теги", "Темы Polymarket. Число событий считается по 2 000 самых активных событий за сутки и обновляется в фоне.")
                 Gap(10)
@@ -312,7 +312,7 @@ internal fun BrowseTagRow(
     label: String, count: Int?, watch: Watch, modifier: Modifier = Modifier, open: () -> Unit,
 ) {
     val shape = RoundedCornerShape(10.dp)
-    Row(modifier.heightIn(min = 46.dp).clip(shape).background(Nb.card).border(1.dp, Nb.line, shape)
+    Row(modifier.heightIn(min = 48.dp).clip(shape).background(Nb.card).border(1.dp, Nb.line, shape)
         .padding(start = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.weight(1f).clickable(role = Role.Button, onClick = open).padding(vertical = 6.dp),
@@ -329,7 +329,7 @@ internal fun BrowseTagRow(
 @Composable
 internal fun BrowseStar(watch: Watch, text: Boolean = false) {
     val description = if (watch.on) "Убрать из избранного" else "В избранное"
-    Row(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).toggleable(watch.on, role = Role.Checkbox) { watch.toggle() }
+    Row(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(12.dp)).toggleable(watch.on, role = Role.Checkbox) { watch.toggle() }
         .semantics { contentDescription = description }.padding(horizontal = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (watch.on) "★" else "☆", color = if (watch.on) Nb.brand else Nb.muted, fontSize = 19.sp)

@@ -60,7 +60,7 @@ internal fun AutopilotGuest(
                 }
                 PilotButton("Войти", primary = true) { show = true }
             }
-            Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = LocalSiteDockClearance.current), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
                 NbCard(Modifier.padding(horizontal = 14.dp, vertical = 52.dp)) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(44.dp).clip(CircleShape).background(Nb.brandSoft), contentAlignment = Alignment.Center) {
@@ -107,14 +107,16 @@ internal fun PilotLoginSheet(api: Api, onClose: () -> Unit, onSignedIn: () -> Un
         }
     }
 
-    NbSheet("Вход в Nebula", onClose, canDismiss = { !commands.sending.value }, bodySpacing = 0.dp) {
+    NbSheet("Вход в Nebula", onClose, canDismiss = { !commands.sending.value }, bodySpacing = 0.dp, footer = {
+        SheetActionFooter {
+            NbSheetButton("Войти", Modifier.fillMaxWidth(), enabled = !sending, onClick = ::submit)
+        }
+    }) {
         PilotLoginField("Логин", login, { login = it }, false, !sending, ::submit)
         Gap()
         PilotLoginField("Пароль", password, { password = it }, true, !sending, ::submit)
         error?.let { Gap(); Text(it, color = Nb.red, fontSize = 13.sp) }
         Gap()
-        NbSheetButton("Войти", Modifier.fillMaxWidth(), enabled = !sending, onClick = ::submit)
-        Gap(8)
         NbSheetButton("Войти по отпечатку или лицу", Modifier.fillMaxWidth(), enabled = !sending, primary = false) {
             if (!commands.sending.value) onPasskey()
         }

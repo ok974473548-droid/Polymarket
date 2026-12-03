@@ -24,14 +24,14 @@ class SiteDockParityTest {
     private val labels = listOf("Главная", "Рынки", "Трейдеры", "Автопилот", "Портфель", "Меню")
 
     @Test
-    fun allSixActionsStayInPlaceOnTopOfTheScrollingPage() {
+    fun allSixActionsStayBelowTheScrollingViewport() {
         val actions = mutableListOf<String>()
         var selected by mutableStateOf(Tab.HOME)
         var initial = emptyList<Rect>()
         ui.interact({
             Box(Modifier.fillMaxSize()) {
                 SiteDockHost(selected, { selected = it; actions += it.path }, { actions += "menu" }, Modifier.width(320.dp)) {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(4.dp).withSiteDock()) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(4.dp)) {
                         items(80) { Text("Строка $it", Modifier.height(56.dp)) }
                     }
                 }
@@ -45,14 +45,23 @@ class SiteDockParityTest {
                     assertTrue(bounds.all { it.width >= 48 && it.height >= 48 })
                     val page = nodes.verticalScroll()!!.second
                     assertEquals(320f, page.width, 1f)
-                    assertTrue(page.bottom > bounds.last().bottom)
+                    assertTrue("Scrollable items must end above the navigation targets", page.bottom <= bounds.first().top)
                     assertEquals(labels.toSet(), nodes.labels().filterNot { it.startsWith("Строка ") }.toSet())
+                    nodes.scrollTo(35)
+                }
+            },
+            { nodes ->
+                val page = nodes.verticalScroll() ?: return@interact false
+                if (page.first == 0f) false else {
+                    assertTrue(page.second.bottom <= initial.first().top)
+                    assertEquals(initial, labels.map(nodes::bounds))
                     nodes.scrollTo(79)
                 }
             },
             { nodes ->
                 val last = nodes.bounds("Строка 79")
                 if (last == null || last.bottom > initial.first().top) false else {
+                    assertEquals(4f, nodes.verticalScroll()!!.second.bottom - last.bottom, 1f)
                     assertEquals(initial, labels.map(nodes::bounds))
                     labels.forEach { assertTrue(nodes.click(it)) }
                     true

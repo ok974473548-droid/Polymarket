@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -170,8 +170,8 @@ internal fun PortfolioAccountBody(
     val share = rememberPortfolioShare(label, account?.portfolioValue("profit"), account?.portfolioValue("total"))
     val tooltip = remember { NbTooltipState() }
     NbTooltipHost(tooltip, Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF201126), Nb.bg, Nb.bg), endY = 450f))) {
-            LazyColumn(modifier = heading.viewport, state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 68.dp).withSiteDock(),
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF201126), Nb.bg, Nb.bg), endY = 450f))) {
+            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f).then(heading.viewport), state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 if (hotStrip != null) item(key = "hot") { hotStrip() }
                 if (account == null || accountId == null) {
@@ -202,7 +202,7 @@ internal fun PortfolioAccountBody(
                     }
                 }
             }
-            if (account != null) PortfolioFloatingActions(account, pilotId, money, open, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp + LocalSiteDockClearance.current))
+            if (account != null) PortfolioFloatingActions(account, pilotId, money, open, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 7.dp))
         }
     }
 }

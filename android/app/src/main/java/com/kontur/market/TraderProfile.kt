@@ -418,12 +418,12 @@ internal fun TraderProfileBody(
                     ) {
                         scope.launch { list.animateScrollToItem(0) }
                     }
-                Box(Modifier.weight(1f)) {
+                Column(Modifier.fillMaxWidth().weight(1f)) {
                     LazyColumn(
-                        Modifier.fillMaxSize().then(heading.viewport),
+                        Modifier.fillMaxWidth().weight(1f).then(heading.viewport),
                         state = list,
                         contentPadding =
-                            PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 78.dp).withSiteDock(),
+                            PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         item("crumbs") {
@@ -635,7 +635,7 @@ internal fun TraderProfileBody(
                     }
                     if (h != null)
                         Row(
-                            Modifier.align(Alignment.BottomCenter).padding(bottom = LocalSiteDockClearance.current).padding(8.dp),
+                            Modifier.align(Alignment.CenterHorizontally).padding(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             PilotButton("Копировать", glyph = "▢", primary = true, onClick = a.copy)

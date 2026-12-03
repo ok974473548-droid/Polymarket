@@ -53,6 +53,49 @@ class MarketOutcomeTouchTest {
     }
 
     @Test
+    fun eachSideOfAMultiContractMarketOpensItsOwnOutcome() {
+        val event = fixture(50)
+        val contracts = event.getJSONArray("contracts")
+        contracts.put(JSONObject(contracts.getJSONObject(0).toString()).put("condition", "second"))
+        val opened = mutableListOf<String>()
+        driver.interact({
+            CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides back) {
+                MarketCardHost(null, guest = true, {}) {
+                    Box(Modifier.width(320.dp)) { MarketCard(event, null, true, opened::add, {}, {}) }
+                }
+            }
+        }, { nodes ->
+            val yes = nodes.bounds("Да") ?: return@interact false
+            val no = nodes.bounds("Нет") ?: return@interact false
+            assertTrue(yes.width >= 48 && yes.height >= 48)
+            assertTrue(no.width >= 48 && no.height >= 48)
+            assertTrue(yes.right <= no.left)
+            nodes.tap(towardOtherSide(no, yes))
+        }, { nodes -> nodes.click("Да", bottom = true) })
+        assertEquals(listOf(outcomeRoute(1), "/event/fixture?contract=second&outcome=0"), opened)
+    }
+
+    @Test
+    fun selectRowsKeepSeparateTouchTargets() {
+        var selected by mutableStateOf("one")
+        val options = listOf("one" to "Первый", "two" to "Второй", "three" to "Третий")
+        driver.interact({
+            NbSelect(options, selected, { selected = it }, label = "Сортировка", preferBelow = true)
+        }, { nodes ->
+            val trigger = nodes.bounds("Сортировка, Первый") ?: return@interact false
+            assertTrue(trigger.height >= 48)
+            nodes.click("Сортировка, Первый")
+        }, { nodes ->
+            val second = nodes.bounds("Второй") ?: return@interact false
+            val third = nodes.bounds("Третий") ?: return@interact false
+            assertTrue(second.height >= 48 && third.height >= 48)
+            assertTrue(second.bottom <= third.top)
+            nodes.click("Третий")
+        }, { nodes -> nodes.visible("Сортировка, Третий") })
+        assertEquals("three", selected)
+    }
+
+    @Test
     fun holdingAnOutcomeKeepsItsClickSeparateFromTheCardMenu() {
         val opened = mutableListOf<String>()
         var touch = Offset.Unspecified

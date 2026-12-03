@@ -528,7 +528,7 @@ private fun MarketInlineTicket(outcome: JSONObject, side: Int, ticket: CardTicke
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             cardAmounts.forEach { amount ->
                 val chosen = ticket.amount == amount
-                Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(CircleShape)
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
                     .background(if (chosen) Color(0x38A78BFA) else Nb.bg2)
                     .border(1.dp, if (chosen) Color(0x80C4A5FF) else Nb.line, CircleShape)
                     .selectable(chosen, enabled = !ticket.sending && !ticket.done, role = Role.RadioButton) { choose(amount) },
@@ -537,7 +537,7 @@ private fun MarketInlineTicket(outcome: JSONObject, side: Int, ticket: CardTicke
         }
         val name = eventOutcome(outcome.optString("name"))
         val win = marketPayout(marketPrice(outcome), ticket.amount)?.let { Fmt.usd(it.win) } ?: "$—"
-        Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(tint.copy(alpha = .13f))
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CircleShape).background(tint.copy(alpha = .13f))
             .clickable(enabled = !ticket.sending && !ticket.done, role = Role.Button, onClick = submit).padding(horizontal = 10.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center) {
             Text(when {
@@ -575,9 +575,12 @@ private fun MarketMultiple(event: JSONObject, contracts: List<JSONObject>, press
                 RollText(eventPercent(marketPrice(c.optJSONArray("outcomes")?.optJSONObject(0))),
                     style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold))
                 listOf("Да" to Nb.green, "Нет" to Nb.red).forEachIndexed { i, (name, color) ->
-                    Text(name, Modifier.clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = .13f))
-                        .clickable(role = Role.Button) { go(c, i) }.padding(horizontal = 8.dp, vertical = 6.dp),
-                        color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Box(
+                        Modifier.sizeIn(minWidth = marketOutcomeTouchSize, minHeight = marketOutcomeTouchSize)
+                            .clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = .13f))
+                            .clickable(role = Role.Button, onClickLabel = "Выбрать $name") { go(c, i) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(name, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }
@@ -598,7 +601,7 @@ internal fun MarketStar(watch: Watch, text: Boolean = true, modifier: Modifier =
             burst.animateTo(1f, tween(500, easing = siteEnter))
         }
     }
-    Row(modifier.heightIn(min = 40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = watch.toggle)
+    Row(modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = watch.toggle)
         .semantics { contentDescription = tag; stateDescription = if (watch.on) "В избранном" else "Не в избранном" }
         .padding(horizontal = if (text) 8.dp else 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {

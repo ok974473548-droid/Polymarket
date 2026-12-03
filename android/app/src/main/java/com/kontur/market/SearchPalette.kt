@@ -208,8 +208,10 @@ internal fun SearchPalette(
                                     else -> false
                                 }
                             }, framed = false, onClear = { fill("") }) { submit(false) }
-                        if (compact) Text("Отмена", Modifier.clickable(onClick = closeAnimated).padding(vertical = 9.dp, horizontal = 4.dp),
-                            color = Nb.brand, fontSize = 13.sp)
+                        if (compact) Box(Modifier.clickable(role = Role.Button, onClick = closeAnimated)
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = Alignment.Center) {
+                            Text("Отмена", color = Nb.brand, fontSize = 13.sp)
+                        }
                         else SearchIconButton("Закрыть поиск", null, glyph = "×", click = closeAnimated)
                     }
                     if (result == null && failure == null) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Nb.brand, trackColor = Nb.line)
@@ -350,13 +352,17 @@ private fun PaletteRow(
 }
 
 @Composable
-private fun PaletteFooter(compact: Boolean, prefix: (String) -> Unit, all: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Nb.cardTop).horizontalScroll(rememberScrollState())
-        .padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(7.dp),
+internal fun PaletteFooter(compact: Boolean, prefix: (String) -> Unit, all: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Nb.cardTop).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (!compact) Text("Искать только:", color = Nb.muted, fontSize = 11.sp)
-        for ((symbol, label) in palettePrefixes) BrowseChip("$symbol $label", open = { prefix(symbol) })
-        Row(Modifier.clickable(onClick = all).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!compact) Text("Искать только:", color = Nb.muted, fontSize = 11.sp)
+            for ((symbol, label) in palettePrefixes) BrowseChip("$symbol $label", open = { prefix(symbol) })
+        }
+        Row(Modifier.clickable(role = Role.Button, onClick = all).heightIn(min = 48.dp).padding(horizontal = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text("Все результаты", color = Nb.brand, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Icon(Ic.Arrow, null, Modifier.size(13.dp), Nb.brand)

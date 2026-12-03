@@ -2,6 +2,7 @@ package com.kontur.market
 
 import android.view.View.MeasureSpec
 import android.widget.FrameLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
@@ -101,7 +102,7 @@ class TraderPageParityTest {
         val content: @Composable () -> Unit = {
             CompositionLocalProvider(LocalStill provides true) {
                 NebulaTheme {
-                    Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().background(Nb.bg)) {
                         SiteDockHost(Tab.TRADERS, {}, {}) {
                             TraderProfileBody(
                                 data,

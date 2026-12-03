@@ -80,32 +80,35 @@ internal fun AdminInvite(api: Api, close: () -> Unit, refresh: () -> Unit, signe
 internal fun AdminInviteSheet(
     note: String, onNote: (String) -> Unit, days: String, onDays: (String) -> Unit, link: String?, expires: Any?,
     error: String?, busy: Boolean, close: () -> Unit, submit: () -> Unit, copy: () -> Unit, selectOpen: Boolean = false, initialCopied: Boolean = false,
-) = NbSheet("Пригласить человека", close, bodySpacing = 0.dp) {
-    if (link == null) {
-        PilotLoginField("Для кого (необязательно)", note, onNote, false, !busy, submit, hint = "например, Андрей")
-        Gap(12)
-        Text("Ссылка действует", color = Nb.text2, fontSize = 13.sp)
-        Gap(6)
-        NbSelect(invitationDurations, days, onDays, enabled = !busy, initiallyOpen = selectOpen, label = "Ссылка действует")
-        if (error != null) { Gap(8); Text(error, color = Nb.red, fontSize = 13.sp) }
-        Gap(12)
-        NbSheetButton("Создать ссылку", Modifier.fillMaxWidth(), enabled = !busy, onClick = submit)
-    } else {
-        AdminNote("Отправьте эту ссылку человеку. Она сработает один раз и действует до ${adminDate(expires)}. Сохранить её потом будет нельзя: в базе хранится только отпечаток.", 14)
-        Gap(12)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            var value by remember(link) {
-                // Select the whole URL with the active end at its beginning so the host stays visible.
-                mutableStateOf(TextFieldValue(link, if (initialCopied) TextRange.Zero else TextRange(link.length, 0)))
-            }
-            val shape = RoundedCornerShape(12.dp)
-            BasicTextField(value, { value = it }, Modifier.weight(1f).clip(shape).background(Nb.bg2)
-                .border(1.dp, Nb.line, shape).padding(10.dp).semantics { contentDescription = "Ссылка-приглашение" },
-                readOnly = true, singleLine = true, textStyle = TextStyle(color = Nb.text, fontSize = 14.sp))
-            PilotButton("Скопировать", glyph = "▢", primary = true) {
+) {
+    val url = link.orEmpty()
+    var value by remember(link, initialCopied) {
+        // Keep the host visible when highlighting the issued link.
+        mutableStateOf(TextFieldValue(url, if (initialCopied) TextRange.Zero else TextRange(url.length, 0)))
+    }
+    NbSheet("Пригласить человека", close, bodySpacing = 0.dp, footer = {
+        SheetActionFooter {
+            if (link == null) NbSheetButton("Создать ссылку", Modifier.fillMaxWidth(), enabled = !busy, onClick = submit)
+            else NbSheetButton("Скопировать", Modifier.fillMaxWidth()) {
                 copy()
                 value = value.copy(selection = TextRange.Zero)
             }
+        }
+    }) {
+        if (link == null) {
+            PilotLoginField("Для кого (необязательно)", note, onNote, false, !busy, submit, hint = "например, Андрей")
+            Gap(12)
+            Text("Ссылка действует", color = Nb.text2, fontSize = 13.sp)
+            Gap(6)
+            NbSelect(invitationDurations, days, onDays, enabled = !busy, initiallyOpen = selectOpen, label = "Ссылка действует")
+            if (error != null) { Gap(8); Text(error, color = Nb.red, fontSize = 13.sp) }
+        } else {
+            AdminNote("Отправьте эту ссылку человеку. Она сработает один раз и действует до ${adminDate(expires)}. Сохранить её потом будет нельзя: в базе хранится только отпечаток.", 14)
+            Gap(12)
+            val shape = RoundedCornerShape(12.dp)
+            BasicTextField(value, { value = it }, Modifier.fillMaxWidth().clip(shape).background(Nb.bg2)
+                .border(1.dp, Nb.line, shape).padding(10.dp).semantics { contentDescription = "Ссылка-приглашение" },
+                readOnly = true, singleLine = true, textStyle = TextStyle(color = Nb.text, fontSize = 14.sp))
         }
     }
 }
@@ -129,7 +132,7 @@ internal fun PeopleGate(title: String, note: String, button: String, icon: Image
 internal fun PeopleAccess(user: String, open: (String) -> Unit, menu: () -> Unit, join: Boolean = false) {
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
         SitePageBar(user, null, open, menu) {}
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = LocalSiteDockClearance.current).padding(horizontal = 14.dp, vertical = 48.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 48.dp)) {
             if (join) PeopleGate("Вы уже вошли как $user", "Чтобы создать другой аккаунт по приглашению, сначала выйдите.", "На главную", Ic.People) { open("/") }
             else if (user.isBlank()) PeopleGate("Пользователи", "Войдите как администратор.", "Войти", Ic.People, action = menu)
             else PeopleGate("Только для администратора", "Этот раздел видит только администратор приложения.", "На главную", Ic.Shield) { open("/") }
@@ -192,7 +195,7 @@ internal fun JoinBody(
     }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
         if (!setup) SitePageBar("", null, open, login) {}
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalSiteDockClearance.current).padding(horizontal = 14.dp, vertical = 18.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 18.dp)) {
             when {
                 loading -> SiteLoadingBlock(320)
                 invalid != null -> Box(Modifier.padding(vertical = 30.dp)) {

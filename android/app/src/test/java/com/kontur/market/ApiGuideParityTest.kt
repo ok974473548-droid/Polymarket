@@ -1,5 +1,6 @@
 package com.kontur.market
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -54,7 +55,7 @@ class ApiGuideParityTest {
         paparazzi.snapshot {
             CompositionLocalProvider(LocalStill provides true) {
                 NebulaTheme {
-                    SiteDockHost(Tab.HOME, {}, {}) {
+                    SiteDockHost(Tab.HOME, {}, {}, modifier = Modifier.background(Nb.bg)) {
                         ApiGuideBody(
                             groups,
                             if (run) "/api/markets?order=oi" else "",

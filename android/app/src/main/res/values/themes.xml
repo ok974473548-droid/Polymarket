@@ -9,4 +9,13 @@
         <item name="android:textColorPrimary">@color/ink</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+    <style name="Theme.Kontur.Sheet" parent="Theme.Kontur">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

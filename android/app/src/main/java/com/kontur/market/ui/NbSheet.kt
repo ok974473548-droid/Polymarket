@@ -1,8 +1,13 @@
 package com.kontur.market
 
 import android.os.Build
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import androidx.activity.ComponentDialog
+import androidx.activity.addCallback
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animate
@@ -30,28 +35,36 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -70,10 +83,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -82,9 +97,13 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.findViewTreeViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.findViewTreeSavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.launch
 import kotlin.math.min
 
@@ -141,28 +160,58 @@ internal fun NbSheet(
     // Paparazzi captures a single window; use the same layer in its snapshot frame.
     if (still) {
         BackHandler { dismiss.run?.invoke() }
-        layer()
-    } else Dialog(
-        onDismissRequest = { dismiss.run?.invoke() },
-        properties = DialogProperties(
-            dismissOnBackPress = true,
-            dismissOnClickOutside = false,
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        val view = LocalView.current
-        val blurRadius = with(LocalDensity.current) { 7.dp.toPx().toInt() }
-        SideEffect {
-            (view.parent as? DialogWindowProvider)?.window?.let { window ->
-                window.setDimAmount(0f)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                    window.attributes = window.attributes.apply { blurBehindRadius = blurRadius }
+        SheetSnapshotFrame(layer)
+    } else {
+        SheetWindow({ dismiss.run?.invoke() }, layer)
+    }
+}
+
+@Composable
+private fun SheetWindow(close: () -> Unit, content: @Composable () -> Unit) {
+    val host = LocalView.current
+    val parent = rememberCompositionContext()
+    val viewId = rememberSaveable { View.generateViewId() }
+    val latestContent by rememberUpdatedState(content)
+    val latestClose by rememberUpdatedState(close)
+    val blurRadius = with(LocalDensity.current) { 7.dp.roundToPx() }
+    DisposableEffect(host, parent, viewId, blurRadius) {
+        // Compose UI 1.7 measures a full-width Dialog against Configuration.screenHeightDp,
+        // independently of the space its window actually receives after the keyboard opens.
+        val modal = ComponentDialog(host.context, R.style.Theme_Kontur_Sheet)
+        val window = requireNotNull(modal.window)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        window.setSoftInputMode(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        window.setDimAmount(0f)
+        val hostFlags = (host.rootView.layoutParams as? WindowManager.LayoutParams)?.flags ?: 0
+        if (hostFlags and WindowManager.LayoutParams.FLAG_SECURE != 0) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            window.attributes = window.attributes.apply { blurBehindRadius = blurRadius }
+        }
+        modal.setCanceledOnTouchOutside(false)
+        modal.onBackPressedDispatcher.addCallback { latestClose() }
+        val dialogView = ComposeView(modal.context).apply {
+            id = viewId
+            setParentCompositionContext(parent)
+            setViewTreeLifecycleOwner(host.findViewTreeLifecycleOwner())
+            setViewTreeViewModelStoreOwner(host.findViewTreeViewModelStoreOwner())
+            setViewTreeSavedStateRegistryOwner(host.findViewTreeSavedStateRegistryOwner())
+            setContent {
+                CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides modal) {
+                    Box(Modifier.fillMaxSize().semantics { dialog() }) { latestContent() }
                 }
             }
         }
-        layer()
+        modal.setContentView(dialogView)
+        modal.show()
+        onDispose {
+            modal.dismiss()
+            dialogView.disposeComposition()
+        }
     }
 }
 
@@ -224,10 +273,15 @@ private fun SheetLayer(
         } else 1f
         Box(Modifier.matchParentSize().graphicsLayer { alpha = shade }.background(Color(0xBD050409))
             .pointerInput(Unit) { detectTapGestures(onTap = { dismissAction.run?.invoke() }) })
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        val safe = WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
             val viewport = with(density) { maxHeight.toPx() }
+            val shortWindow = maxHeight < 320.dp
             val expanded = viewport * when { fullScreen -> 0f; ticketDetents -> .06f; else -> .08f }
-            val half = viewport * .38f
+            val half = if (tall && !ticketDetents) {
+                // Keep the fixed heading and actions reachable when the IME shortens the window.
+                (viewport - with(density) { 320.dp.toPx() }).coerceAtLeast(expanded + 1f).coerceAtMost(viewport * .38f)
+            } else viewport * .38f
             val peek = (viewport - with(density) { 160.dp.toPx() }).coerceIn(half, viewport)
             val hasPeek = ticketDetents && tall && peek > half && peek < viewport
             SideEffect {
@@ -386,13 +440,14 @@ private fun SheetLayer(
                     Box(Modifier.fillMaxWidth().background(headerColor)
                         .draggable(headerDrag, Orientation.Vertical, onDragStopped = { finishLatest(it, true) })
                         .then(tapModifier)) {
-                        Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(42.dp, 4.dp)
+                        Box(Modifier.align(Alignment.TopCenter).padding(top = if (shortWindow) 3.dp else 8.dp).size(42.dp, 4.dp)
                             .clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = .24f)))
-                        Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 20.dp, bottom = 10.dp),
+                        Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 13.dp,
+                            top = if (shortWindow) 7.dp else 18.dp, bottom = if (shortWindow) 0.dp else 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(title, Modifier.weight(1f).semantics { heading() }, color = Nb.text, fontSize = titleSize,
                                 lineHeight = 22.sp, fontWeight = FontWeight.Bold)
-                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { dismiss() }
+                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { dismiss() }
                                 .semantics { contentDescription = "Закрыть" }, contentAlignment = Alignment.Center) {
                                 Canvas(Modifier.size(18.dp)) {
                                     val start = size.width / 4f

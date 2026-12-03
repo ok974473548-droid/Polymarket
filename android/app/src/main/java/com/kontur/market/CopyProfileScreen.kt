@@ -95,45 +95,51 @@ internal fun ProfileName(
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val fund = if (amount.isBlank()) 0.0 else copyTransferAmount(amount, 0.0)
-    NbSheet(if (account == null) "Новый профиль копирования" else "Название профиля", close, canDismiss = { !busy }) {
+    fun saveProfile() {
+        if (busy || fund == null) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                if (account != null) {
+                    val write = copyRename(account.getInt("id"), name)
+                    api.post(write.path, write.body)
+                } else {
+                    val id = createFundedCopyProfile(name, fund, created, { created = it }, api::post)
+                    Toast.makeText(ctx, "Профиль создан", Toast.LENGTH_SHORT).show()
+                    onCreated(id)
+                }
+                done()
+                close()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: SignedOut) {
+                signedOut()
+            } catch (e: Exception) {
+                error = if (created != null) "Профиль уже создан, перевод не выполнен: ${e.message}. Измените сумму и повторите перевод или укажите 0, чтобы открыть профиль." else e.message
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    NbSheet(if (account == null) "Новый профиль копирования" else "Название профиля", close, canDismiss = { !busy }, footer = {
+        SheetActionFooter {
+            BrandButton(
+                if (busy) "Сохраняем…" else if (account != null) "Сохранить" else
+                    if (created == null) "Создать профиль" else "Продолжить с созданным профилем",
+                Modifier.fillMaxWidth(),
+                enabled = !busy && name.isNotBlank() && fund != null,
+                onClick = ::saveProfile,
+            )
+        }
+    }) {
         CopyField("Название", name, { name = it.take(40) }, "Например, Политика", enabled = !busy && created == null)
         if (account == null) {
             CopyField("Перевести с основного счёта, $", amount, { amount = it }, "0", KeyboardType.Decimal, !busy)
             Text("Свободно на основном счёте: ${portfolioMoney(mainCash)}", color = Nb.muted, fontSize = 13.sp)
         }
         error?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
-        BrandButton(
-            if (busy) "Сохраняем…" else if (account != null) "Сохранить" else
-                if (created == null) "Создать профиль" else "Продолжить с созданным профилем",
-            Modifier.fillMaxWidth(),
-            enabled = !busy && name.isNotBlank() && fund != null,
-        ) {
-            if (busy || fund == null) return@BrandButton
-            busy = true
-            error = null
-            scope.launch {
-                try {
-                    if (account != null) {
-                        val write = copyRename(account.getInt("id"), name)
-                        api.post(write.path, write.body)
-                    } else {
-                        val id = createFundedCopyProfile(name, fund, created, { created = it }, api::post)
-                        Toast.makeText(ctx, "Профиль создан", Toast.LENGTH_SHORT).show()
-                        onCreated(id)
-                    }
-                    done()
-                    close()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: SignedOut) {
-                    signedOut()
-                } catch (e: Exception) {
-                    error = if (created != null) "Профиль уже создан, перевод не выполнен: ${e.message}. Измените сумму и повторите перевод или укажите 0, чтобы открыть профиль." else e.message
-                } finally {
-                    busy = false
-                }
-            }
-        }
     }
 }
 
@@ -223,7 +229,7 @@ internal fun CopyProfileBody(
     if (profileVisible && tab == "positions") drawers.BackLayers()
     if (profileVisible && tab == "activity") SiteRevealRows(activity) { activity.remove(it) }
     SitePullBox(isRefreshing = data != null && (profiles.busy || rows.busy), onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp).withSiteDock(), verticalArrangement = rowGap) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
             if (profile == null) {
                 item {
                     when {
@@ -417,32 +423,38 @@ private fun CopyTransfer(api: Api, profile: JSONObject, cash: Double, close: () 
     var busy by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val value = copyTransferAmount(amount, .01)
-    NbSheet("Перевод с основного счёта", close, canDismiss = { !busy }) {
+    fun transfer() {
+        if (busy || value == null) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                api.transferCopyCash(profile.getInt("id"), value)
+                Toast.makeText(context, "Средства переведены", Toast.LENGTH_SHORT).show()
+                done()
+                close()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: SignedOut) {
+                signedOut()
+            } catch (e: Exception) {
+                error = e.message
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    NbSheet("Перевод с основного счёта", close, canDismiss = { !busy }, footer = {
+        SheetActionFooter {
+            BrandButton("Перевести", Modifier.fillMaxWidth(), !busy && value != null, onClick = ::transfer)
+        }
+    }) {
+        Text("В профиль «${profile.optString("name")}»", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         CopyFigure("Свободно на основном счёте", portfolioMoney(cash))
         CopyField("Сумма, $", amount, { amount = it }, keyboard = KeyboardType.Decimal, enabled = !busy)
         CopyChips(listOf("25" to "25%", "50" to "50%", "100" to "Всё"), null) { if (!busy) amount = copyTransferPart(cash, it.toInt()) }
         error?.let { Text(it, color = Nb.red) }
-        BrandButton("Перевести в «${profile.optString("name")}»", Modifier.fillMaxWidth(), !busy && value != null) {
-            if (busy || value == null) return@BrandButton
-            busy = true
-            error = null
-            scope.launch {
-                try {
-                    api.transferCopyCash(profile.getInt("id"), value)
-                    Toast.makeText(context, "Средства переведены", Toast.LENGTH_SHORT).show()
-                    done()
-                    close()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: SignedOut) {
-                    signedOut()
-                } catch (e: Exception) {
-                    error = e.message
-                } finally {
-                    busy = false
-                }
-            }
-        }
     }
 }
 

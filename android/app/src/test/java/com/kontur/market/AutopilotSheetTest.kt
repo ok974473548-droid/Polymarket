@@ -68,12 +68,12 @@ class AutopilotSheetTest {
                         Box(Modifier.fillMaxSize()) {
                             Column(Modifier.fillMaxSize()) {
                                 PilotSiteTop("Тестовый пользователь", capsule != null, {}, {}, {}, {})
-                                body()
+                                Column(Modifier.fillMaxWidth().weight(1f), content = body)
+                                toolbarOn?.let { enabled ->
+                                    PilotToolbar(enabled, false, {}, {}, {}, {}, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
+                                }
                             }
-                            toolbarOn?.let { enabled ->
-                                PilotToolbar(enabled, false, {}, {}, {}, {}, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp + LocalSiteDockClearance.current))
-                            }
-                            pauseNotice?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp + LocalSiteDockClearance.current)) }
+                            pauseNotice?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)) }
                             if (capsule != null) Box(Modifier.fillMaxWidth().padding(top = 5.dp, end = 52.dp)) {
                                 AutopilotCapsule(capsule.summary, capsule.period, capsule.account, capsule.expanded, capsule.copy, {}, {})
                             }
