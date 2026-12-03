@@ -60,7 +60,7 @@ internal fun AutopilotGuest(
                 }
                 PilotButton("Войти", primary = true) { show = true }
             }
-            Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = LocalPanelInset.current), contentAlignment = Alignment.TopCenter) {
                 NbCard(Modifier.padding(horizontal = 14.dp, vertical = 52.dp)) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(44.dp).clip(CircleShape).background(Nb.brandSoft), contentAlignment = Alignment.Center) {

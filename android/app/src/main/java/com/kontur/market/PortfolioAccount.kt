@@ -170,8 +170,10 @@ internal fun PortfolioAccountBody(
     val share = rememberPortfolioShare(label, account?.portfolioValue("profit"), account?.portfolioValue("total"))
     val tooltip = remember { NbTooltipState() }
     NbTooltipHost(tooltip, Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF201126), Nb.bg, Nb.bg), endY = 450f))) {
-            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f).then(heading.viewport), state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 12.dp),
+        FloatingPanelLayout(Modifier.background(Brush.verticalGradient(listOf(Color(0xFF201126), Nb.bg, Nb.bg), endY = 450f)), panel = {
+            if (account != null) PortfolioFloatingActions(account, pilotId, money, open, Modifier.padding(bottom = 7.dp))
+        }) {
+            LazyColumn(modifier = Modifier.fillMaxSize().then(heading.viewport), state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 12.dp).withPanelInset(),
                 verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 if (hotStrip != null) item(key = "hot") { hotStrip() }
                 if (account == null || accountId == null) {
@@ -202,7 +204,6 @@ internal fun PortfolioAccountBody(
                     }
                 }
             }
-            if (account != null) PortfolioFloatingActions(account, pilotId, money, open, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 7.dp))
         }
     }
 }

@@ -281,22 +281,25 @@ internal fun AutopilotScreen(
                         PilotRisk(data) { riskReset = true }
                     }
                 }
-                HorizontalPager(pager, userScrollEnabled = !wideBridge, modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(nested)) { index ->
-                    val page = pilotTabs[index].first
-                    if (page == "overview") {
-                        val summary = rememberLoad(api.base, revision, summaryRefresh, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
-                        LaunchedEffect(summary.data) { summary.data?.let { latestSummary = it } }
-                        AutopilotBody(summary.data?.let { Pilot(it, data) }, summary.error, summary.busy,
-                            ::refresh, open, includeHeader = false, initialPeriod = initialPeriod, api = api, signedOut = onSignedOut,
-                            listState = overviewScroll, onPeriodChange = { period = it })
-                    } else otherSection(page, data, ::refresh) { money = it }
-                }
-                if (!pause && money == null && !riskReset && !externalModalOpen) {
-                    PilotToolbar(enabled, sending, { setEnabled(!enabled) }, { pause = true }, { open("/ap/rules") }, { money = "in" },
-                        Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
+                FloatingPanelLayout(Modifier.weight(1f), panel = {
+                    if (!pause && money == null && !riskReset && !externalModalOpen) {
+                        PilotToolbar(enabled, sending, { setEnabled(!enabled) }, { pause = true }, { open("/ap/rules") }, { money = "in" },
+                            Modifier.padding(bottom = 6.dp))
+                    }
+                }) {
+                    HorizontalPager(pager, userScrollEnabled = !wideBridge, modifier = Modifier.fillMaxSize().nestedScroll(nested)) { index ->
+                        val page = pilotTabs[index].first
+                        if (page == "overview") {
+                            val summary = rememberLoad(api.base, revision, summaryRefresh, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
+                            LaunchedEffect(summary.data) { summary.data?.let { latestSummary = it } }
+                            AutopilotBody(summary.data?.let { Pilot(it, data) }, summary.error, summary.busy,
+                                ::refresh, open, includeHeader = false, initialPeriod = initialPeriod, api = api, signedOut = onSignedOut,
+                                listState = overviewScroll, onPeriodChange = { period = it })
+                        } else otherSection(page, data, ::refresh) { money = it }
+                    }
                 }
             }
-            pauseMessage?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)) }
+            pauseMessage?.let { PilotPauseNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalPanelInset.current + 66.dp)) }
         }
     }
     if (pause) PilotPauseSheet(sending, onClose = { pause = false }) { setEnabled(false, it, timed = true) }

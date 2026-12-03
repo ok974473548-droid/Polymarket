@@ -105,7 +105,7 @@ internal fun BrowseMarketsScreen(
         SitePullBox(refreshing, { scope.launch { load(true) } }, Modifier.fillMaxSize()) {
             val fullWidth: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             LazyVerticalGrid(GridCells.Adaptive(browseMarketCellWidth), Modifier.fillMaxSize(), grid,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp).withPanelInset(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (slug == null) {
                     item(key = "heading", span = fullWidth) {
@@ -270,7 +270,7 @@ internal fun BrowseTagsScreen(
         }
     }
     MarketCardHost(api, guest, signedOut) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp).withPanelInset(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 BrowseHeading("Теги", "Темы Polymarket. Число событий считается по 2 000 самых активных событий за сутки и обновляется в фоне.")
                 Gap(10)

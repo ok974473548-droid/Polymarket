@@ -81,7 +81,7 @@ internal fun AutopilotBody(
     BackHandler(fan && bet == null && hints.owner == null) { fan = false }
     NbTooltipHost(hints, Modifier.fillMaxSize()) {
         SitePullBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp).withPanelInset(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (data == null) {
                     item { if (error != null) PilotLoadError(error, if (includeHeader) refresh else null) else Placeholder(300) }

@@ -104,6 +104,7 @@ class EventInteractionsTest {
             { EventScreen(api, route, {}, {}) },
             { nodes ->
                 if (api.priceWindows.size < lines || !nodes.selected("1Ч")) return@interact false
+                assertNull(nodes.bounds("Диапазон"))
                 val first = nodes.bounds("1Ч") ?: return@interact false
                 nodes.swipe(first.center, first.center, cancel = true, requireDown = true)
                 true

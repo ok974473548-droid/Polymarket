@@ -418,12 +418,26 @@ internal fun TraderProfileBody(
                     ) {
                         scope.launch { list.animateScrollToItem(0) }
                     }
-                Column(Modifier.fillMaxWidth().weight(1f)) {
+                FloatingPanelLayout(Modifier.weight(1f), panel = {
+                    if (h != null)
+                        Row(
+                            Modifier.padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            PilotButton("Копировать", glyph = "▢", primary = true, onClick = a.copy)
+                            PilotButton(
+                                "В избранное",
+                                glyph = if (a.watch.on) "★" else "☆",
+                                iconOnly = true,
+                                onClick = a.watch.toggle,
+                            )
+                        }
+                }) {
                     LazyColumn(
-                        Modifier.fillMaxWidth().weight(1f).then(heading.viewport),
+                        Modifier.fillMaxSize().then(heading.viewport),
                         state = list,
                         contentPadding =
-                            PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                            PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp).withPanelInset(),
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         item("crumbs") {
@@ -633,19 +647,6 @@ internal fun TraderProfileBody(
                             item("more") { PilotButton("Показать ещё", onClick = a.more) }
                         item("footer") { SiteFooter(a.open, java.time.LocalDate.now().year) }
                     }
-                    if (h != null)
-                        Row(
-                            Modifier.align(Alignment.CenterHorizontally).padding(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            PilotButton("Копировать", glyph = "▢", primary = true, onClick = a.copy)
-                            PilotButton(
-                                "В избранное",
-                                glyph = if (a.watch.on) "★" else "☆",
-                                iconOnly = true,
-                                onClick = a.watch.toggle,
-                            )
-                        }
                 }
             }
         }

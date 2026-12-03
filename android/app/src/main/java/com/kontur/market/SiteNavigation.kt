@@ -12,7 +12,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -48,9 +54,33 @@ private fun dockIsLandscape(): Boolean = with(LocalConfiguration.current) {
 internal fun SiteDockHost(
     tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit,
 ) {
-    Column(modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) { content() }
-        SiteDock(tab, select, menu)
+    FloatingPanelLayout(modifier, panel = { SiteDock(tab, select, menu) }, content = content)
+}
+
+internal val LocalPanelInset = compositionLocalOf { 0.dp }
+
+@Composable
+internal fun PaddingValues.withPanelInset(): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(direction), end = calculateEndPadding(direction),
+        top = calculateTopPadding(), bottom = calculateBottomPadding() + LocalPanelInset.current,
+    )
+}
+
+/** Reserve the measured capsule at the end of the list while the viewport extends behind it. */
+@Composable
+internal fun FloatingPanelLayout(
+    modifier: Modifier = Modifier, panel: @Composable () -> Unit, content: @Composable () -> Unit,
+) {
+    val outerInset = LocalPanelInset.current
+    val density = LocalDensity.current
+    val panelHeight = remember { mutableIntStateOf(0) }
+    Box(modifier.fillMaxSize()) {
+        val inset = outerInset + with(density) { panelHeight.intValue.toDp() }
+        CompositionLocalProvider(LocalPanelInset provides inset, content = content)
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = outerInset)
+            .onSizeChanged { panelHeight.intValue = it.height }) { panel() }
     }
 }
 

@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -21,7 +19,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -161,52 +158,6 @@ internal fun EventPeriods(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun EventRange(
-    range: Pair<String, String>,
-    setRange: (String, String) -> Unit,
-    initiallyExpanded: Boolean = false,
-) {
-    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
-    var from by rememberSaveable(range.first) { mutableStateOf(range.first) }
-    var to by rememberSaveable(range.second) { mutableStateOf(range.second) }
-    val ctx = LocalContext.current
-    fun pick(value: String, set: (String) -> Unit) {
-        val day = runCatching { LocalDate.parse(value) }.getOrElse { LocalDate.now() }
-        DatePickerDialog(
-                ctx,
-                { _, year, month, date -> set(LocalDate.of(year, month + 1, date).toString()) },
-                day.year,
-                day.monthValue - 1,
-                day.dayOfMonth,
-            )
-            .show()
-    }
-    EventChip(
-        if (range.first.isBlank()) "Диапазон"
-        else range.first + " — " + range.second.ifBlank { "сегодня" }
-    ) {
-        expanded = !expanded
-    }
-    if (expanded) {
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            EventChip("С " + from.ifBlank { "…" }) { pick(from) { from = it } }
-            EventChip("По " + to.ifBlank { "…" }) { pick(to) { to = it } }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PilotButton("Показать", enabled = from.isNotBlank() && (to.isBlank() || to >= from)) {
-                setRange(from, to)
-                expanded = false
-            }
-            if (range.first.isNotBlank())
-                PilotButton("Сбросить") {
-                    setRange("", "")
-                    expanded = false
-                }
         }
     }
 }

@@ -182,7 +182,6 @@ class EventParityTest {
                                             )
                                         },
                                         initialRules = state == "expanded",
-                                        initialRange = state == "range",
                                         inlineTicket = { Bet(it, "inline", sheet = false) },
                                         news = {
                                             EventNewsPanel(
@@ -263,8 +262,6 @@ class EventParityTest {
     @Test fun compare() = screen("compare", index = 3)
 
     @Test fun chart() = screen("chart", index = 3)
-
-    @Test fun range() = screen("range", index = 3)
 
     @Test fun outcomes() = screen("outcomes", index = 4)
 

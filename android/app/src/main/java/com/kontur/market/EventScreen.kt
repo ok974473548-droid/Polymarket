@@ -363,12 +363,7 @@ fun EventScreen(
                         setAll = { all = it },
                         hidden = hidden,
                         toggleLine = { if (!hidden.remove(it)) hidden.add(it) },
-                        range = start to end,
-                        setRange = { a, b ->
-                            start = a
-                            end = b
-                            window = "max"
-                        },
+                        customPeriod = start.isNotBlank(),
                         holdPeriod = { compare = it },
                         round = {
                             if (e != null) RoundScreen(api, e, onSignedOut, pick, open, embedded = true, updates = roundUpdates)
@@ -441,13 +436,11 @@ internal fun EventBody(
     setAll: (Boolean) -> Unit = {},
     hidden: List<Int> = emptyList(),
     toggleLine: (Int) -> Unit = {},
-    range: Pair<String, String> = "" to "",
-    setRange: (String, String) -> Unit = { _, _ -> },
+    customPeriod: Boolean = false,
     holdPeriod: (String?) -> Unit = {},
     round: @Composable () -> Unit = {},
     list: LazyListState = rememberLazyListState(),
     initialRules: Boolean = false,
-    initialRange: Boolean = false,
     inlineTicket: (@Composable (TicketFor) -> Unit)? = null,
     news: @Composable () -> Unit = {},
     chartPrice: Double? = null,
@@ -528,18 +521,50 @@ internal fun EventBody(
                     tabDrag = null
                 }
             }
-    Column(
+    FloatingPanelLayout(
         Modifier.fillMaxSize()
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
                     listOf(Nb.cardTop, Nb.bg, Nb.bg)
                 )
-            )
-    ) {
+            ),
+        panel = {
+            if (active)
+                FlowRow(
+                    Modifier.padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(Nb.card)
+                        .padding(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (markets.size > 1)
+                        PilotButton("Сделать ставку", Modifier.heightIn(min = 48.dp), glyph = "+", primary = true) {
+                            buy(e, ticket.contract, ticket.outcome)
+                        }
+                    else
+                        ticket.contract.optJSONArray("outcomes").list().take(2).forEachIndexed {
+                            index,
+                            o ->
+                            PilotButton(
+                                eventOutcome(o.optString("name")) +
+                                    " " +
+                                    portfolioPrice(o.portfolioValue("price")),
+                                Modifier.heightIn(min = 48.dp),
+                                labelLines = 2,
+                            ) {
+                                buy(e, ticket.contract, index)
+                            }
+                        }
+                    watch?.let {
+                        MarketStar(it, text = false)
+                    }
+                }
+    }) {
         LazyColumn(
-            Modifier.fillMaxWidth().weight(1f).then(headingBounds?.viewport ?: Modifier).then(swipe),
+            Modifier.fillMaxSize().then(headingBounds?.viewport ?: Modifier).then(swipe),
             state = list,
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp).withPanelInset(),
             verticalArrangement = rowGap,
         ) {
             item {
@@ -598,11 +623,10 @@ internal fun EventBody(
                                 }
                             EventPeriods(
                                 WINDOWS,
-                                if (range.first.isEmpty()) window else "",
+                                if (customPeriod) "" else window,
                                 setWindow,
                                 holdPeriod,
                             )
-                            if (kind == "multi") EventRange(range, setRange, initialRange)
                             if (kind == "multi" || kind == "match")
                                 Row(
                                     Modifier.horizontalScroll(rememberScrollState()),
@@ -776,38 +800,7 @@ internal fun EventBody(
                 }
             item { news() }
         }
-        if (active)
-            FlowRow(
-                Modifier.align(Alignment.CenterHorizontally)
-                    .padding(bottom = 6.dp)
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(Nb.card)
-                    .padding(5.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (markets.size > 1)
-                    PilotButton("Сделать ставку", Modifier.heightIn(min = 48.dp), glyph = "+", primary = true) {
-                        buy(e, ticket.contract, ticket.outcome)
-                    }
-                else
-                    ticket.contract.optJSONArray("outcomes").list().take(2).forEachIndexed {
-                        index,
-                        o ->
-                        PilotButton(
-                            eventOutcome(o.optString("name")) +
-                                " " +
-                                portfolioPrice(o.portfolioValue("price")),
-                            Modifier.heightIn(min = 48.dp),
-                            labelLines = 2,
-                        ) {
-                            buy(e, ticket.contract, index)
-                        }
-                    }
-                watch?.let {
-                    MarketStar(it, text = false)
-                }
-            }
+
     }
 }
 
