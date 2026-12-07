@@ -109,6 +109,7 @@ internal fun PilotEnableSheet(
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    val board = LocalUndo.current
 
     fun amount() = if (budget.isBlank()) 0.0 else budget.moneyAmount(minimum = 0.0)
     fun enable() {
@@ -122,7 +123,7 @@ internal fun PilotEnableSheet(
             try {
                 enablePilotWithBudget(players, value, api::post)
                 completed = true
-                Toast.makeText(ctx, "Автопилот включён. Идёт поиск игроков", Toast.LENGTH_SHORT).show()
+                board.tell(ctx, "Автопилот включён. Идёт поиск игроков")
                 onDone()
                 close()
             } catch (e: CancellationException) {
@@ -169,6 +170,7 @@ internal fun PilotMoneySheet(
 ) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    val board = LocalUndo.current
     val apFree = account.optDouble("cash", 0.0)
     val total = account.optDouble("total", 0.0)
     var mainFree by remember(main) { mutableDoubleStateOf(main?.optDouble("cash", 0.0) ?: 0.0) }
@@ -201,7 +203,7 @@ internal fun PilotMoneySheet(
                 movePilotMoney(account.optInt("id"), value, withdraw, deposit, api::post)
                 completed = true
                 val result = if (withdraw) "Выведено на основной счёт: ${Fmt.usd(value)}" else "Автопилот пополнен на ${Fmt.usd(value)}"
-                Toast.makeText(ctx, result, Toast.LENGTH_SHORT).show()
+                board.tell(ctx, result)
                 onDone()
                 close()
             } catch (e: CancellationException) {

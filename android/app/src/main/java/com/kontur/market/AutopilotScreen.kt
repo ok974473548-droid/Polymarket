@@ -106,7 +106,11 @@ internal fun AutopilotBody(
                             Text(Fmt.nameOf(row.optString("player"), row.optString("wallet")) + " вышел из «" + row.optString("title") +
                                 "» — наша копия открыта" + if (row.isNull("result")) "" else ": " + row.amount("result", Fmt::signedUsd),
                                 Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp)
-                            Icon(Ic.Next, null, Modifier.size(13.dp), Nb.muted)
+                            // А3: the player has left — the copy can be sold from here
+                            val sell = LocalPilotSell.current
+                            val held = pilotLeaderOutBet(row, sum.optJSONArray("open").list())?.takeIf { pilotSaleRow(it) != null }
+                            if (sell != null && held != null) NbKey("Продать", small = true, tone = Nb.card, ink = Nb.red) { sell(held) }
+                            else Icon(Ic.Next, null, Modifier.size(13.dp), Nb.muted)
                         }
                     }
                 }

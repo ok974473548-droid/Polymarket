@@ -201,13 +201,16 @@ internal fun PilotBetDetails(api: Api?, bet: JSONObject, now: Long, close: () ->
         }
     NbSheet(bet.optString("title"), close, hideHeader = true, modifier = transform, enterFromBottom = !morph,
         containerColor = Nb.card, bodySpacing = 0.dp, bodyPadding = PaddingValues(18.dp), onDismissRequest = ::closeBack) {
-        PilotBetDetailsBody(bet, now, prices.orEmpty(), ::closeBack, { destination -> close(); open(destination) })
+        val sellBet = LocalPilotSell.current
+        PilotBetDetailsBody(bet, now, prices.orEmpty(), ::closeBack, { destination -> close(); open(destination) },
+            sell = sellBet?.takeIf { pilotSaleRow(bet) != null }?.let { go -> { close(); go(bet) } })
     }
 }
 
 @Composable
 internal fun PilotBetDetailsBody(
     bet: JSONObject, now: Long, prices: List<Pair<Long, Double>>, close: () -> Unit, open: (String) -> Unit,
+    sell: (() -> Unit)? = null,
 ) {
     val value = bet.optDouble("value")
     val payout = bet.optDouble("shares")
@@ -281,8 +284,11 @@ internal fun PilotBetDetailsBody(
     val slug = bet.optString("event_slug")
     val route = marketRoute(slug)
     val page = LocalOpenPage.current ?: open
-    BrandButton("Открыть рынок", Modifier.fillMaxWidth().eventLinkPreview(route), enabled = slug.isNotBlank()) {
-        page(route)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // А2: the bet can be sold right here, from the autopilot's account
+        if (sell != null) NbSheetButton("Продать", Modifier.weight(1f), primary = false, danger = true, onClick = sell)
+        if (sell != null) NbSheetButton("Открыть рынок", Modifier.weight(1f).eventLinkPreview(route), enabled = slug.isNotBlank()) { page(route) }
+        else BrandButton("Открыть рынок", Modifier.weight(1f).eventLinkPreview(route), enabled = slug.isNotBlank()) { page(route) }
     }
 }
 

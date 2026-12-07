@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 /** И2: one reversible action at a time. [commit] runs when the offer lapses or a newer one replaces it. */
-internal class UndoNotice(val id: Long, val text: String, val undo: () -> Unit, val commit: (() -> Unit)?)
+internal class UndoNotice(val id: Long, val text: String, val undo: (() -> Unit)?, val commit: (() -> Unit)?, val error: Boolean = false)
 
 /** [scope] outlives the page that offered the action, so a lapse still reaches the server. */
 internal class UndoBoard(val scope: kotlinx.coroutines.CoroutineScope) {
@@ -38,10 +38,16 @@ internal class UndoBoard(val scope: kotlinx.coroutines.CoroutineScope) {
         notice = UndoNotice(++seq, text, undo, commit)
     }
 
+    /** 3.9 (А5): a plain message in the same strip — what an action did, or why it failed; nothing to take back. */
+    fun say(text: String, error: Boolean = false) {
+        notice?.commit?.invoke()
+        notice = UndoNotice(++seq, text, null, null, error)
+    }
+
     fun undo(id: Long) {
         val current = notice?.takeIf { it.id == id } ?: return
         notice = null
-        current.undo()
+        current.undo?.invoke()
     }
 
     fun lapse(id: Long) {
@@ -56,6 +62,14 @@ internal val LocalUndo = staticCompositionLocalOf<UndoBoard?> { null }
 internal const val UNDO_MILLIS = 5000L
 
 /** Offer «Вернуть» when a board is present; without one the action simply commits. */
+/** А5: tell what happened in the strip at the bottom; without a board (a preview) it falls back to a toast. */
+internal fun UndoBoard?.tell(context: android.content.Context, text: String?, error: Boolean = false) {
+    val message = text?.takeIf { it.isNotBlank() } ?: if (error) "Не получилось. Попробуйте ещё раз" else return
+    if (error) context.siteHaptic(30, 60, 30)
+    if (this == null) android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+    else say(message, error)
+}
+
 internal fun UndoBoard?.offerOrCommit(text: String, undo: () -> Unit, commit: (() -> Unit)? = null) {
     if (this == null) commit?.invoke() else offer(text, undo, commit)
 }
@@ -76,8 +90,9 @@ internal fun UndoStrip(board: UndoBoard, modifier: Modifier = Modifier) {
             .clip(shape).background(Nb.cardTop).border(1.dp, Nb.line, shape)
             .semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(current.text, Modifier.weight(1f), color = Nb.text2, fontSize = 13.5.sp, maxLines = 2)
-            Text("Вернуть", Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { board.undo(current.id) }
+            Text(current.text, Modifier.weight(1f).padding(vertical = if (current.undo == null) 12.dp else 0.dp),
+                color = if (current.error) Nb.red else Nb.text2, fontSize = 13.5.sp, maxLines = 3)
+            if (current.undo != null) Text("Вернуть", Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { board.undo(current.id) }
                 .padding(horizontal = 12.dp, vertical = 12.dp), color = Nb.brand3, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
         }
     }

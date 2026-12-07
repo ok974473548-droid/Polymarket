@@ -26,7 +26,10 @@ private val journalFilters = listOf("" to "Все", "team" to "Состав", "r
 @Composable
 internal fun PilotJournal(api: Api, signedOut: () -> Unit, uri: Uri, open: (String) -> Unit, revision: JSONObject) {
     val rows = rememberLoad(api.base, onSignedOut = signedOut) { api.arr("/api/autopilot/log").list() }
-    LaunchedEffect(revision) { if (rows.data != null) rows.refresh() }
+    // А1: read again when something happened (a copy, a decision, an action), not on each price move
+    val events = LocalPilotEvents.current
+    var seen by remember { mutableIntStateOf(events) }
+    LaunchedEffect(events) { if (events != seen) { seen = events; if (rows.data != null) rows.refresh() } }
     PilotJournalBody(rows.data, rows.error, uri.getQueryParameter("kind").orEmpty(), open) { wallet ->
         rememberLoad(api.base, wallet, onSignedOut = signedOut) {
             api.obj("/api/autopilot/player?wallet=" + Uri.encode(wallet))

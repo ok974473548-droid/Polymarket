@@ -85,6 +85,7 @@ internal fun AutopilotScreen(
     otherSection: @Composable (String, JSONObject, () -> Unit, (String) -> Unit) -> Unit,
 ) {
     val ctx = LocalContext.current
+    val board = LocalUndo.current
     val scope = rememberCoroutineScope()
     val state = rememberLoad(api.base, onSignedOut = onSignedOut) { api.obj("/api/autopilot") }
     val data = state.data
@@ -105,6 +106,8 @@ internal fun AutopilotScreen(
     var pause by remember { mutableStateOf(false) }
     var money by rememberSaveable { mutableStateOf<String?>(null) }
     var riskReset by remember { mutableStateOf(false) }
+    var selling by remember { mutableStateOf<JSONObject?>(null) }
+    val sell: (JSONObject) -> Unit = { bet -> pilotSaleRow(bet)?.let { selling = it } }
     var sending by remember { mutableStateOf(false) }
     var requested by remember { mutableStateOf<Boolean?>(null) }
     var requestedResumeAt by remember { mutableStateOf<Long?>(null) }
@@ -112,7 +115,9 @@ internal fun AutopilotScreen(
     var undo by remember { mutableStateOf<Boolean?>(null) }
     var undoSeconds by remember { mutableIntStateOf(0) }
     var summaryRefresh by remember { mutableIntStateOf(0) }
-    fun refresh() { state.refresh(); summaryRefresh++ }
+    var events by remember { mutableIntStateOf(0) }
+    fun refreshQuiet() { state.refresh(); summaryRefresh++ }
+    fun refresh() { refreshQuiet(); events++ }
     val enabled = requested ?: data.optBoolean("enabled")
     LaunchedEffect(data) { requested = null; requestedResumeAt = null }
     LaunchedEffect(pauseMessage) {
@@ -158,7 +163,7 @@ internal fun AutopilotScreen(
             } catch (_: SignedOut) {
                 onSignedOut()
             } catch (e: Exception) {
-                ctx.siteErrorToast(e.message)
+                board.tell(ctx, e.message ?: "Не удалось " + if (on) "включить автопилот" else "выключить автопилот", error = true)
             } finally {
                 sending = false
             }
@@ -208,22 +213,27 @@ internal fun AutopilotScreen(
     val siteFeed = LocalSiteLiveFeed.current
     val still = LocalStill.current
     val recentCopy = siteFeed?.copy
-    LaunchedEffect(siteFeed, api.base, still) {
-        if (still || siteFeed == null) return@LaunchedEffect
-        var lastRefresh = 0L
-        siteFeed.events.collect { event ->
-            if (event.kind in setOf("copy", "fill", "account", "autopilot", "resync", "prices")) {
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastRefresh >= 1200 || event.kind == "copy") {
-                    lastRefresh = now
-                    refresh()
-                }
-            }
-        }
-    }
     // 3.0.1: the summary is read in place. Keyed on every refresh it used to start empty on each live price event,
     // so the overview flashed its skeleton and the list jumped back to the top while being scrolled.
     val summary = rememberLoad(api.base, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
+    LaunchedEffect(siteFeed, api.base, still) {
+        if (still || siteFeed == null) return@LaunchedEffect
+        var lastRefresh = 0L
+        var lastPrices = 0L
+        siteFeed.events.collect { event ->
+            val now = android.os.SystemClock.elapsedRealtime()
+            // А1: a price move only revalues the summary, at most every 5 s; the whole state (and with it the
+            // journal and the bets) is read again only when something happened — a copy, a fill, money, a decision
+            when (pilotLiveAction(event.kind, now - lastRefresh, now - lastPrices)) {
+                PilotLive.Full -> {
+                    lastRefresh = now; lastPrices = now
+                    if (event.kind == "prices") refreshQuiet() else refresh()
+                }
+                PilotLive.Summary -> { lastPrices = now; summary.refresh() }
+                PilotLive.None -> Unit
+            }
+        }
+    }
     var summarySeen by remember { mutableStateOf(revision to summaryRefresh) }
     LaunchedEffect(revision, summaryRefresh) {
         if (summarySeen != (revision to summaryRefresh)) { summarySeen = revision to summaryRefresh; summary.refresh() }
@@ -300,12 +310,15 @@ internal fun AutopilotScreen(
                     }
                 }) {
                     HorizontalPager(pager, userScrollEnabled = !wideBridge, modifier = Modifier.fillMaxSize().nestedScroll(nested)) { index ->
+                      // А1/А4: the journal and the bets read again on things that happened, not on price moves
+                      androidx.compose.runtime.CompositionLocalProvider(LocalPilotEvents provides events, LocalPilotSell provides sell) {
                         val page = pilotTabs[index].first
                         if (page == "overview") {
                             AutopilotBody(summary.data?.let { Pilot(it, data) }, summary.error, summary.busy,
                                 ::refresh, open, includeHeader = false, initialPeriod = initialPeriod, api = api, signedOut = onSignedOut,
                                 listState = overviewScroll, onPeriodChange = { period = it })
                         } else otherSection(page, data, ::refresh) { money = it }
+                      }
                     }
                 }
             }
@@ -315,6 +328,11 @@ internal fun AutopilotScreen(
     if (pause) PilotPauseSheet(sending, onClose = { pause = false }) { setEnabled(false, it, timed = true) }
     money?.let { mode -> PilotMoneySheet(api, account, sessionAccount, mode, { money = null }, ::refresh, onSignedOut) }
     if (riskReset) PilotRiskReset(api, null, { riskReset = false }, ::refresh, onSignedOut)
+    selling?.let { row ->
+        androidx.compose.runtime.key(row.optString("token")) {
+            PortfolioSale(api, account.optInt("id"), row, { selling = null }, ::refresh, onSignedOut, open = open)
+        }
+    }
 }
 
 private class PilotPageScroll {
@@ -579,6 +597,7 @@ private fun PilotRiskRing(label: String, value: String, ratio: Double?) {
 @Composable
 internal fun PilotRiskReset(api: Api, wallet: String?, onClose: () -> Unit, onDone: () -> Unit, signedOut: () -> Unit) {
     val ctx = LocalContext.current
+    val board = LocalUndo.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val message = if (wallet == null)
@@ -590,7 +609,7 @@ internal fun PilotRiskReset(api: Api, wallet: String?, onClose: () -> Unit, onDo
         scope.launch {
             try {
                 postPilotRiskReset(wallet, api::post)
-                Toast.makeText(ctx, "Новая база риска сохранена. Следующие покупки проверяются по действующим ограничениям.", Toast.LENGTH_LONG).show()
+                board.tell(ctx, "Новая база риска сохранена. Следующие покупки проверяются по действующим ограничениям.")
                 onClose()
                 onDone()
             } catch (e: CancellationException) {
@@ -598,7 +617,7 @@ internal fun PilotRiskReset(api: Api, wallet: String?, onClose: () -> Unit, onDo
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: Exception) {
-                ctx.siteErrorToast(e.message)
+                board.tell(ctx, e.message ?: "Не удалось сохранить новую базу риска", error = true)
             } finally {
                 busy = false
             }
@@ -634,6 +653,20 @@ internal fun PilotPauseSheet(busy: Boolean, onClose: () -> Unit, pause: (Double)
             }
         }
     }
+}
+
+internal enum class PilotLive { Full, Summary, None }
+
+/** Grows on every live event that is not a price move and on every refresh after an action. */
+internal val LocalPilotEvents = androidx.compose.runtime.compositionLocalOf { 0 }
+
+/** А1: what a live event asks of the autopilot page, given the time since the last full read and the last price read. */
+internal fun pilotLiveAction(kind: String, sinceFull: Long, sincePrices: Long): PilotLive = when (kind) {
+    "copy" -> PilotLive.Full
+    "fill", "account", "autopilot", "resync" -> if (sinceFull >= 1200) PilotLive.Full else PilotLive.None
+    // the capital in the header comes with the whole state: it follows prices too, but only every 30 s
+    "prices" -> if (sinceFull >= 30000) PilotLive.Full else if (sincePrices >= 5000) PilotLive.Summary else PilotLive.None
+    else -> PilotLive.None
 }
 
 internal val PilotGold = Color(0xFFA17517)

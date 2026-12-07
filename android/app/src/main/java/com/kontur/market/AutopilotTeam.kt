@@ -203,6 +203,7 @@ private typealias TeamDrop = (wallet: String, point: Offset, commit: Boolean) ->
 @Composable
 internal fun AutopilotTeam(api: Api, uri: Uri, signedOut: () -> Unit, open: (String) -> Unit, state: JSONObject, refresh: () -> Unit) {
     val context = LocalContext.current
+    val board = LocalUndo.current
     val scope = rememberCoroutineScope()
     var page by rememberSaveable(uri.toString()) {
         mutableStateOf(uri.getQueryParameter("view")?.takeIf { it in pathSteps } ?: "roster")
@@ -226,7 +227,7 @@ internal fun AutopilotTeam(api: Api, uri: Uri, signedOut: () -> Unit, open: (Str
                             else "Состав заполнен: игрок на скамейке, войдёт после испытания"
                         else -> actionSuccess[action].orEmpty()
                     }
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    board.tell(context, message)
                     refresh()
                     pathCount.refresh()
                     revision++
@@ -237,7 +238,7 @@ internal fun AutopilotTeam(api: Api, uri: Uri, signedOut: () -> Unit, open: (Str
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: Exception) {
-                context.siteErrorToast(e.message ?: "Ошибка")
+                board.tell(context, e.message, error = true)
             }
         }
     }

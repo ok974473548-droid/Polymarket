@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -121,6 +122,10 @@ internal fun PilotBets(
         if (activity) api.arr("/api/autopilot/events?status=$status").list()
         else api.arr("/api/autopilot/bets?status=$status" + if (wallet == null) "" else "&wallet=${Uri.encode(wallet)}").list()
     }
+    // А4: a new copy (the state is read again only then) shows up in the list at once, not after 30 s
+    val events = LocalPilotEvents.current
+    var seen by remember { mutableIntStateOf(events) }
+    LaunchedEffect(events) { if (events != seen) { seen = events; if (st.data != null) st.refresh() } }
 
     PilotBetsBody(
         st.data, st.error, settings, activity, status, reason, expanded, exitQuotes.previews,
@@ -406,6 +411,12 @@ private fun HistoryBetDetail(r: JSONObject, sale: SalePreview?, open: (String) -
             HistoryLine("Если продать сейчас", saleText, saleNote)
             if (proceeds > 1e-6) HistoryLine("Уже получено от продаж", historyMoney(proceeds))
             HistoryLine("Результат", result?.let { historyResult(it, cost) } ?: "—", color = historyTone(result), divider = false)
+            // А2: «подробности и продажа» — the sale sheet of the portfolio, on the autopilot's account
+            val sell = LocalPilotSell.current
+            if (sell != null && pilotSaleRow(r) != null) {
+                Gap(10)
+                HistoryButton("Продать", Ic.Arrow, primary = true) { sell(r) }
+            }
             Gap(12)
             HistoryDetailTitle("Как считается результат")
             HistoryText("Стоимость по рынку${if (proceeds > 1e-6) " + уже полученное от продаж" else ""} − вложенное. " +
@@ -1050,6 +1061,7 @@ private fun PilotBacktest(api: Api, state: JSONObject, signedOut: () -> Unit, op
             var running by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
             val context = LocalContext.current
+            val board = LocalUndo.current
             if (expanded) {
                 Gap(10)
                 PilotBacktestBody(state, load.data, load.error, running, open) {
@@ -1065,7 +1077,7 @@ private fun PilotBacktest(api: Api, state: JSONObject, signedOut: () -> Unit, op
                             } catch (_: SignedOut) {
                                 signedOut()
                             } catch (e: Exception) {
-                                Toast.makeText(context, e.message, Toast.LENGTH_LONG).show()
+                                board.tell(context, e.message ?: "Не удалось запустить проверку", error = true)
                             } finally {
                                 running = false
                             }

@@ -81,6 +81,7 @@ internal fun PilotPlayer(
         }
     }
     val context = LocalContext.current
+    val board = LocalUndo.current
     val scope = rememberCoroutineScope()
     var restore by remember(wallet) { mutableStateOf(false) }
     var resetRisk by remember(wallet) { mutableStateOf(false) }
@@ -97,7 +98,7 @@ internal fun PilotPlayer(
                     result?.optJSONObject("card")?.optString("state") == "active" -> "Игрок вернулся в состав"
                     else -> "Состав заполнен: игрок на скамейке, войдёт после испытания"
                 }
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                board.tell(context, message)
                 onDone()
                 onClose()
             } catch (error: CancellationException) {
@@ -105,7 +106,7 @@ internal fun PilotPlayer(
             } catch (_: SignedOut) {
                 signedOut()
             } catch (error: Exception) {
-                context.siteErrorToast(error.message)
+                board.tell(context, error.message, error = true)
                 onClose()
             } finally {
                 busy = false

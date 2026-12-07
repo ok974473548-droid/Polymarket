@@ -190,6 +190,20 @@ class ScreensTest {
         Frame { Column(Modifier.padding(14.dp)) { PortfolioCapitalBack(account, 199.8) {} } }
     }
 
+    /** 3.9: А2 — an autopilot bet can be sold from its sheet; А5 — what an action did, in the strip at the bottom. */
+    @Test
+    fun pilotBetSellAndMessage() = paparazzi.snapshot {
+        val bet = JSONObject(text("ap_summary.json")).getJSONArray("open").getJSONObject(0)
+        val board = UndoBoard(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+        board.say("Сохранено параметров: 3. Новые правила применятся при ближайшей проверке.")
+        Frame {
+            Column(Modifier.padding(14.dp)) {
+                PilotBetDetailsBody(bet, bet.optLong("opened") + 3600, emptyList(), {}, {}, sell = {})
+                UndoStrip(board)
+            }
+        }
+    }
+
     @Test
     fun portfolioSold() = paparazzi.snapshot {
         val row = JSONArray(text("positions.json")).getJSONObject(0)

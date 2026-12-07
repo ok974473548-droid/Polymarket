@@ -94,6 +94,7 @@ internal fun RulesScreen(api: Api, signedOut: () -> Unit, close: () -> Unit,
     stateAtOpen: JSONObject? = null,
 ) {
     val context = LocalContext.current
+    val board = LocalUndo.current
     val snapshot = remember { stateAtOpen }
     val state = if (snapshot == null) rememberLoad("ap-rules", everySec = 3600, onSignedOut = signedOut) {
         api.obj("/api/autopilot")
@@ -108,7 +109,7 @@ internal fun RulesScreen(api: Api, signedOut: () -> Unit, close: () -> Unit,
             scope.launch {
                 try {
                     api.post("/api/autopilot/settings", patch)
-                    Toast.makeText(context, "Сохранено параметров: ${patch.length()}. Новые правила применятся при ближайшей проверке.", Toast.LENGTH_SHORT).show()
+                    board.tell(context, "Сохранено параметров: ${patch.length()}. Новые правила применятся при ближайшей проверке.")
                     onChanged()
                     close()
                 } catch (_: SignedOut) {
@@ -131,6 +132,7 @@ internal fun RulesBody(
     state: JSONObject?, error: String?, retry: () -> Unit, saving: Boolean, failure: String?, close: () -> Unit,
     submit: (JSONObject) -> Unit, clearFailure: () -> Unit = {}, initial: RuleEditorStart = RuleEditorStart(),
 ) {
+    val board = LocalUndo.current
     val context = LocalContext.current
     val groups = remember(context.assets) {
         JSONArray(context.assets.open("autopilot-rules.json").bufferedReader().use { it.readText() }).list().map(::RuleGroup)
@@ -314,7 +316,7 @@ internal fun RulesBody(
                                 changesJson = withDefaults(JSONObject(changesJson)).toString()
                                 formatError = null
                                 clearFailure()
-                                Toast.makeText(context, "Значения по умолчанию подготовлены. Чтобы применить их, нажмите «Сохранить».", Toast.LENGTH_SHORT).show()
+                                board.tell(context, "Значения по умолчанию подготовлены. Чтобы применить их, нажмите «Сохранить».")
                             },
                             cancel = { dismiss(null) },
                             save = {
