@@ -180,10 +180,10 @@ internal fun PortfolioAccountBody(
                     item { if (error == null) PortfolioScreenLoading() else PortfolioScreenError(error, retry) }
                     return@LazyColumn
                 }
-                item { PortfolioPageHeader(open, heading.title) }
-                item { PortfolioAggregateCard(accounts) }
-                item { PortfolioAccountSelector(accounts, account, pilotId, select) }
-                item { PortfolioCapitalCard(account, pilotId, pts, money, open) }
+                // Ф2: the total on a dark hero tile, then the accounts as a stack — the chosen one lies on top, whole.
+                item { PortfolioNextHeader(open, heading.title) }
+                item { PortfolioTotalHero(accounts) }
+                item { PortfolioStack(accounts, account, pilotId, select) { PortfolioCapitalCard(account, pilotId, pts, money, open) } }
                 item { PortfolioCapitalChart(account, label, period, setPeriod, pts, share) }
                 item { PortfolioBreakdown(account) }
                 item { PortfolioWhere(extras.allocation ?: rows.data.takeIf { section == "positions" && sub == "open" }, account, open) }

@@ -24,6 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -260,8 +263,7 @@ internal fun PortfolioCapitalCard(account: JSONObject, pilotId: Int, points: Lis
     val isPilot = account.optInt("id") == pilotId
     val selected = portfolioAccountLabel(account, pilotId)
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xE6FFFFFF), Color(0xF7FFFFFF))))
-        .border(1.dp, Color(0x1F1C1726), shape).padding(24.dp)) {
+    Column(Modifier.fillMaxWidth().nbTile(shape).padding(22.dp)) {
         Text("Капитал · $selected", color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
         Gap(2)
         RollText(portfolioMoney(account.portfolioValue("total")), Nb.text,
@@ -377,4 +379,65 @@ internal fun PortfolioScreenError(message: String, retry: () -> Unit) {
 internal fun PortfolioScreenLoading() {
     Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(8.dp))
         .background(Brush.verticalGradient(listOf(Color(0x1A7048E0), Color(0x0F7048E0)))))
+}
+
+
+@Composable
+internal fun PortfolioNextHeader(open: (String) -> Unit, titleModifier: Modifier = Modifier) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Портфель", titleModifier, color = Nb.text, fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NbKey("Копирование", Modifier.weight(1f), tone = Nb.card, ink = Nb.text, small = true) { open("/copy-trading") }
+            NbKey("Автопилот", Modifier.weight(1f), tone = Nb.card, ink = Nb.text, small = true) { open("/autopilot") }
+        }
+    }
+}
+
+/** Ф2: everything on all accounts, on the dark hero tile. */
+@Composable
+internal fun PortfolioTotalHero(accounts: List<JSONObject>) {
+    val totals = remember(accounts) { runCatching { aggregatePortfolioAccounts(accounts) }.getOrNull() } ?: return
+    NbCard(Modifier.fillMaxWidth(), hero = true, contentPadding = PaddingValues(18.dp)) {
+        Text("Всего на ${totals.count} ${if (totals.count == 1) "счёте" else "счетах"}", color = Nb.heroMuted, fontSize = 12.5.sp)
+        RollText(portfolioMoney(totals.total), Nb.heroText, TextStyle(fontFamily = Display, fontSize = 34.sp, fontWeight = FontWeight.Bold), rollIn = true)
+        Gap(10)
+        Row(Modifier.fillMaxWidth()) {
+            listOf(
+                Triple("Свободно", portfolioMoney(totals.cash), Nb.heroText),
+                Triple("В позициях", portfolioMoney(totals.positions), Nb.heroText),
+                Triple("Результат", portfolioMoney(totals.profit, signed = true), if (totals.profit < 0) Nb.heroRed else Nb.heroGreen),
+            ).forEach { (label, value, tone) ->
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = Nb.heroMuted, fontSize = 11.sp)
+                    Text(value, Modifier.peekAmount(), color = tone, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Ф2: the accounts as a stack of cards. The others peek out as strips (a tap chooses one); the chosen account lies
+ * on top, whole, with its money and actions.
+ */
+@Composable
+internal fun PortfolioStack(accounts: List<JSONObject>, account: JSONObject, pilotId: Int, select: (Int) -> Unit, chosen: @Composable () -> Unit) {
+    val others = accounts.filter { it.optInt("id") != account.optInt("id") }
+    val tones = listOf(Nb.brand, Nb.brand2, Nb.brand3, Nb.gold)
+    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy((-20).dp)) {
+        others.forEachIndexed { i, choice ->
+            val id = choice.optInt("id")
+            val inset = ((others.size - i) * 6).coerceAtMost(18).dp
+            val tone = tones[accounts.indexOf(choice).coerceAtLeast(0) % tones.size]
+            Row(Modifier.fillMaxWidth().padding(horizontal = inset).height(74.dp).nbTile(RoundedCornerShape(18.dp))
+                .selectable(false, role = Role.Tab) { if (id > 0) select(id) }.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.padding(top = 4.dp).size(10.dp).clip(CircleShape).background(tone))
+                Text(portfolioAccountLabel(choice, pilotId), Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(portfolioMoney(choice.portfolioValue("total")), Modifier.peekAmount(), color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        chosen()
+    }
 }
