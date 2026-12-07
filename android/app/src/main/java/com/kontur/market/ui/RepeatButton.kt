@@ -46,7 +46,7 @@ internal suspend fun repeatWhilePressed(tick: (RepeatStage) -> Unit) {
 @Composable
 internal fun RepeatButton(label: String, glyph: String, enabled: Boolean, action: (Int) -> Unit) {
     val tick by rememberUpdatedState(action)
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
     Box(
         Modifier.size(40.dp)
             .clip(RoundedCornerShape(10.dp))
@@ -76,7 +76,7 @@ internal fun RepeatButton(label: String, glyph: String, enabled: Boolean, action
                                 val timer = launch {
                                     repeatWhilePressed { stage ->
                                         tick(stage.multiplier)
-                                        if (stage.haptic) context.siteHaptic(5)
+                                        if (stage.haptic) view.feel(Feel.FrequentTick)
                                     }
                                 }
                                 try {

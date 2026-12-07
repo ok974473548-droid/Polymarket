@@ -2,6 +2,7 @@ package com.kontur.market
 
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -159,7 +160,7 @@ internal fun AutopilotBody(
                             PilotInline("${raw.size} дн. · ${raw.count { it.second > 0 }} в плюс")
                         }
                         Gap(8)
-                        ResultDays(raw)
+                        ResultDays(raw, api, open, signedOut)
                         ResultWeeks(raw)
                     }
                 }
@@ -405,7 +406,7 @@ private fun ResultWeeks(days: List<Pair<Long, Double>>) {
     val months = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.forLanguageTag("ru-RU"))
     val dayName = java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale.forLanguageTag("ru-RU"))
     Gap(8)
-    Column(Modifier.animateContentSize(tween(300)), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.animateContentSize(tween(300)).pinchFold(weeks.map { "pilot:week:" + it.first }), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         (if (older) weeks else weeks.take(3)).forEachIndexed { index, (monday, list) ->
             var open by rememberListOpen("pilot:week:$monday", index == 0)
             val total = list.sumOf { it.second }
@@ -427,19 +428,39 @@ private fun ResultWeeks(days: List<Pair<Long, Double>>) {
     }
 }
 
+/** Ж6: slide a finger along the bars — the day under it is named above with its result, a tick per day; a tap opens its bets. */
 @Composable
-private fun ResultDays(days: List<Pair<Long, Double>>) {
+private fun ResultDays(days: List<Pair<Long, Double>>, api: Api? = null, open: (String) -> Unit = {}, signedOut: () -> Unit = {},
+    initialHover: Int? = null) {
     if (days.isEmpty()) { PilotInline("По дням появится после первого дня работы."); return }
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    val hints = LocalNbTooltip.current
+    val feel = rememberFeel()
+    var hover by remember(days.size) { mutableStateOf(initialHover) }
+    var chosen by remember { mutableStateOf<Pair<Long, Double>?>(null) }
     val peak = days.maxOf { abs(it.second) }.coerceAtLeast(.01)
-    Canvas(Modifier.fillMaxWidth().height(96.dp).blockChartSwipe().onGloballyPositioned { origin = it.positionInRoot() }
-        .pointerInput(days, hints) {
+    val shown = hover?.let(days::getOrNull)
+    Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (shown != null) {
+            Text(pilotDate(shown.first, "EEEE, d MMMM").replaceFirstChar { it.uppercase() }, Modifier.weight(1f), color = Nb.text2, fontSize = 12.5.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(Fmt.signedUsd(shown.second), Modifier.peekAmount(), color = Nb.sign(shown.second), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        } else PilotInline("Проведите пальцем по дням · нажмите, чтобы увидеть ставки дня")
+    }
+    Gap(4)
+    Canvas(Modifier.fillMaxWidth().height(96.dp)
+        .semantics { contentDescription = "Итог по дням: ${days.size} дн., ${days.count { it.second > 0 }} в плюс" }
+        .pointerInput(days) {
+            fun index(x: Float) = (x * days.size / size.width.coerceAtLeast(1)).toInt().coerceIn(days.indices)
+            detectHorizontalDragGestures(onDragEnd = { hover = null }, onDragCancel = { hover = null }) { change, _ ->
+                change.consume()
+                val i = index(change.position.x)
+                if (i != hover) { hover = i; feel(Feel.Tick) }
+            }
+        }
+        .pointerInput(days) {
             detectTapGestures { point ->
                 val i = (point.x * days.size / size.width.coerceAtLeast(1)).toInt().coerceIn(days.indices)
-                val (t, v) = days[i]
-                val at = origin + point
-                hints?.toggle("days-$t", Rect(at, at), pilotDate(t, "d MMM") + ": " + Fmt.signedUsd(v))
+                hover = i
+                chosen = days[i]
             }
         }) {
         val w = size.width / days.size
@@ -447,9 +468,51 @@ private fun ResultDays(days: List<Pair<Long, Double>>) {
         drawLine(Nb.text.copy(alpha = .18f), Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx())
         days.forEachIndexed { i, (_, v) ->
             val h = ((abs(v) / peak).toFloat() * (mid - 3.dp.toPx())).coerceAtLeast(1.2.dp.toPx())
-            drawRect(if (v >= 0) Nb.green else Nb.red, Offset((i + .12f) * w, if (v >= 0) mid - h else mid), Size(w * .76f, h))
+            val tone = if (v >= 0) Nb.green else Nb.red
+            if (i == hover) drawRect(Nb.brand.copy(alpha = .12f), Offset(i * w, 0f), Size(w, size.height))
+            drawRect(if (hover == null || i == hover) tone else tone.copy(alpha = .45f), Offset((i + .12f) * w, if (v >= 0) mid - h else mid), Size(w * .76f, h))
         }
     }
+    chosen?.let { day -> if (api != null) PilotDayBets(api, day, open, signedOut) { chosen = null; hover = null } }
+}
+
+/** Ж6: the autopilot's copies closed on one day, from /api/autopilot/bets. */
+@Composable
+private fun PilotDayBets(api: Api, day: Pair<Long, Double>, open: (String) -> Unit, signedOut: () -> Unit, close: () -> Unit) {
+    val closed = rememberLoad(api.base, everySec = Int.MAX_VALUE, onSignedOut = signedOut) {
+        (api.get("/api/autopilot/bets?status=closed") as? JSONArray).list()
+    }
+    val rows = closed.data?.let { pilotBetsOfDay(it, day.first) }
+    NbSheet(pilotDate(day.first, "d MMMM") + " · " + Fmt.signedUsd(day.second), close, tall = true) {
+        when {
+            rows == null -> if (closed.error != null) PilotLoadError(closed.error ?: "") else TableSkeleton()
+            rows.isEmpty() -> PilotInline("В этот день копии не закрывались — итог дня дала переоценка открытых ставок.")
+            else -> rows.forEach { b ->
+                val pnl = b.optDouble("pnl")
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
+                    close(); open(marketRoute(b.optString("event_slug")))
+                }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(b.optString("title"), color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis)
+                        Text(eventOutcome(b.optString("outcome")) + " · " + Fmt.nameOf(b.optString("player"), b.optString("wallet")),
+                            color = Nb.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(if (pnl.isFinite()) Fmt.signedUsd(pnl) else "—", Modifier.peekAmount(), color = Nb.sign(pnl), fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/** Copies whose «closed» time falls on the same local day as [dayStart] (seconds). */
+internal fun pilotBetsOfDay(rows: List<JSONObject>, dayStart: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<JSONObject> {
+    val day = java.time.Instant.ofEpochSecond(dayStart).atZone(zone).toLocalDate()
+    return rows.filter { b ->
+        val at = b.optDouble("closed")
+        at.isFinite() && at > 0 && java.time.Instant.ofEpochSecond(at.toLong()).atZone(zone).toLocalDate() == day
+    }.sortedByDescending { abs(it.optDouble("pnl", 0.0)) }
 }
 
 @Composable

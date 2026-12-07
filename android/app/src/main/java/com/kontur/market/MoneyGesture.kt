@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 internal fun HoldWithdraw(enabled: Boolean, confirm: () -> Unit) {
     var holding by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(confirm)
-    val context = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val progress by animateFloatAsState(if (holding) 1f else 0f, if (holding) tween(1200, easing = LinearEasing) else snap(), label = "withdraw")
     Box(Modifier.fillMaxWidth().height(50.dp).clip(CircleShape).background(Nb.cardTop)
         .semantics { role = Role.Button; if (!enabled) disabled()
@@ -36,7 +36,7 @@ internal fun HoldWithdraw(enabled: Boolean, confirm: () -> Unit) {
                 holding = true
                 val commit = launch {
                     delay(1200)
-                    context.siteHaptic(18)
+                    view.feel(Feel.Confirm)
                     latest()
                 }
                 try { tryAwaitRelease() } finally { commit.cancel(); holding = false }

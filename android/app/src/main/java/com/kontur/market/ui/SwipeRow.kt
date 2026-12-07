@@ -33,7 +33,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -61,7 +64,7 @@ internal fun SwipeRow(
     val density = LocalDensity.current
     val still = LocalStill.current
     val scope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val left by rememberUpdatedState(onLeft)
     val right by rememberUpdatedState(onRight)
     val openWidth = with(density) { 116.dp.toPx() }
@@ -86,7 +89,13 @@ internal fun SwipeRow(
     val settled = row.settledValue
     val open = enabled && (settled == SwipeAnchor.OpenLeft || settled == SwipeAnchor.OpenRight)
     BackHandler(open && backClosesReveal) { scope.launch { row.animateTo(SwipeAnchor.Rest) } }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).onSizeChanged { measured ->
+    // И2: every swipe action is also a TalkBack action, so the gesture is never the only way in.
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).semantics {
+        if (enabled) customActions = listOfNotNull(
+            CustomAccessibilityAction(leftLabel) { left(); true },
+            if (rightLabel.isNotEmpty()) CustomAccessibilityAction(rightLabel) { right(); true } else null,
+        )
+    }.onSizeChanged { measured ->
         if (measured.width <= 1 || measured.width.toFloat() == rowWidth) return@onSizeChanged
         val width = measured.width.toFloat()
         rowWidth = width
@@ -115,7 +124,7 @@ internal fun SwipeRow(
                 }
                 scope.launch {
                     if (target == SwipeAnchor.CommitLeft || target == SwipeAnchor.CommitRight) {
-                        context.siteHaptic(12)
+                        view.feel(Feel.Confirm)
                         row.animateTo(target)
                         row.snapTo(SwipeAnchor.Rest)
                         if (target == SwipeAnchor.CommitLeft) left() else right()
@@ -128,7 +137,7 @@ internal fun SwipeRow(
             change.consume()
             val before = row.offset
             row.dispatchRawDelta(delta)
-            if (abs(before) <= rowWidth * .35f && abs(row.offset) > rowWidth * .35f) context.siteHaptic(8)
+            if (abs(before) <= rowWidth * .35f && abs(row.offset) > rowWidth * .35f) view.feel(Feel.Tick)
         }
     }) {
         val offset = row.offset.takeIf(Float::isFinite) ?: 0f
@@ -143,7 +152,7 @@ internal fun SwipeRow(
                     .then(if (open) Modifier.clickable(role = Role.Button) {
                         scope.launch {
                             row.animateTo(SwipeAnchor.Rest)
-                            context.siteHaptic(12)
+                            view.feel(Feel.Confirm)
                             if (rightward) right() else left()
                         }
                     } else Modifier), contentAlignment = Alignment.Center) {

@@ -79,12 +79,12 @@ internal data class NbPressMenuAction(val key: String, val label: String, val ic
 /** A hold leaves tap and scroll behavior intact until the threshold. A held finger may then choose a menu row. */
 @Composable
 internal fun Modifier.pressSlideMenu(state: NbPressSlideState, label: String, open: () -> Unit): Modifier {
-    val context = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val show by rememberUpdatedState(open)
     val origin = remember { arrayOf(Offset.Zero) }
     return onGloballyPositioned { origin[0] = it.positionInRoot() }.semantics {
         onLongClick(label) { state.cancel(); show(); true }
-    }.pointerInput(state) {
+    }.pointerInput(state, view) {
         val slop = 9.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -103,7 +103,7 @@ internal fun Modifier.pressSlideMenu(state: NbPressSlideState, label: String, op
             if (early != null) return@awaitEachGesture
 
             state.begin()
-            context.siteHaptic(18)
+            view.feel(Feel.Press)
             show()
             try {
                 while (true) {
@@ -123,7 +123,7 @@ internal fun Modifier.pressSlideMenu(state: NbPressSlideState, label: String, op
                         break
                     }
                     change.consume()
-                    if (change.position != change.previousPosition && state.move(origin[0] + change.position)) context.siteHaptic(6)
+                    if (change.position != change.previousPosition && state.move(origin[0] + change.position)) view.feel(Feel.Tick)
                 }
             } finally {
                 state.cancel()

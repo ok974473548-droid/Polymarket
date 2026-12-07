@@ -183,7 +183,8 @@ internal fun PortfolioAccountBody(
                 // Ф2: the total on a dark hero tile, then the accounts as a stack — the chosen one lies on top, whole.
                 item { PortfolioNextHeader(open, heading.title) }
                 item { PortfolioTotalHero(accounts) }
-                item { PortfolioStack(accounts, account, pilotId, select) { PortfolioCapitalCard(account, pilotId, pts, money, open) } }
+                item { PortfolioStack(accounts, account, pilotId, select) { PortfolioCapitalCard(account, pilotId, pts, money, open, period, setPeriod,
+                    pilotTotal = accounts.firstOrNull { it.optInt("id") == pilotId }?.portfolioValue("total")) } }
                 item { PortfolioCapitalChart(account, label, period, setPeriod, pts, share) }
                 item { PortfolioBreakdown(account) }
                 item { PortfolioWhere(extras.allocation ?: rows.data.takeIf { section == "positions" && sub == "open" }, account, open) }

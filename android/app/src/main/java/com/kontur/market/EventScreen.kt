@@ -327,7 +327,7 @@ fun EventScreen(
             ) {
                 scope.launch { page.animateScrollToItem(0) }
             }
-            var sheet by rememberSaveable(route) { mutableStateOf(false) }
+            var sheet by rememberSaveable(route) { mutableStateOf(uri.getQueryParameter("ticket") == "1") }
             val selected =
                 live?.let {
                     eventTicket(
@@ -344,6 +344,7 @@ fun EventScreen(
                         select(contract, index)
                         sheet = true
                     }
+                    Box(Modifier.fillMaxSize()) {
                     EventBody(
                         live,
                         ev.error,
@@ -391,8 +392,10 @@ fun EventScreen(
                                 "trades" -> EventTrades(api, e, uri, onSignedOut, open)
                             }
                     }
+                    }
                     if (sheet) form(true)
                 }
+            OutcomeChartHost(api) {
             if (selected == null) content({}, { _, _ -> })
             else
                 TicketSheet(
@@ -404,6 +407,7 @@ fun EventScreen(
                     login = login,
                     layout = content,
                 )
+            }
         }
     }
 }
@@ -532,7 +536,14 @@ internal fun EventBody(
                 )
             ),
         panel = {
-            if (active)
+            // И5: the page's action bar steps aside while scrolling down and returns on the way up
+            val shareApi = LocalEventApi.current
+            val share = rememberShareText()
+            androidx.compose.animation.AnimatedVisibility(active && rememberShowOnScrollUp(list),
+                enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut()) {
+                val e = e ?: return@AnimatedVisibility
+                val ticket = ticket ?: return@AnimatedVisibility
                 FlowRow(
                     Modifier.padding(bottom = 6.dp)
                         .clip(RoundedCornerShape(30.dp))
@@ -562,7 +573,12 @@ internal fun EventBody(
                     watch?.let {
                         MarketStar(it, text = false)
                     }
+                    if (shareApi != null)
+                        PilotButton("Поделиться", Modifier.heightIn(min = 48.dp), glyph = "↗", iconOnly = true) {
+                            share(e.optString("title") + "\n" + shareApi.base.trimEnd('/') + "/event/" + e.optString("slug"))
+                        }
                 }
+            }
     }) {
         LazyColumn(
             Modifier.fillMaxSize().then(headingBounds?.viewport ?: Modifier).then(swipe),
@@ -769,7 +785,13 @@ private fun EventOutcomeTile(e: JSONObject, c: JSONObject, buy: (JSONObject, JSO
     val open = !c.optBoolean("closed") && c.optBoolean("accepting")
     val ink = if (lead) Nb.heroText else Nb.text
     val muted = if (lead) Nb.heroMuted else Nb.muted
-    NbCard(modifier, hero = lead, contentPadding = PaddingValues(if (lead) 16.dp else 12.dp)) {
+    val chartOf = LocalOutcomeChart.current
+    // Ж14: swipe right buys «Да», swipe left buys «Нет»; a hold opens this outcome's own chart.
+    Box(modifier) {
+    SwipeRow(if (open) "Купить Нет" else "", { buy(e, c, 1) }, if (open) "Купить Да" else "", { buy(e, c, 0) },
+        enabled = open && outs.size >= 2) {
+    NbCard(Modifier.fillMaxSize(), hero = lead, contentPadding = PaddingValues(if (lead) 16.dp else 12.dp),
+        onClick = chartOf?.let { { it(c) } }, onLongClick = chartOf?.let { { it(c) } }, longClickLabel = "График исхода") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RemoteImage(c.optString("image"), if (lead) 34.dp else 26.dp, 8.dp)
             Text(c.optString("label").ifBlank { c.optString("question") }, Modifier.weight(1f), color = ink,
@@ -801,6 +823,8 @@ private fun EventOutcomeTile(e: JSONObject, c: JSONObject, buy: (JSONObject, JSO
                     tone = if (i == 0) Nb.green else Nb.red, enabled = open, small = !lead) { buy(e, c, i) }
             }
         }
+    }
+    }
     }
 }
 

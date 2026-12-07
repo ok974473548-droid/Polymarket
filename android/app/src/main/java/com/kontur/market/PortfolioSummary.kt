@@ -29,6 +29,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -258,23 +261,56 @@ internal fun PortfolioAccountSelector(accounts: List<JSONObject>, account: JSONO
 }
 
 @Composable
-internal fun PortfolioCapitalCard(account: JSONObject, pilotId: Int, points: List<Pair<Long, Double>>?, money: (String) -> Unit, open: (String) -> Unit) {
+internal fun PortfolioCapitalCard(account: JSONObject, pilotId: Int, points: List<Pair<Long, Double>>?, money: (String) -> Unit, open: (String) -> Unit,
+    period: String = "1w", onPeriod: ((String) -> Unit)? = null, initialScrub: Pair<Long, Double>? = null,
+    pilotTotal: Double? = null, initialFlipped: Boolean = false) {
+    // Ж3: a tap on the card turns it over to what the capital is made of
+    var flipped by rememberSaveable(account.optInt("id")) { mutableStateOf(initialFlipped) }
+    FlipCard(flipped, { flipped = it }, front = { toggle ->
+        PortfolioCapitalFace(account, pilotId, points, money, open, period, onPeriod, initialScrub, toggle)
+    }, back = { toggle -> PortfolioCapitalBack(account, if (account.optInt("id") == pilotId) null else pilotTotal, toggle) })
+}
+
+@Composable
+private fun PortfolioCapitalFace(account: JSONObject, pilotId: Int, points: List<Pair<Long, Double>>?, money: (String) -> Unit, open: (String) -> Unit,
+    period: String, onPeriod: ((String) -> Unit)?, initialScrub: Pair<Long, Double>?, turn: () -> Unit) {
     val isMain = account.optString("kind") == "main"
     val isPilot = account.optInt("id") == pilotId
     val selected = portfolioAccountLabel(account, pilotId)
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().nbTile(shape).padding(22.dp)) {
-        Text("Капитал · $selected", color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
+    // Ж2 + Н1: hold the capital and slide — it rolls back through the chosen period; a quick swipe changes the period
+    val scrub = rememberMoneyScrub()
+    LaunchedEffect(initialScrub) { if (initialScrub != null) scrub.point = initialScrub }
+    val total = account.portfolioValue("total")
+    val shown = scrub.point
+    val periodLabel = portfolioPeriodLabels.firstOrNull { it.first == period }?.second
+    Column(Modifier.fillMaxWidth().nbTile(shape)
+        .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = "Из чего капитал", onClick = turn)
+        .padding(22.dp)) {
+      Column(Modifier.fillMaxWidth()
+        .then(if (onPeriod != null) Modifier.periodSwipe(portfolioPeriodLabels, period, onPeriod) else Modifier)
+        .moneyScrub(scrub, points)) {
+        Text("Капитал · $selected" + (periodLabel?.takeIf { onPeriod != null }?.let { " · $it" } ?: ""),
+            color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
         Gap(2)
-        RollText(portfolioMoney(account.portfolioValue("total")), Nb.text,
+        RollText(portfolioMoney(shown?.second ?: total), Nb.text,
             LocalTextStyle.current.copy(fontSize = 33.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.65).sp), rollIn = true)
         PortfolioCapitalSpark(points.orEmpty())
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (shown != null) {
+            val span = points?.let { moneyScrubMillis(it.last().first) - moneyScrubMillis(it.first().first) } ?: 0L
+            val gap = (total ?: shown.second) - shown.second
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(moneyScrubDate(shown.first, span), color = Nb.text2, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (gap == 0.0) "как сейчас" else "сейчас " + portfolioMoney(gap, signed = true), color = portfolioTone(gap),
+                    fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
+            }
+        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val change = account.portfolioValue("day_change")
             Text(portfolioMoney(change, signed = true), color = portfolioTone(change), fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
             account.portfolioValue("day_change_pct")?.let { PortfolioDelta(it) }
             Text("за сутки", color = Nb.muted, fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
         }
+      }
         Gap(22)
         Box(Modifier.fillMaxWidth().height(1.dp).background(portfolioOutline))
         Gap(14)
@@ -439,3 +475,49 @@ internal fun PortfolioStack(accounts: List<JSONObject>, account: JSONObject, pil
         chosen()
     }
 }
+
+/** Ж3: the back of the capital card — free money, positions at market and money held by orders, as one bar. */
+@Composable
+internal fun PortfolioCapitalBack(account: JSONObject, pilotTotal: Double?, turn: () -> Unit) {
+    val parts = portfolioCapitalParts(account)
+    val sum = parts.sumOf { it.second }.takeIf { it > 0 } ?: 1.0
+    val tones = listOf(Nb.brand, Nb.brand3, Nb.gold)
+    Column(Modifier.fillMaxWidth().nbTile(RoundedCornerShape(18.dp))
+        .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = "Вернуть капитал", onClick = turn)
+        .padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Из чего капитал", color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp)
+        // Н8: hold the total to see it added up from its parts
+        Text(portfolioMoney(account.portfolioValue("total")), Modifier.peekAmount().howCounted(turn) {
+            HowCounted("Капитал счёта", portfolioMoney(account.portfolioValue("total")),
+                parts.joinToString(" + ") { portfolioMoney(it.second) } + " = " + portfolioMoney(parts.sumOf { it.second }),
+                parts.map { it.first to portfolioMoney(it.second) },
+                "Позиции оценены по текущей цене рынка; в заявках — деньги, отложенные под лимитные покупки.")
+        }, color = Nb.text, fontSize = 26.sp,
+            fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
+        Row(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape).background(Nb.line), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            parts.forEachIndexed { i, (_, value) ->
+                if (value > 0) Box(Modifier.weight((value / sum).toFloat().coerceAtLeast(.01f)).fillMaxHeight().background(tones[i]))
+            }
+        }
+        parts.forEachIndexed { i, (label, value) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(tones[i]))
+                Text(label, Modifier.weight(1f), color = Nb.text2, fontSize = 13.5.sp)
+                Text("${(value / sum * 100).roundToInt()}%", color = Nb.muted, fontSize = 12.5.sp)
+                Text(portfolioMoney(value), Modifier.peekAmount(), color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (pilotTotal != null && pilotTotal > 0) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(portfolioOutline))
+            Text("У автопилота отдельный счёт: ${portfolioMoney(pilotTotal)}", Modifier.peekAmount(), color = Nb.muted, fontSize = 12.5.sp)
+        }
+        Text("Нажмите, чтобы вернуть", color = Nb.muted, fontSize = 11.5.sp)
+    }
+}
+
+/** Free money, open positions at market price and the reserve of open orders: together they are the capital. */
+internal fun portfolioCapitalParts(account: JSONObject): List<Pair<String, Double>> = listOf(
+    "Свободно" to (account.portfolioValue("cash") ?: 0.0).coerceAtLeast(0.0),
+    "В позициях" to (account.portfolioValue("positions") ?: 0.0).coerceAtLeast(0.0),
+    "В заявках" to (account.portfolioValue("reserved") ?: 0.0).coerceAtLeast(0.0),
+)

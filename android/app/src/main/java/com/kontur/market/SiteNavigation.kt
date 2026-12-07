@@ -23,6 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.unit.dp
 
 internal val siteEnter = CubicBezierEasing(.05f, .7f, .1f, 1f)
@@ -52,9 +56,18 @@ private fun dockIsLandscape(): Boolean = with(LocalConfiguration.current) {
 
 @Composable
 internal fun SiteDockHost(
-    tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit,
+    tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifier: Modifier = Modifier,
+    accessory: @Composable () -> Unit = {}, hold: ((Tab) -> Unit)? = null, content: @Composable () -> Unit,
 ) {
-    FloatingPanelLayout(modifier, panel = { SiteDock(tab, select, menu) }, content = content)
+    val undo = LocalUndo.current
+    FloatingPanelLayout(modifier, panel = {
+        // И2 / И8: «Вернуть» and the running-now capsule sit above the dock; the dock itself does not change.
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            undo?.let { UndoStrip(it) }
+            accessory()
+            SiteDock(tab, select, menu, hold = hold)
+        }
+    }, content = content)
 }
 
 internal val LocalPanelInset = compositionLocalOf { 0.dp }
@@ -85,7 +98,8 @@ internal fun FloatingPanelLayout(
 }
 
 @Composable
-internal fun SiteDock(tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifier: Modifier = Modifier) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal fun SiteDock(tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifier: Modifier = Modifier, hold: ((Tab) -> Unit)? = null) {
     val landscape = dockIsLandscape()
     BoxWithConstraints(modifier.fillMaxWidth().navigationBarsPadding()) {
         // Leave a little rounding room when fitting six 48 dp touch targets across a narrow window.
@@ -105,7 +119,10 @@ internal fun SiteDock(tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifi
                 Box(
                     Modifier.weight(1f).height(48.dp).clip(CircleShape)
                         .background(if (selected) Nb.brandSoft else Color.Transparent)
-                        .selectable(selected, role = Role.Tab) { select(item) },
+                        .then(if (hold != null && item == Tab.PORTFOLIO) Modifier
+                            .semantics { this.selected = selected; role = Role.Tab }
+                            .combinedClickable(onLongClickLabel = "Итог дня вибрацией", onLongClick = { hold(item) }) { select(item) }
+                        else Modifier.selectable(selected, role = Role.Tab) { select(item) }),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(item.icon, item.label, Modifier.size(20.dp), tint = if (selected) Nb.text else Nb.muted)

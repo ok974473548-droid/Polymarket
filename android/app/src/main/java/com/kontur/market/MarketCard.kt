@@ -111,6 +111,7 @@ internal fun MarketCardHost(api: Api?, guest: Boolean, onSignedOut: () -> Unit, 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val watch = remember(api, guest) { CardWatches() }
+    val undoBoard = LocalUndo.current
     val version = remember { mutableIntStateOf(0) }
     if (existing == null && api != null && !guest) {
         LaunchedEffect(api.base, version.intValue) {
@@ -139,13 +140,17 @@ internal fun MarketCardHost(api: Api?, guest: Boolean, onSignedOut: () -> Unit, 
                             watch.saved = if (starred) watch.saved + id else watch.saved - id
                             if (kind == "event") marketPins?.watchChanged()
                             if (!starred) {
-                                val notice = CardWatchUndo {
-                                    if (id !in watch.saved) watch.toggle(kind, key, label, image, updated)
-                                }
-                                watch.removed.add(notice)
-                                scope.launch {
-                                    delay(5000)
-                                    watch.removed.remove(notice)
+                                val restore = { if (id !in watch.saved) watch.toggle(kind, key, label, image, updated) }
+                                val board = undoBoard
+                                // И2: one «Вернуть» strip above the dock for the whole app
+                                if (board != null) board.offer("Убрано из избранного", restore)
+                                else {
+                                    val notice = CardWatchUndo(restore)
+                                    watch.removed.add(notice)
+                                    scope.launch {
+                                        delay(5000)
+                                        watch.removed.remove(notice)
+                                    }
                                 }
                             }
                             updated()

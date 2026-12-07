@@ -123,8 +123,10 @@ private fun TraderCell(
     tone: androidx.compose.ui.graphics.Color = Nb.text,
     modifier: Modifier = Modifier,
     big: Boolean = false,
+    tap: (() -> Unit)? = null,
+    how: (() -> HowCounted?)? = null,
 ) {
-    Column(modifier.padding(4.dp), horizontalAlignment = if (big) Alignment.CenterHorizontally else Alignment.Start) {
+    Column(modifier.then(if (how != null) Modifier.howCounted(tap, how) else Modifier).padding(4.dp), horizontalAlignment = if (big) Alignment.CenterHorizontally else Alignment.Start) {
         Text(label, color = Nb.muted, fontSize = 11.sp, lineHeight = 14.sp)
         Text(
             value,
@@ -234,6 +236,7 @@ internal fun TraderEntryHistogram(rows: List<JSONObject>) {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 internal fun TraderBetRow(r: JSONObject, open: Boolean, event: (String) -> Unit) {
     val f = traderBet(r, open)
     val price = r.portfolioValue("current_price")
@@ -241,8 +244,18 @@ internal fun TraderBetRow(r: JSONObject, open: Boolean, event: (String) -> Unit)
     val slug = r.optString("event_slug").takeIf(String::isNotBlank)
     val fate = when (f.fate) { "won" -> "Сыграла"; "lost" -> "Не сыграла"; else -> "Продана" }
     // Lab 11 «14б»: a small ticket — the bet on the left, a tear line, the payout (or the result) on the right
+    val peek = LocalPeek.current
+    val condition = r.optString("condition_id").takeIf(String::isNotBlank)
+    val side = r.optInt("outcome_index", 0)
+    // Ж11: swipe right repeats the bet — the ticket opens on the same side; a hold peeks at the market.
+    val repeat = { slug?.let { event(marketRoute(it, condition, side, ticket = true)) }; Unit }
+    SwipeRow("На рынок", { slug?.let(event) }, if (open && slug != null && condition != null) "Повторить" else "", repeat,
+        enabled = slug != null) {
     Row(Modifier.fillMaxWidth().padding(bottom = 3.dp).eventLinkPreview(slug?.let { marketRoute(it) })
-        .nbTile(RoundedCornerShape(18.dp)).clickable { slug?.let(event) }.height(IntrinsicSize.Min)) {
+        .nbTile(RoundedCornerShape(18.dp))
+        .combinedClickable(onLongClickLabel = "Коротко о рынке",
+            onLongClick = { slug?.let { s -> (peek ?: event)(marketRoute(s)) } }) { slug?.let(event) }
+        .height(IntrinsicSize.Min)) {
         Column(Modifier.weight(1f).padding(if (SettingsDensity.enabled) 9.dp else 13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RemoteImage(r.optString("icon"), 40.dp, 9.dp)
@@ -294,13 +307,24 @@ internal fun TraderBetRow(r: JSONObject, open: Boolean, event: (String) -> Unit)
             Gap(6)
             Row {
 
-                TraderCell("Поставлено", traderMoney(f.stake), modifier = Modifier.weight(1f))
+                val tap = { slug?.let(event); Unit }
+                // Н8: hold a figure to see it counted with this bet's own numbers
+                TraderCell("Поставлено", traderMoney(f.stake), modifier = Modifier.weight(1f), tap = tap) {
+                    HowCounted("Поставлено", traderMoney(f.stake),
+                        Fmt.shares(f.shares) + " акций × вход " + (entry?.let(Fmt::cents) ?: "—") + " = " + traderMoney(f.stake))
+                }
                 TraderCell(
                     if (open) "Стоит сейчас" else "Получено",
                     traderMoney(f.value),
                     if (open) traderMoney(f.result, true) else fate,
-                    modifier = Modifier.weight(1f),
-                )
+                    modifier = Modifier.weight(1f), tap = tap,
+                ) {
+                    if (open) HowCounted("Стоит сейчас", traderMoney(f.value),
+                        Fmt.shares(f.shares) + " акций × цена сейчас " + (price?.let(Fmt::cents) ?: "—") + " = " + traderMoney(f.value),
+                        listOf("Поставлено" to traderMoney(f.stake), "Разница" to traderMoney(f.result, true)))
+                    else HowCounted("Получено", traderMoney(f.value), "Поставлено " + traderMoney(f.stake) + " + итог " +
+                        traderMoney(f.result, true) + " = " + traderMoney(f.value))
+                }
             }
         }
         TicketPerforation()
@@ -319,6 +343,7 @@ internal fun TraderBetRow(r: JSONObject, open: Boolean, event: (String) -> Unit)
                 Modifier.fillMaxWidth(), big = true,
             )
         }
+    }
     }
 }
 

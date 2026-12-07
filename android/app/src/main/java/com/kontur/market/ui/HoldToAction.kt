@@ -39,7 +39,7 @@ internal fun Modifier.holdToAction(
     val tap by rememberUpdatedState(onTap)
     val hold by rememberUpdatedState(onHold)
     val pressed by rememberUpdatedState(held)
-    val context = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
     return semantics {
         this.role = role
         if (enabled) {
@@ -80,7 +80,7 @@ internal fun Modifier.holdToAction(
                 }
                 if (result == null) {
                     pressed(false)
-                    context.siteHaptic(18)
+                    view.feel(Feel.Press)
                     hold()
                 } else if (result) tap()
             } finally {

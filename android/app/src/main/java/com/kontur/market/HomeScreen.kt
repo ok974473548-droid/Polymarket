@@ -179,7 +179,7 @@ internal fun HomeBody(
                 count == 0 -> NbCard { Text("Нет данных о событиях.", color = Nb.muted, fontSize = 14.sp) }
                 event == null && feature.error != null -> ErrorCard(feature.error!!, feature::refresh)
                 event == null -> Placeholder(380)
-                else -> HomeFeatured(event, homeCandidates(event), index, count, move, history, open)
+                else -> HomeFeatured(event, homeCandidates(event), index, count, move, history, open, api)
             }
         }
         item(key = "home-more-markets") {
@@ -404,11 +404,16 @@ private fun HomeHot(hot: List<JSONObject>, open: (String) -> Unit, api: Api?) {
 @Composable
 private fun HomeFeatured(
     event: JSONObject, candidates: List<Candidate>, index: Int, count: Int, move: (Int) -> Unit,
-    history: List<List<Pair<Long, Double>>>?, open: (String) -> Unit,
+    history: List<List<Pair<Long, Double>>>?, open: (String) -> Unit, api: Api? = null,
 ) {
     val slug = event.optString("slug")
     val image = event.optString("image")
-    NbCard(contentPadding = PaddingValues(14.dp)) {
+    // Ж1: a tap on the card turns it over to why it is here; a hold opens the short sheet, like the shelf tiles
+    var flipped by rememberSaveable(slug) { mutableStateOf(false) }
+    val peek = LocalPeek.current
+    FlipCard(flipped, { flipped = it }, front = { toggle ->
+    NbCard(contentPadding = PaddingValues(14.dp), onClick = toggle,
+        onLongClick = peek?.let { { it(marketRoute(slug)) } }, longClickLabel = "Коротко о рынке") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             val tag = event.optJSONArray("tags").list().firstOrNull()?.optString("label")
             Text("Рынок дня" + (tag?.takeIf(String::isNotBlank)?.let { " · $it" } ?: ""),
@@ -467,6 +472,7 @@ private fun HomeFeatured(
             }
         }
     }
+    }, back = { toggle -> HomeFeaturedBack(api, event, candidates.firstOrNull(), index, count, toggle, open) })
 }
 
 @Composable

@@ -422,7 +422,11 @@ internal fun TraderProfileBody(
                 // identical buttons on one screen covered the figures under the header
                 val headerGone by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
                 FloatingPanelLayout(Modifier.weight(1f), panel = {
-                    if (h != null && headerGone)
+                    // И5: the bar returns on the way up and steps aside while scrolling down
+                    val showBar = rememberShowOnScrollUp(list)
+                    androidx.compose.animation.AnimatedVisibility(h != null && headerGone && showBar,
+                        enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+                        exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut()) {
                         Row(
                             Modifier.padding(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -435,6 +439,7 @@ internal fun TraderProfileBody(
                                 onClick = a.watch.toggle,
                             )
                         }
+                    }
                 }) {
                     LazyColumn(
                         Modifier.fillMaxSize().then(heading.viewport),
@@ -570,7 +575,7 @@ internal fun TraderProfileBody(
                                     }
                                 items(d.rows.orEmpty(), key = { positionKey(it) }) { r ->
                                     Column(swipe) {
-                                        TraderBetRow(r, q.status == "OPEN") { a.open(marketRoute(it)) }
+                                        TraderBetRow(r, q.status == "OPEN") { a.open(if (it.startsWith("/")) it else marketRoute(it)) }
                                     }
                                 }
                             }

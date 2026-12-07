@@ -265,6 +265,18 @@ private fun SheetLayer(
     var closing by remember { mutableStateOf(false) }
     var atDetent by remember { mutableStateOf(initial) }
     val startsAtTop = remember { mutableStateOf(true) }
+    // И10: the sheet sinks after the back gesture and closes when it is released
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    androidx.activity.compose.PredictiveBackHandler(!closing) { events ->
+        try {
+            events.collect { backProgress = it.progress }
+            dismissAction.run?.invoke()
+            if (!closing) backProgress = 0f
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            backProgress = 0f
+            throw cancelled
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         val closedPosition = state.anchors.positionOf(SheetDetent.Closed)
@@ -418,7 +430,15 @@ private fun SheetLayer(
             Column(
                 modifier.align(Alignment.BottomCenter).fillMaxWidth().then(heightModifier)
                     .onSizeChanged { sheetHeight = it.height.toFloat() }
-                    .graphicsLayer { translationY = translation + if (enterFromBottom) entrance.value * sheetHeight else 0f }
+                    .graphicsLayer {
+                        val back = siteEnter.transform(backProgress.coerceIn(0f, 1f))
+                        translationY = translation + (if (enterFromBottom) entrance.value * sheetHeight else 0f) + back * 56.dp.toPx()
+                        if (back > 0f) {
+                            scaleX = 1f - .05f * back
+                            scaleY = 1f - .05f * back
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f)
+                        }
+                    }
                     .clip(sheetShape).background(containerColor).then(if (edgeToEdge) Modifier else Modifier.sheetEdge())
                     .then(pullModifier)
                     .pointerInput(scrollBody, bodyScroll) {

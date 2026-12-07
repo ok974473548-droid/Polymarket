@@ -164,7 +164,9 @@ internal fun PortfolioPositionPane(
             ) { open("/markets") } else PortfolioPositionsEmpty("Нет закрытых позиций")
             else -> {
                 val shape = RoundedCornerShape(23.dp)
-                Column(Modifier.fillMaxWidth().then(if (active) Modifier else Modifier.clip(shape).background(portfolioPanel).border(1.dp, Nb.line, shape)),
+                // Н4: pinch the open positions to fold every event group, spread to open them
+                val foldKeys = if (active) positionGroups(filtered).filter { it.size > 1 }.map { "portfolio:event:" + it[0].optString("event_slug") } else emptyList()
+                Column(Modifier.fillMaxWidth().pinchFold(foldKeys).then(if (active) Modifier else Modifier.clip(shape).background(portfolioPanel).border(1.dp, Nb.line, shape)),
                     verticalArrangement = Arrangement.spacedBy(if (active) 10.dp else 0.dp)) {
                     if (active) {
                         // Lab 13 «В3а»: several positions in one event become one row that opens in place

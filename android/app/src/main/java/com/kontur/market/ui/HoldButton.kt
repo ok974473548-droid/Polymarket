@@ -66,7 +66,7 @@ internal fun HoldButton(
     onConfirm: () -> Unit,
 ) {
     var held by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val confirm by rememberUpdatedState(onConfirm)
     val tactile by rememberUpdatedState(vibrate && DisplayPrefs.vibration)
     val progress by animateFloatAsState(if (held) 1f else 0f,
@@ -90,7 +90,7 @@ internal fun HoldButton(
             try {
                 val complete = withTimeoutOrNull(durationMs.toLong()) { waitForUpOrCancellation(); false } ?: true
                 if (complete) {
-                    if (tactile) context.siteHaptic(18)
+                    if (tactile) view.feel(Feel.Confirm)
                     confirm()
                 }
             } finally {

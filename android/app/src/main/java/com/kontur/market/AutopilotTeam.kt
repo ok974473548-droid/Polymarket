@@ -627,7 +627,12 @@ internal fun TeamBenchCard(player: JSONObject, settings: JSONObject, open: (Stri
         probation.optBoolean("early_ok") -> "Можно досрочно" to gold
         else -> "Испытание" to Nb.muted
     }
+    var flipped by rememberSaveable(wallet) { mutableStateOf(false) }
     SwipeRow("Подробнее", { open("/ap/player/$wallet") }, "В состав", { act(wallet, "promote", false) }) {
+    // Н7: the back of a bench card — what copying this player would have earned since the trial began
+    FlipCard(flipped, { flipped = it }, back = { toggle ->
+        TeamCard(Modifier.teamDraggable(wallet, drag), onClick = toggle) { TeamShadowBack(player, shadow, toggle) }
+    }, front = { toggle ->
         TeamCard(Modifier.teamDraggable(wallet, drag)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TeamAvatar(player, 40.dp)
@@ -653,7 +658,13 @@ internal fun TeamBenchCard(player: JSONObject, settings: JSONObject, open: (Stri
                 TeamStat("Завершено на испытании", num(shadow.optDouble("decided", 0.0)), Modifier.weight(1f), extra = "позиций")
             }
             val shadowRoi = shadow.number("roi_all")
-            TeamStat("Теневая оценка", pct(shadowRoi, true), color = roiTone(shadowRoi), extra = "${shadow.optInt("open")} открытых")
+            TeamStat("Теневая оценка", pct(shadowRoi, true), Modifier.howCounted {
+                val t = teamShadow(shadow)
+                HowCounted("Теневая оценка", pct(shadowRoi, true),
+                    "Средняя доходность ${t.copies} теневых копий: ${t.decided} решённых и ${t.open} открытых по текущей цене",
+                    listOf("Выиграно из решённых" to "${t.wins} из ${t.decided}", "Если по $100 на копию" to (t.per100?.let { Fmt.signedUsd(it) } ?: "—")),
+                    "Копии считаются с проскальзыванием и комиссией 0,05·p·(1−p); денег не движется.")
+            }, color = roiTone(shadowRoi), extra = "${shadow.optInt("open")} открытых")
             (player.optJSONObject("analysis") ?: profile.optJSONObject("analysis"))?.let { analysis ->
                 val statusText = when {
                     analysis.optBoolean("pending") -> "пересчитывается"
@@ -667,12 +678,42 @@ internal fun TeamBenchCard(player: JSONObject, settings: JSONObject, open: (Stri
             }
             TeamActions {
                 TeamButton("Подробнее", "info") { open("/ap/player/$wallet") }
+                TeamButton("Теневая прибыль", "arrow") { toggle() }
                 TeamButton("В состав сейчас", "arrow") { act(wallet, "promote", false) }
                 TeamButton("Убрать", "x") { act(wallet, "remove", false) }
                 TeamButton("Исключить навсегда", "ban", iconOnly = true, danger = true) { act(wallet, "ban", false) }
             }
         }
+    })
     }
+}
+
+/** Н7: shadow copies of a bench player, in dollars per $100 copied — no money moved, prices as they were. */
+internal class TeamShadow(val copies: Int, val decided: Int, val wins: Int, val open: Int, val roi: Double?, val per100: Double?)
+
+internal fun teamShadow(shadow: JSONObject): TeamShadow {
+    val decided = shadow.optInt("decided")
+    val open = shadow.optInt("open")
+    val copies = decided + open
+    val roi = shadow.number("roi_all")
+    return TeamShadow(copies, decided, shadow.optInt("wins"), open, roi, roi?.let { it * 100 * copies })
+}
+
+@Composable
+private fun TeamShadowBack(player: JSONObject, shadow: JSONObject, toggle: () -> Unit) {
+    val s = teamShadow(shadow)
+    Text("Теневая прибыль · " + Fmt.nameOf(player.optString("name"), player.wallet()), color = Nb.muted, fontSize = 12.sp)
+    Text(s.per100?.let { Fmt.signedUsd(it) } ?: "—", color = roiTone(s.roi), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    Text(if (s.copies == 0) "С начала испытания игрок не сделал подходящих ставок."
+        else "Столько принесли бы копии, если бы каждая была по $100 и копирование не прерывалось: " +
+            "${s.copies} ${pilotPlural(s.copies, "копия", "копии", "копий")} × $100 × ${pct(s.roi, true)} в среднем, " +
+            "с проскальзыванием и комиссией.",
+        color = Nb.text2, fontSize = 12.5.sp, lineHeight = 18.sp)
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        TeamStat("Решено", "${s.decided}", Modifier.weight(1f), extra = "выиграно ${s.wins}")
+        TeamStat("Открыто", "${s.open}", Modifier.weight(1f), extra = "по текущей цене")
+    }
+    TeamActions { TeamButton("Назад", "x") { toggle() } }
 }
 
 @Composable

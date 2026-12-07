@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
@@ -54,8 +55,9 @@ internal fun PortfolioOrderBody(
             NbSheetButton("Открыть рынки", Modifier.align(Alignment.CenterHorizontally), primary = false) { open("/markets") }
         }
         // Lab 13 «В4а»: history by day — a day row with how many orders and the money moved, opened in place
-        history -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        history -> {
             val days = rows.groupBy { pilotDate(it.optLong("created"), "yyyy-MM-dd") }.entries.toList()
+            Column(Modifier.pinchFold(days.map { "portfolio:orders:" + it.key }), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             days.forEachIndexed { index, (day, orders) ->
                 key(day) {
                     var unfolded by rememberListOpen("portfolio:orders:$day", index == 0)
@@ -74,12 +76,13 @@ internal fun PortfolioOrderBody(
                                     HorizontalDivider(color = Nb.line)
                                     Gap(10)
                                 }
-                                PortfolioHistoryOrder(order, open)
+                                PortfolioHistoryRow(order, open)
                             }
                         }
                     }
                 }
             }
+        }
         }
         else -> NbCard {
             rows.forEachIndexed { i, order ->
@@ -113,6 +116,43 @@ private fun PortfolioOpenOrder(order: JSONObject, open: (String) -> Unit, cancel
         contentAlignment = Alignment.Center) {
         Text("Отменить", color = Nb.red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
+}
+
+/** Ж5: swipe right — to the market, left — copy the sum; a hold opens the same actions plus «Поделиться». */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun PortfolioHistoryRow(order: JSONObject, open: (String) -> Unit) {
+    val route = marketRoute(order.optString("event_slug"))
+    val copy = rememberCopyText()
+    val share = rememberShareText()
+    var menu by remember { mutableStateOf(false) }
+    val text = portfolioOrderText(order)
+    val sum = portfolioOrderSum(order)
+    val toMarket = { if (order.optString("event_slug").isNotBlank()) open(route) }
+    SwipeRow("Скопировать", { copy(sum) }, "На рынок", toMarket) {
+        Column(Modifier.fillMaxWidth().background(Nb.card)
+            .combinedClickable(onClickLabel = "На рынок", onLongClickLabel = "Действия", onLongClick = { menu = true }, onClick = toMarket)) {
+            PortfolioHistoryOrder(order, open)
+        }
+    }
+    if (menu) RowActionsSheet(order.optString("title"), text, listOf(
+        RowAction("Открыть рынок", Ic.Next, toMarket),
+        RowAction("Скопировать сумму · $sum", Ic.Grid) { copy(sum) },
+        RowAction("Поделиться", Ic.Arrow) { share(text) },
+    )) { menu = false }
+}
+
+internal fun portfolioOrderSum(order: JSONObject): String {
+    val sum = order.optDouble("filled", 0.0) * order.optDouble("avg", 0.0)
+    return if (sum.isFinite()) Fmt.usd(sum) else "—"
+}
+
+/** One line a person can paste: side, shares, price, market. */
+internal fun portfolioOrderText(order: JSONObject): String {
+    val side = if (order.optString("side") == "buy") "Покупка" else "Продажа"
+    val outcome = when (val name = order.optString("outcome")) { "Yes", "yes" -> "Да"; "No", "no" -> "Нет"; else -> name }
+    return "$side «$outcome»: ${order.amount("filled", Fmt::shares)} акц. по ${order.amount("avg", { portfolioPrice(it) })} = " +
+        portfolioOrderSum(order) + " — " + order.optString("title")
 }
 
 @Composable
@@ -178,14 +218,40 @@ internal fun PortfolioLedgerBody(rows: List<JSONObject>?, error: String?) {
                     Gap(14)
                 }
                 val operation = row.optString("kind")
-                PortfolioValue("Время", portfolioDate(row.optLong("at")))
-                PortfolioValue("Операция", ledgerNames[operation] ?: operation)
-                PortfolioValue("Описание", row.optString("note").ifBlank { "—" })
-                PortfolioValue("Сумма", row.amount("amount", ::portfolioSigned), Nb.sign(row.optDouble("amount")), money = true)
-                PortfolioValue("Баланс", row.amount("balance_after"), money = true)
+                PortfolioLedgerRow(row, ledgerNames[operation] ?: operation)
             }
         }
     }
+}
+
+/** Ж5: a ledger line — swipe left copies the sum, a hold offers copy and share. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun PortfolioLedgerRow(row: JSONObject, name: String) {
+    val copy = rememberCopyText()
+    val share = rememberShareText()
+    var menu by remember { mutableStateOf(false) }
+    val sum = row.amount("amount", ::portfolioSigned)
+    val text = "$name: $sum · ${portfolioDate(row.optLong("at"))}" + row.optString("note").takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+    SwipeRow("Скопировать", { copy(sum) }, "", {}) {
+        Column(Modifier.fillMaxWidth().background(Nb.card)
+            .combinedClickable(onLongClickLabel = "Действия", onLongClick = { menu = true }, onClick = {})) {
+            PortfolioLedgerFields(row, name)
+        }
+    }
+    if (menu) RowActionsSheet(name, text, listOf(
+        RowAction("Скопировать сумму · $sum", Ic.Grid) { copy(sum) },
+        RowAction("Поделиться", Ic.Arrow) { share(text) },
+    )) { menu = false }
+}
+
+@Composable
+private fun PortfolioLedgerFields(row: JSONObject, name: String) {
+    PortfolioValue("Время", portfolioDate(row.optLong("at")))
+    PortfolioValue("Операция", name)
+    PortfolioValue("Описание", row.optString("note").ifBlank { "—" })
+    PortfolioValue("Сумма", row.amount("amount", ::portfolioSigned), Nb.sign(row.optDouble("amount")), money = true)
+    PortfolioValue("Баланс", row.amount("balance_after"), money = true)
 }
 
 @Composable

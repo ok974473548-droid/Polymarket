@@ -53,6 +53,27 @@ internal fun dispatchSiteHaptic(
     return true
 }
 
+/** И1: a vocabulary of meanings for the system's haptic primitives; the system skips them when touch feedback is off. */
+internal enum class Feel { Confirm, Reject, Tick, FrequentTick, Press }
+
+/** CONFIRM / REJECT arrived in Android 11, SEGMENT_TICK / SEGMENT_FREQUENT_TICK in Android 14; older phones get the nearest constant. */
+internal fun feelConstant(feel: Feel, sdk: Int): Int = when (feel) {
+    Feel.Confirm -> if (sdk >= 30) 16 else 1          // CONFIRM, else VIRTUAL_KEY
+    Feel.Reject -> if (sdk >= 30) 17 else 0           // REJECT, else LONG_PRESS
+    Feel.Tick -> if (sdk >= 34) 26 else 4             // SEGMENT_TICK, else CLOCK_TICK
+    Feel.FrequentTick -> if (sdk >= 34) 27 else 4     // SEGMENT_FREQUENT_TICK, else CLOCK_TICK
+    Feel.Press -> 0                                   // LONG_PRESS
+}
+
+internal fun android.view.View.feel(feel: Feel): Boolean =
+    DisplayPrefs.vibration && performHapticFeedback(feelConstant(feel, android.os.Build.VERSION.SDK_INT))
+
+@Composable
+internal fun rememberFeel(): (Feel) -> Unit {
+    val view = androidx.compose.ui.platform.LocalView.current
+    return androidx.compose.runtime.remember(view) { { f: Feel -> view.feel(f) } }
+}
+
 internal fun Context.siteErrorToast(message: CharSequence?) {
     siteHaptic(30, 60, 30)
     Toast.makeText(this, message, Toast.LENGTH_LONG).show()

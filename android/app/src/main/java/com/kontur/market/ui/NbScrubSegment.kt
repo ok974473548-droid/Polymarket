@@ -37,6 +37,7 @@ internal fun NbScrubSegment(
 ) {
     if (options.isEmpty()) return
     val density = LocalDensity.current
+    val feel = rememberFeel()
     val measurer = rememberTextMeasurer()
     val style = androidx.compose.material3.LocalTextStyle.current.copy(
         fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp,
@@ -68,7 +69,9 @@ internal fun NbScrubSegment(
                     finger = drag.position.x.toDp()
                     try {
                         val released = horizontalDrag(drag.id) { change ->
+                            val before = finger?.let(::under)
                             finger = change.position.x.toDp()
+                            if (under(finger!!) != before) feel(Feel.Tick)
                             change.consume()
                         }
                         if (released) {
@@ -83,7 +86,7 @@ internal fun NbScrubSegment(
             Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 options.forEachIndexed { i, (key, label) ->
                     Box(Modifier.width(widths[i]).height(40.dp).clip(RoundedCornerShape(11.dp))
-                        .selectable(key == selected, role = Role.Tab) { if (key != selected) select(key) },
+                        .selectable(key == selected, role = Role.Tab) { if (key != selected) { feel(Feel.Tick); select(key) } },
                         contentAlignment = Alignment.Center) {
                         Text(label, color = if (active == i) Nb.text else Nb.muted, style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }

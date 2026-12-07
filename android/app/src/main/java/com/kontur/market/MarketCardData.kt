@@ -9,9 +9,10 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 
-internal fun marketRoute(slug: String, condition: String? = null, outcome: Int = 0): String {
+internal fun marketRoute(slug: String, condition: String? = null, outcome: Int = 0, ticket: Boolean = false): String {
     val root = "/event/${marketEncode(slug)}"
-    return if (condition.isNullOrBlank()) root else "$root?contract=${marketEncode(condition)}&outcome=$outcome"
+    return if (condition.isNullOrBlank()) root
+    else "$root?contract=${marketEncode(condition)}&outcome=$outcome" + if (ticket) "&ticket=1" else ""
 }
 
 internal fun marketOpensInline(guest: Boolean, token: String) = !guest && token.isNotBlank()

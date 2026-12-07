@@ -162,8 +162,14 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                         st.stage == Stage.SERVER -> LoginScreen(api, onSignedIn = check,
                             onPasskey = { st.stage = Stage.PASSKEY }, editAddress = true)
                         st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = check)
-                        else -> SignedInRoutes(api, st, sessionCommands, signedOut) { open ->
-                            NativeSettingsScreen(activity, api, signedOut, st.admin, open)
+                        else -> {
+                            val undoScope = rememberCoroutineScope()
+                            val undoBoard = remember(api.base) { UndoBoard(undoScope) }
+                            CompositionLocalProvider(LocalUndo provides undoBoard) { HowCountedHost {
+                                SignedInRoutes(api, st, sessionCommands, signedOut) { open ->
+                                    NativeSettingsScreen(activity, api, signedOut, st.admin, open)
+                                } }
+                            }
                         }
                     }
                 }
@@ -305,7 +311,8 @@ internal fun SignedInRoutes(
         }
     }
 
-    BackHandler(enabled = st.overlay != null || tab != Tab.HOME) {
+    // И10: predictive back — the page shrinks after the finger and goes back only when the gesture is released
+    val backPeek = rememberPredictiveBack(enabled = st.overlay != null || tab != Tab.HOME) {
         if (st.overlay != null) back() else tab = Tab.HOME
     }
 
@@ -323,8 +330,13 @@ internal fun SignedInRoutes(
         },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
     ) { pad ->
+        // И8: the running-now capsule above the dock; Н11: hold «Портфель» to feel today's result
+        val daySumFeel = rememberDaySumFeel(api, signedOut)
         SiteDockHost(dockSection, { tab = it; st.overlay = null; trail = arrayListOf() }, { menu = true },
-            modifier = Modifier.padding(pad).consumeWindowInsets(pad)) {
+            modifier = Modifier.padding(pad).consumeWindowInsets(pad),
+            accessory = { DockCapsule(api, open, signedOut) },
+            hold = { if (it == Tab.PORTFOLIO) daySumFeel() }) {
+            Box(Modifier.fillMaxSize().backPeek(backPeek)) {
             MarketPageTransition(pageOverlay ?: "tab:" + tab.name) { key ->
                 CompositionLocalProvider(LocalSitePageCapsule provides shellCapsule, LocalSitePinCache provides marketPins,
                     LocalSiteLiveFeed provides siteFeed) {
@@ -388,6 +400,7 @@ internal fun SignedInRoutes(
                     Tab.HOME -> HomeScreen(api, signedOut, go, homeTraders, { homeTraders = it }, onSessionChanged = ::refreshAccount)
                 }
                 }
+            }
             }
         }
     }

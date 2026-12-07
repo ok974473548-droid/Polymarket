@@ -53,7 +53,10 @@ internal fun PilotJournalBody(
             else -> "team"
         }
     }.groupBy { journalDay(it.optLong("at"), now) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp).withPanelInset(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Н4: pinch the journal to fold every «N раз» run, spread to open them
+    val runKeys = groups.flatMap { (_, entries) -> journalRuns(entries).filter { it.size >= 3 }
+        .map { "journal:run:" + it[0].optString("at") + ":" + it.size } }
+    LazyColumn(Modifier.fillMaxSize().pinchFold(runKeys), contentPadding = PaddingValues(12.dp).withPanelInset(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             SiteOptions(journalFilters, filter) { filter = it }
             Gap(8)

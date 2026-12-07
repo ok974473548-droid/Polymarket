@@ -71,6 +71,7 @@ internal fun NotificationsBody(
     val expanded = remember { mutableStateMapOf<BellGroup, Boolean>() }
     val hidden = remember { mutableStateMapOf<Long, Boolean>() }
     val scope = rememberCoroutineScope()
+    val undo = LocalUndo.current
     val payload = data.data
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(payload) {
@@ -123,11 +124,14 @@ internal fun NotificationsBody(
             val noteItem: @Composable LazyItemScope.(JSONObject) -> Unit = { note ->
                 val id = note.getLong("id")
                 SwipeRow("Скрыть", {
-                    if (hidden.put(id, true) == null) scope.launch {
-                        try { hide(id) }
-                        catch (e: CancellationException) { throw e }
-                        catch (_: SignedOut) { onSignedOut() }
-                        catch (e: Exception) { hidden.remove(id); error = e.message }
+                    // И2: hidden at once, sent to the server only when «Вернуть» lapses
+                    if (hidden.put(id, true) == null) undo.offerOrCommit("Уведомление скрыто", { hidden.remove(id) }) {
+                        (undo?.scope ?: scope).launch {
+                            try { hide(id) }
+                            catch (e: CancellationException) { throw e }
+                            catch (_: SignedOut) { onSignedOut() }
+                            catch (e: Exception) { hidden.remove(id); error = e.message }
+                        }
                     }
                 }, "", {}) {
                     NbCard(onClick = { open(note.optString("link").takeUnless { it.isBlank() || it == "null" } ?: "/copy-trading") }) {

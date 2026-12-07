@@ -45,6 +45,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private val portfolioPeriods = listOf("1d" to "1Д", "1w" to "7Д", "1m" to "1М", "ytd" to "YTD", "all" to "Всё")
+internal val portfolioPeriodLabels get() = portfolioPeriods
 private val plotText = Color(0xFF5F5676)
 private val plotGrid = Color(0x541C1726)
 private const val profitExplanation = "Результат = капитал сейчас − всё, что внесли, + всё, что вывели. Капитал — деньги, резерв заявок и стоимость позиций по рынку."

@@ -87,6 +87,7 @@ internal fun TicketSheet(
     layout: (@Composable (@Composable (Boolean) -> Unit, (JSONObject, Int) -> Unit) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
+    val feel = rememberFeel()
     val scope = rememberCoroutineScope()
     var condition by
         rememberSaveable(t.contract.optString("condition")) {
@@ -200,6 +201,8 @@ internal fun TicketSheet(
                                 else "")
                         else -> "Заявка: " + result.optString("status")
                     }
+                feel(if (result.optString("status") == "filled" || filled > 0) Feel.Confirm else Feel.Tick)
+                if (useAmount) ticketRememberAmount(ctx, amount)
                 Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                 done = true
                 amount = ""
@@ -212,6 +215,7 @@ internal fun TicketSheet(
             } catch (e: SignedOut) {
                 onSignedOut()
             } catch (e: Exception) {
+                feel(Feel.Reject)
                 Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show()
             } finally {
                 sending = false
@@ -371,9 +375,20 @@ internal fun TicketBody(
             if (!guest && live) Box {
                 var menu by remember { mutableStateOf(false) }
                 NbKey("▾", Modifier.width(56.dp), tone = Nb.card, ink = Nb.text, enabled = editable) { menu = true }
+                val ctx = LocalContext.current
+                val last = remember(menu) { ticketLastAmount(ctx) }
+                val best = if (outcome == 0) t.contract.portfolioValue("best_ask")
+                    else t.contract.portfolioValue("best_bid")?.let { 1 - it }
+                // И6: the split key's menu — market, a limit at the best price, the last amount
                 DropdownMenu(menu, { menu = false }, containerColor = Nb.card) {
                     DropdownMenuItem({ Text(if (isLimit) "Рыночная заявка" else "Лимитная заявка — своя цена", color = Nb.text) },
                         { menu = false; setType(if (isLimit) "market" else "limit") })
+                    if (buy && best != null && best > 0 && best < 1)
+                        DropdownMenuItem({ Text("Лимит по лучшей цене · " + portfolioPrice(best), color = Nb.text) },
+                            { menu = false; setType("limit"); setPrice(portfolioDecimal(best)) })
+                    if (buy && !isLimit && last != null && last != text)
+                        DropdownMenuItem({ Text("Последняя сумма · $" + last, color = Nb.text) },
+                            { menu = false; setText(last) })
                     DropdownMenuItem({ Text(if (bookOpen) "Скрыть стакан" else "Стакан «$name»", color = Nb.text) },
                         { menu = false; toggleBook() })
                 }
@@ -590,4 +605,14 @@ internal fun TicketBody(
         ) {
             NbTooltipHost(remember { NbTooltipState() }) { fields() }
         }
+}
+
+private const val TICKET_LAST = "ticket_last_amount"
+
+/** И6: the last amount bought with, offered again from the split key. */
+internal fun ticketLastAmount(ctx: android.content.Context): String? =
+    ctx.getSharedPreferences("kontur", 0).getString(TICKET_LAST, null)?.takeIf { it.isNotBlank() }
+
+internal fun ticketRememberAmount(ctx: android.content.Context, amount: String) {
+    if (amount.isNotBlank()) ctx.getSharedPreferences("kontur", 0).edit().putString(TICKET_LAST, amount.trim()).apply()
 }
