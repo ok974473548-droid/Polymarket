@@ -347,7 +347,7 @@ internal fun PilotAmountInput(
             Modifier.border(2.dp, Color(0xFF5A36C8), RoundedCornerShape(9.dp)).padding(3.dp)
         } else Modifier
         BasicTextField(text, { if (decimalInput.matches(it)) change(it) },
-            Modifier.fillMaxWidth().then(ring).heightIn(min = 48.dp).clip(shape).background(Color(0xFFE6E1ED))
+            Modifier.fillMaxWidth().then(ring).heightIn(min = 48.dp).clip(shape).background(Nb.well)
                 .border(1.dp, if (autoFocus && (focused || still)) Nb.brand else Nb.line, shape)
                 .semantics { contentDescription = label }
                 .focusRequester(focus).onFocusChanged { focused = it.isFocused },

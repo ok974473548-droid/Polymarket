@@ -363,22 +363,20 @@ internal fun PortfolioBreakdown(account: JSONObject) {
 
 @Composable
 internal fun PortfolioScreenError(message: String, retry: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(Nb.red.copy(alpha = .16f)).border(1.dp, Nb.red.copy(alpha = .35f), shape).padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-        Icon(Ic.Alert, null, Modifier.padding(top = 2.dp).size(18.dp), tint = Nb.red)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Не удалось загрузить данные", color = Nb.text, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
-            Text(message, color = Nb.text2, fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
-        }
-        NbSheetButton("Повторить", primary = false, onClick = retry)
-    }
+    NbErrorRow(message, retry)
 }
 
 @Composable
 internal fun PortfolioScreenLoading() {
-    Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(8.dp))
-        .background(Brush.verticalGradient(listOf(Color(0x1A7048E0), Color(0x0F7048E0)))))
+    // Lab 11 «7в»: skeleton tiles in the shape of what is coming
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.fillMaxWidth().height(150.dp).shimmerWell(RoundedCornerShape(20.dp)))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f).height(72.dp).shimmerWell(RoundedCornerShape(16.dp)))
+            Box(Modifier.weight(1f).height(72.dp).shimmerWell(RoundedCornerShape(16.dp)))
+        }
+        Box(Modifier.fillMaxWidth().height(76.dp).shimmerWell(RoundedCornerShape(16.dp)))
+    }
 }
 
 

@@ -109,7 +109,7 @@ internal fun NbSheetButton(
     danger: Boolean = false,
     icon: ImageVector? = null,
     onClick: () -> Unit,
-) = SheetButtonSurface(text, modifier.clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+) = SheetButtonSurface(text, modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
     enabled, primary, danger, icon = icon)
 
 @Composable
@@ -122,25 +122,10 @@ internal fun SheetButtonSurface(
     progress: Float = 0f,
     icon: ImageVector? = null,
 ) {
-    Box(modifier.heightIn(min = 44.dp).clip(CircleShape).alpha(if (enabled) 1f else .5f)
-        .drawWithCache {
-            val background = when {
-                danger -> Brush.verticalGradient(listOf(Color(0xFFE95870), Color(0xFFC93F58)))
-                primary -> {
-                    // CSS linear-gradient(125deg, violet 0%, pink 54%, cyan 118%).
-                    val direction = Offset(.819152f, .573576f)
-                    val span = (size.width * direction.x + size.height * direction.y) / 2f
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    Brush.linearGradient(
-                        0f to Nb.brand, .54f to Nb.brand2, 1f to lerp(Nb.brand2, Nb.brand3, .71875f),
-                        start = center - direction * span, end = center + direction * span,
-                    )
-                }
-                else -> Brush.verticalGradient(listOf(Color(0x131C1726), Color(0x091C1726)))
-            }
-            onDrawBehind { drawRect(background) }
-        }
-        .then(if (primary) Modifier else Modifier.border(1.dp, Color(0x2E7048E0), CircleShape)),
+    // Lab 11 «5а»: sheet actions are keys — accent (or red) for the action, white for the secondary one
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    Box(modifier.heightIn(min = 44.dp).padding(bottom = 4.dp).alpha(if (enabled) 1f else .5f)
+        .nbKeyFace(shape, when { danger -> Nb.red; primary -> Nb.brand; else -> null }, edge = 4.dp),
         contentAlignment = Alignment.Center) {
         if (progress > 0f) {
             Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterStart) {
@@ -149,7 +134,7 @@ internal fun SheetButtonSurface(
         }
         Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val tint = if (primary) Color.White else Nb.text
+            val tint = if (primary || danger) Color.White else Nb.text
             icon?.let { Icon(it, null, Modifier.size(16.dp), tint) }
             Text(text, color = tint, textAlign = TextAlign.Center, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight(610))
         }

@@ -603,7 +603,7 @@ internal fun EventBody(
             }
             item {
                 Box(Modifier.onGloballyPositioned { pane.tabsBottom = it.boundsInRoot().bottom }) {
-                    SiteScrollableSegment(tabs, tab, tabDrag?.indicator, setTab)
+                    NbFolderOptions(tabs, tab, previewIndex = tabDrag?.indicator, select = setTab)
                 }
             }
             if (tab != "chart") item { details() }

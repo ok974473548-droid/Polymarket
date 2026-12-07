@@ -199,10 +199,10 @@ internal fun positionsFor(rows: List<JSONObject>, query: String, sort: String): 
 @Composable
 private fun PortfolioSearch(query: String, change: (String) -> Unit, focusRequester: FocusRequester) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(14.dp)
     BasicTextField(
         query, change, Modifier.widthIn(min = 202.dp).heightIn(min = 46.dp).focusRequester(focusRequester).onFocusChanged { focused = it.hasFocus }
-            .clip(shape).background(Nb.bg2).border(if (focused) 2.dp else 1.dp, if (focused) Nb.brand else portfolioEdge, shape)
+            .clip(shape).background(Nb.well).border(if (focused) 2.dp else 1.dp, if (focused) Nb.brand else Nb.wellLine, shape)
             .semantics { contentDescription = "Поиск по рынку" },
         textStyle = TextStyle(color = Nb.text, fontSize = 16.sp), singleLine = true, cursorBrush = SolidColor(Nb.brand),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -627,7 +627,7 @@ internal fun PortfolioSaleSheet(
             Text(caption, color = Nb.text2, fontSize = 13.sp, lineHeight = 19.sp)
             val shape = RoundedCornerShape(13.dp)
             BasicTextField(shares, editShares, Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(shape)
-                .background(Color(0xFFE6E1ED)).border(1.dp, Nb.line, shape).semantics { contentDescription = caption },
+                .background(Nb.well).border(1.dp, Nb.wellLine, shape).semantics { contentDescription = caption },
                 enabled = !sending, singleLine = true, cursorBrush = SolidColor(Nb.brand),
                 textStyle = TextStyle(color = Nb.text, fontSize = 16.sp, fontWeight = FontWeight.Medium),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),

@@ -385,8 +385,8 @@ internal fun CopyField(label: String, value: String, change: (String) -> Unit, h
     val shape = RoundedCornerShape(10.dp)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, color = Nb.text2, fontSize = 13.sp)
-        BasicTextField(value, change, Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(shape).background(Nb.bg2)
-            .border(1.dp, Nb.line, shape).semantics { contentDescription = label }, enabled = enabled, singleLine = true,
+        BasicTextField(value, change, Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(shape).background(Nb.well)
+            .border(1.dp, Nb.wellLine, shape).semantics { contentDescription = label }, enabled = enabled, singleLine = true,
             cursorBrush = SolidColor(Nb.brand), textStyle = TextStyle(color = Nb.text, fontSize = 15.sp),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard), decorationBox = { input ->
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {

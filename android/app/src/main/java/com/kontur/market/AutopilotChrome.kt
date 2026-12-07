@@ -59,47 +59,50 @@ internal fun PilotSiteTop(
     account: () -> Unit,
     unread: Int = 0,
 ) {
-    Column(Modifier.fillMaxWidth().background(Color(0xFFE7E1EF))) {
-        Row(Modifier.fillMaxWidth().height(55.dp).padding(start = 6.dp, end = 11.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            if (!compact) {
-                Row(Modifier.height(44.dp).clickable(role = Role.Button, onClick = home)
-                    .semantics { contentDescription = "Nebula — на главную" },
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.nebula_mark), null, Modifier.size(46.dp))
-                    Text("Nebula", color = Nb.text, fontSize = 16.sp, letterSpacing = (-.4).sp, fontWeight = FontWeight.Bold)
-                }
-                val shape = RoundedCornerShape(10.dp)
-                Row(Modifier.weight(1f).height(44.dp).clip(shape).background(Color(0xB8FFFFFF)).border(1.dp, Nb.line, shape)
-                    .clickable(role = Role.Button, onClick = search).padding(horizontal = 9.dp)
+    // Lab 11 «8б»: a white capsule with search (bell and account inside it); on scroll the screen puts its name and
+    // figure in the same capsule (PortfolioCapsule over this row)
+    val hues = listOf(210, 150, 280, 20, 330, 190, 45, 100)
+    val seed = username.padEnd(4, '0').take(4).map { it.code.toString(16) }.joinToString("").take(4).toInt(16)
+    val hue = hues[seed % hues.size]
+    val avatar = @Composable {
+        Row(Modifier.height(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = account)
+            .semantics { contentDescription = "Меню аккаунта" }.padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(Modifier.size(28.dp).clip(CircleShape).background(Brush.linearGradient(listOf(
+                Color.hsl(hue.toFloat(), .70f, .55f), Color.hsl(((hue + 60) % 360).toFloat(), .75f, .45f),
+            ))))
+            Text("⌄", color = Nb.muted, fontSize = 12.sp)
+        }
+    }
+    Row(Modifier.fillMaxWidth().background(Nb.bg).height(56.dp).padding(start = 6.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!compact) {
+            Box(Modifier.size(44.dp).clickable(role = Role.Button, onClick = home)
+                .semantics { contentDescription = "Nebula — на главную" }, contentAlignment = Alignment.Center) {
+                Image(painterResource(R.drawable.nebula_mark), null, Modifier.size(42.dp))
+            }
+            val pill = RoundedCornerShape(50)
+            Row(Modifier.weight(1f).height(46.dp).padding(bottom = 2.dp).nbTile(pill, edge = 2.dp).padding(start = 14.dp, end = 3.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = search)
                     .semantics { contentDescription = "Умный поиск: рынки, трейдеры, теги" },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Ic.Search, null, Modifier.size(16.dp), Nb.muted)
                     Text("Поиск рынков и трейдеров", color = Nb.muted, fontSize = 14.sp, letterSpacing = 0.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Box(Modifier.size(44.dp).clickable(role = Role.Button, onClick = notifications), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = notifications), contentAlignment = Alignment.Center) {
                     Icon(Ic.Bell, "Уведомления", Modifier.size(18.dp), Nb.muted)
                     if (unread > 0) Text(if (unread > 9) "9+" else unread.toString(),
-                        Modifier.align(Alignment.TopEnd).background(Nb.brand, CircleShape).padding(horizontal = 4.dp),
+                        Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp).background(Nb.brand, CircleShape).padding(horizontal = 4.dp),
                         color = Color.White, fontSize = 10.sp)
                 }
-            } else Spacer(Modifier.weight(1f))
-            val hues = listOf(210, 150, 280, 20, 330, 190, 45, 100)
-            val seed = username.padEnd(4, '0').take(4).map { it.code.toString(16) }.joinToString("").take(4).toInt(16)
-            val hue = hues[seed % hues.size]
-            Row(Modifier.size(50.dp, 44.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = account)
-                .semantics { contentDescription = "Меню аккаунта" },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.size(26.dp).clip(CircleShape).background(Brush.linearGradient(listOf(
-                    Color.hsl(hue.toFloat(), .70f, .55f), Color.hsl(((hue + 60) % 360).toFloat(), .75f, .45f),
-                ))))
-                Text("⌄", color = Nb.muted, fontSize = 12.sp)
+                avatar()
             }
+        } else {
+            Spacer(Modifier.weight(1f))
+            avatar()
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(
-            Color.Transparent, Nb.brand.copy(alpha = .48f), Nb.brand2.copy(alpha = .34f), Nb.brand3.copy(alpha = .24f), Color.Transparent,
-        ))))
     }
 }
 

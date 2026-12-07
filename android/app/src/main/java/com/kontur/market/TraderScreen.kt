@@ -165,7 +165,7 @@ fun CopySheet(api: Api, t: JSONObject, onClose: () -> Unit, onSignedOut: () -> U
 private fun Field(v: String, set: (String) -> Unit, label: String, hint: String) {
     OutlinedTextField(
         v, { s -> set(s.filter { it.isDigit() || it == ',' || it == '.' }.take(9)) }, Modifier.fillMaxWidth(), label = { Text(label, fontSize = 12.sp) },
-        singleLine = true, shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        singleLine = true, colors = nbFieldColors(), shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         supportingText = { Text(hint, fontSize = 11.sp) },
     )
 }

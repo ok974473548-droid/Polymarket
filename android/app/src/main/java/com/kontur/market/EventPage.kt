@@ -177,15 +177,16 @@ internal fun EventHeader(
 
 @Composable
 internal fun EventChip(label: String, selected: Boolean = false, action: () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
+    // Lab 11 «4б»: a well cell; the chosen one is raised white
+    val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(shape)
-            .background(if (selected) Nb.brandSoft else Nb.bg2)
-            .border(1.dp, Nb.line, shape)
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .then(if (selected) Modifier.nbTile(shape, edge = 2.dp) else Modifier.nbWell(shape))
             .clickable(role = Role.Button, onClick = action)
             .padding(horizontal = 11.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 12.sp, color = Nb.text2) }
+    ) { Text(label, fontSize = 12.sp, color = if (selected) Nb.text else Nb.text2,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
 }
 
 internal fun remainingRulesLabel(lines: Int): String {

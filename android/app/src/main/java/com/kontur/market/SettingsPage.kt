@@ -376,7 +376,7 @@ private fun SettingsPassword(api: Api, close: () -> Unit, signedOut: () -> Unit)
 
 @Composable
 private fun SettingsPasswordField(label: String, value: String, update: (String) -> Unit, enabled: Boolean) {
-    OutlinedTextField(value, update, Modifier.fillMaxWidth(), enabled = enabled, label = { Text(label) }, singleLine = true,
-        shape = RoundedCornerShape(10.dp), visualTransformation = PasswordVisualTransformation(),
+    OutlinedTextField(value, update, Modifier.fillMaxWidth(), enabled = enabled, label = { Text(label) }, singleLine = true, colors = nbFieldColors(),
+        shape = RoundedCornerShape(14.dp), visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
 }

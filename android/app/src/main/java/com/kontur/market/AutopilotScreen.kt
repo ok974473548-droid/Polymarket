@@ -437,16 +437,7 @@ private fun pilotSigned(value: Double) = if (DisplayPrefs.masked) Fmt.usd(value)
 
 @Composable
 internal fun PilotLoadError(message: String, retry: (() -> Unit)? = null) {
-    val shape = RoundedCornerShape(14.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(Nb.red.copy(alpha = .11f)).border(1.dp, Nb.red.copy(alpha = .23f), shape)
-        .padding(12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("⚠", color = Nb.red, fontSize = 17.sp)
-        Column(Modifier.weight(1f)) {
-            Text("Не удалось загрузить данные", color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(message, color = Nb.text2, fontSize = 12.sp)
-        }
-        if (retry != null) PilotButton("Повторить", onClick = retry)
-    }
+    NbErrorRow(message, retry)
 }
 
 private fun Modifier.blockChartSwipe(): Modifier = pointerInput(Unit) {

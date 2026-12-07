@@ -1216,16 +1216,16 @@ internal fun CandidateField(
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val visibleFocus = focused || showFocus
-    val shape = if (search) RoundedCornerShape(8.dp) else CircleShape
+    val shape = if (search) RoundedCornerShape(14.dp) else CircleShape
     val line = when {
         error -> Nb.red
         visibleFocus -> teamLink
-        search -> teamLine
+        search -> Nb.wellLine
         else -> Nb.line
     }
     BasicTextField(value, change, modifier.heightIn(min = if (search) 46.dp else 32.dp)
         .onFocusChanged { focused = it.hasFocus }
-        .clip(shape).background(if (search) Nb.bg2 else Color(0xB3FFFFFF)).border(if (visibleFocus || error) 2.dp else 1.dp, line, shape)
+        .clip(shape).background(if (search) Nb.well else Color(0xB3FFFFFF)).border(if (visibleFocus || error) 2.dp else 1.dp, line, shape)
         .semantics { contentDescription = label },
         textStyle = TextStyle(color = Nb.text, fontSize = 13.sp), singleLine = true, cursorBrush = SolidColor(Nb.brand),
         keyboardOptions = KeyboardOptions(

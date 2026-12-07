@@ -291,8 +291,8 @@ internal fun TradersBody(
 
 @Composable
 private fun RatingSearch(value: String, change: (String) -> Unit, modifier: Modifier) {
-    val shape = RoundedCornerShape(10.dp)
-    BasicTextField(value, change, modifier.height(42.dp).clip(shape).background(Nb.bg2).border(1.dp, Nb.line, shape)
+    val shape = RoundedCornerShape(14.dp)
+    BasicTextField(value, change, modifier.height(42.dp).clip(shape).background(Nb.well).border(1.dp, Nb.wellLine, shape)
         .semantics { contentDescription = "Поиск трейдера" }, textStyle = LocalTextStyle.current.copy(color = Nb.text, fontSize = 14.sp, letterSpacing = 0.sp),
         singleLine = true, cursorBrush = SolidColor(Nb.brand), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         decorationBox = { field -> Row(Modifier.fillMaxSize().padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically,
@@ -370,16 +370,7 @@ private fun TraderBoardPager(board: TraderBoard, pageClick: (Int) -> Unit, sizeC
 
 @Composable
 private fun RatingError(error: String, retry: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(Nb.red.copy(alpha = .11f)).border(1.dp, Nb.red.copy(alpha = .34f), shape).padding(13.dp),
-        horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Ic.Alert, null, Modifier.size(16.dp), Nb.red)
-        Column(Modifier.weight(1f)) {
-            Text("Не удалось загрузить данные", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(error, color = Nb.text2, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
-        }
-        RatingAction("Повторить", click = retry)
-    }
+    NbErrorRow(error, retry)
 }
 
 @Composable

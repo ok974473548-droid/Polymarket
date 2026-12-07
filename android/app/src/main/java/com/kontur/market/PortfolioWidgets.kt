@@ -212,7 +212,7 @@ internal fun PortfolioGoalBody(total: Double?, goal: Double?, update: (Double?) 
                 val shape = RoundedCornerShape(14.dp)
                 val example = Math.round((if (current == 0.0) 100.0 else current) * 2.0)
                 BasicTextField(input, { input = it }, Modifier.weight(1f).height(44.dp).clip(shape)
-                    .background(Color(0xFFE6E0EE)).border(1.dp, Nb.line, shape).semantics { contentDescription = "Цель в долларах" },
+                    .background(Nb.well).border(1.dp, Nb.wellLine, shape).semantics { contentDescription = "Цель в долларах" },
                     singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = Nb.text, fontSize = 15.sp, letterSpacing = 0.sp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { enterGoal() }), cursorBrush = SolidColor(Nb.brand),

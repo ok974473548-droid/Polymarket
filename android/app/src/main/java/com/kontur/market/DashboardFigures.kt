@@ -54,7 +54,7 @@ internal fun TraderRanges(filters: String, histogram: JSONArray?, set: (String) 
             }
             ranges.forEach { (key, label) -> Text(label); Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for ((ending, title) in listOf("_min" to "От", "_max" to "До")) { val field = key + ending
-                    OutlinedTextField(draft[field].orEmpty(), { draft[field] = it.replace(',', '.') }, Modifier.weight(1f), singleLine = true, label = { Text(title) })
+                    OutlinedTextField(draft[field].orEmpty(), { draft[field] = it.replace(',', '.') }, Modifier.weight(1f), singleLine = true, colors = nbFieldColors(), label = { Text(title) })
                 }
             } }
         } }, confirmButton = { TextButton({ set(JSONObject(draft.filterValues(String::isNotBlank)).toString()); show = false }, enabled = valid) { Text("Применить") } },

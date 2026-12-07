@@ -1,5 +1,6 @@
 package com.kontur.market
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -71,7 +72,7 @@ internal fun EventPeriods(
     }?.first
     val hovered = finger?.let(::at)
     val active = hovered ?: period
-    Box(Modifier.clip(CircleShape).background(Nb.bg2).padding(3.dp)) {
+    Box(Modifier.nbWell(RoundedCornerShape(14.dp)).padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 5.dp)) {
         Box(
             Modifier.onGloballyPositioned {
                 coordinates = it
@@ -137,7 +138,12 @@ internal fun EventPeriods(
                 val left = finger?.takeIf { hovered != null }?.let {
                     (it - cell.width / 2).coerceIn(0f, (size.width - cell.width).coerceAtLeast(0f))
                 } ?: cell.left
-                drawRoundRect(Nb.brandSoft, Offset(left, cell.top), Size(cell.width, cell.height), CornerRadius(cell.height / 2))
+                // Lab 11 «4б»: the chosen period is a raised white cell on the well
+                val r = CornerRadius(11.dp.toPx())
+                drawRoundRect(Nb.edge, Offset(left, cell.top + 2.dp.toPx()), Size(cell.width, cell.height), r)
+                drawRoundRect(Nb.card, Offset(left, cell.top), Size(cell.width, cell.height), r)
+                drawRoundRect(Nb.tileLine, Offset(left, cell.top), Size(cell.width, cell.height), r,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
             }
             Row {
                 options.forEach { (id, label) ->

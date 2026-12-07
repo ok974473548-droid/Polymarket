@@ -21,6 +21,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,7 +59,7 @@ internal fun NbScrubSegment(
         val left = if (hovered != null) (finger!! - width / 2).coerceIn(0.dp, extent - width)
             else starts.getOrNull(active) ?: 0.dp
         val (offset, span) = rememberGlide(left, width, animate = finger == null)
-        Box(Modifier.clip(CircleShape).background(Color(0xFFE5E0EB)).border(1.dp, Nb.line, CircleShape).padding(3.dp)
+        Box(Modifier.nbWell(RoundedCornerShape(14.dp)).padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 5.dp)
             .handlesOwnPull().pointerInput(options, widths) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -78,12 +79,10 @@ internal fun NbScrubSegment(
                     } finally { finger = null }
                 }
             }) {
-            if (active >= 0) Box(Modifier.offset(x = offset).width(span).height(40.dp).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Nb.brand.copy(alpha = .40f), Nb.brand2.copy(alpha = .25f))))
-                .border(1.dp, Color(0x637048E0), CircleShape))
+            if (active >= 0) Box(Modifier.offset(x = offset).width(span).height(40.dp).nbTile(RoundedCornerShape(11.dp), edge = 2.dp))
             Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 options.forEachIndexed { i, (key, label) ->
-                    Box(Modifier.width(widths[i]).height(40.dp).clip(CircleShape)
+                    Box(Modifier.width(widths[i]).height(40.dp).clip(RoundedCornerShape(11.dp))
                         .selectable(key == selected, role = Role.Tab) { if (key != selected) select(key) },
                         contentAlignment = Alignment.Center) {
                         Text(label, color = if (active == i) Nb.text else Nb.muted, style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

@@ -106,8 +106,8 @@ internal fun AdminInviteSheet(
             AdminNote("Отправьте эту ссылку человеку. Она сработает один раз и действует до ${adminDate(expires)}. Сохранить её потом будет нельзя: в базе хранится только отпечаток.", 14)
             Gap(12)
             val shape = RoundedCornerShape(12.dp)
-            BasicTextField(value, { value = it }, Modifier.fillMaxWidth().clip(shape).background(Nb.bg2)
-                .border(1.dp, Nb.line, shape).padding(10.dp).semantics { contentDescription = "Ссылка-приглашение" },
+            BasicTextField(value, { value = it }, Modifier.fillMaxWidth().clip(shape).background(Nb.well)
+                .border(1.dp, Nb.wellLine, shape).padding(10.dp).semantics { contentDescription = "Ссылка-приглашение" },
                 readOnly = true, singleLine = true, textStyle = TextStyle(color = Nb.text, fontSize = 14.sp))
         }
     }

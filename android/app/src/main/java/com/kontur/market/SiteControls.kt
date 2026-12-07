@@ -8,10 +8,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,21 +66,22 @@ internal fun SiteSegment(labels: List<String>, selected: Int, modifier: Modifier
             SiteScrollableSegment(opts, selected.toString(), previewIndex) { onSelect(it.toInt()) }
             return@BoxWithConstraints
         }
-        Box(Modifier.fillMaxWidth().clip(CircleShape).background(Nb.bg2).border(1.dp, Nb.line, CircleShape).padding(3.dp)) {
+        // Lab 11 «2а»: a well track, the chosen cell a raised white key
+        Box(Modifier.fillMaxWidth().nbWell(RoundedCornerShape(14.dp)).padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 5.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val width = maxWidth / labels.size
                 val target = width * (previewIndex ?: selected.toFloat()).coerceIn(0f, labels.lastIndex.toFloat())
                 val (offset, highlightWidth) = rememberGlide(target, width, animate = previewIndex == null)
                 Box(Modifier.matchParentSize()) {
                     if (selected in labels.indices) Box(Modifier.offset(x = offset).width(highlightWidth).fillMaxHeight()
-                        .clip(CircleShape).background(Nb.brandSoft).border(1.dp, Nb.line, CircleShape))
+                        .nbTile(RoundedCornerShape(11.dp), edge = 2.dp))
                 }
                 Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                     labels.forEachIndexed { i, label ->
-                        Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(CircleShape)
+                        Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(11.dp))
                             .selectable(i == selected, role = Role.Tab) { onSelect(i) }.padding(horizontal = 4.dp, vertical = 3.dp),
                             contentAlignment = Alignment.Center) {
-                            Text(label, color = if (i == selected) Nb.text else Nb.text2, fontSize = 13.sp,
+                            Text(label, color = if (i == selected) Nb.text else Nb.muted, fontSize = 13.sp,
                                 fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -132,14 +137,13 @@ internal fun SiteScrollableSegment(options: List<Pair<String, String>>, selected
             if (still) scroll.scrollTo(next) else scroll.animateScrollTo(next)
         }
     }
-    Box(Modifier.clip(CircleShape).background(Color(0xB3FFFFFF)).border(1.dp, Nb.line, CircleShape)
-        .padding(3.dp).edgeFade(scroll).horizontalScroll(scroll)) {
-        if (index >= 0) Box(Modifier.offset(x = offset).width(width).height(40.dp).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Nb.brand.copy(alpha = .44f), Nb.brand2.copy(alpha = .26f))))
-            .border(1.dp, Color(0x577048E0), CircleShape))
+    // Lab 11 «4б»: a ruler in a well, the chosen cell raised white
+    Box(Modifier.nbWell(RoundedCornerShape(14.dp))
+        .padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 5.dp).edgeFade(scroll).horizontalScroll(scroll)) {
+        if (index >= 0) Box(Modifier.offset(x = offset).width(width).height(40.dp).nbTile(RoundedCornerShape(11.dp), edge = 2.dp))
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(distance)) {
             options.forEachIndexed { i, (key, label) ->
-                Box(Modifier.width(widths[i]).height(40.dp).clip(CircleShape).selectable(i == index, role = Role.Tab) {
+                Box(Modifier.width(widths[i]).height(40.dp).clip(RoundedCornerShape(11.dp)).selectable(i == index, role = Role.Tab) {
                     select(key)
                 }, contentAlignment = Alignment.Center) {
                     Text(label, style = style, color = if (i == index) Nb.text else Nb.muted, maxLines = 1, softWrap = false)
@@ -195,4 +199,68 @@ internal fun Modifier.edgeFade(list: androidx.compose.foundation.lazy.LazyListSt
 internal fun Modifier.fadingHorizontalScroll(): Modifier {
     val scroll = rememberScrollState()
     return edgeFade(scroll).horizontalScroll(scroll)
+}
+
+/**
+ * Section tabs as folder ears (Lab 11 «3б»): the chosen tab is white and joins the line under the row (the page it
+ * opens), the others sit lower in the well colour. Scrolls sideways when the tabs do not fit; the chosen one is kept
+ * in view. [previewIndex] follows a swipe between pages.
+ */
+@Composable
+internal fun NbFolderTabs(
+    labels: List<String>, selected: Int, modifier: Modifier = Modifier, previewIndex: Float? = null,
+    leading: (@Composable (Int, Boolean) -> Unit)? = null, trailing: (@Composable (Int, Boolean) -> Unit)? = null,
+    select: (Int) -> Unit,
+) {
+    val shown = previewIndex?.let { kotlin.math.round(it).toInt() } ?: selected
+    val scroll = rememberScrollState()
+    val spans = remember(labels.size) { IntArray(labels.size * 2) }
+    val still = LocalStill.current
+    LaunchedEffect(shown) {
+        if (shown !in labels.indices) return@LaunchedEffect
+        val viewport = snapshotFlow { scroll.viewportSize }.first { it > 0 }
+        val left = spans[shown * 2]; val right = spans[shown * 2 + 1]
+        val next = when {
+            left < scroll.value -> left
+            right > scroll.value + viewport -> right - viewport
+            else -> scroll.value
+        }.coerceIn(0, scroll.maxValue)
+        if (next != scroll.value) { if (still) scroll.scrollTo(next) else scroll.animateScrollTo(next) }
+    }
+    val ear = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+    Box(modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(Nb.tileLine))
+        Row(Modifier.edgeFade(scroll).horizontalScroll(scroll).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+            labels.forEachIndexed { i, label ->
+                val on = i == shown
+                Row(Modifier.onGloballyPositioned { c ->
+                    val x = c.positionInParent().x.toInt(); spans[i * 2] = x; spans[i * 2 + 1] = x + c.size.width
+                }.heightIn(min = if (on) 44.dp else 40.dp)
+                    .clip(ear)
+                    .background(if (on) Nb.card else Nb.well)
+                    .border(1.dp, if (on) Nb.tileLine else Nb.wellLine, ear)
+                    .drawWithContent {
+                        drawContent()
+                        // the chosen ear has no bottom edge: it opens into the page under it
+                        if (on) drawRect(Nb.card, androidx.compose.ui.geometry.Offset(1.dp.toPx(), size.height - 1.5.dp.toPx()),
+                            androidx.compose.ui.geometry.Size(size.width - 2.dp.toPx(), 1.5.dp.toPx()))
+                    }
+                    .selectable(i == selected, role = Role.Tab) { select(i) }
+                    .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    leading?.invoke(i, on)
+                    Text(label, color = if (on) Nb.text else Nb.muted, fontSize = 14.sp, maxLines = 1, softWrap = false,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold)
+                    trailing?.invoke(i, on)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NbFolderOptions(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier,
+    previewIndex: Float? = null, select: (String) -> Unit) {
+    NbFolderTabs(options.map { it.second }, options.indexOfFirst { it.first == selected }, modifier, previewIndex) { select(options[it].first) }
 }

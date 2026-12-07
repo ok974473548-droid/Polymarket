@@ -7,7 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,42 +24,22 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun TableSkeleton() {
-    val shape = RoundedCornerShape(22.dp)
-    val still = LocalStill.current
-    val sweep = if (still) .15f else {
-        val transition = rememberInfiniteTransition(label = "table loading")
-        val value by transition.animateFloat(-1f, 2f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "highlight")
-        value
-    }
-    Box(Modifier.fillMaxWidth().height(328.dp).clip(shape).background(Brush.linearGradient(listOf(Nb.cardTop, Nb.bg2)))
-        .border(1.dp, Nb.line, shape).padding(14.dp).drawBehind {
-            val height = 40.dp.toPx()
-            val gap = 16.dp.toPx()
-            val first = 40.dp.toPx()
-            val brush = Brush.linearGradient(listOf(Nb.brand.copy(alpha = .05f), Nb.brand.copy(alpha = .16f), Nb.brand.copy(alpha = .05f)),
-                start = Offset((sweep - .5f) * size.width, 0f), end = Offset((sweep + .5f) * size.width, size.height))
-            repeat(6) { index ->
-                val top = (height + gap) * index
-                for ((left, right) in listOf(0f to first, first + gap to size.width * .58f, size.width * .74f to size.width)) {
-                    if (right > left) drawRect(brush, Offset(left, top), Size(right - left, (size.height - top).coerceIn(0f, height)))
-                }
+    // Lab 11 «7в»: a white tile with shimmering rows
+    Column(Modifier.fillMaxWidth().height(328.dp).nbTile(RoundedCornerShape(20.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        repeat(5) {
+            Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.size(40.dp).shimmerWell(androidx.compose.foundation.shape.CircleShape))
+                Box(Modifier.weight(1.4f).fillMaxHeight().shimmerWell(RoundedCornerShape(10.dp)))
+                Box(Modifier.weight(1f).fillMaxHeight().shimmerWell(RoundedCornerShape(10.dp)))
             }
-        })
+        }
+    }
 }
 
 
 /** Plain sk-block used while a section is waiting for its first API response. */
 @Composable
 internal fun SiteLoadingBlock(height: Int) {
-    val phase = if (LocalStill.current) 0f else {
-        val animation = rememberInfiniteTransition(label = "loading block")
-        val progress by animation.animateFloat(-1f, 1f,
-            infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "loading highlight")
-        progress
-    }
-    val color = androidx.compose.ui.graphics.Color(0xFFCEC2DE)
-    Box(Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(8.dp)).drawBehind {
-        drawRect(Brush.linearGradient(listOf(color.copy(alpha=.35f),color.copy(alpha=.60f),color.copy(alpha=.35f)),
-            start = Offset(size.width * (phase - 1),0f), end = Offset(size.width * (phase + 1),0f)))
-    })
+    Placeholder(height)
 }

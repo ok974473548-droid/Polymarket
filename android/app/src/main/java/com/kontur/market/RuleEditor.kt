@@ -576,11 +576,11 @@ private fun RuleAction(
     icon: ImageVector? = null, description: String? = null, dashed: Boolean = false,
     horizontalPadding: Dp = if (dashed) 14.dp else 11.dp,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    // Lab 11 «5а»: keys — the save one in the accent, the rest white; «По умолчанию» stays a quiet dashed one
+    val shape = RoundedCornerShape(14.dp)
     val text = if (gradient != null) Color.White else Nb.text
-    Row(modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else .43f).clip(shape)
-        .then(if (gradient != null) Modifier.background(gradient) else Modifier.background(Color(0x0F1C1726)))
-        .then(if (dashed) Modifier.ruleDashBorder(Color(0x2E7048E0), 22.dp) else Modifier.border(1.dp, if (gradient != null) Color.Transparent else Color(0x2E7048E0), shape))
+    Row(modifier.heightIn(min = 48.dp).padding(bottom = if (dashed) 0.dp else 3.dp).alpha(if (enabled) 1f else .43f)
+        .then(if (dashed) Modifier.clip(shape).ruleDashBorder(Nb.wellLine, 14.dp) else Modifier.nbKeyFace(shape, if (gradient != null) Nb.brand else null))
         .clickable(enabled = enabled, role = Role.Button, onClick = action).padding(horizontal = horizontalPadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (icon != null) Icon(icon, description, Modifier.size(15.dp), tint = text)

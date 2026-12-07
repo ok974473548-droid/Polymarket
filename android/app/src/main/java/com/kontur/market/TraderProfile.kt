@@ -500,7 +500,7 @@ internal fun TraderProfileBody(
                                     a.open("/autopilot")
                                 }
                         }
-                        item("tabs") { SiteOptions(profileTabs, q.tab, previewIndex = drag?.indicator, select = ::changeTab) }
+                        item("tabs") { NbFolderOptions(profileTabs, q.tab, previewIndex = drag?.indicator, select = ::changeTab) }
                         when (q.tab) {
                             "chart" ->
                                 item("chart") {

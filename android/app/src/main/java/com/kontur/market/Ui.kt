@@ -1,6 +1,9 @@
 package com.kontur.market
 
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.translate
@@ -182,6 +185,30 @@ fun Modifier.nbTile(shape: androidx.compose.ui.graphics.Shape, sink: Float = 0f,
     .background(Brush.verticalGradient(if (hero) listOf(Nb.heroTop, Nb.heroBottom) else listOf(Nb.card, Nb.cardTop)))
     .border(1.dp, if (hero) Nb.heroLine else Nb.tileLine, shape)
 
+/**
+ * The face of a key for any shape (Lab 11 «5а»): white on a lilac lip when [tone] is null, otherwise the tone with
+ * a darker lip of itself; [sink] 0…1 presses it onto the lip.
+ */
+fun Modifier.nbKeyFace(shape: androidx.compose.ui.graphics.Shape, tone: Color? = null, sink: Float = 0f,
+    edge: androidx.compose.ui.unit.Dp = 3.dp): Modifier =
+    if (tone == null) nbTile(shape, sink, edge = edge) else this
+        .graphicsLayer { translationY = edge.toPx() * .8f * sink }
+        .drawBehind {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            translate(0f, edge.toPx() * (1f - .8f * sink)) { drawOutline(outline, lerpColor(tone, Color.Black, .38f)) }
+        }
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(lerpColor(tone, Color.White, .16f), tone)))
+
+/** Lab 11 «1а»: Material outlined fields drawn as a well — lilac fill, quiet edge, accent on focus. */
+@Composable
+fun nbFieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Nb.well, unfocusedContainerColor = Nb.well, disabledContainerColor = Nb.well,
+    focusedBorderColor = Nb.brand, unfocusedBorderColor = Nb.wellLine, disabledBorderColor = Nb.wellLine,
+    focusedLabelColor = Nb.brandText, unfocusedLabelColor = Nb.muted, cursorColor = Nb.brand,
+    focusedTextColor = Nb.text, unfocusedTextColor = Nb.text,
+)
+
 /** An inset well: a little darker than the paper, for inputs, segments and quiet groups. */
 fun Modifier.nbWell(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)): Modifier =
     clip(shape).background(Nb.well).border(1.dp, Nb.wellLine, shape)
@@ -250,22 +277,71 @@ fun NbKey(text: String, modifier: Modifier = Modifier, tone: Color = Nb.brand, i
 
 internal fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
 
-/** A failed load: what happened and a retry. */
+/** A failed load (Lab 11 «7в»): a thin row in a tile — what happened and «Повторить». */
 @Composable
-fun ErrorCard(message: String, onRetry: () -> Unit) {
-    NbCard {
-        Text("Не удалось загрузить данные", color = Nb.text, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Text(message, color = Nb.text2, fontSize = 14.sp)
-        Spacer(Modifier.height(12.dp))
-        Button(onRetry, shape = RoundedCornerShape(999.dp)) { Text("Повторить") }
+fun ErrorCard(message: String, onRetry: () -> Unit) = NbErrorRow(message, onRetry)
+
+@Composable
+fun NbErrorRow(message: String, onRetry: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().nbTile(RoundedCornerShape(16.dp), edge = 2.dp).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(Nb.red))
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+            Text("Не загрузилось", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(message, color = Nb.muted, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        if (onRetry != null) Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onRetry).padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center) {
+            Text("Повторить", color = Nb.brandText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
-/** A grey block in place of content while it loads (the site's sk-block). */
+/** A skeleton tile while content loads (Lab 11 «7в»): a well with a light passing over it; still in screenshots. */
 @Composable
 fun Placeholder(height: Int) {
-    Box(Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(16.dp)).background(Nb.bg2))
+    Box(Modifier.fillMaxWidth().height(height.dp).shimmerWell(RoundedCornerShape(16.dp)))
+}
+
+/** The well look with a slow shimmer — for skeleton blocks of any shape. */
+@Composable
+fun Modifier.shimmerWell(shape: androidx.compose.ui.graphics.Shape): Modifier {
+    val still = LocalStill.current
+    val phase = if (still) 0f else {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
+        t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing)), label = "shine").value
+    }
+    return clip(shape).background(Nb.well).drawBehind {
+        if (still) return@drawBehind
+        val w = size.width * .6f
+        val x = -w + (size.width + w) * phase
+        drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .45f), Color.Transparent), x, x + w))
+    }
+}
+
+/**
+ * A white tactile key (Lab 11 «5а»): the secondary twin of [NbKey] — a white face on a lilac lip. Use for
+ * secondary actions next to a coloured key.
+ */
+@Composable
+fun NbSoftKey(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, small: Boolean = false,
+    ink: Color = Nb.text, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val sink by animateFloatAsState(if (pressed && enabled) 1f else 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1600f), label = "soft key")
+    val shape = RoundedCornerShape(if (small) 12.dp else 16.dp)
+    Box(
+        modifier
+            .heightIn(min = if (small) 36.dp else 50.dp)
+            .alpha(if (enabled) 1f else .55f)
+            .nbTile(shape, sink, edge = if (small) 3.dp else 4.dp)
+            .clickable(interactionSource = press, indication = null, enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = if (small) 12.dp else 16.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = ink, fontWeight = FontWeight.SemiBold, fontSize = if (small) 13.sp else 16.sp,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable

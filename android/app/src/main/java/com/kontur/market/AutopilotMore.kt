@@ -80,7 +80,7 @@ fun MoneySheet(api: Api, account: JSONObject, onClose: () -> Unit, onDone: () ->
             if (mode == "in" && !main) SiteOptions(listOf("main" to "С основного счёта", "new" to "Новые деньги"), src) { choice -> src = choice }
             OutlinedTextField(
                 text, { s -> text = s.filter { it.isDigit() || it == ',' || it == '.' }.take(10) }, Modifier.fillMaxWidth(), label = { Text("Сумма, $") },
-                singleLine = true, shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true, colors = nbFieldColors(), shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 supportingText = { Text(if (mode == "out") "Вывести можно только свободные деньги, не вложенные в ставки" else "Пополнение не входит в торговый результат") },
             )
             error?.let { Text(it, color = Nb.red, fontSize = 13.5.sp) }

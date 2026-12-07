@@ -52,8 +52,8 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal val rulesMuted = Color(0xFF5F5676)
-internal val rulesEdge = Color(0x261C1726)
-internal val rulesWell = Color(0xFFE3DDED)
+internal val rulesEdge = Nb.wellLine
+internal val rulesWell = Nb.well
 internal val rulesDirty = Color(0xFF9C6B1B)
 internal val rulesError = Color(0xFFA12017)
 
@@ -276,11 +276,11 @@ internal fun RuleInput(
     onFocus: (Boolean) -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(if (numeric) 8.dp else 9.dp)
+    val shape = RoundedCornerShape(if (numeric) 12.dp else 14.dp)
     val color = if (invalid) Color(0xFFA11D17) else Nb.text
     BasicTextField(value, change,
         modifier.height(if (numeric) 40.dp else 44.dp).clip(shape).background(rulesWell)
-            .border(1.dp, if (focused) Nb.brand3 else rulesEdge, shape)
+            .border(if (focused) 1.5.dp else 1.dp, if (focused) Nb.brand else rulesEdge, shape)
             .semantics { contentDescription = description }
             .onFocusChanged { focused = it.hasFocus; onFocus(it.hasFocus) },
         enabled = enabled, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = keyboard),

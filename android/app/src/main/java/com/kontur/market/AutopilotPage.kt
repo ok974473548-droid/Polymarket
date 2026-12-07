@@ -26,6 +26,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -336,22 +337,25 @@ internal fun PilotButton(
     primary: Boolean = false, enabled: Boolean = true, onHold: (() -> Unit)? = null, labelLines: Int = 1, onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val shape = CircleShape
+    // Lab 11 «5а»: a white tactile key (the primary one is the accent key) that sinks onto its lip when pressed
+    val shape = RoundedCornerShape(12.dp)
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val sink by animateFloatAsState(if (pressed && enabled) 1f else 0f, tween(if (LocalStill.current) 0 else 90), label = "pilot key")
     // 2.6.3: a label that does not fit whole is not cut («Избранн») — the button keeps its icon and the label
     // becomes its spoken name; a button without an icon shows the label with an ellipsis
     var clipped by remember(label) { mutableStateOf(false) }
     val hideLabel = clipped && (icon != null || glyph != null)
-    Row(modifier.heightIn(min = 36.dp).clip(shape)
-        .then(if (primary && enabled) Modifier.background(Nb.grad) else Modifier.background(Nb.cardTop))
-        .border(1.dp, Nb.line, shape)
-        .combinedClickable(enabled = enabled, role = Role.Button, onClick = onClick,
+    Row(modifier.heightIn(min = 36.dp).padding(bottom = 3.dp)
+        .nbKeyFace(shape, if (primary && enabled) Nb.brand else null, sink)
+        .combinedClickable(interactionSource = press, indication = null, enabled = enabled, role = Role.Button, onClick = onClick,
             onLongClick = onHold?.let { action ->
                 { context.siteHaptic(18); action() }
             })
         .padding(horizontal = if (iconOnly) 10.dp else 12.dp),
         horizontalArrangement = if (hideLabel || iconOnly) Arrangement.Center else Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        val color = if (enabled) Nb.text else Nb.muted
+        val color = if (!enabled) Nb.muted else if (primary) Color.White else Nb.text
         val spoken = if (iconOnly || hideLabel) label else null
         icon?.let { Icon(it, spoken, Modifier.size(15.dp), color) }
         glyph?.let { Text(it, color = color, fontSize = 15.sp, modifier = if (spoken != null && icon == null) Modifier.semantics { contentDescription = spoken } else Modifier) }
@@ -364,53 +368,17 @@ internal fun PilotButton(
 
 @Composable
 internal fun PilotTabs(selected: Int, count: Int, swipeFraction: Float? = null, select: (Int) -> Unit) {
+    // Lab 11 «3б»: folder ears; the page under them is the chosen section
     val icons = listOf(Ic.Helm, Ic.Trend, Ic.People, Ic.Clock, Ic.Sliders)
-    val widths = listOf(91, 97, 144, 110, 116).map { it.dp }
-    val edges = widths.runningFold(0.dp) { edge, width -> edge + width + 4.dp }
-    val still = LocalStill.current
-    val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 15.dp)
-        .clip(CircleShape).background(Color(0xB3FFFFFF)).border(1.dp, Nb.line, CircleShape)) {
-        val previous = rememberScrollState()
-        val fraction = swipeFraction ?: 0f
-        val neighbor = (selected + if (fraction < 0f) -1 else 1).coerceIn(widths.indices)
-        val offset by animateDpAsState(edges[selected] + (edges[neighbor] - edges[selected]) * abs(fraction),
-            tween(if (still || swipeFraction != null) 0 else 500, easing = siteEnter), label = "pilot tab position")
-        val width by animateDpAsState(widths[selected] + (widths[neighbor] - widths[selected]) * abs(fraction),
-            tween(if (still || swipeFraction != null) 0 else 500, easing = siteEnter), label = "pilot tab width")
-        val viewport = with(density) { maxWidth.roundToPx() }
-        LaunchedEffect(selected, viewport) {
-            val left = with(density) { edges[selected].roundToPx() }
-            val right = with(density) { (edges[selected] + widths[selected] + 6.dp).roundToPx() }
-            val target = previous.value.coerceIn((right - viewport).coerceIn(0, left), left)
-            if (target != previous.value) {
-                if (still) previous.scrollTo(target) else previous.animateScrollTo(target, tween(340, easing = siteEnter))
+    NbFolderTabs(pilotTabs.map { it.second }, selected, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+        previewIndex = swipeFraction?.let { selected + it },
+        leading = { i, on -> Icon(icons[i], null, Modifier.size(15.dp), if (on) Nb.brand else Nb.muted) },
+        trailing = { i, on ->
+            if (i == 2) Box(Modifier.clip(CircleShape).background(if (on) Nb.brandSoft else Color(0x267048E0))
+                .padding(horizontal = 7.dp, vertical = 2.dp)) {
+                Text(count.toString(), color = Nb.text2, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
             }
-        }
-        Box(Modifier.edgeFade(previous).horizontalScroll(previous).padding(vertical = 6.dp)) {
-            Box(Modifier.offset(x = offset).width(width).height(44.dp).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0x707048E0), Color(0x42CD1D74))))
-                .border(1.dp, Color(0x577048E0), CircleShape))
-            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                pilotTabs.forEachIndexed { i, (_, label) ->
-                    Box(Modifier.width(widths[i]).height(44.dp).clip(CircleShape)
-                        .selectable(i == selected, role = Role.Tab) { select(i) }, contentAlignment = Alignment.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Icon(icons[i], null, Modifier.size(15.dp), if (i == selected) Color(0xFF9C1C5F) else Color(0xFF5F5676))
-                            Text(label, color = if (i == selected) Nb.text else Nb.muted, fontSize = 14.sp,
-                                lineHeight = 19.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
-                            if (i == 2) Box(Modifier.clip(CircleShape).background(if (i == selected) Nb.brandSoft else Color(0x267048E0))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)) {
-                                Text(count.toString(), color = Nb.text2, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        if (i == selected) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                            .width(widths[i] - 28.dp).height(2.dp).clip(CircleShape).background(Nb.grad))
-                    }
-                }
-            }
-        }
-    }
+        }, select = select)
 }
 
 @OptIn(ExperimentalFoundationApi::class)

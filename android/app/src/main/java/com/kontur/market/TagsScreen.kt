@@ -56,7 +56,7 @@ fun TagsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
         item { Eyebrow("Теги"); Gap(6) }
         item {
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("Найти тег") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("Найти тег") }, singleLine = true, colors = nbFieldColors(), shape = RoundedCornerShape(14.dp))
         }
         val rows = st.data
         if (rows == null) { item { if (st.error != null) ErrorCard(st.error!!) { st.refresh() } else Placeholder(200) }; return@LazyColumn }
@@ -98,10 +98,10 @@ fun SettingsScreen(activity: android.app.Activity, api: Api, onSignedOut: () -> 
         Eyebrow("Настройки")
         SectionTitle("Пароль")
         NbCard {
-            OutlinedTextField(current, { current = it }, Modifier.fillMaxWidth(), label = { Text("Текущий пароль") }, singleLine = true,
+            OutlinedTextField(current, { current = it }, Modifier.fillMaxWidth(), label = { Text("Текущий пароль") }, singleLine = true, colors = nbFieldColors(),
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = RoundedCornerShape(14.dp))
             Gap(8)
-            OutlinedTextField(next, { next = it }, Modifier.fillMaxWidth(), label = { Text("Новый пароль") }, singleLine = true,
+            OutlinedTextField(next, { next = it }, Modifier.fillMaxWidth(), label = { Text("Новый пароль") }, singleLine = true, colors = nbFieldColors(),
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = RoundedCornerShape(14.dp),
                 supportingText = { Text("Другие устройства выйдут из аккаунта") })
             error?.let { Text(it, color = Nb.red, fontSize = 13.5.sp) }

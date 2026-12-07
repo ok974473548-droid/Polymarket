@@ -257,8 +257,9 @@ internal fun portfolioSigned(value: Double): String = when {
 @Composable
 internal fun PortfolioCapsule(amount: String?, label: String = "Портфель", toTop: () -> Unit) {
     val pill = RoundedCornerShape(40.dp)
-    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 5.dp, top = 3.dp).height(42.dp).clip(pill)
-        .background(Color(0xFFE9E4F0)).border(1.dp, Nb.line, pill)
+    // Lab 11 «8б»: the same white capsule as the search one, now with the screen's name and figure
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 5.dp, top = 3.dp).height(44.dp).padding(bottom = 2.dp)
+        .nbTile(pill, edge = 2.dp)
         .clickable(role = Role.Button, onClickLabel = "Наверх", onClick = toTop).padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(Nb.green))

@@ -358,8 +358,8 @@ private fun PassportStat(label: String, value: String, modifier: Modifier, color
 @Composable
 internal fun RatingAction(text: String, modifier: Modifier = Modifier, selected: Boolean = false, click: () -> Unit) {
     val shape = RoundedCornerShape(11.dp)
-    Box(modifier.heightIn(min = 34.dp).clip(shape).background(if (selected) Nb.brandSoft else Nb.bg2)
-        .border(1.dp, if (selected) Nb.brand.copy(alpha = .42f) else Nb.line, shape).clickable(role = Role.Button, onClick = click)
+    Box(modifier.heightIn(min = 34.dp).then(if (selected) Modifier.nbTile(shape, edge = 2.dp) else Modifier.nbWell(shape))
+        .clickable(role = Role.Button, onClick = click)
         .padding(horizontal = 7.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
         Text(text, color = if (selected) Nb.text else Nb.text2, fontSize = 11.5.sp,
             lineHeight = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

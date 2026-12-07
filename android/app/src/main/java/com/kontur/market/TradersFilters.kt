@@ -138,7 +138,7 @@ private fun BoardFieldName(value: String) {
 private fun TraderRangeInput(value: String, change: (String) -> Unit, label: String, placeholder: String, modifier: Modifier) {
     val shape = RoundedCornerShape(9.dp)
     BasicTextField(value, { if (it.matches(Regex("[-+]?[0-9]*[.,]?[0-9]*"))) change(it) }, modifier.height(43.dp)
-        .clip(shape).background(Nb.bg).border(1.dp, Nb.line, shape).semantics { contentDescription = label },
+        .clip(shape).background(Nb.well).border(1.dp, Nb.wellLine, shape).semantics { contentDescription = label },
         singleLine = true, textStyle = LocalTextStyle.current.copy(color = Nb.text, fontSize = 14.sp, letterSpacing = 0.sp),
         cursorBrush = SolidColor(Nb.brand), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         decorationBox = { field -> Box(Modifier.fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {

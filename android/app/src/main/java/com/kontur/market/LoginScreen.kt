@@ -78,11 +78,11 @@ fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAdd
             Text("Nebula", color = Nb.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Text("Аналитика Polymarket и виртуальная торговля. Войдите тем же именем и паролем, что на сайте.", color = Nb.text2, fontSize = 15.sp)
             OutlinedTextField(
-                user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Имя") }, singleLine = true,
+                user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Имя") }, singleLine = true, colors = nbFieldColors(),
                 shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
             OutlinedTextField(
-                pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Пароль") }, singleLine = true,
+                pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Пароль") }, singleLine = true, colors = nbFieldColors(),
                 shape = RoundedCornerShape(14.dp), visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -99,7 +99,7 @@ fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAdd
                 }
             } else {
                 OutlinedTextField(
-                    server, { server = it }, Modifier.fillMaxWidth(), label = { Text("Адрес сервера") }, singleLine = true,
+                    server, { server = it }, Modifier.fillMaxWidth(), label = { Text("Адрес сервера") }, singleLine = true, colors = nbFieldColors(),
                     shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
                 TextButton({
