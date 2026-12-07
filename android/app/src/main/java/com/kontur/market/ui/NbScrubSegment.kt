@@ -58,7 +58,7 @@ internal fun NbScrubSegment(
         val left = if (hovered != null) (finger!! - width / 2).coerceIn(0.dp, extent - width)
             else starts.getOrNull(active) ?: 0.dp
         val (offset, span) = rememberGlide(left, width, animate = finger == null)
-        Box(Modifier.clip(CircleShape).background(Color(0xFF111019)).border(1.dp, Nb.line, CircleShape).padding(3.dp)
+        Box(Modifier.clip(CircleShape).background(Color(0xFFE5E0EB)).border(1.dp, Nb.line, CircleShape).padding(3.dp)
             .handlesOwnPull().pointerInput(options, widths) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -80,7 +80,7 @@ internal fun NbScrubSegment(
             }) {
             if (active >= 0) Box(Modifier.offset(x = offset).width(span).height(40.dp).clip(CircleShape)
                 .background(Brush.linearGradient(listOf(Nb.brand.copy(alpha = .40f), Nb.brand2.copy(alpha = .25f))))
-                .border(1.dp, Color(0x63C4A5FF), CircleShape))
+                .border(1.dp, Color(0x637048E0), CircleShape))
             Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 options.forEachIndexed { i, (key, label) ->
                     Box(Modifier.width(widths[i]).height(40.dp).clip(CircleShape)

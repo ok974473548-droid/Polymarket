@@ -122,7 +122,7 @@ internal fun NbSlider(
         val track = Offset(0f, (size.height - trackHeight) / 2f)
         val ends = CornerRadius(trackHeight / 2f)
         val alpha = if (enabled) 1f else .45f
-        drawRoundRect(Color.White.copy(alpha = .09f * alpha), track, Size(size.width, trackHeight), ends)
+        drawRoundRect(Nb.text.copy(alpha = .12f * alpha), track, Size(size.width, trackHeight), ends)
         val fill = size.width * fraction
         if (fill > 0f) drawRoundRect(
             Brush.horizontalGradient(listOf(Nb.brand.copy(alpha = alpha), Nb.brand2.copy(alpha = alpha)), endX = fill),
@@ -131,10 +131,10 @@ internal fun NbSlider(
         val thumb = 10.dp.toPx()
         val center = Offset(thumb + (size.width - 2 * thumb).coerceAtLeast(0f) * fraction, size.height / 2f)
         drawCircle(Nb.brand.copy(alpha = .30f * alpha), (thumb + 4.dp.toPx()) * thumbScale, center)
-        drawCircle(Color.White.copy(alpha = alpha), thumb * thumbScale, center)
+        drawCircle(Nb.brand.copy(alpha = alpha), thumb * thumbScale, center)
         if (focused) {
             val edge = 4.dp.toPx()
-            drawRect(Color(0xFFC4A8FF), topLeft = Offset(-edge, -edge), size = Size(size.width + 2 * edge, size.height + 2 * edge),
+            drawRect(Color(0xFF5A36C8), topLeft = Offset(-edge, -edge), size = Size(size.width + 2 * edge, size.height + 2 * edge),
                 style = Stroke(2.dp.toPx()))
         }
     }

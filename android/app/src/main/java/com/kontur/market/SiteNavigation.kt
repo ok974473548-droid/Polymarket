@@ -96,7 +96,7 @@ internal fun SiteDock(tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifi
             Modifier.fillMaxWidth()
                 .padding(start = margin, end = margin, bottom = if (landscape) 6.dp else 10.dp)
                 .height(if (landscape) 50.dp else 62.dp)
-                .clip(CircleShape).background(Color(0xF2181226)).border(1.dp, Nb.line, CircleShape)
+                .clip(CircleShape).background(Color(0xF2FFFFFF)).border(1.dp, Nb.line, CircleShape)
                 .padding(horizontal = innerMargin).selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {

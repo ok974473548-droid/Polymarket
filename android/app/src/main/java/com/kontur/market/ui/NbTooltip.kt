@@ -116,7 +116,7 @@ internal fun NbTooltipHost(state: NbTooltipState, modifier: Modifier = Modifier,
             content = {
                 val shape = RoundedCornerShape(12.dp)
                 Text(state.message, Modifier.onGloballyPositioned { bubble = it.boundsInRoot() }
-                    .pointerInput(Unit) { detectTapGestures(onTap = {}) }.shadow(12.dp, shape).clip(shape).background(Color(0xFF241C33))
+                    .pointerInput(Unit) { detectTapGestures(onTap = {}) }.shadow(12.dp, shape).clip(shape).background(Color(0xFFDED6E9))
                     .border(1.dp, Nb.brand.copy(alpha = .46f), shape).padding(horizontal = 12.dp, vertical = 10.dp),
                     color = Nb.text2, fontSize = 12.5.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
             },

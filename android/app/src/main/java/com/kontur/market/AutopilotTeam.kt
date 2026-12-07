@@ -108,10 +108,10 @@ private val teamIcons = mapOf(
     ).build()
 }
 
-private val gold = Color(0xFFF5C96A)
-private val teamWell = Color(0x09FFFFFF)
-private val teamLine = Color(0x2EEBE0FF)
-private val teamLink = Color(0xFFD4C2FF)
+private val gold = Color(0xFFA17517)
+private val teamWell = Color(0x091C1726)
+private val teamLine = Color(0x2E7048E0)
+private val teamLink = Color(0xFF1C1726)
 private val pathSteps = listOf("candidates", "bench", "roster")
 private val walletPattern = Regex("0x[0-9a-fA-F]{40}")
 internal fun isTeamAddress(value: String) = walletPattern.matches(value)
@@ -327,7 +327,7 @@ internal fun TeamPath(
             val shape = RoundedCornerShape(14.dp)
             Row(Modifier.fillMaxWidth().onGloballyPositioned { measure(key, it.boundsInRoot()) }
                 .clip(shape).background(if (hovered == key) Nb.green.copy(alpha = .12f) else teamWell)
-                .then(if (current && hovered != key) Modifier.background(Brush.linearGradient(listOf(Color(0x389F7AEA), Color(0x1AEC4899)))) else Modifier)
+                .then(if (current && hovered != key) Modifier.background(Brush.linearGradient(listOf(Color(0x387048E0), Color(0x1ACD1D74)))) else Modifier)
                 .border(1.dp, if (hovered == key) Nb.green else if (current) Nb.brand.copy(alpha = .45f) else Nb.line, shape)
                 .clickable(role = Role.Tab) { select(key) }.heightIn(min = 59.dp).padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -541,10 +541,10 @@ internal fun TeamActiveCard(
                     Text("${money(player.number("used"))} из ${money(player.number("share"))}", color = Nb.muted, fontSize = 11.sp)
                 }
                 if (status.reason.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x178C70B4)).padding(9.dp),
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x0E1C1726)).padding(9.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TeamIcon(if (status.blocked) "pause" else "info", Color(0xFFC5B6DB))
-                        Text(status.reason, color = Color(0xFFC5B6DB), fontSize = 11.sp, lineHeight = 16.sp)
+                        TeamIcon(if (status.blocked) "pause" else "info", Color(0xFF5F5676))
+                        Text(status.reason, color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 16.sp)
                     }
                 }
                 Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -955,7 +955,7 @@ private fun TeamTable(columns: List<TeamColumn>, rows: List<JSONObject>, sort: S
 private fun TeamCard(modifier: Modifier = Modifier, line: Color = Nb.line, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Column(
-        modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xD1261E36), Color(0xBF13101D))))
+        modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xD1FFFFFF), Color(0xBFFFFFFF))))
             .border(1.dp, line, shape).then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp), content = content,
@@ -987,7 +987,7 @@ private fun TeamButton(
     }
     Box {
         Row(modifier.heightIn(min = 44.dp).clip(shape)
-            .then(if (primary) Modifier.background(Nb.grad) else Modifier.background(Color(0x14A394B8)))
+            .then(if (primary) Modifier.background(Nb.grad) else Modifier.background(Color(0x0C1C1726)))
             .border(1.dp, if (danger) Nb.red.copy(alpha = .3f) else teamLine, shape)
             .then(if (iconOnly) Modifier.semantics { contentDescription = text } else Modifier)
             .hoverable(hover, hint != null)
@@ -1041,7 +1041,7 @@ private fun EmptyPlace(text: String) {
 @Composable
 private fun TeamEmpty(title: String, description: String) {
     val shape = RoundedCornerShape(16.dp)
-    Box(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xD1261E36), Color(0xBF13101D))))
+    Box(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xD1FFFFFF), Color(0xBFFFFFFF))))
         .drawBehind {
             drawRoundRect(teamLine, cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()), style = Stroke(
                 width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
@@ -1136,8 +1136,8 @@ private fun TeamTipPopup(message: String, close: () -> Unit) {
 @Composable
 internal fun TeamTipLabel(message: String, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(11.dp)
-    Text(message, modifier.widthIn(max = 260.dp).clip(shape).background(Color(0xEB1E182C))
-        .border(1.dp, Color(0x29E5E0FF), shape).padding(horizontal = 11.dp, vertical = 8.dp),
+    Text(message, modifier.widthIn(max = 260.dp).clip(shape).background(Color(0xEBFFFFFF))
+        .border(1.dp, Color(0x297048E0), shape).padding(horizontal = 11.dp, vertical = 8.dp),
         color = Nb.text, fontSize = 12.5.sp, lineHeight = 17.5.sp)
 }
 
@@ -1225,7 +1225,7 @@ internal fun CandidateField(
     }
     BasicTextField(value, change, modifier.heightIn(min = if (search) 46.dp else 32.dp)
         .onFocusChanged { focused = it.hasFocus }
-        .clip(shape).background(if (search) Nb.bg2 else Color(0xB30F0B15)).border(if (visibleFocus || error) 2.dp else 1.dp, line, shape)
+        .clip(shape).background(if (search) Nb.bg2 else Color(0xB3FFFFFF)).border(if (visibleFocus || error) 2.dp else 1.dp, line, shape)
         .semantics { contentDescription = label },
         textStyle = TextStyle(color = Nb.text, fontSize = 13.sp), singleLine = true, cursorBrush = SolidColor(Nb.brand),
         keyboardOptions = KeyboardOptions(
@@ -1258,8 +1258,8 @@ internal fun CandidateToggle(checked: Boolean, change: (Boolean) -> Unit, label:
     Row(Modifier.heightIn(min = 44.dp).toggleable(checked, role = Role.Switch, onValueChange = change),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(37.dp, 20.dp).clip(CircleShape)
-            .then(if (checked) Modifier.background(Nb.grad) else Modifier.background(Color(0xFF362A47)))) {
-            Box(Modifier.offset(offset, 3.dp).size(14.dp).background(if (checked) Color.White else Color(0xFFCFC2E1), CircleShape))
+            .then(if (checked) Modifier.background(Nb.grad) else Modifier.background(Color(0xFFD1C8DE)))) {
+            Box(Modifier.offset(offset, 3.dp).size(14.dp).background(if (checked) Color.White else Color(0xFF5F5676), CircleShape))
         }
         Text(label, color = Nb.text2, fontSize = 13.sp)
     }

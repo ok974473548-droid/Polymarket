@@ -160,8 +160,8 @@ internal fun SitePageCapsule(request: SiteCapsuleRequest?, pulse: String?, modif
     val details = request?.details.orEmpty().take(3)
     val pill = RoundedCornerShape(24.dp)
     BackHandler(expanded) { expanded = false }
-    Column(modifier.fillMaxWidth().clip(pill).background(Color(0xEF040208)).border(1.dp,
-        if (pulse != null) Nb.green.copy(alpha = .45f) else Color(0x1FE5E0FF), pill)
+    Column(modifier.fillMaxWidth().clip(pill).background(Color(0xEFFFFFFF)).border(1.dp,
+        if (pulse != null) Nb.green.copy(alpha = .45f) else Color(0x1F7048E0), pill)
         .animateContentSize(tween(if (still) 0 else 340, easing = siteEnter))) {
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics {
             if (details.isNotEmpty()) stateDescription = if (expanded) "Раскрыто" else "Свёрнуто"
@@ -183,7 +183,7 @@ internal fun SitePageCapsule(request: SiteCapsuleRequest?, pulse: String?, modif
                     Text(detail.value, Modifier.peekAmount(), color = detail.color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Text("↑ Наверх", Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x19FFFFFF))
+            Text("↑ Наверх", Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x191C1726))
                 .clickable(role = Role.Button) { expanded = false; request?.onTop?.invoke() }.padding(horizontal = 9.dp, vertical = 7.dp),
                 color = Nb.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }

@@ -131,7 +131,7 @@ internal fun PilotLoginField(label: String, value: String, change: (String) -> U
     Text(label, color = Nb.text2, fontSize = 13.sp)
     Gap(6)
     val shape = RoundedCornerShape(12.dp)
-    BasicTextField(value, change, Modifier.fillMaxWidth().semantics { contentDescription = label }.clip(shape).background(Color(0xFF110E17))
+    BasicTextField(value, change, Modifier.fillMaxWidth().semantics { contentDescription = label }.clip(shape).background(Color(0xFFE6E1ED))
         .border(1.dp, Nb.line, shape).padding(12.dp), enabled = enabled, singleLine = true,
         textStyle = TextStyle(color = Nb.text, fontSize = 16.sp), cursorBrush = SolidColor(Nb.brand),
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text,

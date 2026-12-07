@@ -136,7 +136,7 @@ internal fun NbSheet(
     hideHeader: Boolean = false,
     startExpanded: Boolean = false,
     modifier: Modifier = Modifier,
-    containerColor: Color = if (fullScreen) Color(0xFF1A1226) else Color(0xF01A1621),
+    containerColor: Color = if (fullScreen) Color(0xFFE2DBEC) else Color(0xF0FFFFFF),
     headerColor: Color = Color.White.copy(alpha = .018f),
     fillHeight: Boolean = false,
     bodyPadding: PaddingValues = if (scrollBody) PaddingValues(16.dp) else PaddingValues(0.dp),
@@ -441,7 +441,7 @@ private fun SheetLayer(
                         .draggable(headerDrag, Orientation.Vertical, onDragStopped = { finishLatest(it, true) })
                         .then(tapModifier)) {
                         Box(Modifier.align(Alignment.TopCenter).padding(top = if (shortWindow) 3.dp else 8.dp).size(42.dp, 4.dp)
-                            .clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = .24f)))
+                            .clip(RoundedCornerShape(9.dp)).background(Nb.text.copy(alpha = .22f)))
                         Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 13.dp,
                             top = if (shortWindow) 7.dp else 18.dp, bottom = if (shortWindow) 0.dp else 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -486,7 +486,7 @@ private fun Modifier.sheetEdge(): Modifier = drawWithContent {
         quadraticTo(right, inset, right, radius)
         lineTo(right, size.height)
     }
-    drawPath(path, Color(0x26E5E0FF), style = Stroke(stroke))
+    drawPath(path, Color(0x267048E0), style = Stroke(stroke))
 }
 
 @Composable

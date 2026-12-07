@@ -51,11 +51,11 @@ import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
 
-internal val rulesMuted = Color(0xFFA290BB)
-internal val rulesEdge = Color(0x40A58DC7)
-internal val rulesWell = Color(0xFF171021)
-internal val rulesDirty = Color(0xFFE8BF7C)
-internal val rulesError = Color(0xFFFFA7A1)
+internal val rulesMuted = Color(0xFF5F5676)
+internal val rulesEdge = Color(0x261C1726)
+internal val rulesWell = Color(0xFFE3DDED)
+internal val rulesDirty = Color(0xFF9C6B1B)
+internal val rulesError = Color(0xFFA12017)
 
 internal data class RuleChoice(val key: String, val label: String, val hint: String)
 
@@ -204,8 +204,8 @@ internal fun RuleFieldCard(
     var focused by remember { mutableStateOf(false) }
     var sliderFocused by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().alpha(if (applicable) 1f else .65f)
-        .background(Brush.linearGradient(listOf(Color(0x85291D3A), Color(0x941E152A))), shape)
-        .border(1.dp, if (focused || sliderFocused || dropdownStartsOpen) Nb.brand3.copy(alpha = .52f) else Color(0x24AF9ACD), shape)
+        .background(Brush.linearGradient(listOf(Color(0x85FFFFFF), Color(0x94FFFFFF))), shape)
+        .border(1.dp, if (focused || sliderFocused || dropdownStartsOpen) Nb.brand3.copy(alpha = .52f) else Color(0x161C1726), shape)
         .drawBehind {
             if (dirty) {
                 val outline = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(11.dp.toPx()))) }
@@ -250,19 +250,19 @@ internal fun RuleFieldCard(
             }
         }
         Text(field.hint, color = rulesMuted, fontSize = 11.sp, lineHeight = 16.sp)
-        if (field.legacyDiagnostic) Text("Применяется только в прежней политике удержания", color = Color(0xFFD6B778), fontSize = 10.sp)
-        field.choices.firstOrNull { it.key == draft }?.let { Text(it.hint, color = Color(0xFFBBA9D5), fontSize = 11.sp, lineHeight = 16.sp) }
+        if (field.legacyDiagnostic) Text("Применяется только в прежней политике удержания", color = Color(0xFF8D6C2B), fontSize = 10.sp)
+        field.choices.firstOrNull { it.key == draft }?.let { Text(it.hint, color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 16.sp) }
         field.moneyHint(number, total, share)?.let {
             val masked = DisplayPrefs.masked
             val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             val effect = if (masked && canBlur) Modifier.blur(6.dp) else Modifier
             Text(if (masked && !canBlur) "••••" else it, Modifier.peekAmount().then(effect),
-                color = Color(0xFF8BE4E9), fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                color = Color(0xFF1D949A), fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
         }
         field.range?.let { limits ->
             val suffix = when (field.unit) { "%" -> "%"; "$" -> " $"; "x" -> "×"; else -> "" }
             Text("Допустимо: ${ruleNumber(limits.start)}–${ruleNumber(limits.endInclusive)}$suffix",
-                Modifier.padding(top = 4.dp), color = Color(0xFF82709C), fontSize = 10.sp)
+                Modifier.padding(top = 4.dp), color = Color(0xFF5F5676), fontSize = 10.sp)
         }
         if (dirty && problem != null) Text(problem, color = rulesError, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -277,7 +277,7 @@ internal fun RuleInput(
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(if (numeric) 8.dp else 9.dp)
-    val color = if (invalid) Color(0xFFFF9A95) else Nb.text
+    val color = if (invalid) Color(0xFFA11D17) else Nb.text
     BasicTextField(value, change,
         modifier.height(if (numeric) 40.dp else 44.dp).clip(shape).background(rulesWell)
             .border(1.dp, if (focused) Nb.brand3 else rulesEdge, shape)
@@ -293,7 +293,7 @@ internal fun RuleInput(
                 if (numeric) prefix?.let { Text(it, color = rulesMuted, fontSize = 13.sp) }
                 else Icon(Ic.Search, null, Modifier.size(17.dp), tint = rulesMuted)
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty() && placeholder != null) Text(placeholder, color = Color(0xFF8672A2), fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (value.isEmpty() && placeholder != null) Text(placeholder, color = Color(0xFF5F5676), fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     inner()
                 }
                 if (!numeric && enabled && value.isNotEmpty()) {
@@ -323,14 +323,14 @@ private fun RuleSwitch(checked: Boolean, enabled: Boolean, change: (Boolean) -> 
         Box(Modifier.size(42.dp, 25.dp).then(
             if (checked) Modifier.drawBehind {
                 val halo = 3.dp.toPx()
-                drawRoundRect(Color(0x248B5CF6), topLeft = Offset(-halo, -halo),
+                drawRoundRect(Color(0x247048E0), topLeft = Offset(-halo, -halo),
                     size = Size(size.width + 2 * halo, size.height + 2 * halo), cornerRadius = CornerRadius((size.height + 2 * halo) / 2))
             }.background(Nb.grad, CircleShape)
-            else Modifier.background(Color(0x1AFFFFFF), CircleShape).border(1.dp, Color(0x2EEBE0FF), CircleShape),
+            else Modifier.background(Color(0x1A1C1726), CircleShape).border(1.dp, Color(0x2E7048E0), CircleShape),
         )) {
             Box(Modifier.offset(x = offset, y = 3.dp).size(thumbWidth, 19.dp).background(Color.White, CircleShape))
         }
-        Text(if (checked) "Включено" else "Выключено", color = Color(0xFFC5B7D8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(if (checked) "Включено" else "Выключено", color = Color(0xFF5F5676), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -344,11 +344,11 @@ private fun RuleChoices(choices: List<RuleChoice>, current: String, enabled: Boo
             val shape = RoundedCornerShape(11.dp)
             val outer = RoundedCornerShape(15.dp)
             Box(Modifier.widthIn(min = 120.dp).weight(1f).fillMaxRowHeight().clip(outer)
-                .background(Color(0x06FFFFFF)).border(1.dp, Nb.line, outer)
+                .background(Color(0x061C1726)).border(1.dp, Nb.line, outer)
                 .selectable(selected, enabled = enabled, role = Role.RadioButton) { change(choice.key) }.padding(10.dp)) {
                 Text(choice.label, Modifier.fillMaxWidth().clip(shape)
-                    .background(if (selected) Nb.brandSoft else Color(0x08FFFFFF))
-                    .border(1.dp, if (selected) Nb.brand else Color(0x2EEBE0FF), shape).padding(11.dp, 9.dp),
+                    .background(if (selected) Nb.brandSoft else Color(0x081C1726))
+                    .border(1.dp, if (selected) Nb.brand else Color(0x2E7048E0), shape).padding(11.dp, 9.dp),
                     color = Nb.text2, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
             }
         }

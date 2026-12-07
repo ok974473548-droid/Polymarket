@@ -254,7 +254,7 @@ private fun GuideRows(group: GuideGroup, widths: List<Int>, actionWidth: Dp, off
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
             Row(Modifier.fillMaxWidth()) {
                 Row(Modifier.weight(1f).horizontalScroll(scroll)) {
-                    val tone = if (row.method == "GET") Nb.green else Color(0xFFC1B1D8)
+                    val tone = if (row.method == "GET") Nb.green else Color(0xFF5F5676)
                     Box(Modifier.width(widths[0].dp).padding(8.dp)) {
                         Text(
                             row.method,

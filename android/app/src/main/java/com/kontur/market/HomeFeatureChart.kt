@@ -57,7 +57,7 @@ internal fun homeChartCursor(sortedTimes: List<Long>, fraction: Float): Long? {
 internal fun homeChartPrice(sortedPoints: List<Pair<Long, Double>>, time: Long): Double? =
     sortedPoints.getOrNull(sortedPoints.binarySearchBy(time) { it.first })?.second
 
-private val homeAxisColor = Color(0xFF8696B0)
+private val homeAxisColor = Color(0xFF5F5676)
 private fun homeChartPercent(ratio: Double): String = NumberFormat.getNumberInstance(Locale.forLanguageTag("ru-RU")).apply {
     maximumFractionDigits = 1
 }.format(ratio * 100) + "%"
@@ -141,7 +141,7 @@ internal fun HomeFeatureChart(labels: List<String>, colors: List<Color>, history
             onDrawBehind {
                 val canvas = drawContext.canvas.nativeCanvas
                 percentLabels.forEach { (text, y) ->
-                    drawLine(Color(0x8C29374E), Offset(0f, y), Offset(w, y), 1f)
+                    drawLine(Color(0x541C1726), Offset(0f, y), Offset(w, y), 1f)
                     canvas.drawText(text, percentX, y + percentOffset, paint)
                 }
                 dateLabels.forEach { (text, x) -> canvas.drawText(text, x, dateY, paint) }
@@ -157,7 +157,7 @@ internal fun HomeFeatureChart(labels: List<String>, colors: List<Color>, history
                     }
                 }
                 if (cursorX != null) {
-                    drawLine(Color(0xFF415473), Offset(cursorX, 0f), Offset(cursorX, bottom), cursorWidth)
+                    drawLine(Color(0xFFAE9CC7), Offset(cursorX, 0f), Offset(cursorX, bottom), cursorWidth)
                 }
             }
         }
@@ -195,7 +195,7 @@ internal fun HomeFeatureChart(labels: List<String>, colors: List<Color>, history
                 .coerceIn(0.dp, maxWidth - width)
             val shape = RoundedCornerShape(12.dp)
             Column(Modifier.offset(x = startX, y = 8.dp).width(width).clip(shape)
-                .background(Color(0xF01A1621)).border(1.dp, Nb.line, shape).padding(8.dp),
+                .background(Color(0xF0FFFFFF)).border(1.dp, Nb.line, shape).padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(detailFormat.format(Date(at * 1000)), color = Nb.muted, fontSize = 11.sp)
                 tooltip.forEach { (i, v) ->

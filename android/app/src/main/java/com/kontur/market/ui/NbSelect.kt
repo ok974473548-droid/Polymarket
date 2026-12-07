@@ -94,8 +94,8 @@ internal fun NbSelect(
     BoxWithConstraints(modifier.fillMaxWidth().then(measureAnchor).zIndex(if (open && preferBelow) 1f else 0f)) {
         val width = maxWidth
         val selectedLabel = options.firstOrNull { it.first == selected }?.second.orEmpty()
-        Row(Modifier.fillMaxWidth().heightIn(min = maxOf(fieldHeight, 48.dp)).clip(shape).background(Color(0xFF110E17))
-            .border(if (open) 2.dp else 1.dp, if (open) Color(0xFFC4A5FF) else Nb.line, shape)
+        Row(Modifier.fillMaxWidth().heightIn(min = maxOf(fieldHeight, 48.dp)).clip(shape).background(Color(0xFFE6E1ED))
+            .border(if (open) 2.dp else 1.dp, if (open) Color(0xFF5A36C8) else Nb.line, shape)
             .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
             .semantics { if (label.isNotBlank()) contentDescription = "$label, $selectedLabel" }
             .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

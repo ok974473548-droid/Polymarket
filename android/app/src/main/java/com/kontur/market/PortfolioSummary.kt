@@ -54,8 +54,8 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.abs
 
-private val portfolioOutline = Color(0x22ADA4D9)
-private val portfolioKicker = Color(0xFF97D8E6)
+private val portfolioOutline = Color(0x221C1726)
+private val portfolioKicker = Color(0xFF248094)
 private val portfolioLocale = Locale.forLanguageTag("ru-RU")
 private val portfolioCopy = portfolioLine("copy", "M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3")
 internal val portfolioUser = portfolioLine("user", "M12 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8M4 21a8 8 0 0 1 16 0")
@@ -144,8 +144,8 @@ private fun PortfolioKicker(text: String) {
 @Composable
 private fun PortfolioLink(text: String, modifier: Modifier, action: () -> Unit) {
     val shape = RoundedCornerShape(11.dp)
-    Box(modifier.heightIn(min = 44.dp).clip(shape).background(Color.White.copy(alpha = .025f))
-        .border(1.dp, Color(0x37ADA4D9), shape).clickable(role = Role.Button, onClick = action).padding(horizontal = 8.dp, vertical = 6.dp),
+    Box(modifier.heightIn(min = 44.dp).clip(shape).background(Nb.card)
+        .border(1.dp, Color(0x371C1726), shape).clickable(role = Role.Button, onClick = action).padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center) {
         Text(text, color = Nb.text2, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.sp, fontWeight = FontWeight(630), textAlign = TextAlign.Center)
     }
@@ -155,24 +155,24 @@ private fun PortfolioLink(text: String, modifier: Modifier, action: () -> Unit) 
 internal fun PortfolioAggregateCard(accounts: List<JSONObject>, initiallyExpanded: Boolean = false) {
     val aggregate = remember(accounts) { runCatching { aggregatePortfolioAccounts(accounts) } }
     val shape = RoundedCornerShape(19.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xFA261D35), Color(0xFA16101F))))
-        .border(1.dp, Color(0x3DA585DD), shape)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xFAFFFFFF))))
+        .border(1.dp, Color(0x3D7048E0), shape)) {
         val totals = aggregate.getOrNull()
         if (totals == null) {
             Row(Modifier.padding(horizontal = 24.dp, vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Ic.Alert, null, Modifier.size(16.dp), Color(0xFFE7C999))
-                Text("Сводка недоступна: ${aggregate.exceptionOrNull()?.message}. Ниже показан основной счёт.", color = Color(0xFFE7C999), fontSize = 13.sp)
+                Icon(Ic.Alert, null, Modifier.size(16.dp), Color(0xFF956923))
+                Text("Сводка недоступна: ${aggregate.exceptionOrNull()?.message}. Ниже показан основной счёт.", color = Color(0xFF956923), fontSize = 13.sp)
             }
             return@Column
         }
         Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PortfolioKicker("ВСЕ ВИРТУАЛЬНЫЕ СЧЕТА")
-            Text("${totals.count} счет(а) · внутренние переводы не прибавляются повторно", color = Color(0xFF948DA7), fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.sp)
+            Text("${totals.count} счет(а) · внутренние переводы не прибавляются повторно", color = Color(0xFF5F5676), fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.sp)
         }
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 13.dp)) {
             PortfolioAmount("Капитал сейчас", portfolioMoney(totals.total), "Деньги, резервы и оценка позиций",
                 Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(9.dp))
-                    .background(Brush.horizontalGradient(listOf(Color(0x0D67E8F9), Color.Transparent))).padding(horizontal = 6.dp),
+                    .background(Brush.horizontalGradient(listOf(Color(0x0D1DB9CD), Color.Transparent))).padding(horizontal = 6.dp),
                 animated = true, size = 36, initiallyExpanded = initiallyExpanded, formula = "Капитал = свободные деньги + резерв заявок + стоимость открытых позиций по рынку, по всем счетам. Переводы между своими счетами не считаются дважды.")
             Row(Modifier.height(IntrinsicSize.Min)) {
                 PortfolioAmount("Вложено", portfolioMoney(totals.invested), "Себестоимость открытых позиций", Modifier.weight(1f).fillMaxHeight())
@@ -204,7 +204,7 @@ private fun PortfolioAmount(
     val style = LocalTextStyle.current.copy(fontSize = size.sp, lineHeight = (size * 1.2f).sp, letterSpacing = (-size * .035f).sp, fontWeight = FontWeight(780))
     var expanded by remember(formula) { mutableStateOf(initiallyExpanded) }
     Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, color = Color(0xFFBBB0CE), fontSize = 11.5.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
+        Text(label, color = Color(0xFF5F5676), fontSize = 11.5.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
         Box(if (formula != null) Modifier.clickable(role = Role.Button) { expanded = !expanded } else Modifier) {
             if (animated) RollText(value, color, style, rollIn = formula != null) else Text(value, Modifier.peekAmount(), color = color, style = style)
         }
@@ -213,7 +213,7 @@ private fun PortfolioAmount(
             Text(formula, Modifier.fillMaxWidth().clip(shape).background(Nb.bg2).border(1.dp, portfolioOutline, shape).padding(horizontal = 10.dp, vertical = 8.dp),
                 color = Nb.text2, fontSize = 12.5.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
         }
-        Text(note, color = Color(0xFF9B92B0), fontSize = 10.2.sp, lineHeight = 14.sp, letterSpacing = 0.sp)
+        Text(note, color = Color(0xFF5F5676), fontSize = 10.2.sp, lineHeight = 14.sp, letterSpacing = 0.sp)
     }
 }
 
@@ -238,11 +238,11 @@ internal fun PortfolioAccountSelector(accounts: List<JSONObject>, account: JSONO
                         val shape = RoundedCornerShape(14.dp)
                         Column(Modifier.weight(1f).clip(shape).background(Brush.verticalGradient(if (current) {
                             listOf(Nb.brand.copy(alpha = .42f), Nb.brand2.copy(alpha = .24f))
-                        } else listOf(Color(0x05FFFFFF), Color(0x05FFFFFF))))
-                            .border(1.dp, Color(0xFFB69ED5).copy(alpha = if (current) .6f else .16f), shape)
+                        } else listOf(Color(0x051C1726), Color(0x051C1726))))
+                            .border(1.dp, Color(0xFF5A36C8).copy(alpha = if (current) .6f else .16f), shape)
                             .selectable(current, role = Role.Tab) { if (id > 0) select(id) }.padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(portfolioAccountLabel(choice, pilotId), color = if (current) Color(0xFFE9DDFF) else Color(0xFFB7B0C9),
+                            Text(portfolioAccountLabel(choice, pilotId), color = if (current) Color(0xFF1C1726) else Color(0xFF5F5676),
                                 fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp, fontWeight = FontWeight(640))
                             Text(portfolioMoney(choice.portfolioValue("total")), Modifier.peekAmount(), color = Nb.text,
                                 fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight(720), letterSpacing = (-.15).sp)
@@ -260,8 +260,8 @@ internal fun PortfolioCapitalCard(account: JSONObject, pilotId: Int, points: Lis
     val isPilot = account.optInt("id") == pilotId
     val selected = portfolioAccountLabel(account, pilotId)
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xE6241C39), Color(0xF716111E))))
-        .border(1.dp, Color(0x33A891C9), shape).padding(24.dp)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xE6FFFFFF), Color(0xF7FFFFFF))))
+        .border(1.dp, Color(0x1F1C1726), shape).padding(24.dp)) {
         Text("Капитал · $selected", color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
         Gap(2)
         RollText(portfolioMoney(account.portfolioValue("total")), Nb.text,
@@ -312,7 +312,7 @@ private fun PortfolioDelta(change: Double) {
 @Composable
 internal fun PortfolioFloatingActions(account: JSONObject, pilotId: Int, money: (String) -> Unit, open: (String) -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(24.dp)
-    Box(modifier.clip(shape).background(Color(0xDB181226)).border(1.dp, Color(0x29E5E0FF), shape).padding(6.dp)) {
+    Box(modifier.clip(shape).background(Color(0xDBFFFFFF)).border(1.dp, Color(0x297048E0), shape).padding(6.dp)) {
         PortfolioAccountActions(account, account.optInt("id") == pilotId, money, open, stretch = false)
     }
 }
@@ -341,10 +341,10 @@ internal fun PortfolioBreakdown(account: JSONObject) {
     val shape = RoundedCornerShape(15.dp)
     val openValue = account.portfolioValue("unrealized")
     val booked = account.portfolioValue("profit")?.let { profit -> openValue?.let { profit - it } }
-    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xC21A1523)).border(1.dp, portfolioOutline, shape)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xC2FFFFFF)).border(1.dp, portfolioOutline, shape)) {
         Row(Modifier.height(IntrinsicSize.Min)) {
             PortfolioAmount("Вложено", portfolioMoney(account.portfolioValue("invested")), "Себестоимость открытых позиций",
-                Modifier.weight(1f).fillMaxHeight().background(Color(0x1367E8F9)), size = 19)
+                Modifier.weight(1f).fillMaxHeight().background(Color(0x131DB9CD)), size = 19)
             PortfolioDivider()
             PortfolioAmount("Стоимость сейчас", portfolioMoney(account.portfolioValue("positions")), "Оценка открытых позиций", Modifier.weight(1f), size = 19)
         }
@@ -376,5 +376,5 @@ internal fun PortfolioScreenError(message: String, retry: () -> Unit) {
 @Composable
 internal fun PortfolioScreenLoading() {
     Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(8.dp))
-        .background(Brush.verticalGradient(listOf(Color(0x1A9F7AEA), Color(0x0F9F7AEA)))))
+        .background(Brush.verticalGradient(listOf(Color(0x1A7048E0), Color(0x0F7048E0)))))
 }

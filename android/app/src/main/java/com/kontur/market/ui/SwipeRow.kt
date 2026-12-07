@@ -135,7 +135,7 @@ internal fun SwipeRow(
         if (offset != 0f) {
             val rightward = offset > 0
             val armed = abs(offset) > rowWidth * .35f
-            val tint = if (rightward) Color(0xFFF5C96A) else Nb.red
+            val tint = if (rightward) Color(0xFFA17517) else Nb.red
             Box(Modifier.matchParentSize(), contentAlignment = if (rightward) Alignment.CenterStart else Alignment.CenterEnd) {
                 Box(Modifier.width(with(density) { abs(offset).toDp() }).fillMaxHeight()
                     .clip(RoundedCornerShape(12.dp))
@@ -147,7 +147,7 @@ internal fun SwipeRow(
                             if (rightward) right() else left()
                         }
                     } else Modifier), contentAlignment = Alignment.Center) {
-                    Text(if (rightward) rightLabel else leftLabel, color = if (armed) Color(0xFF1B0B12) else if (rightward) tint else Color(0xFFFF9AA9),
+                    Text(if (rightward) rightLabel else leftLabel, color = if (armed) Color(0xFF1B0B12) else if (rightward) tint else Color(0xFFA1172B),
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 }
             }

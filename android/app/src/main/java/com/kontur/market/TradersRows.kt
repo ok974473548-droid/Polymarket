@@ -92,7 +92,7 @@ internal fun TraderRow(
     val highlighted = buildAnnotatedString {
         if (nameMatch < 0) append(name) else {
             append(name.substring(0, nameMatch))
-            withStyle(SpanStyle(background = Color(0xFF7E6431), color = Color(0xFFFFE8AA))) { append(name.substring(nameMatch, nameMatch + search.length)) }
+            withStyle(SpanStyle(background = Color(0xFFCBBC9E), color = Color(0xFFA17B17))) { append(name.substring(nameMatch, nameMatch + search.length)) }
             append(name.substring(nameMatch + search.length))
         }
     }
@@ -102,7 +102,7 @@ internal fun TraderRow(
     val face: @Composable () -> Unit = {
         val shape = RoundedCornerShape(14.dp)
         val menu = if (pressSlide != null && onBrief != null) Modifier.pressSlideMenu(pressSlide, "Действия с трейдером", onBrief) else Modifier
-        Column(Modifier.fillMaxWidth().then(menu).clip(shape).background(Color(0xFF17121F)).border(1.dp, Nb.line, shape)
+        Column(Modifier.fillMaxWidth().then(menu).clip(shape).background(Color(0xFFE3DEEC)).border(1.dp, Nb.line, shape)
             .semantics { if (actions.isNotEmpty()) customActions = actions }.padding(horizontal = 10.dp, vertical = if (SettingsDensity.enabled) 6.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(if (SettingsDensity.enabled) 5.dp else 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -241,7 +241,7 @@ internal fun NbDotRail(count: Int, width: Dp, label: String, content: @Composabl
                     selected = active
                 }, contentAlignment = Alignment.Center) {
                     Box(Modifier.width(dotWidth).height(10.dp).clip(CircleShape)
-                        .background(if (active) Nb.brand else Color(0xFF4A3A6A)))
+                        .background(if (active) Nb.brand else Color(0xFFB6A5CE)))
                 }
             }
             if (keyboard) RailArrow("Вперёд", Ic.Next) { select(pager.currentPage + 1) }
@@ -343,13 +343,13 @@ private fun TraderPassport(row: JSONObject, rank: Int, flipped: Boolean, change:
 @Composable
 private fun PassportSurface(): Modifier {
     val shape = RoundedCornerShape(17.dp)
-    return Modifier.fillMaxWidth().height(220.dp).clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF392145), Color(0xFF211634), Color(0xFF170F26))))
+    return Modifier.fillMaxWidth().height(220.dp).clip(shape).background(Brush.verticalGradient(listOf(Color(0xFFD7CDE4), Color(0xFFDFD7E9), Color(0xFFE3DCEC))))
         .border(1.dp, Nb.line, shape).padding(12.dp)
 }
 
 @Composable
 private fun PassportStat(label: String, value: String, modifier: Modifier, color: Color = Nb.text) {
-    Column(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x34000000)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x34FFFFFF)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, color = Nb.muted, fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.sp)
         Text(value, color = color, fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
     }

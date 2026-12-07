@@ -35,14 +35,14 @@ internal val searchTagLabels = mapOf(
 )
 
 private val searchTagColors = mapOf(
-    "whale" to (Color(0x299464E6) to Color(0xFFC1B1D8)),
-    "sniper" to (Color(0x33C13B83) to Color(0xFFF08BC3)),
-    "hot" to (Color(0x21F5C96A) to Color(0xFFF5C96A)),
-    "top10" to (Color(0x21F5C96A) to Color(0xFFF5C96A)),
-    "active" to (Color(0x215EE7A0) to Nb.green),
-    "loser" to (Color(0x21FF7186) to Nb.red),
-    "big" to (Color(0x2EF69124) to Color(0xFFFFB15C)),
-    "rookie" to (Color(0x2E0BA4AE) to Color(0xFF4FD6DE)),
+    "whale" to (Color(0x297048E0) to Color(0xFF5F5676)),
+    "sniper" to (Color(0x33B4377A) to Color(0xFFA11763)),
+    "hot" to (Color(0x21CD961D) to Color(0xFFA17517)),
+    "top10" to (Color(0x21CD961D) to Color(0xFFA17517)),
+    "active" to (Color(0x211ECC72) to Nb.green),
+    "loser" to (Color(0x211C1726) to Nb.red),
+    "big" to (Color(0x2ECD791D) to Color(0xFFA15F17)),
+    "rookie" to (Color(0x2E1DC2CD) to Color(0xFF1D949B)),
 )
 
 @Composable
@@ -95,7 +95,7 @@ internal fun SearchTagChips(tags: List<String>, modifier: Modifier = Modifier.pa
     if (tags.isNotEmpty() || detail != null) FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (tag in tags) {
-            val (fill, ink) = searchTagColors[tag] ?: (Color(0x299886B0) to Nb.text2)
+            val (fill, ink) = searchTagColors[tag] ?: (Color(0x191C1726) to Nb.text2)
             Text(searchTagLabels[tag] ?: tag, Modifier.clip(RoundedCornerShape(4.dp)).background(fill)
                 .padding(horizontal = 6.dp, vertical = 1.dp), color = ink, fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)

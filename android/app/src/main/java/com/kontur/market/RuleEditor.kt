@@ -67,10 +67,10 @@ import org.json.JSONObject
 import java.util.Locale
 
 private const val rulesTitle = "Настройки автопилота"
-private val rulesSurface = Color(0xFF1A1226)
-private val rulesHead = Color(0xFF150F1E)
-private val ruleSaveGradient = Brush.linearGradient(listOf(Nb.brand, Nb.brand2, Color(0xFF8CBBDE)))
-private val ruleConfirmGradient = Brush.horizontalGradient(listOf(Nb.brand, Color(0xFFE959AA)))
+private val rulesSurface = Color(0xFFE2DBEC)
+private val rulesHead = Color(0xFFE4DEED)
+private val ruleSaveGradient = Brush.linearGradient(listOf(Nb.brand, Nb.brand2, Color(0xFF29638F)))
+private val ruleConfirmGradient = Brush.horizontalGradient(listOf(Nb.brand, Color(0xFFA11764)))
 
 internal data class RuleEditorStart(
     val expanded: Boolean = false,
@@ -253,7 +253,7 @@ internal fun RulesBody(
                     }
                     Column(Modifier.fillMaxSize()) {
                         val listHeight = if (activeFields.isEmpty()) Modifier.weight(1f, fill = false) else Modifier.weight(1f)
-                        LazyColumn(listHeight.fillMaxWidth().background(Color(0xFF1B1326)), state = list,
+                        LazyColumn(listHeight.fillMaxWidth().background(Color(0xFFE2DBEC)), state = list,
                             contentPadding = PaddingValues(bottom = 20.dp)) {
                             item(key = "heading") {
                                 RuleHeading(phone, compact, total, share, ::read, original("active_count"), diff.size, filter, all, !saving, impactScroll,
@@ -275,23 +275,23 @@ internal fun RulesBody(
                                 val section = groups[selectedGroup]
                                 Column(Modifier.padding(start = 15.dp, top = 17.dp, end = 15.dp, bottom = 13.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                                        Box(Modifier.size(37.dp).clip(RoundedCornerShape(11.dp)).background(Color(0x1267E8F9))
+                                        Box(Modifier.size(37.dp).clip(RoundedCornerShape(11.dp)).background(Color(0x121DB9CD))
                                             .border(1.dp, Nb.brandSoft, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                                            Text((selectedGroup + 1).toString().padStart(2, '0'), color = Color(0xFFD9C9FC), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text((selectedGroup + 1).toString().padStart(2, '0'), color = Color(0xFF1C1726), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                         Column {
                                             Text(section.title, color = Nb.text, fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
-                                            Text(section.note, color = Color(0xFF907CAD), fontSize = 11.sp, lineHeight = 14.sp)
+                                            Text(section.note, color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 14.sp)
                                         }
                                     }
-                                    Text(section.description, Modifier.padding(top = 12.dp), color = Color(0xFFAE9DC7), fontSize = 12.sp, lineHeight = 18.sp)
+                                    Text(section.description, Modifier.padding(top = 12.dp), color = Color(0xFF5F5676), fontSize = 12.sp, lineHeight = 18.sp)
                                 }
                             }
                             if (activeFields.isEmpty()) item {
                                 Text("Нет подходящих параметров. Попробуйте изменить поиск или включить все параметры.",
                                     Modifier.fillMaxWidth().padding(horizontal = 15.dp).ruleDashBorder(rulesEdge, 10.dp)
                                         .padding(horizontal = 15.dp, vertical = 26.dp),
-                                    color = Color(0xFFA894C4), fontSize = 12.sp)
+                                    color = Color(0xFF5F5676), fontSize = 12.sp)
                             }
                             items(activeFields, key = { it.key }) { field ->
                                 val openDropdown = initial.openDropdown == field.key
@@ -350,8 +350,8 @@ internal fun RulesBody(
 
 @Composable
 private fun RuleFormError(message: String) {
-    Text(message, Modifier.fillMaxWidth().background(Color(0x1AF54C50)).padding(10.dp, 9.dp),
-        color = Color(0xFFFFC0BC), fontSize = 12.sp)
+    Text(message, Modifier.fillMaxWidth().background(Color(0x1ACD1D21)).padding(10.dp, 9.dp),
+        color = Color(0xFFA11F17), fontSize = 12.sp)
 }
 
 private fun String.toDoubleNormalized() = trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
@@ -362,30 +362,30 @@ private fun RuleHeading(
     changed: Int, filter: String, all: Boolean, enabled: Boolean, impactScroll: ScrollState,
     search: (String) -> Unit, mode: (Boolean) -> Unit,
 ) {
-    val changeColor = if (changed > 0) Color(0xFFE8CA85) else Color(0xFFAE9AC9)
+    val changeColor = if (changed > 0) Color(0xFF9A741D) else Color(0xFF5F5676)
     val countChange = read("active_count").toDoubleNormalized() != activeCount.toDoubleNormalized()
     fun preview(key: String, amount: Double?) = ruleMoney(read(key).toDoubleNormalized()?.let { amount?.times(it)?.div(100) })
-    Column(Modifier.fillMaxWidth().background(Color(0xFF1C1428)).padding(horizontal = 14.dp, vertical = 10.dp),
+    Column(Modifier.fillMaxWidth().background(Color(0xFFE1DAEB)).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!compact && !phone) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("NEBULA / ВИРТУАЛЬНАЯ СТРАТЕГИЯ", color = Color(0xFF74D7E4), fontSize = 9.sp,
+                Text("NEBULA / ВИРТУАЛЬНАЯ СТРАТЕГИЯ", color = Color(0xFF1E8B9A), fontSize = 9.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.26.sp, lineHeight = 11.sp)
                 Text("Управление правилами", color = Nb.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 22.sp)
                 Text("Параметры влияют на новые копии и пересмотр состава. Существующие позиции не продаются автоматически из-за изменения настроек.",
-                    color = Color(0xFFAE9DC5), fontSize = 11.sp, lineHeight = 16.sp)
+                    color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 16.sp)
             }
         }
         if (!compact) {
             Text(if (changed > 0) "$changed не сохранено" else "Все изменения сохранены",
-                Modifier.background(if (changed > 0) Color(0x14EBB554) else Color.Transparent, RoundedCornerShape(100))
-                    .border(1.dp, if (changed > 0) Color(0x52EBB554) else Color(0x38967ABE), RoundedCornerShape(100))
+                Modifier.background(if (changed > 0) Color(0x14CD8E1D) else Color.Transparent, RoundedCornerShape(100))
+                    .border(1.dp, if (changed > 0) Color(0x52CD8E1D) else Color(0x221C1726), RoundedCornerShape(100))
                     .padding(horizontal = 7.dp, vertical = 5.dp), color = changeColor, fontSize = 10.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
         }
         if (!compact || phone) {
             val shape = RoundedCornerShape(12.dp)
-            Row(Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(Color(0xA3312246), Color(0x8A1A1225))))
-                .border(1.dp, Color(0x38946ED7), shape).then(if (phone) Modifier.edgeFade(impactScroll).horizontalScroll(impactScroll) else Modifier)
+            Row(Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(Nb.bg2, Nb.card)))
+                .border(1.dp, Color(0x387048E0), shape).then(if (phone) Modifier.edgeFade(impactScroll).horizontalScroll(impactScroll) else Modifier)
                 .height(IntrinsicSize.Min)) {
                 val cell = if (phone) Modifier.widthIn(min = 128.dp) else Modifier.weight(1f)
                 RuleImpact("Капитал автопилота", ruleMoney(total), "Виртуальные средства", phone, cell)
@@ -416,34 +416,34 @@ private fun RuleHeading(
 
 @Composable
 private fun ImpactDivider() {
-    Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0x26AA94CA)))
+    Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0x171C1726)))
 }
 
 @Composable
 private fun RuleImpact(label: String, value: String, note: String, phone: Boolean, modifier: Modifier) {
     Column(modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, color = Color(0xFFA995C6), fontSize = 9.sp, lineHeight = 11.sp)
-        Text(value, color = Color(0xFFF5F2F9), fontSize = if (phone) 15.sp else 23.sp,
+        Text(label, color = Color(0xFF5F5676), fontSize = 9.sp, lineHeight = 11.sp)
+        Text(value, color = Color(0xFF1C1726), fontSize = if (phone) 15.sp else 23.sp,
             lineHeight = if (phone) 18.sp else 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        if (!phone) Text(note, color = Color(0xFF937DB2), fontSize = 9.sp, lineHeight = 13.sp)
+        if (!phone) Text(note, color = Color(0xFF5F5676), fontSize = 9.sp, lineHeight = 13.sp)
     }
 }
 
 @Composable
 private fun RuleMode(all: Boolean, enabled: Boolean, compact: Boolean, select: (Boolean) -> Unit, stacked: Boolean = false) {
     val shape = RoundedCornerShape(9.dp)
-    Row((if (stacked) Modifier.fillMaxWidth() else Modifier).clip(shape).background(Color(0x990E0A14)).border(1.dp, Color(0x36AB94CB), shape)
+    Row((if (stacked) Modifier.fillMaxWidth() else Modifier).clip(shape).background(Color(0x99FFFFFF)).border(1.dp, Color(0x201C1726), shape)
         .padding(3.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         listOf("Основные", "Все параметры").forEachIndexed { index, label ->
             val selected = (index == 1) == all
             val button = RoundedCornerShape(7.dp)
             val bounds = if (stacked) Modifier.weight(1f).heightIn(min = 48.dp) else Modifier.height(if (compact) 40.dp else 44.dp)
             Box(bounds.clip(button)
-                .background(if (selected) Color(0xFF37264E) else Color.Transparent)
+                .background(if (selected) Color(0xFFCFC4DF) else Color.Transparent)
                 .then(if (selected) Modifier.border(1.dp, Nb.brandSoft, button) else Modifier)
                 .selectable(selected, enabled = enabled, role = Role.Tab) { select(index == 1) }
                 .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                Text(label, color = if (selected) Nb.text else Color(0xFFA493BC), fontSize = 12.5.sp,
+                Text(label, color = if (selected) Nb.text else Color(0xFF5F5676), fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = if (stacked) 2 else 1)
             }
         }
@@ -471,16 +471,16 @@ private fun RuleTabs(
                 val active = index == selected
                 val dirty = group.fields.count { it in diff }
                 val shape = RoundedCornerShape(10.dp)
-                val color = if (active) Color(0xFFF7F4FA) else Color(0xFFAE9DC5)
+                val color = if (active) Color(0xFF1C1726) else Color(0xFF5F5676)
                 Row(Modifier.clip(shape)
-                    .then(if (active) Modifier.background(Brush.horizontalGradient(listOf(Color(0x339F7AEA), Color(0x12EC4899))))
-                        .border(1.dp, Color(0x809F7AEA), shape) else Modifier)
+                    .then(if (active) Modifier.background(Brush.horizontalGradient(listOf(Color(0x337048E0), Color(0x12CD1D74))))
+                        .border(1.dp, Color(0x807048E0), shape) else Modifier)
                     .selectable(active, enabled = enabled, role = Role.Tab) { select(index) }
                     .padding(horizontal = 12.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(24.dp).background(if (active) Nb.brandSoft else Color(0x149E84C3), RoundedCornerShape(9.dp)),
+                    Box(Modifier.size(24.dp).background(if (active) Nb.brandSoft else Color(0x0C1C1726), RoundedCornerShape(9.dp)),
                         contentAlignment = Alignment.Center) {
-                        Icon(ruleIcons.getValue(group.icon), null, Modifier.size(17.dp), tint = if (active) Color(0xFFD9C9FC) else Color(0xFFA390BE))
+                        Icon(ruleIcons.getValue(group.icon), null, Modifier.size(17.dp), tint = if (active) Color(0xFF1C1726) else Color(0xFF5F5676))
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(group.label, color = color, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
@@ -489,9 +489,9 @@ private fun RuleTabs(
                             maxLines = 1, lineHeight = 14.sp, overflow = TextOverflow.Ellipsis)
                     }
                     Text(if (dirty > 0) "+$dirty" else visible[index].size.toString(),
-                        Modifier.align(Alignment.Top).background(if (dirty > 0) Color(0x1FECB251) else Color(0x17997EBF), RoundedCornerShape(6.dp))
+                        Modifier.align(Alignment.Top).background(if (dirty > 0) Color(0x1FCD8B1D) else Color(0x0E1C1726), RoundedCornerShape(6.dp))
                             .padding(5.dp, 3.dp),
-                        color = if (dirty > 0) Color(0xFFF0C77B) else Color(0xFF9985B5), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp)
+                        color = if (dirty > 0) Color(0xFFA17017) else Color(0xFF5F5676), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp)
                 }
             }
         }
@@ -514,7 +514,7 @@ private fun RuleFooter(
         if (!phone && !compact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             RuleAction("По умолчанию", defaults, enabled = !saving, icon = ruleBack, dashed = true)
             Spacer(Modifier.weight(1f))
-            Text(countLabel, color = Color(0xFFAA9BBF), fontSize = 11.sp)
+            Text(countLabel, color = Color(0xFF5F5676), fontSize = 11.sp)
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -579,8 +579,8 @@ private fun RuleAction(
     val shape = RoundedCornerShape(22.dp)
     val text = if (gradient != null) Color.White else Nb.text
     Row(modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else .43f).clip(shape)
-        .then(if (gradient != null) Modifier.background(gradient) else Modifier.background(Color(0x0FFFFFFF)))
-        .then(if (dashed) Modifier.ruleDashBorder(Color(0x2EEBE0FF), 22.dp) else Modifier.border(1.dp, if (gradient != null) Color.Transparent else Color(0x2EEBE0FF), shape))
+        .then(if (gradient != null) Modifier.background(gradient) else Modifier.background(Color(0x0F1C1726)))
+        .then(if (dashed) Modifier.ruleDashBorder(Color(0x2E7048E0), 22.dp) else Modifier.border(1.dp, if (gradient != null) Color.Transparent else Color(0x2E7048E0), shape))
         .clickable(enabled = enabled, role = Role.Button, onClick = action).padding(horizontal = horizontalPadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (icon != null) Icon(icon, description, Modifier.size(15.dp), tint = text)

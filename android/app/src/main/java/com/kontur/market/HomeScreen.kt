@@ -316,7 +316,7 @@ private fun HomeFeatured(
         homeRules(event.optString("rules")).takeIf(String::isNotEmpty)?.let { rule ->
             Gap(14)
             val shape = RoundedCornerShape(12.dp)
-            Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x09FFFFFF)).border(1.dp, Nb.line, shape).padding(11.dp)) {
+            Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x091C1726)).border(1.dp, Nb.line, shape).padding(11.dp)) {
                 Text("Разрешение:", color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                 Text(rule, color = Nb.text2, fontSize = 12.5.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
             }

@@ -59,7 +59,7 @@ internal fun PilotSiteTop(
     account: () -> Unit,
     unread: Int = 0,
 ) {
-    Column(Modifier.fillMaxWidth().background(Color(0xFF0E0916))) {
+    Column(Modifier.fillMaxWidth().background(Color(0xFFE7E1EF))) {
         Row(Modifier.fillMaxWidth().height(55.dp).padding(start = 6.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             if (!compact) {
@@ -70,7 +70,7 @@ internal fun PilotSiteTop(
                     Text("Nebula", color = Nb.text, fontSize = 16.sp, letterSpacing = (-.4).sp, fontWeight = FontWeight.Bold)
                 }
                 val shape = RoundedCornerShape(10.dp)
-                Row(Modifier.weight(1f).height(44.dp).clip(shape).background(Color(0xB815121A)).border(1.dp, Nb.line, shape)
+                Row(Modifier.weight(1f).height(44.dp).clip(shape).background(Color(0xB8FFFFFF)).border(1.dp, Nb.line, shape)
                     .clickable(role = Role.Button, onClick = search).padding(horizontal = 9.dp)
                     .semantics { contentDescription = "Умный поиск: рынки, трейдеры, теги" },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -114,7 +114,7 @@ internal fun PilotToolbar(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(24.dp)
-    Row(modifier.clip(shape).background(Color(0xDB181226)).border(1.dp, Color(0x29E5E0FF), shape)
+    Row(modifier.clip(shape).background(Color(0xDBFFFFFF)).border(1.dp, Color(0x297048E0), shape)
         .animateContentSize(tween(if (LocalStill.current) 0 else 500, easing = siteEnter)).padding(6.dp)
         .semantics { contentDescription = "Действия страницы" },
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -141,10 +141,10 @@ private fun PilotToolbarButton(
     val shape = RoundedCornerShape(18.dp)
     Box(Modifier.height(44.dp).then(if (iconOnly) Modifier.width(44.dp) else Modifier)
         .graphicsLayer { scaleX = progress; scaleY = progress; alpha = if (enabled) 1f else .5f }
-        .clip(shape).then(if (primary) Modifier.background(Nb.grad) else Modifier.background(Color(0x12FFFFFF)))
+        .clip(shape).then(if (primary) Modifier.background(Nb.grad) else Modifier.background(Color(0x121C1726)))
         .holdToAction(enabled, Role.Button, label.takeIf { iconOnly }, { held = it }, onClick, onHold),
         contentAlignment = Alignment.Center) {
-        if (held) Box(Modifier.matchParentSize().background(Color(0x09FFFFFF)))
+        if (held) Box(Modifier.matchParentSize().background(Color(0x091C1726)))
         Row(Modifier.padding(horizontal = if (iconOnly) 0.dp else 15.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, label.takeIf { iconOnly }, Modifier.size(if (iconOnly) 18.dp else 16.dp), Nb.text)
@@ -156,7 +156,7 @@ private fun PilotToolbarButton(
 @Composable
 internal fun PilotUndoNotice(resumed: Boolean, seconds: Int, busy: Boolean, undo: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    val tint = if (resumed) Color(0xFFC3F5D8) else Color(0xFFFDE7B0)
+    val tint = if (resumed) Color(0xFF1A9D51) else Color(0xFFA17917)
     val accent = if (resumed) Nb.green else PilotGold
     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp).clip(shape)
         .background(accent.copy(alpha = if (resumed) .08f else .1f)).border(1.dp, accent.copy(alpha = .32f), shape)
@@ -172,7 +172,7 @@ internal fun PilotUndoNotice(resumed: Boolean, seconds: Int, busy: Boolean, undo
 @Composable
 internal fun PilotPauseNotice(text: String, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(17.dp)
-    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(shape).background(Color(0xF0191426))
+    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(shape).background(Color(0xF0FFFFFF))
         .border(1.dp, Nb.line, shape).semantics { liveRegion = LiveRegionMode.Polite }) {
         Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

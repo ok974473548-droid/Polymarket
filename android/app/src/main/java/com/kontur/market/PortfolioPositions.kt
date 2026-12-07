@@ -70,9 +70,9 @@ private val portfolioSorts = listOf(
     "value" to "По стоимости", "pnl" to "По прибыли, $", "ret" to "По прибыли, %",
     "cost" to "По вложенному", "name" to "По алфавиту", "recent" to "Недавние",
 )
-private val portfolioGold = Color(0xFFF5C96A)
-private val portfolioEdge = Color(0x2EEBE0FF)
-private val portfolioPanel = Brush.linearGradient(listOf(Color(0xD1261E36), Color(0xBF13101D)))
+private val portfolioGold = Color(0xFFA17517)
+private val portfolioEdge = Color(0x2E7048E0)
+private val portfolioPanel = Brush.linearGradient(listOf(Color(0xD1FFFFFF), Color(0xBFFFFFFF)))
 private val portfolioLocale = Locale("ru", "RU")
 
 internal class PortfolioPositionDrawers {
@@ -264,7 +264,7 @@ internal fun PortfolioOpenPosition(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PortfolioPositionButton("Продать", Modifier.weight(1f), onClick = sell)
                     val down by animateFloatAsState(if (expanded) 90f else -90f, tween(if (LocalStill.current) 0 else 210), label = "position drawer")
-                    Box(Modifier.size(48.dp, 44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x09FFFFFF))
+                    Box(Modifier.size(48.dp, 44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x091C1726))
                         .border(1.dp, portfolioEdge, RoundedCornerShape(14.dp))
                         .clickable(role = Role.Button) { drawers.toggle(token) }
                         .semantics { contentDescription = if (expanded) "Свернуть подробности о позиции" else "Подробнее о позиции" },
@@ -307,7 +307,7 @@ private fun PortfolioMarketHeading(row: JSONObject, route: String, open: () -> U
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         if (row.optString("image").isBlank() || LocalStill.current) {
             Box(Modifier.size(if (accountTotal == null) 28.dp else 32.dp).clip(RoundedCornerShape(8.dp))
-                .background(Color(0x20E5E0FF)), contentAlignment = Alignment.Center) {
+                .background(Color(0x207048E0)), contentAlignment = Alignment.Center) {
                 Icon(Ic.Chart, null, Modifier.size(15.dp), tint = Nb.muted)
             }
         } else RemoteImage(row.optString("image"), if (accountTotal == null) 28.dp else 32.dp, 8.dp)
@@ -356,7 +356,7 @@ private fun PortfolioRiskLight(row: JSONObject, total: Double, now: Long) {
     TeamTooltip("${listOf("Низкий", "Средний", "Высокий")[risk]} риск: $why") {
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(Nb.green, portfolioGold, Nb.red).forEachIndexed { i, color ->
-                Box(Modifier.size(7.dp).background(if (i == risk) color else Color(0x19FFFFFF), CircleShape))
+                Box(Modifier.size(7.dp).background(if (i == risk) color else Color(0x191C1726), CircleShape))
             }
         }
     }
@@ -367,11 +367,11 @@ private fun PortfolioPriceTrack(avg: Double, price: Double) {
     val color = if (price >= avg) Nb.green else Nb.red
     Canvas(Modifier.width(220.dp).height(12.dp)) {
         val half = center.y
-        drawLine(Color(0x12FFFFFF), Offset(3.dp.toPx(), half), Offset(size.width - 3.dp.toPx(), half), 6.dp.toPx(), StrokeCap.Round)
+        drawLine(Color(0x121C1726), Offset(3.dp.toPx(), half), Offset(size.width - 3.dp.toPx(), half), 6.dp.toPx(), StrokeCap.Round)
         val filled = size.width * price.coerceIn(0.0, 1.0).toFloat()
         if (filled > 0f) drawLine(color, Offset(3.dp.toPx(), half), Offset(filled, half), 6.dp.toPx(), StrokeCap.Round)
         val entry = size.width * avg.coerceIn(0.0, 1.0).toFloat()
-        drawLine(Color.White, Offset(entry, 1.dp.toPx()), Offset(entry, size.height - 1.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+        drawLine(Nb.text, Offset(entry, 1.dp.toPx()), Offset(entry, size.height - 1.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
     }
 }
 
@@ -397,7 +397,7 @@ private fun PortfolioDrawer(row: JSONObject, api: Api?, signedOut: () -> Unit, d
         }
     }
     PortfolioPositionDivider()
-    Column(Modifier.fillMaxWidth().background(Color(0x99211530)).padding(horizontal = 27.dp, vertical = 16.dp),
+    Column(Modifier.fillMaxWidth().background(Color(0x99FFFFFF)).padding(horizontal = 27.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Цена за неделю", color = Nb.muted, fontSize = 11.sp, lineHeight = 16.sp)
         val values = drawers.prices[token].orEmpty()
@@ -422,7 +422,7 @@ private fun PortfolioPositionChart(points: List<Pair<Long, Double>>, entry: Doub
     }) {
         val pad = 4.dp.toPx()
         fun y(value: Double) = size.height - pad - ((value - lowest) / (highest - lowest)).toFloat() * (size.height - 2 * pad)
-        if (entry != null) drawLine(Color(0xFFA99DC6), Offset(0f, y(entry)), Offset(size.width, y(entry)), 1.dp.toPx(),
+        if (entry != null) drawLine(Color(0xFF5F5676), Offset(0f, y(entry)), Offset(size.width, y(entry)), 1.dp.toPx(),
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
         val curve = Path().apply {
             values.forEachIndexed { index, value ->
@@ -454,7 +454,7 @@ private fun PortfolioPositionButton(text: String, modifier: Modifier = Modifier,
     if (primary) {
         NbSheetButton(text, modifier, onClick = onClick)
     } else {
-        Box(modifier.heightIn(min = 44.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x0BFFFFFF))))
+        Box(modifier.heightIn(min = 44.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0x241C1726), Color(0x0B1C1726))))
             .border(1.dp, portfolioEdge, CircleShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 11.dp),
             contentAlignment = Alignment.Center) {
             Text(text, color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -627,7 +627,7 @@ internal fun PortfolioSaleSheet(
             Text(caption, color = Nb.text2, fontSize = 13.sp, lineHeight = 19.sp)
             val shape = RoundedCornerShape(13.dp)
             BasicTextField(shares, editShares, Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(shape)
-                .background(Color(0xFF110E17)).border(1.dp, Nb.line, shape).semantics { contentDescription = caption },
+                .background(Color(0xFFE6E1ED)).border(1.dp, Nb.line, shape).semantics { contentDescription = caption },
                 enabled = !sending, singleLine = true, cursorBrush = SolidColor(Nb.brand),
                 textStyle = TextStyle(color = Nb.text, fontSize = 16.sp, fontWeight = FontWeight.Medium),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
@@ -637,7 +637,7 @@ internal fun PortfolioSaleSheet(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(25, 50, 75, 100).forEach { part ->
                 Box(Modifier.heightIn(min = 44.dp).clip(CircleShape)
-                    .background(if (part == selected) Color(0x19FFFFFF) else Color(0xFF17121E))
+                    .background(if (part == selected) Color(0x191C1726) else Color(0xFFE4DEEB))
                     .border(1.dp, Nb.line, CircleShape).clickable(enabled = !sending, role = Role.Button) { fraction(part) }
                     .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                     Text(if (part == 100) "Макс." else "$part%", color = Nb.text2, fontSize = 12.sp)

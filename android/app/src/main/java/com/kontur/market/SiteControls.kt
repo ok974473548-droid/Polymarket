@@ -132,11 +132,11 @@ internal fun SiteScrollableSegment(options: List<Pair<String, String>>, selected
             if (still) scroll.scrollTo(next) else scroll.animateScrollTo(next)
         }
     }
-    Box(Modifier.clip(CircleShape).background(Color(0xB30C0A10)).border(1.dp, Nb.line, CircleShape)
+    Box(Modifier.clip(CircleShape).background(Color(0xB3FFFFFF)).border(1.dp, Nb.line, CircleShape)
         .padding(3.dp).edgeFade(scroll).horizontalScroll(scroll)) {
         if (index >= 0) Box(Modifier.offset(x = offset).width(width).height(40.dp).clip(CircleShape)
             .background(Brush.linearGradient(listOf(Nb.brand.copy(alpha = .44f), Nb.brand2.copy(alpha = .26f))))
-            .border(1.dp, Color(0x57C4A5FF), CircleShape))
+            .border(1.dp, Color(0x577048E0), CircleShape))
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(distance)) {
             options.forEachIndexed { i, (key, label) ->
                 Box(Modifier.width(widths[i]).height(40.dp).clip(CircleShape).selectable(i == index, role = Role.Tab) {

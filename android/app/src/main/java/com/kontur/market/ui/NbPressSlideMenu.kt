@@ -152,7 +152,7 @@ internal fun NbPressSlideMenu(
         val shape = RoundedCornerShape(20.dp)
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 14.dp).widthIn(max = 460.dp).fillMaxWidth()
             .offset { IntOffset(0, (24.dp * (1f - progress.value)).roundToPx()) }
-            .graphicsLayer { alpha = progress.value }.shadow(18.dp, shape).clip(shape).background(Color(0xFF1D1530)).border(1.dp, Color(0x35E9DFFF), shape)
+            .graphicsLayer { alpha = progress.value }.shadow(18.dp, shape).clip(shape).background(Color(0xFFE0D8EA)).border(1.dp, Color(0x357048E0), shape)
             .semantics { paneTitle = title }.pointerInput(state) {
                 var distance = 0f
                 detectVerticalDragGestures(onDragStart = { distance = 0f }, onDragEnd = {

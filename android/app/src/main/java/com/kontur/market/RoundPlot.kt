@@ -33,7 +33,7 @@ import java.util.Locale
 import kotlin.math.*
 
 private val timeSteps = listOf(1,2,5,10,15,30,60,120,300,600,900,1800,3600,7200,14400)
-private val roundAxis = Color(0xff8696b0)
+private val roundAxis = Color(0xFF5F5676)
 private fun priceStep(range: Double, count: Int): Double {
     val raw = range / count
     val base = 10.0.pow(floor(log10(raw)))

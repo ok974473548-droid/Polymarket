@@ -86,8 +86,8 @@ import kotlin.math.roundToInt
 
 private val betFilters = listOf("open" to "Открытые", "closed" to "Закрытые", "" to "Все")
 private val copyFilters = listOf("" to "Все", "filled" to "Скопировано", "waiting" to "Ждут цену", "skipped" to "Пропущено", "failed" to "Ошибка")
-private val historyGold = Color(0xFFF5C96A)
-private val historyPurple = Color(0x0F854FE2)
+private val historyGold = Color(0xFFA17517)
+private val historyPurple = Color(0x0F7048E0)
 private val historyLocale = Locale.forLanguageTag("ru-RU")
 
 @Composable
@@ -596,16 +596,16 @@ private fun HistoryError(error: String) {
 
 private data class ReasonCategory(val regex: Regex, val label: String, val color: Color)
 private val historyReasons = listOf(
-    ReasonCategory(Regex("меньше \\$|мелк", RegexOption.IGNORE_CASE), "Меньше порога суммы", Color(0xFF6B6478)),
+    ReasonCategory(Regex("меньше \\$|мелк", RegexOption.IGNORE_CASE), "Меньше порога суммы", Color(0xFF9C95A7)),
     ReasonCategory(Regex("цена ушла|допуск", RegexOption.IGNORE_CASE), "Цена ушла", historyGold),
     ReasonCategory(Regex("выигрыш|×|payout", RegexOption.IGNORE_CASE), "Выигрыш меньше порога", Nb.brand2),
     ReasonCategory(Regex("событие|лимит автопилота", RegexOption.IGNORE_CASE), "Лимит на событие", Nb.brand3),
     ReasonCategory(Regex("доля игрока", RegexOption.IGNORE_CASE), "Доля игрока занята", Nb.brand),
-    ReasonCategory(Regex("до разрешения|срок", RegexOption.IGNORE_CASE), "Слишком долгий рынок", Color(0xFFB69AF4)),
-    ReasonCategory(Regex("вне диапазона|диапазон", RegexOption.IGNORE_CASE), "Цена вне диапазона", Color(0xFFF08BC3)),
-    ReasonCategory(Regex("нет копии", RegexOption.IGNORE_CASE), "Нечего продавать", Color(0xFF4B4560)),
+    ReasonCategory(Regex("до разрешения|срок", RegexOption.IGNORE_CASE), "Слишком долгий рынок", Color(0xFF5A36C8)),
+    ReasonCategory(Regex("вне диапазона|диапазон", RegexOption.IGNORE_CASE), "Цена вне диапазона", Color(0xFFA11763)),
+    ReasonCategory(Regex("нет копии", RegexOption.IGNORE_CASE), "Нечего продавать", Color(0xFFB7AEC5)),
 )
-private val otherHistoryReason = ReasonCategory(Regex(""), "Другое", Color(0xFF3A3448))
+private val otherHistoryReason = ReasonCategory(Regex(""), "Другое", Color(0xFFCCC6D6))
 private fun skippedReason(reason: String) = historyReasons.firstOrNull { it.regex.containsMatchIn(reason) } ?: otherHistoryReason
 
 private data class CopyReason(val regex: Regex, val label: String, val setting: Boolean = false)
@@ -873,8 +873,8 @@ internal fun PilotPolicyBody(
                     val iconShape = RoundedCornerShape(14.dp)
                     Box(Modifier.size(40.dp).clip(iconShape).background(Brush.linearGradient(listOf(
                         Nb.brand.copy(alpha = .32f), Nb.brand2.copy(alpha = .16f),
-                    ))).border(1.dp, Color(0x33C4A5FF), iconShape), contentAlignment = Alignment.Center) {
-                        Icon(tile.icon, null, Modifier.size(18.dp), tint = Color(0xFFF3EAFF))
+                    ))).border(1.dp, Color(0x337048E0), iconShape), contentAlignment = Alignment.Center) {
+                        Icon(tile.icon, null, Modifier.size(18.dp), tint = Color(0xFF1C1726))
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(tile.title, color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
@@ -909,8 +909,8 @@ private fun PolicyAction(
     primary: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val brush = if (primary) Nb.grad else Brush.verticalGradient(listOf(Color(0x13FFFFFF), Color(0x09FFFFFF)))
-    Box(modifier.heightIn(min = 48.dp).background(brush, CircleShape).border(1.dp, Color(0x2EEBE0FF), CircleShape)
+    val brush = if (primary) Nb.grad else Brush.verticalGradient(listOf(Color(0x131C1726), Color(0x091C1726)))
+    Box(modifier.heightIn(min = 48.dp).background(brush, CircleShape).border(1.dp, Color(0x2E7048E0), CircleShape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Row(Modifier.padding(horizontal = if (primary) 12.dp else 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {

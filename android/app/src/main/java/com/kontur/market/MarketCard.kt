@@ -339,8 +339,8 @@ private fun MarketSurface(
 ) {
     val shape = RoundedCornerShape(15.dp)
     var pointer by remember { mutableStateOf<Offset?>(null) }
-    val fill = Color(0xBF13101D)
-    Box(modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xD1261E36), fill)))
+    val fill = Color(0xBFFFFFFF)
+    Box(modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xD1FFFFFF), fill)))
         .then(if (pointer != null) Modifier.background(Brush.radialGradient(listOf(Nb.brand.copy(alpha = .12f), Color.Transparent),
             center = pointer!!, radius = 380f)) else Modifier)
         .border(1.dp, if (pointer == null) Nb.line else Nb.brand.copy(alpha = .31f), shape)
@@ -402,7 +402,7 @@ private fun MarketCountdown(slug: String, end: String) {
                 val s = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round)
                 val pad = Offset(s.width / 2, s.width / 2)
                 val bounds = Size(size.width - s.width, size.height - s.width)
-                drawArc(Color(0x1FFFFFFF), -90f, 360f, false, pad, bounds, style = s)
+                drawArc(Color(0x1F1C1726), -90f, 360f, false, pad, bounds, style = s)
                 drawArc(if (deadline.secondsLeft < 86400) PilotGold else Nb.brand, -90f, deadline.share * 360, false, pad, bounds, style = s)
             }
             Text(if (deadline.live) marketUntil(seconds) else deadline.initialText, color = Nb.muted, fontSize = 10.5.sp, letterSpacing = 0.sp)
@@ -523,14 +523,14 @@ private fun MarketOutcome(
 private fun MarketInlineTicket(outcome: JSONObject, side: Int, ticket: CardTicket, choose: (Int) -> Unit, submit: () -> Unit, more: () -> Unit) {
     val tint = if (side == 0) Nb.green else Nb.red
     val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x09FFFFFF)).border(1.dp, Nb.line, shape).padding(10.dp),
+    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x091C1726)).border(1.dp, Nb.line, shape).padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             cardAmounts.forEach { amount ->
                 val chosen = ticket.amount == amount
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
-                    .background(if (chosen) Color(0x38A78BFA) else Nb.bg2)
-                    .border(1.dp, if (chosen) Color(0x80C4A5FF) else Nb.line, CircleShape)
+                    .background(if (chosen) Color(0x387048E0) else Nb.bg2)
+                    .border(1.dp, if (chosen) Color(0x807048E0) else Nb.line, CircleShape)
                     .selectable(chosen, enabled = !ticket.sending && !ticket.done, role = Role.RadioButton) { choose(amount) },
                     contentAlignment = Alignment.Center) { Text("$$amount", color = Nb.text, fontSize = 13.sp, letterSpacing = 0.sp) }
             }
@@ -544,7 +544,7 @@ private fun MarketInlineTicket(outcome: JSONObject, side: Int, ticket: CardTicke
                 ticket.done -> "✓ Готово"
                 ticket.sending -> "Куплю…"
                 else -> "Купить «$name» · $${ticket.amount} → $win"
-            }, color = if (side == 0) Nb.green else Color(0xFFFFB3BF), fontSize = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
+            }, color = if (side == 0) Nb.green else Color(0xFFA1172D), fontSize = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
         }
         Text("Подробнее о рынке ›", Modifier.clickable(role = Role.Button, onClick = more).padding(3.dp), color = Nb.muted, fontSize = 12.5.sp)
     }
@@ -563,7 +563,7 @@ private fun MarketMultiple(event: JSONObject, contracts: List<JSONObject>, press
                     press(Modifier.weight(share.toFloat()))) { Box(Modifier.fillMaxSize().background(colors[index])) }
             }
             if (other > .01) MarketTip("market:${event.optString("slug")}:other", "Остальные · ${eventPercent(other)}", press(Modifier.weight(other.toFloat()))) {
-                Box(Modifier.fillMaxSize().background(Color(0xFF3A3448)))
+                Box(Modifier.fillMaxSize().background(Color(0xFFCCC6D6)))
             }
         }
     }

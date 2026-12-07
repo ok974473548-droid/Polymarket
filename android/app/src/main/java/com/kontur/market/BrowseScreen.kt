@@ -354,7 +354,7 @@ internal fun BrowseField(
     val shape = RoundedCornerShape(11.dp)
     var editor by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     val field = if (editor.text == value) editor else TextFieldValue(value, TextRange(value.length))
-    val frame = if (framed) Modifier.clip(shape).background(Color(0xFF110E17)).border(1.dp, Nb.line, shape) else Modifier
+    val frame = if (framed) Modifier.clip(shape).background(Color(0xFFE6E1ED)).border(1.dp, Nb.line, shape) else Modifier
     BasicTextField(field, { next ->
         editor = next
         if (next.text != value) change(next.text)

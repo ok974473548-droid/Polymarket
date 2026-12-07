@@ -242,11 +242,11 @@ private fun PlayerResults(card: JSONObject) {
 @Composable
 private fun PlayerResult(label: String, value: String, hint: String, tone: Double?) {
     val shape = RoundedCornerShape(10.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x17613C81)).border(1.dp, playerLine, shape)
+    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x177048E0)).border(1.dp, playerLine, shape)
         .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, color = Color(0xFFBCADD2), fontSize = 11.sp)
+        Text(label, color = Color(0xFF5F5676), fontSize = 11.sp)
         Text(value, color = playerTone(tone, 0.0), fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp)
-        Text(hint, color = Color(0xFF9581B2), fontSize = 10.sp, lineHeight = 14.sp)
+        Text(hint, color = Color(0xFF5F5676), fontSize = 10.sp, lineHeight = 14.sp)
     }
 }
 
@@ -254,7 +254,7 @@ private fun PlayerResult(label: String, value: String, hint: String, tone: Doubl
 @Composable
 private fun PlayerRisk(risk: JSONObject, availability: CopyStatus, onRiskReset: () -> Unit) {
     val shape = RoundedCornerShape(11.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x109073B8)).border(1.dp, playerLine, shape).padding(16.dp),
+    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x0A1C1726)).border(1.dp, playerLine, shape).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PlayerBadge(availability.label, availability.color)
@@ -274,7 +274,7 @@ private fun PlayerRisk(risk: JSONObject, availability: CopyStatus, onRiskReset: 
             PlayerMetric("Защита прибыли", policy, small = true)
         }
         Text("Максимум сохраняется по наблюдаемым оценкам; прошлый пик не восстанавливается из сегодняшних цен. Пауза покупок сохраняет сопровождение открытых позиций.",
-            color = Color(0xFFA18EBC), fontSize = 10.5.sp, lineHeight = 17.sp)
+            color = Color(0xFF5F5676), fontSize = 10.5.sp, lineHeight = 17.sp)
         if (risk.optBoolean("pause_latched") && !risk.optBoolean("data_paused")) {
             PilotButton("Пересмотреть базу риска игрока", onClick = onRiskReset)
         }
@@ -359,7 +359,7 @@ private fun PlayerAnalysis(analysis: JSONObject) {
                     val status = if (!available) "Пересчёт" else if (w.optBoolean("sufficient")) "Данных достаточно" else "Недостаточно наблюдений"
                     PlayerTableRow(listOf(
                         PlayerCell("${playerNum(w.number("days"))} дн." + if (selected) " · основное" else "",
-                            if (selected) Color(0xFF9BE3EC) else Nb.text),
+                            if (selected) Color(0xFF1D8C9A) else Nb.text),
                         PlayerCell(if (available) playerNum(w.number("bets")) else "—"),
                         PlayerCell(if (available) playerNum(w.number("events")) else "—"),
                         PlayerCell(if (available) playerPct(w.number("roi"), 1, true) else "—", playerTone(w.number("roi"), .0001)),
@@ -414,7 +414,7 @@ private fun PlayerTable(headers: List<String>, widths: List<Int>, numeric: Set<I
             }
             rows.forEach { row ->
                 PlayerLine()
-                Row(Modifier.heightIn(min = 48.dp).then(if (row.selected) Modifier.background(Color(0x1F684993)) else Modifier),
+                Row(Modifier.heightIn(min = 48.dp).then(if (row.selected) Modifier.background(Color(0x131C1726)) else Modifier),
                     verticalAlignment = Alignment.CenterVertically) {
                     row.cells.forEachIndexed { index, cell ->
                         val modifier = Modifier.width(widths[index].dp).padding(horizontal = 8.dp, vertical = 7.dp)
@@ -579,8 +579,8 @@ private fun PlayerBadge(text: String, tint: Color) {
         color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp)
 }
 
-private val playerLine = Color(0x389174BA)
-private val playerMuted = Color(0xFFA08EBA)
+private val playerLine = Color(0x221C1726)
+private val playerMuted = Color(0xFF5F5676)
 private fun JSONObject.number(key: String) = optDouble(key).takeIf(Double::isFinite)
 private fun JSONObject.str(key: String) = if (isNull(key)) "" else optString(key)
 private fun playerTone(value: Double?, good: Double) = when {

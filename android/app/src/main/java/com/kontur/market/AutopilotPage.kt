@@ -370,7 +370,7 @@ internal fun PilotTabs(selected: Int, count: Int, swipeFraction: Float? = null, 
     val still = LocalStill.current
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 15.dp)
-        .clip(CircleShape).background(Color(0xB30C0A10)).border(1.dp, Nb.line, CircleShape)) {
+        .clip(CircleShape).background(Color(0xB3FFFFFF)).border(1.dp, Nb.line, CircleShape)) {
         val previous = rememberScrollState()
         val fraction = swipeFraction ?: 0f
         val neighbor = (selected + if (fraction < 0f) -1 else 1).coerceIn(widths.indices)
@@ -389,17 +389,17 @@ internal fun PilotTabs(selected: Int, count: Int, swipeFraction: Float? = null, 
         }
         Box(Modifier.edgeFade(previous).horizontalScroll(previous).padding(vertical = 6.dp)) {
             Box(Modifier.offset(x = offset).width(width).height(44.dp).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0x709F7AEA), Color(0x42EC4899))))
-                .border(1.dp, Color(0x57C4A5FF), CircleShape))
+                .background(Brush.linearGradient(listOf(Color(0x707048E0), Color(0x42CD1D74))))
+                .border(1.dp, Color(0x577048E0), CircleShape))
             Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 pilotTabs.forEachIndexed { i, (_, label) ->
                     Box(Modifier.width(widths[i]).height(44.dp).clip(CircleShape)
                         .selectable(i == selected, role = Role.Tab) { select(i) }, contentAlignment = Alignment.Center) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Icon(icons[i], null, Modifier.size(15.dp), if (i == selected) Color(0xFFF0ABCF) else Color(0xFF9A94AA))
+                            Icon(icons[i], null, Modifier.size(15.dp), if (i == selected) Color(0xFF9C1C5F) else Color(0xFF5F5676))
                             Text(label, color = if (i == selected) Nb.text else Nb.muted, fontSize = 14.sp,
                                 lineHeight = 19.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
-                            if (i == 2) Box(Modifier.clip(CircleShape).background(if (i == selected) Nb.brandSoft else Color(0x26E5E0FF))
+                            if (i == 2) Box(Modifier.clip(CircleShape).background(if (i == selected) Nb.brandSoft else Color(0x267048E0))
                                 .padding(horizontal = 7.dp, vertical = 2.dp)) {
                                 Text(count.toString(), color = Nb.text2, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
                             }
@@ -458,7 +458,7 @@ internal fun PilotHeader(
         }
     } else Modifier
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 16.dp).clip(shape)
-        .background(Brush.linearGradient(listOf(Color(0xD1261E36), Color(0xBF13101D))))
+        .background(Brush.linearGradient(listOf(Color(0xD1FFFFFF), Color(0xBFFFFFFF))))
         .border(1.dp, Nb.line, shape).then(beam)
         .animateContentSize(tween(if (still) 0 else 340, easing = siteEnter))
         .padding(horizontal = 14.dp, vertical = (if (bridgeScrollDp != null) 12f - 4f * shrink else 15f - 7f * shrink).dp)) {
@@ -471,15 +471,15 @@ internal fun PilotHeader(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val switchShape = RoundedCornerShape(10.dp)
                 Box(Modifier.size(68.dp, 44.dp).siteTourAnchor("switch").graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-                    .clip(switchShape).background(Color(0x44705D91)).border(1.dp, Nb.line, switchShape)
+                    .clip(switchShape).background(Color(0x291C1726)).border(1.dp, Nb.line, switchShape)
                     .holdToAction(!switching, Role.Switch, if (enabledOverride) "Работает" else "Выключен", { held = it },
                         { toggle(!enabledOverride) }, pause.takeIf { enabledOverride })
                     .semantics { toggleableState = if (enabledOverride) ToggleableState.On else ToggleableState.Off },
                     contentAlignment = Alignment.Center) {
-                    if (pressed) Box(Modifier.matchParentSize().background(Color(0x09FFFFFF)))
-                    if (enabledOverride) Box(Modifier.size(48.dp, 31.dp).clip(CircleShape).background(Color(0x248B5CF6)))
+                    if (pressed) Box(Modifier.matchParentSize().background(Color(0x091C1726)))
+                    if (enabledOverride) Box(Modifier.size(48.dp, 31.dp).clip(CircleShape).background(Color(0x247048E0)))
                     Box(Modifier.size(42.dp, 25.dp).clip(CircleShape)
-                        .then(if (enabledOverride) Modifier.background(Nb.grad) else Modifier.background(Color(0x1AFFFFFF))),
+                        .then(if (enabledOverride) Modifier.background(Nb.grad) else Modifier.background(Color(0x1A1C1726))),
                         contentAlignment = Alignment.CenterStart) {
                         Box(Modifier.offset(x = knob).size(knobWidth, 19.dp).clip(CircleShape).background(Color.White))
                     }
@@ -497,7 +497,7 @@ internal fun PilotHeader(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Автопилот", color = Nb.text, fontSize = if (bridgeScrollDp != null) (20f - 2f * shrink).sp else 18.sp, lineHeight = if (bridgeScrollDp != null) (26f - 4f * shrink).sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (statusAlpha > 0f) Row(Modifier.graphicsLayer { alpha = statusAlpha }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (!enabledOverride) Color(0xFF6B6478) else if (waiting) PilotGold else Nb.green))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (!enabledOverride) Color(0xFF9C95A7) else if (waiting) PilotGold else Nb.green))
                     Text(status, color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -519,8 +519,8 @@ internal fun PilotHeader(
 @Composable
 private fun PilotHeaderButton(label: String, icon: ImageVector, width: Dp, click: () -> Unit) {
     Box(Modifier.size(width, 44.dp).clip(CircleShape)
-        .background(Brush.verticalGradient(listOf(Color(0x13FFFFFF), Color(0x09FFFFFF))))
-        .border(1.dp, Color(0x2EEBE0FF), CircleShape).clickable(role = Role.Button, onClick = click),
+        .background(Brush.verticalGradient(listOf(Color(0x131C1726), Color(0x091C1726))))
+        .border(1.dp, Color(0x2E7048E0), CircleShape).clickable(role = Role.Button, onClick = click),
         contentAlignment = Alignment.Center) {
         Icon(icon, label, Modifier.size(15.dp), Nb.text)
     }
@@ -538,12 +538,12 @@ internal fun PilotRisk(state: JSONObject, reset: () -> Unit) {
     val limitLabel = limit?.roundToInt()?.let { "$it%" } ?: "—"
     val shape = RoundedCornerShape(13.dp)
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 10.dp).clip(shape)
-        .background(if (paused) Color(0x1A904128) else Color(0x17473165))
-        .border(1.dp, if (paused) Color(0x66EF845E) else Color(0x3B4EAFC2), shape).padding(14.dp),
+        .background(if (paused) Color(0x1AB85333) else Color(0x0E1C1726))
+        .border(1.dp, if (paused) Color(0x66CD4B1D) else Color(0x3B3C9CAE), shape).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(if (paused) Ic.Pause else Ic.Shield, null, Modifier.padding(top = 2.dp).size(18.dp),
-                tint = if (paused) Color(0xFFF3B886) else Color(0xFF83C9D8))
+                tint = if (paused) Color(0xFFA15617) else Color(0xFF2C7B8C))
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(when {
                     waiting -> "Новые покупки ждут котировки"
@@ -555,7 +555,7 @@ internal fun PilotRisk(state: JSONObject, reset: () -> Unit) {
                     waiting -> "Нужна свежая оценка открытых позиций. После обновления котировок риск проверится автоматически; сбрасывать базу не нужно."
                     paused -> risk.optString("reason").ifBlank { "Достигнут предел просадки" } + ". Открытые позиции сопровождаются; их убытки могут увеличить просадку."
                     else -> "При просадке $limitLabel новые покупки останавливаются. Открытые позиции сопровождаются и могут увеличить просадку."
-                }, color = Color(0xFFB4A6C8), fontSize = 11.sp, lineHeight = 16.5.sp)
+                }, color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 16.5.sp)
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -566,7 +566,7 @@ internal fun PilotRisk(state: JSONObject, reset: () -> Unit) {
                 trial.optDouble("used").takeIf { it.isFinite() && budget > 0 }?.div(budget))
         }
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("Максимум с поправкой на переводы", color = Color(0xFFA492BE), fontSize = 10.sp, lineHeight = 15.sp)
+            Text("Максимум с поправкой на переводы", color = Color(0xFF5F5676), fontSize = 10.sp, lineHeight = 15.sp)
             Text(if (updated && risk.optBoolean("initialized", true)) risk.amount("high_water") else "—", color = Nb.text,
                 fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
         }
@@ -587,7 +587,7 @@ private fun PilotRiskRing(label: String, value: String, ratio: Double?) {
                 val stroke = Stroke(6.dp.toPx(), cap = StrokeCap.Round)
                 val pad = Offset(stroke.width / 2, stroke.width / 2)
                 val bounds = Size(size.width - stroke.width, size.height - stroke.width)
-                drawArc(Color(0x12FFFFFF), -90f, 360f, false, pad, bounds, style = stroke)
+                drawArc(Color(0x121C1726), -90f, 360f, false, pad, bounds, style = stroke)
                 if (arc > 0f) drawArc(color, -90f, arc, false, pad, bounds, style = stroke)
             }
             Text(share?.let { "${(it * 100).roundToInt()}%" } ?: "—", color = Nb.text, fontSize = 12.5.sp,
@@ -661,7 +661,7 @@ internal fun PilotPauseSheet(busy: Boolean, onClose: () -> Unit, pause: (Double)
     }
 }
 
-internal val PilotGold = Color(0xFFF5C96A)
+internal val PilotGold = Color(0xFFA17517)
 internal val pilotLocale = Locale.forLanguageTag("ru-RU")
 internal fun pilotDate(seconds: Long, pattern: String) = SimpleDateFormat(pattern, pilotLocale).format(Date(seconds * 1000))
 internal fun pilotPlural(n: Int, one: String, few: String, many: String): String = when {

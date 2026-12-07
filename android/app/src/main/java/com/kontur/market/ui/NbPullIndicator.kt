@@ -51,8 +51,8 @@ internal fun NbPullIndicator(fraction: Float, refreshing: Boolean, modifier: Mod
         val radius = 14.dp.toPx()
         val diameter = radius * 2
         val rim = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
-        drawCircle(Color(0x29C4A5FF), radius, style = rim)
-        drawArc(if (ready) Color(0xFFF472B6) else Color(0xFFC4A5FF), -90f,
+        drawCircle(Color(0x297048E0), radius, style = rim)
+        drawArc(if (ready) Color(0xFFA1175F) else Color(0xFF5A36C8), -90f,
             360f * if (refreshing) .28f else fraction.coerceIn(0f, 1f), false,
             center - Offset(radius, radius), Size(diameter, diameter), style = rim)
         if (!refreshing) rotate(if (ready) 180f else 0f) {
@@ -63,7 +63,7 @@ internal fun NbPullIndicator(fraction: Float, refreshing: Boolean, modifier: Mod
                 lineTo(center.x, center.y + 5.dp.toPx())
                 lineTo(center.x + 5.dp.toPx(), center.y)
             }
-            drawPath(arrow, Color(0xFFEEE8FF), style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(arrow, Color(0xFF1C1726), style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }

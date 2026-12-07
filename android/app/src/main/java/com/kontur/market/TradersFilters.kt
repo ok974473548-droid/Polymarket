@@ -93,7 +93,7 @@ internal fun TradersFilterSheet(
             .toggleable(checked, role = Role.Switch) { draft["active"] = if (it) "1" else "" },
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(40.dp).height(23.dp).clip(CircleShape).background(if (checked) Nb.brand else Nb.bg)
-                .border(1.dp, if (checked) Color(0x55B69AFF) else Nb.line, CircleShape).padding(3.dp),
+                .border(1.dp, if (checked) Color(0x557048E0) else Nb.line, CircleShape).padding(3.dp),
                 contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart) {
                 Box(Modifier.width(17.dp).height(17.dp).clip(CircleShape).background(if (checked) Nb.text else Nb.muted))
             }

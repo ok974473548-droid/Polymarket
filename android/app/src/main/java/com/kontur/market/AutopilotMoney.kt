@@ -65,8 +65,8 @@ internal fun PilotIntro(
 internal fun PilotIntroBody(count: Int, onStart: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, top = 36.dp, bottom = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(60.dp).clip(CircleShape).background(Color(0x268B5CF6)), contentAlignment = Alignment.Center) {
-            Icon(Ic.Pilot, null, Modifier.size(28.dp), Color(0xFFC4B5FD))
+        Box(Modifier.size(60.dp).clip(CircleShape).background(Color(0x267048E0)), contentAlignment = Alignment.Center) {
+            Icon(Ic.Pilot, null, Modifier.size(28.dp), Color(0xFF5A36C8))
         }
         Text("Автопилот копирования", color = Nb.text, fontSize = 20.sp, lineHeight = 24.sp,
             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -283,15 +283,15 @@ internal fun PilotMoneyBody(
 
 @Composable
 private fun PilotMoneyTabs(mode: String, enabled: Boolean, select: (String) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(CircleShape).background(Color(0xFF100E17))
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(CircleShape).background(Color(0xFFE6E1ED))
         .border(1.dp, Nb.line, CircleShape).padding(2.dp)) {
         val width = maxWidth / 2
         val offset by animateDpAsState(if (mode == "in") 0.dp else width,
             tween(if (LocalStill.current) 0 else 340, easing = siteEnter), label = "money tab")
         Box(Modifier.matchParentSize()) {
             Box(Modifier.offset(x = offset).width(width).fillMaxHeight().clip(CircleShape)
-                .background(Brush.horizontalGradient(listOf(Color(0x664F3BB2), Color(0x553F1840))))
-                .border(1.dp, Color(0x60C4A5FF), CircleShape))
+                .background(Brush.horizontalGradient(listOf(Color(0x667048E0), Color(0x55FFFFFF))))
+                .border(1.dp, Color(0x607048E0), CircleShape))
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             listOf(Triple("in", "Пополнить", Ic.Plus), Triple("out", "Вывести", Ic.Bank)).forEach { (key, label, icon) ->
@@ -311,8 +311,8 @@ private fun PilotMoneyTabs(mode: String, enabled: Boolean, select: (String) -> U
 @Composable
 private fun PilotMoneySource(label: String, detail: String, selected: Boolean, enabled: Boolean, modifier: Modifier, select: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Column(modifier.fillMaxHeight().clip(shape).background(if (selected) Color(0x29A78BFA) else Color(0x09FFFFFF))
-        .border(if (selected) 1.5.dp else 1.dp, if (selected) Color(0x8CC4A5FF) else Nb.line, shape)
+    Column(modifier.fillMaxHeight().clip(shape).background(if (selected) Color(0x297048E0) else Color(0x091C1726))
+        .border(if (selected) 1.5.dp else 1.dp, if (selected) Color(0x8C7048E0) else Nb.line, shape)
         .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = select).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(label, color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 21.sp)
@@ -344,10 +344,10 @@ internal fun PilotAmountInput(
         Text(label, color = Nb.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         val shape = RoundedCornerShape(if (autoFocus) 8.dp else 14.dp)
         val ring = if (autoFocus && (focused || still)) {
-            Modifier.border(2.dp, Color(0xFFC4B5FD), RoundedCornerShape(9.dp)).padding(3.dp)
+            Modifier.border(2.dp, Color(0xFF5A36C8), RoundedCornerShape(9.dp)).padding(3.dp)
         } else Modifier
         BasicTextField(text, { if (decimalInput.matches(it)) change(it) },
-            Modifier.fillMaxWidth().then(ring).heightIn(min = 48.dp).clip(shape).background(Color(0xFF100E17))
+            Modifier.fillMaxWidth().then(ring).heightIn(min = 48.dp).clip(shape).background(Color(0xFFE6E1ED))
                 .border(1.dp, if (autoFocus && (focused || still)) Nb.brand else Nb.line, shape)
                 .semantics { contentDescription = label }
                 .focusRequester(focus).onFocusChanged { focused = it.isFocused },
@@ -369,7 +369,7 @@ internal fun PilotAmountChips(free: Double?, enabled: Boolean, selected: Double?
     else listOf(25, 50, 100).map { (if (it == 100) "Всё" else "$it%") to floor(free * it) / 100 }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { (label, amount) ->
-            Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(CircleShape).background(if (amount == selected) Color(0x15FFFFFF) else Color(0x66100E17))
+            Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(CircleShape).background(if (amount == selected) Color(0x151C1726) else Color(0x66FFFFFF))
                 .border(1.dp, Nb.line, CircleShape).clickable(enabled = enabled, role = Role.Button) {
                     change(if (amount % 1.0 == 0.0) amount.toLong().toString() else amount.toString())
                 }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {

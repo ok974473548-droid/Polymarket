@@ -136,11 +136,11 @@ internal fun SheetButtonSurface(
                         start = center - direction * span, end = center + direction * span,
                     )
                 }
-                else -> Brush.verticalGradient(listOf(Color(0x13FFFFFF), Color(0x09FFFFFF)))
+                else -> Brush.verticalGradient(listOf(Color(0x131C1726), Color(0x091C1726)))
             }
             onDrawBehind { drawRect(background) }
         }
-        .then(if (primary) Modifier else Modifier.border(1.dp, Color(0x2EEBE0FF), CircleShape)),
+        .then(if (primary) Modifier else Modifier.border(1.dp, Color(0x2E7048E0), CircleShape)),
         contentAlignment = Alignment.Center) {
         if (progress > 0f) {
             Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterStart) {

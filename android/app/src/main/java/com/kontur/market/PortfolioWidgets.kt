@@ -65,8 +65,8 @@ import kotlin.math.roundToInt
 private data class PortfolioAllocation(val title: String, val value: Double, val route: String?, val color: Color)
 
 private val allocationColors = listOf(
-    Color(0x809F7AEA), Color(0x6BEC4899), Color(0x5267E8F9), Color(0x57F5C96A),
-    Color(0x4D5EE7A0), Color(0x409B91AA),
+    Color(0x807048E0), Color(0x6BCD1D74), Color(0x521DB9CD), Color(0x57CD961D),
+    Color(0x4D1ECC72), Color(0x261C1726),
 )
 
 @Composable
@@ -83,7 +83,7 @@ internal fun PortfolioWhere(rows: List<JSONObject>?, account: JSONObject, open: 
                 val tail = ranked.drop(5)
                 val other = tail.sumOf { it.getDouble("value") }
                 if (other > .005) add(PortfolioAllocation("Ещё ${tail.size}", other, null, allocationColors.last()))
-                if (cash > .005) add(PortfolioAllocation("Свободно", cash, null, Color(0x14FFFFFF)))
+                if (cash > .005) add(PortfolioAllocation("Свободно", cash, null, Color(0x141C1726)))
             }
         }
     }
@@ -202,7 +202,7 @@ internal fun PortfolioGoalBody(total: Double?, goal: Double?, update: (Double?) 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Цель капитала", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
             if (goal != null) Text("Изменить", Modifier.clickable(role = Role.Button) { update(null) }.padding(vertical = 4.dp),
-                color = Color(0xFFD5C3FF), fontSize = 14.sp, letterSpacing = 0.sp)
+                color = Color(0xFF1C1726), fontSize = 14.sp, letterSpacing = 0.sp)
         }
         Gap(10)
         if (goal == null) {
@@ -212,7 +212,7 @@ internal fun PortfolioGoalBody(total: Double?, goal: Double?, update: (Double?) 
                 val shape = RoundedCornerShape(14.dp)
                 val example = Math.round((if (current == 0.0) 100.0 else current) * 2.0)
                 BasicTextField(input, { input = it }, Modifier.weight(1f).height(44.dp).clip(shape)
-                    .background(Color(0xFF100C16)).border(1.dp, Nb.line, shape).semantics { contentDescription = "Цель в долларах" },
+                    .background(Color(0xFFE6E0EE)).border(1.dp, Nb.line, shape).semantics { contentDescription = "Цель в долларах" },
                     singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = Nb.text, fontSize = 15.sp, letterSpacing = 0.sp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { enterGoal() }), cursorBrush = SolidColor(Nb.brand),
@@ -224,7 +224,7 @@ internal fun PortfolioGoalBody(total: Double?, goal: Double?, update: (Double?) 
                     },
                 )
                 val pill = RoundedCornerShape(50)
-                Box(Modifier.height(44.dp).clip(pill).background(Color(0x0FFFFFFF)).border(1.dp, Color(0x2EEBE0FF), pill)
+                Box(Modifier.height(44.dp).clip(pill).background(Color(0x0F1C1726)).border(1.dp, Color(0x2E7048E0), pill)
                     .clickable(role = Role.Button) { enterGoal() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                     Text("Поставить", color = Nb.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
                 }
@@ -249,10 +249,10 @@ private fun GoalMeter(progress: Float) {
     val filling by animateFloatAsState(progress, tween(if (LocalStill.current) 0 else 340, easing = siteEnter), label = "capital goal")
     BoxWithConstraints(Modifier.fillMaxWidth().height(10.dp)) {
         val shape = RoundedCornerShape(9.dp)
-        Box(Modifier.matchParentSize().background(Color(0x12FFFFFF), shape))
+        Box(Modifier.matchParentSize().background(Color(0x121C1726), shape))
         Box(Modifier.fillMaxWidth(filling).fillMaxHeight().background(Nb.grad, shape))
         listOf(.25f, .5f, .75f).forEach { milestone ->
-            Box(Modifier.offset(x = maxWidth * milestone, y = (-3).dp).requiredSize(1.dp, 16.dp).background(Color(0x2EEBE0FF)))
+            Box(Modifier.offset(x = maxWidth * milestone, y = (-3).dp).requiredSize(1.dp, 16.dp).background(Color(0x2E7048E0)))
         }
     }
 }

@@ -144,7 +144,7 @@ internal fun SearchPalette(
     var navigating by remember { mutableStateOf(false) }
 
     NbSheet("Умный поиск", close, fullScreen = compact, scrollBody = false, hideHeader = true,
-        startExpanded = true, fillHeight = true, containerColor = Color(0xFF1A1621), bodySpacing = 0.dp,
+        startExpanded = true, fillHeight = true, containerColor = Color(0xFFE3DEE9), bodySpacing = 0.dp,
         pull = if (compact) SheetPull.Surface else SheetPull.Disabled,
         modifier = if (compact) Modifier else Modifier.widthIn(max = 920.dp)) {
         val keyboard = LocalSoftwareKeyboardController.current
@@ -332,7 +332,7 @@ private fun PaletteRow(
         if (mark != null) addStyle(SpanStyle(background = Nb.brand.copy(alpha = 0.3f)), mark.first, mark.last + 1)
     }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
-        .background(if (selected) Color(0xFF30253D) else Color(0xFF1A1621)).hoverable(interaction).padding(horizontal = 7.dp),
+        .background(if (selected) Color(0xFFDBD3E5) else Color(0xFFE3DEE9)).hoverable(interaction).padding(horizontal = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).selectable(selected, role = Role.Button, onClick = choose)
             .semantics { if (history && !showForget) customActions = listOf(CustomAccessibilityAction("Убрать из истории") { forget(); true }) }
@@ -377,7 +377,7 @@ private fun PalettePreview(
     open: (String) -> Unit, buy: (JSONObject, Int) -> Unit, benchBusy: Boolean, bench: (JSONObject) -> Unit,
 ) {
     val kind = row?.optString("kind")
-    Column(modifier.background(Color(0xFF17111D)).verticalScroll(rememberScrollState()).padding(12.dp),
+    Column(modifier.background(Color(0xFFE4DEEC)).verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (row == null || kind in setOf("query", "command", "all")) {
             Text("Подсказки", color = Nb.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)

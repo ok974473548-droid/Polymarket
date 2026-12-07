@@ -45,8 +45,8 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private val portfolioPeriods = listOf("1d" to "1Д", "1w" to "7Д", "1m" to "1М", "ytd" to "YTD", "all" to "Всё")
-private val plotText = Color(0xFF8696B0)
-private val plotGrid = Color(0x8C29374E)
+private val plotText = Color(0xFF5F5676)
+private val plotGrid = Color(0x541C1726)
 private const val profitExplanation = "Результат = капитал сейчас − всё, что внесли, + всё, что вывели. Капитал — деньги, резерв заявок и стоимость позиций по рынку."
 
 @Composable
@@ -93,7 +93,7 @@ internal fun PortfolioCapitalChart(
 @Composable
 internal fun PortfolioHowBox(text: String) {
     val shape = RoundedCornerShape(12.dp)
-    Text(text, Modifier.fillMaxWidth().clip(shape).background(Color(0xFF241C33))
+    Text(text, Modifier.fillMaxWidth().clip(shape).background(Color(0xFFDED6E9))
         .border(1.dp, Nb.brand.copy(alpha = .37f), shape).padding(10.dp),
         color = Nb.text2, fontSize = 12.sp, lineHeight = 17.sp)
 }
@@ -176,7 +176,7 @@ internal fun MoneyHistoryPlot(
             drawCircle(tint, 6.dp.toPx(), Offset(x(points.lastIndex), y(points.last().second)))
             if (selected != null) {
                 val sx = x(selected)
-                drawLine(Color(0xFF415473), Offset(sx, 0f), Offset(sx, chartBottom),
+                drawLine(Color(0xFFAE9CC7), Offset(sx, 0f), Offset(sx, chartBottom),
                     pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx())))
                 drawCircle(Nb.bg2, 6.dp.toPx(), Offset(sx, y(points[selected].second)))
                 drawCircle(tint, 4.dp.toPx(), Offset(sx, y(points[selected].second)))
@@ -205,7 +205,7 @@ internal fun PortfolioCapitalSpark(points: List<Pair<Long, Double>>?) {
     val span = (values.max() - lo).takeIf { it > 0 } ?: 1.0
     val step = ceil(values.size / 80.0).toInt()
     val samples = values.filterIndexed { index, _ -> index % step == 0 || index == values.lastIndex }
-    val tint = if (values.last() >= values.first()) Color(0xFF5EE7A0) else Color(0xFFFF7186)
+    val tint = if (values.last() >= values.first()) Color(0xFF18A059) else Color(0xFFA1172B)
     Canvas(Modifier.width(172.dp).height(30.dp)) {
         val path = Path()
         samples.forEachIndexed { i, value ->
@@ -258,7 +258,7 @@ internal fun portfolioSigned(value: Double): String = when {
 internal fun PortfolioCapsule(amount: String?, label: String = "Портфель", toTop: () -> Unit) {
     val pill = RoundedCornerShape(40.dp)
     Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 5.dp, top = 3.dp).height(42.dp).clip(pill)
-        .background(Color(0xFF07050D)).border(1.dp, Nb.line, pill)
+        .background(Color(0xFFE9E4F0)).border(1.dp, Nb.line, pill)
         .clickable(role = Role.Button, onClickLabel = "Наверх", onClick = toTop).padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(Nb.green))

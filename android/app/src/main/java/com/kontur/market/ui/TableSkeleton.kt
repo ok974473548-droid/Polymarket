@@ -57,7 +57,7 @@ internal fun SiteLoadingBlock(height: Int) {
             infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "loading highlight")
         progress
     }
-    val color = androidx.compose.ui.graphics.Color(0xFF38294E)
+    val color = androidx.compose.ui.graphics.Color(0xFFCEC2DE)
     Box(Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(8.dp)).drawBehind {
         drawRect(Brush.linearGradient(listOf(color.copy(alpha=.35f),color.copy(alpha=.60f),color.copy(alpha=.35f)),
             start = Offset(size.width * (phase - 1),0f), end = Offset(size.width * (phase + 1),0f)))

@@ -208,7 +208,7 @@ private fun EventPreviewPopup(data: EventLinkPreview, anchor: Rect) {
         flags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
         dismissOnClickOutside = false,
     )) {
-        Column(Modifier.width(280.dp).shadow(14.dp, shape).background(Color(0xF51E182C), shape)
+        Column(Modifier.width(280.dp).shadow(14.dp, shape).background(Color(0xF5FFFFFF), shape)
             .border(1.dp, Nb.line, shape).semantics { paneTitle = "Предпросмотр рынка" }.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(data.title, color = Nb.text, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)

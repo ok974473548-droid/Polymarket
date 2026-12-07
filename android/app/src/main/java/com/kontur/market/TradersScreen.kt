@@ -235,12 +235,12 @@ internal fun TradersBody(
         }
     }
     SitePullBox(isRefreshing = busy && rows != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF23152F), Color.Transparent), endY = 440f)),
+        LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFE0D8EA), Color.Transparent), endY = 440f)),
             state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 42.dp).withPanelInset(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             if (hotStrip != null) item("hot") { hotStrip() }
             item("head") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("NEBULA / ТРЕЙДЕРЫ", color = Color(0xFF97D8E6), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+                    Text("NEBULA / ТРЕЙДЕРЫ", color = Color(0xFF248094), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
                     Text("Трейдеры Polymarket", color = Nb.text, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-.7).sp)
                     Text("Прибыль, доходность и победы трейдеров Polymarket за выбранный период.", color = Nb.text2, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
                 }
@@ -418,7 +418,7 @@ private fun TraderActionMenu(slide: NbPressSlideState, base: String, row: JSONOb
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
         for (pair in facts.chunked(2)) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((label, value) in pair) Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                .background(Color(0x730B0712)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+                .background(Color(0x73FFFFFF)).padding(horizontal = 8.dp, vertical = 5.dp)) {
                 Text(label, color = Nb.muted, fontSize = 11.5.sp)
                 Text(value, color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }

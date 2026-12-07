@@ -1,6 +1,8 @@
 package com.kontur.market
 
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,7 +28,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.setValue
@@ -63,23 +64,41 @@ internal object DisplayPrefs {
     }
 }
 
-/** The site's palette (`:root` in static/css/app.css): violet → pink → cyan on a violet-tinted night. */
+/** Nebula Next palette «Полутень»: light violet-grey paper, white tactile tiles, dark «hero» tiles for the main figure. */
 object Nb {
-    val bg = Color(0xFF0B0712)
-    val bg2 = Color(0xFF13101C)
-    val card = Color(0xFF1A1525)
-    val cardTop = Color(0xFF221B31)
-    val line = Color(0x19EBE0FF)
-    val text = Color(0xFFFAF7FF)
-    val text2 = Color(0xFFD6CFE1)
-    val muted = Color(0xFF9B91AA)
-    val brand = Color(0xFF9F7AEA)
-    val brand2 = Color(0xFFEC4899)
-    val brand3 = Color(0xFF67E8F9)
-    val green = Color(0xFF5EE7A0)
-    val red = Color(0xFFFF7186)
-    val brandSoft = Color(0x299F7AEA)
-    val grad = Brush.linearGradient(listOf(brand, brand2, brand3))
+    val bg = Color(0xFFECE8F3)
+    val bg2 = Color(0xFFE2DCEE)
+    val card = Color(0xFFFFFFFF)
+    val cardTop = Color(0xFFFBF9FF)
+    val line = Color(0x241C1726)
+    val text = Color(0xFF1C1726)
+    val text2 = Color(0xFF3B3350)
+    val muted = Color(0xFF605776)
+    val brand = Color(0xFF7048E0)
+    val brand2 = Color(0xFFC2307A)
+    val brand3 = Color(0xFF0E7C93)
+    val green = Color(0xFF087D4D)
+    val red = Color(0xFFCC2C42)
+    val brandSoft = Color(0x1F7048E0)
+    val grad = Brush.linearGradient(listOf(brand, Color(0xFF9A3FC4), brand2))
+
+    /** Tactile parts: a tile's border and its darker bottom edge, an inset well, the accent as text. */
+    val tileLine = Color(0xFFE0D9ED)
+    val edge = Color(0xFFD1C7E4)
+    val well = Color(0xFFE2DCEE)
+    val wellLine = Color(0xFFD8D0E8)
+    val brandText = Color(0xFF5A36C8)
+    val gold = Color(0xFFA17517)
+    val shadow = Color(0x2E3C236E)
+
+    /** Dark «hero» tile (the sum, the market of the day, the autopilot result) and what is drawn on it. */
+    val heroTop = Color(0xFF2F2840)
+    val heroBottom = Color(0xFF241E31)
+    val heroLine = Color(0xFF3A3150)
+    val heroText = Color(0xFFF3F0F8)
+    val heroMuted = Color(0xFFB9B1CA)
+    val heroGreen = Color(0xFF4FDF9C)
+    val heroRed = Color(0xFFFF8590)
 
     fun sign(v: Double): Color = when {
         v > 0.004 -> green
@@ -87,6 +106,10 @@ object Nb {
         else -> text2
     }
 }
+
+/** Big figures and titles: Unbounded (OFL), the rest of the text stays Onest. */
+val Display = FontFamily(Font(R.font.unbounded_medium, FontWeight.Medium), Font(R.font.unbounded_bold, FontWeight.Bold),
+    Font(R.font.unbounded_bold, FontWeight.SemiBold), Font(R.font.unbounded_bold, FontWeight.ExtraBold))
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private val onest = FontFamily((1..9).map { index ->
@@ -116,7 +139,7 @@ fun NebulaTheme(content: @Composable () -> Unit) {
     if (!LocalStill.current) ResetMoneyPeekOnWindowBlur()
     MaterialTheme(
         typography = siteTypography,
-        colorScheme = darkColorScheme(
+        colorScheme = androidx.compose.material3.lightColorScheme(
             primary = Nb.brand, onPrimary = Color.White, secondary = Nb.brand2, tertiary = Nb.brand3,
             background = Nb.bg, onBackground = Nb.text, surface = Nb.card, onSurface = Nb.text,
             surfaceVariant = Nb.bg2, onSurfaceVariant = Nb.text2, outline = Nb.line, error = Nb.red,
@@ -126,27 +149,41 @@ fun NebulaTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** A soft card like the site's: a gradient surface with a thin violet edge. */
+/** A tactile tile: white top-lit surface, a thin border, a darker bottom edge and a soft shadow; pressed, it sinks. */
 @Composable
 fun NbCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, contentPadding: PaddingValues = PaddingValues(16.dp),
-    content: @Composable ColumnScope.() -> Unit) {
+    hero: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
-    // 1.48 motion carried over: a pressed card gives a little (97 %), springs back without overshoot
-    val k by animateFloatAsState(if (pressed && onClick != null) 0.97f else 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f), label = "press")
-    val shape = RoundedCornerShape(24.dp)
+    val sink by animateFloatAsState(if (pressed && onClick != null) 1f else 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1400f), label = "press")
+    val shape = RoundedCornerShape(20.dp)
     Column(
         modifier
             .fillMaxWidth()
-            .graphicsLayer { scaleX = k; scaleY = k }
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xD1261E36), Color(0xBF13101D))))
-            .border(1.dp, Nb.line, shape)
+            .nbTile(shape, sink, hero)
             .then(if (onClick != null) Modifier.clickable(interactionSource = press, indication = null, onClick = onClick) else Modifier)
             .padding(contentPadding),
         content = content,
     )
 }
+
+/** The tactile look for any shape; [sink] 0…1 is how far it is pressed in. */
+fun Modifier.nbTile(shape: androidx.compose.ui.graphics.Shape, sink: Float = 0f, hero: Boolean = false, edge: androidx.compose.ui.unit.Dp = 3.dp): Modifier = this
+    .graphicsLayer { translationY = edge.toPx() * .7f * sink }
+    .drawBehind {
+        val e = edge.toPx() * (1f - .7f * sink)
+        val outline = shape.createOutline(size, layoutDirection, this)
+        translate(0f, e) {
+            drawOutline(outline, if (hero) Color(0xFF15111C) else Nb.edge)
+        }
+    }
+    .clip(shape)
+    .background(Brush.verticalGradient(if (hero) listOf(Nb.heroTop, Nb.heroBottom) else listOf(Nb.card, Nb.cardTop)))
+    .border(1.dp, if (hero) Nb.heroLine else Nb.tileLine, shape)
+
+/** An inset well: a little darker than the paper, for inputs, segments and quiet groups. */
+fun Modifier.nbWell(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)): Modifier =
+    clip(shape).background(Nb.well).border(1.dp, Nb.wellLine, shape)
 
 @Composable
 fun Eyebrow(text: String) {
@@ -178,20 +215,39 @@ fun Pill(text: String, color: Color = Nb.text2, bg: Color = Nb.brandSoft) {
 }
 
 @Composable
-fun BrandButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(
-        onClick, modifier.heightIn(min = 50.dp), enabled = enabled, shape = RoundedCornerShape(999.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-    ) {
-        Box(
-            Modifier.fillMaxWidth().heightIn(min = 50.dp).background(if (enabled) Nb.grad else Brush.linearGradient(listOf(Nb.card, Nb.card)))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text(text, color = if (enabled) Color(0xFF1A1024) else Nb.muted, fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-    }
+fun BrandButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
+    NbKey(text, modifier.fillMaxWidth(), enabled = enabled, onClick = onClick)
+
+/** A keycap: the accent (or [tone]) with a darker bottom edge; pressed, it sinks 4 dp onto the edge. */
+@Composable
+fun NbKey(text: String, modifier: Modifier = Modifier, tone: Color = Nb.brand, ink: Color = Color.White, enabled: Boolean = true,
+    small: Boolean = false, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val sink by animateFloatAsState(if (pressed && enabled) 1f else 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1600f), label = "key")
+    val shape = RoundedCornerShape(if (small) 12.dp else 16.dp)
+    val face = if (enabled) tone else Nb.bg2
+    val lip = (if (small) 3.dp else 5.dp)
+    Box(
+        modifier
+            .heightIn(min = if (small) 36.dp else 50.dp)
+            .graphicsLayer { translationY = lip.toPx() * .8f * sink }
+            .drawBehind {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                translate(0f, lip.toPx() * (1f - .8f * sink)) {
+                    drawOutline(outline, if (enabled) lerpColor(face, Color.Black, .38f) else Nb.edge)
+                }
+            }
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(lerpColor(face, Color.White, .16f), face)))
+            .clickable(interactionSource = press, indication = null, enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = if (small) 12.dp else 16.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = if (enabled) ink else Nb.muted, fontWeight = FontWeight.SemiBold, fontSize = if (small) 13.sp else 16.sp,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 }
+
+internal fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
 
 /** A failed load: what happened and a retry. */
 @Composable
@@ -241,7 +297,7 @@ private fun Modifier.dashedEmptyBorder() = drawBehind {
 /** Screens drawn still, without entrance animations (screenshot tests). */
 val LocalStill = androidx.compose.runtime.staticCompositionLocalOf { false }
 
-val Big = TextStyle(fontFamily = onest, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
+val Big = TextStyle(fontFamily = Display, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
 
 @Composable
 fun Gap(h: Int = 12) = Spacer(Modifier.height(h.dp))
