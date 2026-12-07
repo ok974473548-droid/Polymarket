@@ -550,11 +550,12 @@ private fun HistoryLine(label: String, value: String, note: String = "", color: 
 @Composable
 private fun HistoryLinks(market: String?, wallet: String, copy: Boolean, transaction: String, open: (String) -> Unit, trader: Boolean = false) {
     val context = LocalContext.current
+    val page = LocalOpenPage.current ?: open
     Gap(10)
     Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 8.dp)) {
         if (market != null) HistoryLink("Рынок", Ic.Chart, Modifier.eventLinkPreview(market)) { open(market) }
-        if (wallet.isNotEmpty()) HistoryLink(if (trader) "Профиль трейдера" else "Профиль игрока", Ic.People, Modifier.traderLinkPreview(wallet)) { open("/traders/${Uri.encode(wallet)}") }
+        if (wallet.isNotEmpty()) HistoryLink(if (trader) "Профиль трейдера" else "Профиль игрока", Ic.People, Modifier.traderLinkPreview(wallet)) { page("/traders/${Uri.encode(wallet)}") }
         if (copy && transaction.isNotEmpty()) HistoryLink("Сделка в блокчейне", Ic.Next) {
             val uri = Uri.parse("https://polygonscan.com/tx/${Uri.encode(transaction)}")
             try { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: android.content.ActivityNotFoundException) {

@@ -44,6 +44,7 @@ internal fun PilotJournalBody(
         mutableStateOf(initialFilter.takeIf { key -> journalFilters.any { it.first == key } }.orEmpty())
     }
     var expanded by rememberSaveable { mutableStateOf(initialExpanded) }
+    val page = LocalOpenPage.current ?: open
     BackHandler(expanded.isNotEmpty()) { expanded = expanded.dropLast(1) }
     val groups = rows.orEmpty().filter { row ->
         filter.isEmpty() || filter == when (row.optString("kind")) {
@@ -105,7 +106,7 @@ internal fun PilotJournalBody(
                                         Column(Modifier.padding(start = 40.dp, end = 9.dp, bottom = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                             PilotInline(pilotDate(at, "d MMM, HH:mm"))
                                             if (wallet.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                JournalLink("Профиль игрока", Modifier.traderLinkPreview(wallet)) { open("/traders/$wallet") }
+                                                JournalLink("Профиль игрока", Modifier.traderLinkPreview(wallet)) { page("/traders/$wallet") }
                                                 JournalLink("Почему так") { open("/ap/player/$wallet") }
                                             }
                                         }

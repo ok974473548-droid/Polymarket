@@ -188,7 +188,8 @@ private fun RatingTag(title: String) {
 internal data class TraderPulse(val week: List<JSONObject>, val ranked: List<JSONObject>, val whales: List<JSONObject>)
 
 @Composable
-internal fun TraderPulseBody(pulse: TraderPulse?, apply: (String) -> Unit, openTrader: (String) -> Unit, copy: (String) -> Unit) {
+internal fun TraderPulseBody(pulse: TraderPulse?, apply: (String) -> Unit, openTrader: (String) -> Unit, copy: (String) -> Unit,
+                             profile: (String) -> Unit = openTrader) {
     val faces = remember { mutableStateMapOf<String, Boolean>() }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (pulse == null) {
@@ -201,7 +202,7 @@ internal fun TraderPulseBody(pulse: TraderPulse?, apply: (String) -> Unit, openT
             NbDotRail(pulse.week.size, 172.dp, "Трейдер") { index ->
                 val row = pulse.week[index]
                 val wallet = row.optString("wallet")
-                TraderPassport(row, index + 1, faces[wallet] == true, { faces[wallet] = it }, { openTrader(wallet) }, { copy(wallet) })
+                TraderPassport(row, index + 1, faces[wallet] == true, { faces[wallet] = it }, { profile(wallet) }, { copy(wallet) })
             }
         }
         PulseList("Для копирования", Ic.Pilot, pulse.ranked, { apply("score") }, openTrader) { "${it.optDouble("score").roundToInt()}/100" }

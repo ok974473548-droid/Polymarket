@@ -309,6 +309,9 @@ internal fun SignedInRoutes(
         if (st.overlay != null) back() else tab = Tab.HOME
     }
 
+    // 3.1: a tap on a market or a trader inside a section opens a sheet over it (Lab 12, Peek.kt).
+    PeekHost(api, open, signedOut) { go ->
+    val peekHeader: (String) -> Unit = { path -> if (peekTarget(path) != null) go(path) else headerOpen(path) }
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
@@ -353,40 +356,41 @@ internal fun SignedInRoutes(
                         else if (path == "/join") PeopleAccess(st.user, headerOpen, { accountMenu = true }, join = true)
                         else if (path == "/copy-trading/new") CopyWizardScreen(api, uri, signedOut, open)
                         else if (path == "/copy-trading") CopyProfileScreen(api,
-                            uri.getQueryParameter("profile")?.toIntOrNull() ?: 0, signedOut, open, route = key,
+                            uri.getQueryParameter("profile")?.toIntOrNull() ?: 0, signedOut, go, route = key,
                             mainCash = st.account?.optDouble("cash", 0.0) ?: 0.0, onAccountChanged = ::refreshAccount)
                         else if (path == "/tags") Box(Modifier.weight(1f)) {
                             BrowseTagsScreen(api, key, replace, open, signedOut)
                         }
                         else if (path.startsWith("/tags/")) Box(Modifier.weight(1f)) {
-                            BrowseMarketsScreen(api, key, replace, open, signedOut)
+                            BrowseMarketsScreen(api, key, replace, go, signedOut)
                         }
                         else if (path == "/app-settings") Box(Modifier.weight(1f)) {
                             settings(open)
                         }
-                        else if (key.substringBefore('?') == "/search") Box(Modifier.weight(1f)) { SearchScreen(api, signedOut, open, key, replace = replace, session = searchSession) }
-                        else if (path == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, open, key, replace) }
+                        else if (key.substringBefore('?') == "/search") Box(Modifier.weight(1f)) { SearchScreen(api, signedOut, go, key, replace = replace, session = searchSession) }
+                        else if (path == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, go, key, replace) }
                         else if (key == "/notify") Box(Modifier.weight(1f)) { NotificationsScreen(api, signedOut, open) { st.unread = 0 } }
-                        else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key, st.user, false, signedOut, headerOpen, { accountMenu = true }) }
-                        else if (path.startsWith("/event/")) Box(Modifier.weight(1f)) { EventScreen(api, key, signedOut, headerOpen, username = st.user, menu = { accountMenu = true }) }
+                        else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key, st.user, false, signedOut, peekHeader, { accountMenu = true }) }
+                        else if (path.startsWith("/event/")) Box(Modifier.weight(1f)) { EventScreen(api, key, signedOut, peekHeader, username = st.user, menu = { accountMenu = true }) }
                         else if (path !in Tab.entries.map { it.path } && path !in setOf("/settings", "/notifications", "/copy-trading"))
                             Empty("Раздел по этой ссылке не найден.")
                     }
                 } else when (Tab.valueOf(key.removePrefix("tab:"))) {
                     Tab.PORTFOLIO -> portfolioState.SaveableStateProvider(portfolioVisit) {
-                        PortfolioScreen(api, signedOut, open, portfolioRoute,
+                        PortfolioScreen(api, signedOut, go, portfolioRoute,
                             onHeaderAmount = { portfolioHeader = it }, scrollToTopSignal = portfolioTop)
                     }
                     Tab.AUTOPILOT -> CompositionLocalProvider(LocalPilotChrome provides pilotChrome, LocalPilotModalOpen provides pilotModalOpen) {
-                        PilotSections(api, pilotRoute, { pilotRoute = it }, open, signedOut, st.account, pilotRevision) { pilotSnapshot = it }
+                        PilotSections(api, pilotRoute, { pilotRoute = it }, go, signedOut, st.account, pilotRevision) { pilotSnapshot = it }
                     }
-                    Tab.MARKETS -> BrowseMarketsScreen(api, marketsRoute, { marketsRoute = it }, open, signedOut)
-                    Tab.TRADERS -> TradersScreen(api, signedOut, open, route = tradersRoute, onRouteChange = { tradersRoute = it })
-                    Tab.HOME -> HomeScreen(api, signedOut, open, homeTraders, { homeTraders = it }, onSessionChanged = ::refreshAccount)
+                    Tab.MARKETS -> BrowseMarketsScreen(api, marketsRoute, { marketsRoute = it }, go, signedOut)
+                    Tab.TRADERS -> TradersScreen(api, signedOut, go, route = tradersRoute, onRouteChange = { tradersRoute = it })
+                    Tab.HOME -> HomeScreen(api, signedOut, go, homeTraders, { homeTraders = it }, onSessionChanged = ::refreshAccount)
                 }
                 }
             }
         }
+    }
     }
     if (palette) SearchPalette(api, "", false, searchSession, { palette = false }, open, signedOut, signedOut)
     if (pilotCapsule != null) {

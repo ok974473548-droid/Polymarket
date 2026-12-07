@@ -247,8 +247,9 @@ internal fun PilotBetDetailsBody(
     Gap(10)
     val slug = bet.optString("event_slug")
     val route = marketRoute(slug)
+    val page = LocalOpenPage.current ?: open
     BrandButton("Открыть рынок", Modifier.fillMaxWidth().eventLinkPreview(route), enabled = slug.isNotBlank()) {
-        open(route)
+        page(route)
     }
 }
 

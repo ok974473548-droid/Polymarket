@@ -88,6 +88,8 @@ fun TradersScreen(
     var compareWallet by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun openTrader(wallet: String) { if (wallet.isNotBlank()) open("/traders/${traderEncode(wallet)}") }
+    val page = LocalOpenPage.current ?: open
+    fun openProfile(wallet: String) { if (wallet.isNotBlank()) page("/traders/${traderEncode(wallet)}") }
     fun copy(wallet: String) {
         if (guest) onLogin() else if (wallet.isNotBlank()) open("/copy-trading/new?leader=${traderEncode(wallet)}")
     }
@@ -174,7 +176,7 @@ fun TradersScreen(
                 pulse = { TraderPulseBody(pulse.data, { kind ->
                     if (kind == "week") apply(query.copy(sort = "pnl", period = "week", direction = "desc", page = 1))
                     else apply(query.copy(sort = kind, direction = "desc", page = 1))
-                }, ::openTrader, ::copy) },
+                }, ::openTrader, ::copy, ::openProfile) },
                 filterButton = {
                     val count = query.filters.size
                     RatingAction("Фильтры${if (count > 0) " $count" else ""}") { if (board != null) editFilter = "" }
@@ -208,7 +210,7 @@ fun TradersScreen(
             val wallet = row.optString("wallet")
             val watch = marketWatch("trader", wallet, ratingText(row, "name"), ratingText(row, "image"), onLogin)
             TraderActionMenu(actionSlide, api.base, row, watch, now, { actionRow = null },
-                { openTrader(wallet) }, { copy(wallet) }, { compareWallet = wallet })
+                { openProfile(wallet) }, { copy(wallet) }, { compareWallet = wallet })
         }
         compareWallet?.let { wallet -> TraderCompareFromRating(api, wallet, onSignedOut) { compareWallet = null } }
     }

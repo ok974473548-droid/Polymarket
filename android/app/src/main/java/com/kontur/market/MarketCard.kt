@@ -240,7 +240,8 @@ internal fun MarketCard(
         hero?.prepare(MarketHeroPreview(slug, title, image))
         go()
     }
-    val pressActions = rememberUpdatedState(marketCardPressActions(star, { go() }) {
+    val page = LocalOpenPage.current ?: open
+    val pressActions = rememberUpdatedState(marketCardPressActions(star, { page(marketRoute(slug)) }) {
         val base = api?.base ?: Prefs.server(context) ?: Prefs.DEFAULT_SERVER
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_SUBJECT, title)
