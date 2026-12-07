@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -44,7 +47,7 @@ internal fun expiresAt(value: String, now: java.time.ZonedDateTime): Long? =
         else -> value.toLongOrNull()?.let { now.toEpochSecond() + it }
     }
 
-private fun outcomeName(o: JSONObject?) =
+internal fun outcomeName(o: JSONObject?) =
     when (o?.optString("name")) {
         "Yes" -> "Да"
         "No" -> "Нет"
@@ -362,12 +365,20 @@ internal fun TicketBody(
                 sending -> "Отправка…"
                 else -> (if (buy) "Купить " else "Продать ") + name
             }
-        NbSheetButton(
-            label,
-            Modifier.fillMaxWidth(),
-            enabled = guest || ready,
-            onClick = if (guest) login else send,
-        )
+        // Т2: one big key; «▾» beside it switches market / limit and opens the order book.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            NbKey(label, Modifier.weight(1f), tone = if (buy) Nb.brand else Nb.red, enabled = guest || ready, onClick = if (guest) login else send)
+            if (!guest && live) Box {
+                var menu by remember { mutableStateOf(false) }
+                NbKey("▾", Modifier.width(56.dp), tone = Nb.card, ink = Nb.text, enabled = editable) { menu = true }
+                DropdownMenu(menu, { menu = false }, containerColor = Nb.card) {
+                    DropdownMenuItem({ Text(if (isLimit) "Рыночная заявка" else "Лимитная заявка — своя цена", color = Nb.text) },
+                        { menu = false; setType(if (isLimit) "market" else "limit") })
+                    DropdownMenuItem({ Text(if (bookOpen) "Скрыть стакан" else "Стакан «$name»", color = Nb.text) },
+                        { menu = false; toggleBook() })
+                }
+            }
+        }
     }
     val fields: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -406,38 +417,14 @@ internal fun TicketBody(
                         fontWeight = FontWeight.SemiBold,
                     )
             }
-            // 2.6.3: side and order type share a row only when both fit whole; otherwise two rows (no broken words)
-            val sides = listOf("Купить", "Продать")
-            val kinds = listOf("Рыночная", "Лимитная")
-            val pairWidth = segmentNaturalWidth(sides) + segmentNaturalWidth(kinds) + 4.dp
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val sideSeg = @Composable { m: Modifier -> SiteSegment(sides, if (buy) 0 else 1, m) { if (editable) setSide(if (it == 0) "buy" else "sell") } }
-                val kindSeg = @Composable { m: Modifier -> SiteSegment(kinds, if (isLimit) 1 else 0, m) { if (editable) setType(if (it == 0) "market" else "limit") } }
-                if (pairWidth <= maxWidth) Row(Modifier.fillMaxWidth()) {
-                    sideSeg(Modifier.weight(1f)); Spacer(Modifier.width(4.dp)); kindSeg(Modifier.weight(1.2f))
-                } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    sideSeg(Modifier.fillMaxWidth()); kindSeg(Modifier.fillMaxWidth())
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SiteSegment(listOf("Купить", "Продать"), if (buy) 0 else 1, Modifier.fillMaxWidth()) { if (editable) setSide(if (it == 0) "buy" else "sell") }
+            if (isLimit) Text("Лимитная заявка — своя цена · «▾» вернёт рыночную", color = Nb.brandText, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 outs.take(2).forEachIndexed { i, o ->
                     val color = if (i == 0) Nb.green else Nb.red
-                    Box(
-                        Modifier.weight(1f)
-                            .background(
-                                if (i == outcome) color else Nb.bg2,
-                                RoundedCornerShape(10.dp),
-                            )
-                            .clickable(enabled = editable) { setOutcome(i) }
-                            .padding(11.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            outcomeName(o) + " " + portfolioPrice(o.portfolioValue("price")),
-                            color = if (i == outcome) Nb.bg else Nb.text2,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    NbKey(outcomeName(o) + " " + marketCents(o.portfolioValue("price")), Modifier.weight(1f),
+                        tone = if (i == outcome) color else Nb.card, ink = if (i == outcome) Color.White else Nb.text2,
+                        enabled = editable) { setOutcome(i) }
                 }
             }
             if (!live) Text("Рынок закрыт для торговли.", color = Nb.muted)

@@ -44,29 +44,15 @@ internal fun TicketSummary(
                 stake / fallback
             else null
     if (buy && win != null && stake != null && stake > 0) {
-        Row(Modifier.fillMaxWidth().background(Nb.bg2, RoundedCornerShape(14.dp)).padding(10.dp)) {
-            listOf(
-                    "Акций" to portfolioShares(win),
-                    "Комиссия" to portfolioMoney(quote?.portfolioValue("fees").takeIf { entered }),
-                    "При выигрыше" to portfolioMoney(win),
-                )
-                .forEachIndexed { i, (label, amount) ->
-                    Column(
-                        Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(label, color = Nb.muted, fontSize = 11.sp)
-                        Text(
-                            amount,
-                            modifier = Modifier.peekMoneyFigure(amount),
-                            color = if (i == 2) Nb.green else Nb.text,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        if (i == 2)
-                            Text("×" + Fmt.shares(win / stake), color = Nb.green, fontSize = 11.sp)
-                    }
-                }
+        // Т2: the payout is the largest figure of the ticket, on a dark hero tile.
+        val name = outcomeName(contract.optJSONArray("outcomes")?.optJSONObject(outcome))
+        NbCard(Modifier.fillMaxWidth(), hero = true, contentPadding = PaddingValues(16.dp)) {
+            Text("Если «$name» выиграет — получите", color = Nb.heroMuted, fontSize = 12.5.sp)
+            Text(portfolioMoney(win), Modifier.peekMoneyFigure(portfolioMoney(win)), color = Nb.heroGreen, fontFamily = Display,
+                fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text(listOfNotNull("×" + Fmt.shares(win / stake), "прибыль " + portfolioMoney(win - stake), portfolioShares(win) + " акций",
+                quote?.portfolioValue("fees")?.takeIf { entered && it > 0 }?.let { "комиссия " + portfolioMoney(it) }).joinToString(" · "),
+                color = Nb.heroMuted, fontSize = 12.sp)
         }
         if (!entered)
             Text("Пример для $10 — введите свою сумму", color = Nb.muted, fontSize = 12.sp)

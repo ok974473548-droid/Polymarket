@@ -22,8 +22,8 @@ android {
         applicationId = "com.kontur.market.next"   // Nebula Next: the new design, installed beside the main app
         minSdk = 26
         targetSdk = 35
-        versionCode = 30001
-        versionName = "3.0.0-next.1"
+        versionCode = 30002
+        versionName = "3.0.0-next.2"
     }
 
     signingConfigs {
