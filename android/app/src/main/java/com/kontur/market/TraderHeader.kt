@@ -129,17 +129,30 @@ internal fun TraderLead(
             onClick = copy,
         )
         Gap(6)
+        // 2.6.3: when «Избранное» and «Сравнить» do not fit whole (narrow screen, large font) the buttons show only
+        // their glyphs, with the label as the spoken name, instead of «Избран…»
+        val watchLabel = if (watch.on) "В избранном" else "Избранное"
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val buttonStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        val needed = with(androidx.compose.ui.platform.LocalDensity.current) {
+            listOf(watchLabel, "Сравнить").maxOf { measurer.measure(it, buttonStyle, softWrap = false).size.width.toDp() } +
+                15.sp.toDp() + 5.dp + 24.dp + 4.dp
+        }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val glyphsOnly = (maxWidth - 6.dp * 2 - 44.dp) / 2 < needed
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             PilotButton(
-                if (watch.on) "В избранном" else "Избранное",
+                watchLabel,
                 Modifier.weight(1f),
                 glyph = if (watch.on) "★" else "☆",
+                iconOnly = glyphsOnly,
                 onClick = watch.toggle,
             )
-            PilotButton("Сравнить", Modifier.weight(1f), glyph = "⇆", onClick = compare)
+            PilotButton("Сравнить", Modifier.weight(1f), glyph = "⇆", iconOnly = glyphsOnly, onClick = compare)
             PilotButton("Открыть на Polymarket", glyph = "↗", iconOnly = true) {
                 uri.openUri("https://polymarket.com/profile/$w")
             }
+        }
         }
         Gap(12)
         NbCard {

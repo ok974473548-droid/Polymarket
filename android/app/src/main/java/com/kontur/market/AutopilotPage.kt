@@ -349,7 +349,7 @@ internal fun PilotButton(
                 { context.siteHaptic(18); action() }
             })
         .padding(horizontal = if (iconOnly) 10.dp else 12.dp),
-        horizontalArrangement = if (hideLabel) Arrangement.Center else Arrangement.spacedBy(5.dp),
+        horizontalArrangement = if (hideLabel || iconOnly) Arrangement.Center else Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically) {
         val color = if (enabled) Nb.text else Nb.muted
         val spoken = if (iconOnly || hideLabel) label else null
