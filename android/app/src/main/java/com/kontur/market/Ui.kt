@@ -2,6 +2,7 @@ package com.kontur.market
 
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.translate
 
 import androidx.compose.animation.core.Spring
@@ -235,7 +236,7 @@ fun NbKey(text: String, modifier: Modifier = Modifier, tone: Color = Nb.brand, i
             .drawBehind {
                 val outline = shape.createOutline(size, layoutDirection, this)
                 translate(0f, lip.toPx() * (1f - .8f * sink)) {
-                    drawOutline(outline, if (enabled) lerpColor(face, Color.Black, .38f) else Nb.edge)
+                    drawOutline(outline, if (enabled && face.luminance() < .7f) lerpColor(face, Color.Black, .38f) else Nb.edge)
                 }
             }
             .clip(shape)

@@ -54,7 +54,22 @@ class ScreensTest {
             HomeBody(Loaded<JSONObject>().apply { data = JSONObject() }, Loaded<JSONObject>().apply { data = featured },
                 lines().map { it.points }, JSONArray(text("traders.json")).list().take(3), JSONObject(), {}, 3, 0, {},
                 false, {}, Loaded<List<JSONObject>>().apply { data = JSONArray(text("markets.json")).list() },
-                null, false, {}, {}, {}, {})
+                null, false, {}, {}, {}, {},
+                accounts = JSONObject("""{"autopilot_account_id":2,"accounts":[{"id":1,"kind":"main","total":412.3,"day_change":8.1,"positions":180,"unrealized":12.4},{"id":2,"kind":"autopilot","total":199.8,"day_change":4.3,"positions":135.5,"unrealized":-2.1},{"id":3,"kind":"copy","name":"Orion","total":367.36,"day_change":0,"positions":96.5,"unrealized":1.2}]}"""),
+                pilot = JSONObject("""{"periods":{"7d":{"total":38.1}},"attention":[{"kind":"leader_out","title":"Bitcoin above 120K on December 31?","event_slug":"btc","player":"Orion","wallet":"0x1"}]}"""))
+        }
+    }
+
+    @Test
+    fun homeLower() = paparazzi.snapshot {
+        val featured = JSONObject(text("event.json"))
+        Frame {
+            HomeBody(Loaded<JSONObject>().apply { data = JSONObject() }, Loaded<JSONObject>().apply { data = featured },
+                lines().map { it.points }, JSONArray(text("traders.json")).list().take(3), JSONObject(), {}, 3, 0, {},
+                false, {}, Loaded<List<JSONObject>>().apply { data = JSONArray(text("markets.json")).list() },
+                null, false, {}, {}, {}, {},
+                accounts = JSONObject("""{"autopilot_account_id":2,"accounts":[{"id":1,"kind":"main","total":412.3,"day_change":8.1,"positions":180,"unrealized":12.4},{"id":2,"kind":"autopilot","total":199.8,"day_change":4.3,"positions":135.5,"unrealized":-2.1},{"id":3,"kind":"copy","name":"Orion","total":367.36,"day_change":0,"positions":96.5,"unrealized":1.2}]}"""),
+                list = androidx.compose.foundation.lazy.rememberLazyListState(6), pilot = JSONObject("""{"periods":{"7d":{"total":38.1}},"attention":[{"kind":"leader_out","title":"Bitcoin above 120K on December 31?","event_slug":"btc","player":"Orion","wallet":"0x1"}]}"""))
         }
     }
 

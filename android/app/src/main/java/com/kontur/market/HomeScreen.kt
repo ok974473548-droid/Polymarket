@@ -92,12 +92,19 @@ internal fun HomeScreen(
             } }.awaitAll()
         }
     }
+    // Next (Г1): the money first — all accounts in one snapshot, and the autopilot's week and «needs attention»
+    val accounts = rememberMarketLoad("home-accounts", api.base, guest, everySec = 60, onSignedOut = signedOut) {
+        if (guest) null else api.obj("/api/accounts/summary")
+    }
+    val pilot = rememberMarketLoad("home-pilot", api.base, guest, everySec = 120, onSignedOut = signedOut) {
+        if (guest) null else api.get("/api/autopilot/summary") as? JSONObject
+    }
     MarketCardHost(api, guest, signedOut) {
         HomeBody(overview, feature, lines.data, popular.data.orEmpty(), first.data?.takeUnless { hidden || guest },
             hideSteps = { hidden = true; prefs.edit().putBoolean(hideKey, true).apply() }, count = events.size,
             index = index, move = { slide += it }, traders = traders, selectTraders = selectTraders, catalog = catalog,
             api = api, guest = guest, open = open, login = onLogin, signedOut = signedOut,
-            onChanged = { first.refresh(); onSessionChanged() })
+            onChanged = { first.refresh(); onSessionChanged() }, accounts = accounts.data, pilot = pilot.data)
     }
 }
 
@@ -144,93 +151,212 @@ internal fun HomeBody(
     first: JSONObject?, hideSteps: () -> Unit, count: Int, index: Int, move: (Int) -> Unit,
     traders: Boolean, selectTraders: (Boolean) -> Unit, catalog: Loaded<List<JSONObject>>, api: Api?, guest: Boolean,
     open: (String) -> Unit, login: () -> Unit, signedOut: () -> Unit, onChanged: () -> Unit,
+    accounts: JSONObject? = null, pilot: JSONObject? = null, list: LazyListState = rememberLazyListState(),
 ) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp).withPanelInset(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item(key = "home-hot") { HomeHot(hot, open, api) }
-        item(key = "home-intro") {
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(14.dp).withPanelInset(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "home-title") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Eyebrow("Nebula / Polymarket")
-                Text("Обзор рынков прогнозов", color = Nb.text, fontSize = 27.sp, lineHeight = 31.sp,
-                    letterSpacing = (-.6).sp, fontWeight = FontWeight.Bold)
-                Text("Исследуйте рынки, цены исходов и сделки игроков. Ручные ставки и копирование работают с виртуальными средствами.",
-                    color = Nb.text2, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.sp)
-                NbSheetButton("Все рынки", Modifier.fillMaxWidth(), primary = false) { open("/markets") }
+                Text("Главная", color = Nb.text, fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(topics) { label ->
-                        val selected = label == "Обзор"
-                        Text(label, Modifier.clip(CircleShape).background(if (selected) Nb.brandSoft else Nb.bg2)
-                            .border(1.dp, if (selected) Nb.brand.copy(alpha = .48f) else Nb.line, CircleShape)
-                            .clickable(role = Role.Tab) {
-                                when (label) {
-                                    "Обзор" -> selectTraders(false)
-                                    "Все темы" -> open("/tags")
-                                    else -> open("/search?q=" + marketEncode(label.lowercase()))
-                                }
-                            }.padding(horizontal = 12.dp, vertical = 8.dp),
-                            color = if (selected) Nb.text else Nb.text2, fontSize = 13.sp, letterSpacing = 0.sp)
+                    items(topics.drop(1)) { label ->
+                        HomeChip(label) {
+                            if (label == "Все темы") open("/tags") else open("/search?q=" + marketEncode(label.lowercase()))
+                        }
                     }
                 }
             }
         }
+        item(key = "home-money") { HomeMoney(accounts, guest, open, login) }
+        if (!guest) item(key = "home-tiles") { HomeTiles(accounts, pilot, open) }
+        val attention = pilot?.optJSONArray("attention").list().filter { it.optString("kind") == "leader_out" }
+        if (attention.isNotEmpty()) item(key = "home-attention") { HomeAttention(attention, open) }
+        if (first != null && homeStepCount(first) < steps.size) item(key = "home-first-steps") { HomeFirstSteps(first, hideSteps, open) }
         item(key = "home-feature") {
             val event = feature.data
             when {
                 overview.data == null && overview.error != null -> ErrorCard(overview.error!!, overview::refresh)
-                overview.data == null -> Placeholder(310)
+                overview.data == null -> Placeholder(380)
                 count == 0 -> NbCard { Text("Нет данных о событиях.", color = Nb.muted, fontSize = 14.sp) }
                 event == null && feature.error != null -> ErrorCard(feature.error!!, feature::refresh)
-                event == null -> Placeholder(310)
+                event == null -> Placeholder(380)
                 else -> HomeFeatured(event, homeCandidates(event), index, count, move, history, open)
             }
         }
-        if (first != null && homeStepCount(first) < steps.size) item(key = "home-first-steps") { HomeFirstSteps(first, hideSteps, open) }
+        item(key = "home-more-markets") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeShelfTitle("Ещё рынки", "все →") { open("/markets") }
+                val rows = catalog.data
+                when {
+                    rows == null && catalog.error != null -> ErrorCard(catalog.error!!, catalog::refresh)
+                    rows == null -> Placeholder(170)
+                    rows.isEmpty() -> Text("Активных рынков сейчас нет.", color = Nb.muted, fontSize = 14.sp)
+                    else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 6.dp)) {
+                        items(rows, key = { "shelf:" + it.optString("slug") }) { event -> HomeMarketTile(event, open) }
+                    }
+                }
+            }
+        }
+        if (hot.isNotEmpty()) item(key = "home-best") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeShelfTitle("Лучшие трейдеры", "рейтинг →") { open("/traders") }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 6.dp)) {
+                    itemsIndexed(hot, key = { i, t -> "best:" + t.optString("wallet", i.toString()) }) { i, t -> HomeTraderTile(t, i, open) }
+                }
+            }
+        }
         item(key = "home-kpi") {
             val data = overview.data
             if (data == null) Placeholder(90) else HomeKpi(data.optJSONObject("volume")?.optJSONObject("data"))
         }
-        item(key = "home-discover") {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Исследовать рынки", color = Nb.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
-                    Text("Открыть каталог →", Modifier.clickable { open("/markets") }.padding(vertical = 6.dp), color = Nb.text2,
-                        fontSize = 12.sp, letterSpacing = 0.sp)
-                }
-                SiteSegment(listOf("Рынки", "Трейдеры"), if (traders) 1 else 0) { selectTraders(it == 1) }
-            }
+    }
+}
+
+@Composable
+private fun HomeChip(label: String, action: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Text(label, Modifier.nbTile(shape, edge = 2.dp).clickable(role = Role.Button, onClick = action).padding(horizontal = 13.dp, vertical = 9.dp),
+        color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+}
+
+@Composable
+private fun HomeShelfTitle(title: String, link: String, action: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Nb.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
+        Text(link, Modifier.clickable(role = Role.Button, onClick = action).padding(vertical = 8.dp, horizontal = 4.dp),
+            color = Nb.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Г1: the sum of all accounts on a dark hero tile, today's change, and each account as a small chip. */
+@Composable
+private fun HomeMoney(accounts: JSONObject?, guest: Boolean, open: (String) -> Unit, login: () -> Unit) {
+    NbCard(hero = true, contentPadding = PaddingValues(16.dp)) {
+        if (guest) {
+            Text("Виртуальные деньги", color = Nb.heroMuted, fontSize = 13.sp)
+            Text("Торгуйте без риска", color = Nb.heroText, fontFamily = Display, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Gap(4)
+            Text("Ставки, копирование игроков и автопилот — по живым ценам Polymarket.", color = Nb.heroMuted, fontSize = 13.sp, lineHeight = 18.sp)
+            Gap(12)
+            NbKey("Войти", Modifier.fillMaxWidth(), onClick = login)
+            return@NbCard
         }
-        val rows = catalog.data
-        when {
-            rows == null -> item(key = "home-list-state") {
-                val failure = catalog.error
-                if (failure == null) Placeholder(145)
-                else if (traders) HomeTraderError(failure)
-                else ErrorCard(failure, catalog::refresh)
-            }
-            rows.isEmpty() -> item(key = "home-list-empty") {
-                Text(if (traders) "По этим условиям трейдеров нет." else "Активных рынков в этой категории нет.",
-                    Modifier.padding(10.dp), color = Nb.muted, fontSize = 14.sp)
-            }
-            traders -> {
-                val largest = rows.maxOf { abs(it.optDouble("pnl", 0.0)) }.coerceAtLeast(1.0)
-                itemsIndexed(rows, key = { i, row -> "home-trader:" + row.optString("wallet", i.toString()) }) { i, row ->
-                    Column(Modifier.padding(vertical = if (SettingsDensity.enabled) 0.dp else 2.dp)) {
-                        TraderRow(row, i + 1, "pnl", topProfit = largest) { open("/traders/" + marketEncode(row.optString("wallet"))) }
+        val rows = accounts?.let(::siteAccountRows)
+        val list = accounts?.optJSONArray("accounts").list()
+        val total = rows?.sumOf { it.total }
+        val today = list.sumOf { it.optDouble("day_change", 0.0).takeIf(Double::isFinite) ?: 0.0 }
+        Text("Всего на счетах", color = Nb.heroMuted, fontSize = 13.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(total?.let(Fmt::usd) ?: "—", Modifier.weight(1f, fill = false).peekAmount(), color = Nb.heroText, fontFamily = Display,
+                fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis)
+            if (total != null) HomeHeroPill((if (today >= 0) "▲ " else "▼ ") + Fmt.usd(abs(today)) + " сегодня", today >= -0.004)
+        }
+        if (!rows.isNullOrEmpty()) {
+            Gap(12)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(rows) { row ->
+                    val shape = RoundedCornerShape(12.dp)
+                    Column(Modifier.clip(shape).background(Color(0x14FFFFFF)).border(1.dp, Color(0x1FFFFFFF), shape)
+                        .clickable(role = Role.Button) { open(row.path) }.padding(horizontal = 11.dp, vertical = 7.dp)) {
+                        Text(row.label, color = Nb.heroMuted, fontSize = 11.5.sp, maxLines = 1)
+                        Text(Fmt.usd(row.total), Modifier.peekAmount(), color = Nb.heroText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                item(key = "home-trader-foot") {
-                    Text("Прибыль и объём — за всё время, по рейтингу Polymarket; ROI и победы — по ставкам, решённым за всё время.",
-                        color = Nb.muted, fontSize = 12.sp)
-                }
-            }
-            else -> itemsIndexed(rows, key = { i, row -> "home-market:" + row.optString("slug", i.toString()) }) { _, event ->
-                MarketCard(event, api, guest, open, login, signedOut, onChanged)
             }
         }
-        if (traders) item(key = "home-ranking") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                NbSheetButton("Весь рейтинг", primary = false) { open("/traders") }
+    }
+}
+
+@Composable
+private fun HomeHeroPill(text: String, up: Boolean) {
+    val color = if (up) Nb.heroGreen else Nb.heroRed
+    Text(text, Modifier.clip(CircleShape).background(color.copy(alpha = .16f)).padding(horizontal = 9.dp, vertical = 3.dp).peekAmount(),
+        color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+}
+
+/** Г1: two tiles — the autopilot's week and the money in play. */
+@Composable
+private fun HomeTiles(accounts: JSONObject?, pilot: JSONObject?, open: (String) -> Unit) {
+    val list = accounts?.optJSONArray("accounts").list()
+    val inPlay = list.sumOf { it.optDouble("positions", 0.0) }
+    val unrealized = list.sumOf { it.optDouble("unrealized", 0.0) }
+    val week = pilot?.optJSONObject("periods")?.optJSONObject("7d")?.optDouble("total")?.takeIf(Double::isFinite)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        NbCard(Modifier.weight(1f).fillMaxHeight(), onClick = { open("/autopilot") }, contentPadding = PaddingValues(13.dp)) {
+            Text("Автопилот", color = Nb.muted, fontSize = 12.5.sp)
+            Text(if (pilot == null) "выключен" else week?.let(Fmt::signedUsd) ?: "—", Modifier.peekAmount(),
+                color = if (week == null) Nb.text else Nb.sign(week), fontFamily = Display,
+                fontSize = if (pilot == null) 16.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            Text(if (pilot == null) "подберёт игроков сам" else "за неделю", color = Nb.muted, fontSize = 12.sp)
+        }
+        NbCard(Modifier.weight(1f).fillMaxHeight(), onClick = { open("/portfolio") }, contentPadding = PaddingValues(13.dp)) {
+            Text("В ставках", color = Nb.muted, fontSize = 12.5.sp)
+            Text(if (accounts == null) "—" else Fmt.usd(inPlay), Modifier.peekAmount(), color = Nb.text, fontFamily = Display,
+                fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            Text(if (accounts == null) " " else Fmt.signedUsd(unrealized) + " к цене входа", Modifier.peekAmount(),
+                color = if (accounts == null) Nb.muted else Nb.sign(unrealized), fontSize = 12.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Г1: «needs attention» — a player left a market where our copy is still open. */
+@Composable
+private fun HomeAttention(rows: List<JSONObject>, open: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().nbWell(RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Требует внимания", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        rows.forEach { row ->
+            val route = marketRoute(row.optString("event_slug"))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(Fmt.nameOf(row.optString("player"), row.optString("wallet")) + " вышел из «" + row.optString("title") + "»",
+                    Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                NbKey("Смотреть", tone = Nb.card, ink = Nb.text, small = true) { open(route) }
             }
         }
+    }
+}
+
+/** Г2: one compact market in the shelf — question, chance, small Yes / No keys. */
+@Composable
+private fun HomeMarketTile(event: JSONObject, open: (String) -> Unit) {
+    val slug = event.optString("slug")
+    val contract = marketCardContracts(event).first
+    val price = contract?.let(::yesPrice)
+    NbCard(Modifier.width(196.dp), onClick = { open(marketRoute(slug)) }, contentPadding = PaddingValues(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RemoteImage(event.optString("image"), 28.dp, 8.dp)
+            Text(event.optDouble("volume").takeIf(Double::isFinite)?.let(::eventCompact)?.plus(" объём") ?: "", color = Nb.muted, fontSize = 11.5.sp, maxLines = 1)
+        }
+        Gap(8)
+        Text(event.optString("title"), Modifier.height(38.dp), color = Nb.text, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Gap(6)
+        Text(eventPercent(price), color = Nb.text, fontFamily = Display, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Gap(8)
+        val condition = contract?.optString("condition")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NbKey("Да " + marketCents(price), Modifier.weight(1f), tone = Nb.green, small = true) { open(marketRoute(slug, condition, 0)) }
+            NbKey("Нет " + marketCents(price?.let { 1 - it }), Modifier.weight(1f), tone = Nb.red, small = true) { open(marketRoute(slug, condition, 1)) }
+        }
+    }
+}
+
+/** Г2: a trader of the hot list as a small passport. */
+@Composable
+private fun HomeTraderTile(t: JSONObject, i: Int, open: (String) -> Unit) {
+    val wallet = t.optString("wallet")
+    NbCard(Modifier.width(140.dp).traderLinkPreview(wallet), onClick = { open("/traders/" + marketEncode(wallet)) }, contentPadding = PaddingValues(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            RemoteImage(t.optString("image"), 34.dp, 11.dp)
+            Text("#${t.optInt("hot_rank", i + 1)}", color = Nb.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Gap(8)
+        Text(Fmt.nameOf(t.optString("name"), wallet), color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val pct = t.optDouble("pct_15d")
+        if (pct.isFinite()) HomeDelta(pct, 1)
+        else Text(t.optDouble("pnl").takeIf(Double::isFinite)?.let(::eventCompact) ?: "—", color = Nb.green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text("за 15 дней", color = Nb.muted, fontSize = 11.sp)
     }
 }
 
@@ -271,70 +397,64 @@ private fun HomeFeatured(
 ) {
     val slug = event.optString("slug")
     val image = event.optString("image")
-    NbCard {
-        Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    NbCard(contentPadding = PaddingValues(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            val tag = event.optJSONArray("tags").list().firstOrNull()?.optString("label")
+            Text("Рынок дня" + (tag?.takeIf(String::isNotBlank)?.let { " · $it" } ?: ""),
+                Modifier.weight(1f, fill = false).clip(CircleShape).background(Nb.brandSoft).padding(horizontal = 10.dp, vertical = 4.dp),
+                color = Nb.brandText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             IconButton({ move(-1) }, Modifier.size(36.dp)) { Icon(Ic.Back, "Предыдущее событие", Modifier.size(15.dp), Nb.text2) }
             Text("${index + 1} из $count", color = Nb.muted, fontSize = 12.sp, letterSpacing = 0.sp)
             IconButton({ move(1) }, Modifier.size(36.dp)) { Icon(Ic.Next, "Следующее событие", Modifier.size(15.dp), Nb.text2) }
         }
+        Gap(6)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            RemoteImage(image, 48.dp, 10.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                val tags = event.optJSONArray("tags").list().take(3)
-                if (tags.isNotEmpty()) OneRowChips(tags.size, { i ->
-                    val tag = tags[i]
-                    Text(tag.optString("label"), Modifier.clip(CircleShape).background(Nb.brandSoft)
-                        .clickable { open("/tags/" + marketEncode(tag.optString("slug"))) }.padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = Nb.text2, fontSize = 11.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
-                }) { hidden ->
-                    Text("+$hidden", Modifier.clip(CircleShape).background(Nb.bg2).padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = Nb.muted, fontSize = 11.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
-                }
+            RemoteImage(image, 44.dp, 12.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 val route = marketRoute(slug)
                 Text(event.optString("title"), Modifier.eventLinkPreview(route).clickable { open(route) }, color = Nb.text,
-                    fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
+                    fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
                 Text((event.optDouble("volume").takeIf(Double::isFinite)?.let(::eventDollars) ?: "—") + " объём",
-                    Modifier.peekAmount(), color = Nb.muted, fontSize = 11.sp, letterSpacing = 0.sp)
+                    Modifier.peekAmount(), color = Nb.muted, fontSize = 11.5.sp, letterSpacing = 0.sp)
             }
         }
-        Gap(17)
-        candidates.forEachIndexed { i, candidate ->
-            val route = candidate.route(event)
-            Row(Modifier.fillMaxWidth().eventLinkPreview(route).clickable(role = Role.Button) { open(route) }.padding(vertical = 9.dp, horizontal = 5.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!candidate.image.isNullOrBlank() && candidate.image != image) RemoteImage(candidate.image, 36.dp, 8.dp)
-                else Box(Modifier.size(9.dp).clip(CircleShape).background(homeChartColors[i]))
-                Column(Modifier.weight(1f)) {
-                    SiteEllipsisText(candidate.label, color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, letterSpacing = 0.sp)
-                    candidate.volume?.let { Text(eventDollars(it) + " объём", Modifier.peekAmount(), color = Nb.muted, fontSize = 11.5.sp) }
-                }
-                candidate.change?.let { HomeDelta(it * 100, 0) }
-                Text(eventPercent(marketPrice(candidate.outcome)), color = Nb.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
-        }
-        homeRules(event.optString("rules")).takeIf(String::isNotEmpty)?.let { rule ->
-            Gap(14)
-            val shape = RoundedCornerShape(12.dp)
-            Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x091C1726)).border(1.dp, Nb.line, shape).padding(11.dp)) {
-                Text("Разрешение:", color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
-                Text(rule, color = Nb.text2, fontSize = 12.5.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
-            }
-        }
-        Gap(13)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
-        Gap(13)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            candidates.forEachIndexed { i, candidate ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(homeChartColors[i]))
-                    Text(candidate.label, color = Nb.muted, fontSize = 11.5.sp, letterSpacing = 0.sp)
-                    Text(eventPercent(marketPrice(candidate.outcome)), color = Nb.text, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+        val top = candidates.firstOrNull()
+        if (top != null) {
+            Gap(12)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(eventPercent(marketPrice(top.outcome)), color = Nb.text, fontFamily = Display, fontSize = 38.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+                Column(Modifier.weight(1f).padding(bottom = 5.dp)) {
+                    SiteEllipsisText(top.label, color = Nb.text2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, letterSpacing = 0.sp)
+                    top.change?.let { HomeDelta(it * 100, 0) }
                 }
             }
         }
         Gap(6)
         HomeFeatureChart(candidates.map { it.label }, homeChartColors, history)
+        if (top != null) {
+            Gap(10)
+            val condition = top.contract.optString("condition")
+            val yes = top.contract.let(::yesPrice)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NbKey("Да " + marketCents(yes), Modifier.weight(1f), tone = Nb.green) { open(marketRoute(slug, condition, 0)) }
+                NbKey("Нет " + marketCents(1 - yes), Modifier.weight(1f), tone = Nb.red) { open(marketRoute(slug, condition, 1)) }
+            }
+        }
+        if (candidates.size > 1) {
+            Gap(12)
+            candidates.forEachIndexed { i, candidate ->
+                val route = candidate.route(event)
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
+                Row(Modifier.fillMaxWidth().eventLinkPreview(route).clickable(role = Role.Button) { open(route) }.padding(vertical = 9.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(homeChartColors[i]))
+                    SiteEllipsisText(candidate.label, Modifier.weight(1f), color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, letterSpacing = 0.sp)
+                    candidate.change?.let { HomeDelta(it * 100, 0) }
+                    Text(eventPercent(marketPrice(candidate.outcome)), color = Nb.text, fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 
