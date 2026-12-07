@@ -105,6 +105,11 @@ class ScreensTest {
     }
 
     @Test
+    fun eventTiles() = paparazzi.snapshot {
+        Frame { EventBody(JSONObject(text("event.json")), null, {}, lines(), "1w", {}, { _, _, _ -> }, list = androidx.compose.foundation.lazy.rememberLazyListState(4)) }
+    }
+
+    @Test
     fun ticket() = paparazzi.snapshot {
         val e = JSONObject(text("event.json"))
         val c = e.getJSONArray("contracts").getJSONObject(0)

@@ -12,6 +12,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -669,92 +671,30 @@ internal fun EventBody(
                         markets.flatMap { c ->
                             c.optJSONArray("outcomes").list().indices.map { c to it }
                         }
-                items(rows.take(if (allRows) rows.size else 8)) { (c, index) ->
-                    val outs = c.optJSONArray("outcomes").list()
-                    val o = outs[index]
-                    val label =
-                        if (multiple) c.optString("label").ifBlank { c.optString("question") }
-                        else eventOutcome(o.optString("name"))
-                    NbCard {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            RemoteImage(c.optString("image"), 36.dp, 8.dp)
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    label,
-                                    color = Nb.text,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                )
-                                if (multiple)
-                                    Text(
-                                        eventDollars(c.optDouble("volume", 0.0)) + " объём",
-                                        color = Nb.muted,
-                                        fontSize = 11.sp,
-                                    )
-                            }
-                            RollText(
-                                eventPercent(o.portfolioValue("price")),
-                                style =
-                                    androidx.compose.ui.text.TextStyle(
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                            )
-                            c.portfolioValue("change24h")?.let {
-                                val change = if (index == 0) it else -it
-                                val tone =
-                                    if (change > 0) Nb.green
-                                    else if (change < 0) Nb.red else Nb.muted
-                                Text(
-                                    (if (change < 0) "▼ " else "▲ ") +
-                                        Math.round(kotlin.math.abs(change) * 100) +
-                                        "%",
-                                    Modifier.clip(CircleShape)
-                                        .background(tone.copy(alpha = .11f))
-                                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                                    color = tone,
-                                    fontSize = 10.sp,
-                                )
-                            }
+                // Next (С2): outcomes as tiles — the leader on a dark hero tile, the rest two in a row;
+                // a single question is two big halves, Yes and No.
+                if (multiple) {
+                    val shown = markets.take(if (allRows) markets.size else 7)
+                    shown.firstOrNull()?.let { lead -> item(key = "lead") { EventOutcomeTile(e, lead, buy, lead = true) } }
+                    items(shown.drop(1).chunked(2)) { pair ->
+                        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { EventOutcomeTile(e, it, buy, Modifier.weight(1f).fillMaxHeight()) }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            (if (multiple) outs.indices.take(2) else listOf(index)).forEach { i ->
-                                val tone = if (i == 0) Nb.green else Nb.red
-                                Box(
-                                    Modifier.weight(1f).heightIn(min = 48.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(tone.copy(alpha = .10f))
-                                        .clickable(
-                                            enabled =
-                                                !c.optBoolean("closed") && c.optBoolean("accepting")
-                                        ) {
-                                            buy(e, c, i)
-                                        }
-                                        .padding(8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        "Купить " +
-                                            (if (multiple)
-                                                eventOutcome(outs[i].optString("name")) + " "
-                                            else "") +
-                                            portfolioPrice(outs[i].portfolioValue("price")),
-                                        color = tone,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.sp,
-                                    )
-                                }
+                    }
+                } else markets.firstOrNull()?.let { c ->
+                    item(key = "halves") {
+                        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            c.optJSONArray("outcomes").list().take(2).forEachIndexed { i, o ->
+                                EventHalfTile(e, c, o, i, buy, Modifier.weight(1f).fillMaxHeight())
                             }
                         }
                     }
                 }
-                if (rows.size > 8)
+                if (multiple && markets.size > 7)
                     item {
                         EventChip(
-                            if (allRows) "Свернуть" else "Показать все позиции (${rows.size})"
+                            if (allRows) "Свернуть" else "Показать все исходы (${markets.size})"
                         ) {
                             allRows = !allRows
                         }
@@ -1000,3 +940,63 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
 internal fun chartCursorPrice(lines: List<Line>, timestamp: Double): Double? =
     lines.firstOrNull { !it.previous && it.points.isNotEmpty() }
         ?.points?.minByOrNull { kotlin.math.abs(it.first - timestamp) }?.second
+
+
+/** С2: one outcome of a many-outcome event — chance large, a bar of the chance, Yes / No keys. */
+@Composable
+private fun EventOutcomeTile(e: JSONObject, c: JSONObject, buy: (JSONObject, JSONObject, Int) -> Unit, modifier: Modifier = Modifier, lead: Boolean = false) {
+    val outs = c.optJSONArray("outcomes").list()
+    val price = outs.firstOrNull()?.portfolioValue("price")
+    val open = !c.optBoolean("closed") && c.optBoolean("accepting")
+    val ink = if (lead) Nb.heroText else Nb.text
+    val muted = if (lead) Nb.heroMuted else Nb.muted
+    NbCard(modifier, hero = lead, contentPadding = PaddingValues(if (lead) 16.dp else 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RemoteImage(c.optString("image"), if (lead) 34.dp else 26.dp, 8.dp)
+            Text(c.optString("label").ifBlank { c.optString("question") }, Modifier.weight(1f), color = ink,
+                fontSize = if (lead) 16.sp else 13.5.sp, lineHeight = if (lead) 20.sp else 17.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Gap(if (lead) 10 else 6)
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RollText(eventPercent(price), color = ink, style = TextStyle(fontFamily = Display, fontWeight = FontWeight.Bold,
+                fontSize = if (lead) 40.sp else 24.sp))
+            c.portfolioValue("change24h")?.takeIf { kotlin.math.abs(it) >= .005 }?.let {
+                val up = it > 0
+                Text((if (up) "▲ " else "▼ ") + Math.round(kotlin.math.abs(it) * 100) + "%", Modifier.padding(bottom = if (lead) 8.dp else 4.dp),
+                    color = if (lead) (if (up) Nb.heroGreen else Nb.heroRed) else (if (up) Nb.green else Nb.red),
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (lead) Text(eventDollars(c.optDouble("volume", 0.0)) + " объём · лидер", color = muted, fontSize = 11.5.sp)
+        Gap(8)
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(if (lead) Nb.heroLine else Nb.well)) {
+            Box(Modifier.fillMaxWidth(((price ?: 0.0).toFloat()).coerceIn(.02f, 1f)).fillMaxHeight().clip(CircleShape)
+                .background(if (lead) Nb.heroGreen else Nb.brand))
+        }
+        Spacer(Modifier.weight(1f, fill = false))
+        Gap(10)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            outs.take(2).forEachIndexed { i, o ->
+                NbKey(eventOutcome(o.optString("name")) + if (lead) " " + marketCents(o.portfolioValue("price")) else "", Modifier.weight(1f),
+                    tone = if (i == 0) Nb.green else Nb.red, enabled = open, small = !lead) { buy(e, c, i) }
+            }
+        }
+    }
+}
+
+/** С2: one half of a yes-or-no question — the chance and a key to buy it. */
+@Composable
+private fun EventHalfTile(e: JSONObject, c: JSONObject, o: JSONObject, i: Int, buy: (JSONObject, JSONObject, Int) -> Unit, modifier: Modifier) {
+    val price = o.portfolioValue("price")
+    val tone = if (i == 0) Nb.green else Nb.red
+    NbCard(modifier, hero = i == 0, contentPadding = PaddingValues(14.dp)) {
+        Text(eventOutcome(o.optString("name")), color = if (i == 0) Nb.heroMuted else Nb.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        RollText(eventPercent(price), color = if (i == 0) Nb.heroText else Nb.text, style = TextStyle(fontFamily = Display,
+            fontWeight = FontWeight.Bold, fontSize = 34.sp))
+        Text("шанс", color = if (i == 0) Nb.heroMuted else Nb.muted, fontSize = 11.5.sp)
+        Gap(12)
+        NbKey("Купить " + marketCents(price), Modifier.fillMaxWidth(), tone = tone,
+            enabled = !c.optBoolean("closed") && c.optBoolean("accepting")) { buy(e, c, i) }
+    }
+}
