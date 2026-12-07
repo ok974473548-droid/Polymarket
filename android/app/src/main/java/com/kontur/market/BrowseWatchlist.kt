@@ -201,8 +201,8 @@ private fun WatchTraderRow(saved: JSONObject, detail: JSONObject?, watch: Watch,
 @Composable
 private fun WatchMetric(label: String, value: String, modifier: Modifier, color: androidx.compose.ui.graphics.Color = Nb.text) {
     Column(modifier) {
-        Text(label, color = Nb.muted, fontSize = 10.sp, maxLines = 1)
-        Text(value, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = Nb.muted, fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(value, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

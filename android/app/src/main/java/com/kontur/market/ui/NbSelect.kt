@@ -80,7 +80,7 @@ internal fun NbSelect(
     initiallyOpen: Boolean = false,
     label: String = "",
     fieldHeight: Dp = 48.dp,
-    menuColor: Color = Color(0xFF393640),
+    menuColor: Color = Nb.card,  // 2.6.3: the site's palette, not Chrome's grey native menu
     preferBelow: Boolean = false,
     searchable: Boolean = false,
 ) {
@@ -99,7 +99,8 @@ internal fun NbSelect(
             .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
             .semantics { if (label.isNotBlank()) contentDescription = "$label, $selectedLabel" }
             .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(selectedLabel, Modifier.weight(1f), color = Nb.text2, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+            Text(selectedLabel, Modifier.weight(1f, fill = false), color = Nb.text2, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp,
+                maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text("⌄", color = Nb.muted, fontSize = 13.sp)
         }
         if (open && enabled) {
@@ -149,7 +150,7 @@ private fun NbSelectRows(options: List<Pair<String, String>>, selected: String, 
             if (!still) keyboard?.show()
         }
     }
-    Column(modifier.heightIn(max = 260.dp).background(menuColor).border(1.dp, Color(0xFF88848D))) {
+    Column(modifier.heightIn(max = 260.dp).clip(RoundedCornerShape(14.dp)).background(menuColor).border(1.dp, Nb.line, RoundedCornerShape(14.dp))) {
         if (searchable) BasicTextField(search, { search = it },
             Modifier.fillMaxWidth().focusRequester(focus).padding(7.dp).heightIn(min = 48.dp).background(Nb.bg, RoundedCornerShape(7.dp))
                 .semantics { contentDescription = "Поиск в списке" }.padding(horizontal = 9.dp),
@@ -172,10 +173,11 @@ private fun NbSelectRows(options: List<Pair<String, String>>, selected: String, 
                     }
                 }
                 Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .background(if (current) Color(0xFF9AC9FA) else Color.Transparent)
+                    .background(if (current) Nb.brandSoft else Color.Transparent)
                     .selectable(current, role = Role.RadioButton) { choose(id) }.padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart) {
-                    Text(text, color = if (current) Color(0xFF1D2532) else Nb.text2, fontSize = 16.sp, letterSpacing = 0.sp)
+                    Text(text, color = if (current) Nb.text else Nb.text2, fontSize = 16.sp, letterSpacing = 0.sp,
+                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal)
                 }
             }
         }

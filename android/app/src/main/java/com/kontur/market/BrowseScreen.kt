@@ -320,7 +320,7 @@ internal fun BrowseTagRow(
             Text("◇", color = Nb.brand, fontSize = 15.sp)
             SiteEllipsisText(label, Modifier.weight(1f), color = Nb.text, maxLines = 1,
                 fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            if (count != null) Text("${browseInteger(count)} событ.", color = Nb.muted, fontSize = 11.sp, maxLines = 1)
+            if (count != null) Text("${browseInteger(count)} событ.", color = Nb.muted, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         BrowseStar(watch)
     }

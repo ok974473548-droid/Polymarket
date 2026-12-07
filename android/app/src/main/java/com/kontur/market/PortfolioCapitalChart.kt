@@ -1,5 +1,7 @@
 package com.kontur.market
 
+import androidx.compose.ui.platform.LocalDensity
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -73,7 +75,7 @@ internal fun PortfolioCapitalChart(
             if (expanded) PortfolioHowBox(profitExplanation)
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("↗ Поделиться", Modifier.clickable(role = Role.Button, onClick = onShare).padding(vertical = 6.dp),
-                    color = Nb.brand, fontSize = 12.5.sp, maxLines = 1)
+                    color = Nb.brand, fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             Text("В позициях ${account.amount("positions")} · нереализовано", color = Nb.muted, fontSize = 11.5.sp)
             Text(account.amount("unrealized", ::portfolioSigned), Modifier.peekAmount(), color = Nb.sign(account.optDouble("unrealized")), fontSize = 11.5.sp)
@@ -123,7 +125,11 @@ internal fun MoneyHistoryPlot(
     val selected = cursor?.coerceIn(points.indices)
     rememberSiteRevealLayer(selected != null) { cursor = null }
     BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
-        val chartWidth = maxWidth - 49.dp
+        // 2.6.3: the axis column is as wide as its widest label at the current font size («$400K» on one line)
+        val axisColumn = with(LocalDensity.current) {
+            (0..count).maxOf { axes.measure(axisMoney(bottom + step * it), decimals, softWrap = false).size.width.toDp() } + 12.dp
+        }.coerceAtLeast(49.dp)
+        val chartWidth = maxWidth - axisColumn
         val plotWidth = (chartWidth - 31.dp).coerceAtLeast(1.dp)
         fun androidx.compose.ui.unit.Density.pick(x: Float): Int = (((x - 16.dp.toPx()) / plotWidth.toPx().coerceAtLeast(1f)) * points.lastIndex)
             .roundToInt().coerceIn(points.indices)
@@ -154,13 +160,13 @@ internal fun MoneyHistoryPlot(
                 val value = bottom + step * i
                 val dy = y(value)
                 drawLine(plotGrid, Offset(0f, dy), Offset(width, dy))
-                drawText(axes, axisMoney(value), topLeft = Offset(width + 10.dp.toPx(), dy - 7.dp.toPx()), style = decimals)
+                drawText(axes, axisMoney(value), topLeft = Offset(width + 10.dp.toPx(), dy - 7.dp.toPx()), style = decimals, softWrap = false)
             }
             val distinct = listOf(0, points.lastIndex / 2, points.lastIndex).distinct()
             distinct.forEach { i ->
                 val t = points[i].first
                 val label = pilotDate(t, if (period == "1d") "HH:mm" else if (period == "1w") "d" else "d MMM")
-                drawText(axes, label, topLeft = Offset((x(i) - 6.dp.toPx()).coerceAtLeast(0f), size.height - 17.dp.toPx()), style = decimals)
+                drawText(axes, label, topLeft = Offset((x(i) - 6.dp.toPx()).coerceAtLeast(0f), size.height - 17.dp.toPx()), style = decimals, softWrap = false)
             }
             val line = Path()
             points.forEachIndexed { i, (_, value) -> if (i == 0) line.moveTo(x(i), y(value)) else line.lineTo(x(i), y(value)) }
@@ -238,13 +244,13 @@ private fun axisMoney(value: Double): String {
         magnitude >= 1e5 -> 1e3 to "K"
         else -> 1.0 to ""
     }
-    return (if (value < 0) "-$" else "$") + (if (suffix.isEmpty()) Fmt.shares(magnitude) else Fmt.oneDecimal(magnitude / scale)) + suffix
+    return (if (value < 0) "−$" else "$") + (if (suffix.isEmpty()) Fmt.shares(magnitude) else Fmt.oneDecimal(magnitude / scale)) + suffix
 }
 
 internal fun portfolioSigned(value: Double): String = when {
     !value.isFinite() -> "—"
     DisplayPrefs.masked -> Fmt.usd(value)
-    value < 0 -> Fmt.usd(value).replace("−", "-")
+    value < 0 -> Fmt.usd(value)
     else -> "+" + Fmt.usd(value)
 }
 

@@ -94,7 +94,7 @@ internal fun SitePinChip(pin: SiteMarketPin, open: (String) -> Unit) {
         .eventLinkPreview(route).clickable { open(route) }.padding(horizontal = 8.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Ic.Star, null, Modifier.size(12.dp), tint = PilotGold)
-        Text(pin.title.take(22), color = Nb.text2, fontSize = 12.sp, maxLines = 1)
+        Text(pin.title.take(22), color = Nb.text2, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text(pin.cents, color = Nb.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }

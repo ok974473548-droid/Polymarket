@@ -609,7 +609,7 @@ private fun playerPct(value: Double?, digits: Int = 0, signed: Boolean = false) 
 private fun playerMoney(value: Double?, signed: Boolean = false, digits: Int = 2): String = when {
     value == null -> "—"
     DisplayPrefs.masked -> "••••"
-    else -> (if (value < 0) "-$" else if (signed) "+$" else "$") + playerNum(abs(value), digits, digits)
+    else -> (if (value < 0) "−$" else if (signed) "+$" else "$") + playerNum(abs(value), digits, digits)
 }
 
 private fun playerPrice(value: Double?): String {

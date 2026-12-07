@@ -175,7 +175,7 @@ internal fun OutcomeButton(text: String, color: androidx.compose.ui.graphics.Col
     androidx.compose.material3.Button(
         onClick, modifier.padding(0.dp), shape = RoundedCornerShape(12.dp),
         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = color.copy(alpha = .14f), contentColor = color),
-    ) { Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    ) { Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
 }
 
 @Composable

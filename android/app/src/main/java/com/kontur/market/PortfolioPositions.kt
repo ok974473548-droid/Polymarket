@@ -143,9 +143,10 @@ internal fun PortfolioPositionPane(
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PortfolioSearch(query, onQuery, search)
-            NbSelect(portfolioStatuses, status, onStatus, Modifier.width(114.dp), label = "Статус позиции",
+            // 2.6.3: the pickers are as wide as their longest option at the current font size (no «Закрыт‑ые»)
+            NbSelect(portfolioStatuses, status, onStatus, Modifier.width(selectWidth(portfolioStatuses, 114.dp)), label = "Статус позиции",
                 fieldHeight = 44.dp, initiallyOpen = openedPicker == "status", preferBelow = true)
-            if (active) NbSelect(portfolioSorts, sort, onSort, Modifier.width(160.dp), label = "Сортировка позиций",
+            if (active) NbSelect(portfolioSorts, sort, onSort, Modifier.width(selectWidth(portfolioSorts, 160.dp)), label = "Сортировка позиций",
                 fieldHeight = 44.dp, initiallyOpen = openedPicker == "sort", preferBelow = true)
         }
         when {
@@ -200,7 +201,7 @@ private fun PortfolioSearch(query: String, change: (String) -> Unit, focusReques
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
     BasicTextField(
-        query, change, Modifier.width(202.dp).height(46.dp).focusRequester(focusRequester).onFocusChanged { focused = it.hasFocus }
+        query, change, Modifier.widthIn(min = 202.dp).heightIn(min = 46.dp).focusRequester(focusRequester).onFocusChanged { focused = it.hasFocus }
             .clip(shape).background(Nb.bg2).border(if (focused) 2.dp else 1.dp, if (focused) Nb.brand else portfolioEdge, shape)
             .semantics { contentDescription = "Поиск по рынку" },
         textStyle = TextStyle(color = Nb.text, fontSize = 16.sp), singleLine = true, cursorBrush = SolidColor(Nb.brand),
@@ -210,7 +211,8 @@ private fun PortfolioSearch(query: String, change: (String) -> Unit, focusReques
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.Search, null, Modifier.size(15.dp), tint = Nb.muted)
                 Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text("Поиск по рынку", color = Nb.muted, fontSize = 16.sp)
+                    if (query.isEmpty()) Text("Поиск по рынку", color = Nb.muted, fontSize = 16.sp, maxLines = 1, softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     field()
                 }
                 if (focused && query.isNotEmpty()) Text("×", Modifier.clickable(role = Role.Button) { change("") }
@@ -701,3 +703,15 @@ internal fun portfolioPrice(value: Double?): String {
 }
 private fun portfolioDate(timestamp: Long): String = if (timestamp == 0L) "—" else
     SimpleDateFormat("dd.MM.yyyy, HH:mm:ss", portfolioLocale).format(Date(timestamp * 1000))
+
+/** Width of a picker that shows its longest option whole at the current font size, never below [min]. */
+@Composable
+internal fun selectWidth(options: List<Pair<String, String>>, min: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = TextStyle(fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    val widest = with(androidx.compose.ui.platform.LocalDensity.current) {
+        options.maxOfOrNull { measurer.measure(it.second, style).size.width.toDp() } ?: 0.dp
+    }
+    return maxOf(min, widest + 52.dp)
+}
+

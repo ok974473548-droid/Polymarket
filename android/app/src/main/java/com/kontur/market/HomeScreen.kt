@@ -281,12 +281,14 @@ private fun HomeFeatured(
             RemoteImage(image, 48.dp, 10.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 val tags = event.optJSONArray("tags").list().take(3)
-                if (tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    tags.forEach { tag ->
-                        Text(tag.optString("label"), Modifier.clip(CircleShape).background(Nb.brandSoft)
-                            .clickable { open("/tags/" + marketEncode(tag.optString("slug"))) }.padding(horizontal = 8.dp, vertical = 4.dp),
-                            color = Nb.text2, fontSize = 11.sp, letterSpacing = 0.sp)
-                    }
+                if (tags.isNotEmpty()) OneRowChips(tags.size, { i ->
+                    val tag = tags[i]
+                    Text(tag.optString("label"), Modifier.clip(CircleShape).background(Nb.brandSoft)
+                        .clickable { open("/tags/" + marketEncode(tag.optString("slug"))) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = Nb.text2, fontSize = 11.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
+                }) { hidden ->
+                    Text("+$hidden", Modifier.clip(CircleShape).background(Nb.bg2).padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = Nb.muted, fontSize = 11.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
                 }
                 val route = marketRoute(slug)
                 Text(event.optString("title"), Modifier.eventLinkPreview(route).clickable { open(route) }, color = Nb.text,
@@ -420,5 +422,34 @@ private fun HomeTraderError(message: String) {
     NbCard {
         Text("Не удалось загрузить данные", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(message, color = Nb.text2, fontSize = 13.sp)
+    }
+}
+
+
+/**
+ * 2.6.3: chips in a single row, like the site: as many as fit, then «+N» for the rest (they wrapped into three rows
+ * on a narrow screen and pushed the title down).
+ */
+@Composable
+internal fun OneRowChips(count: Int, chip: @Composable (Int) -> Unit, more: @Composable (Int) -> Unit) {
+    androidx.compose.ui.layout.Layout(content = {
+        repeat(count) { chip(it) }
+        (1..count).forEach { more(it) }
+    }) { measurables, constraints ->
+        val gap = 5.dp.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val chips = measurables.take(count).map { it.measure(loose) }
+        val mores = measurables.drop(count).map { it.measure(loose) }
+        fun width(n: Int, hidden: Int): Int = chips.take(n).sumOf { it.width } + gap * (n - 1).coerceAtLeast(0) +
+            if (hidden > 0) gap * (if (n > 0) 1 else 0) + mores[hidden - 1].width else 0
+        var shown = count
+        while (shown > 0 && width(shown, count - shown) > constraints.maxWidth) shown--
+        val hidden = count - shown
+        val placed = chips.take(shown) + listOfNotNull(mores.getOrNull(hidden - 1))
+        val height = placed.maxOfOrNull { it.height } ?: 0
+        layout(width(shown, hidden).coerceAtMost(constraints.maxWidth), height) {
+            var x = 0
+            placed.forEach { it.placeRelative(x, (height - it.height) / 2); x += it.width + gap }
+        }
     }
 }

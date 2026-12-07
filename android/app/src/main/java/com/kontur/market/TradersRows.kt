@@ -128,7 +128,7 @@ internal fun TraderRow(
                 val value = if (abs(pnl) < 1e4) ratingFull(pnl) else ratingCompact(pnl, signed = true)
                 val tip = if (abs(pnl) >= 1e4) Modifier.siteDataTip("pnl-$wallet", ratingFull(pnl)) else Modifier
                 Column(tip, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(value, Modifier.peekAmount(), color = Nb.sign(pnl), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(value, Modifier.peekAmount(), color = Nb.sign(pnl), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Box(Modifier.width(72.dp).height(4.dp).clip(CircleShape).background(Nb.line)) {
                         Box(Modifier.fillMaxWidth(ratingPnlFraction(pnl, topProfit)).fillMaxHeight().background(Nb.sign(pnl)))
                     }
@@ -362,6 +362,6 @@ internal fun RatingAction(text: String, modifier: Modifier = Modifier, selected:
         .border(1.dp, if (selected) Nb.brand.copy(alpha = .42f) else Nb.line, shape).clickable(role = Role.Button, onClick = click)
         .padding(horizontal = 7.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
         Text(text, color = if (selected) Nb.text else Nb.text2, fontSize = 11.5.sp,
-            lineHeight = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            lineHeight = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

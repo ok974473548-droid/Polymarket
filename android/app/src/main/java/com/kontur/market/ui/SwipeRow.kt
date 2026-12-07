@@ -148,7 +148,7 @@ internal fun SwipeRow(
                         }
                     } else Modifier), contentAlignment = Alignment.Center) {
                     Text(if (rightward) rightLabel else leftLabel, color = if (armed) Color(0xFF1B0B12) else if (rightward) tint else Color(0xFFFF9AA9),
-                        maxLines = 1, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

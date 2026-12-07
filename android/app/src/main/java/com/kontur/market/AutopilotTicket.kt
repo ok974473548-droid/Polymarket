@@ -86,7 +86,7 @@ private fun PilotBetHeader(bet: JSONObject, full: Boolean) {
                 Text(outcome, color = if (outcome.equals("Нет", true)) Nb.red else Nb.green, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
                 Text(Fmt.nameOf(bet.optString("player"), bet.optString("wallet")), color = Nb.muted, fontSize = 11.sp, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (bet.optBoolean("leader_out")) Text("игрок вышел", color = PilotGold, fontSize = 11.sp, maxLines = 1)
+                if (bet.optBoolean("leader_out")) Text("игрок вышел", color = PilotGold, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }
@@ -95,7 +95,7 @@ private fun PilotBetHeader(bet: JSONObject, full: Boolean) {
 @Composable
 private fun PilotTicketValue(label: String, value: String, modifier: Modifier = Modifier, result: Double = Double.NaN) {
     Column(modifier) {
-        Text(label, color = Nb.muted, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1)
+        Text(label, color = Nb.muted, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text(value, Modifier.peekAmount(), color = if (result.isFinite()) Nb.sign(result) else Nb.text, fontSize = 12.sp,
             fontWeight = FontWeight.Bold, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

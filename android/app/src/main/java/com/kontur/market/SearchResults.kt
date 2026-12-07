@@ -181,7 +181,7 @@ internal fun SearchResultItem(
 @Composable
 internal fun SearchMetric(label: String, value: String, color: Color = Nb.text) {
     Column(Modifier.widthIn(max = 100.dp), horizontalAlignment = Alignment.End) {
-        if (label.isNotEmpty()) Text(label, color = Nb.muted, fontSize = 10.sp, maxLines = 1)
+        if (label.isNotEmpty()) Text(label, color = Nb.muted, fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text(value, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

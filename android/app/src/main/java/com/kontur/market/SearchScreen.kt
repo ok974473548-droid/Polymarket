@@ -227,7 +227,7 @@ private fun SearchFacetBar(
         PilotButton("Сбросить фильтры") { open(searchReset(route)) }
     }
     if (stacked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { controls() }
-    else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
+    else Row(Modifier.fillMaxWidth().fadingHorizontalScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom) { controls() }
 }
 

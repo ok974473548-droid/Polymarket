@@ -385,7 +385,7 @@ private fun RuleHeading(
         if (!compact || phone) {
             val shape = RoundedCornerShape(12.dp)
             Row(Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(Color(0xA3312246), Color(0x8A1A1225))))
-                .border(1.dp, Color(0x38946ED7), shape).then(if (phone) Modifier.horizontalScroll(impactScroll) else Modifier)
+                .border(1.dp, Color(0x38946ED7), shape).then(if (phone) Modifier.edgeFade(impactScroll).horizontalScroll(impactScroll) else Modifier)
                 .height(IntrinsicSize.Min)) {
                 val cell = if (phone) Modifier.widthIn(min = 128.dp) else Modifier.weight(1f)
                 RuleImpact("Капитал автопилота", ruleMoney(total), "Виртуальные средства", phone, cell)
@@ -424,7 +424,7 @@ private fun RuleImpact(label: String, value: String, note: String, phone: Boolea
     Column(modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, color = Color(0xFFA995C6), fontSize = 9.sp, lineHeight = 11.sp)
         Text(value, color = Color(0xFFF5F2F9), fontSize = if (phone) 15.sp else 23.sp,
-            lineHeight = if (phone) 18.sp else 26.sp, fontWeight = FontWeight.Bold)
+            lineHeight = if (phone) 18.sp else 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         if (!phone) Text(note, color = Color(0xFF937DB2), fontSize = 9.sp, lineHeight = 13.sp)
     }
 }
@@ -464,7 +464,7 @@ private fun RuleTabs(
     }
     Column(Modifier.fillMaxWidth().background(rulesSurface)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
-        LazyRow(Modifier.fillMaxWidth().selectableGroup(), state = scroll,
+        LazyRow(Modifier.fillMaxWidth().edgeFade(scroll).selectableGroup(), state = scroll,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(tabs, key = { it }) { index ->
                 val group = groups[index]
@@ -485,7 +485,7 @@ private fun RuleTabs(
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(group.label, color = color, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
                         Text(group.fields.take(2).mapNotNull { it.summary(read(it.key)) }.joinToString(" · "),
-                            Modifier.widthIn(max = 640.dp), color = Nb.brand3.copy(alpha = .85f), fontSize = 11.5.sp,
+                            Modifier.widthIn(max = 220.dp), color = Nb.brand3.copy(alpha = .85f), fontSize = 11.5.sp,
                             maxLines = 1, lineHeight = 14.sp, overflow = TextOverflow.Ellipsis)
                     }
                     Text(if (dirty > 0) "+$dirty" else visible[index].size.toString(),

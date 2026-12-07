@@ -1,5 +1,7 @@
 package com.kontur.market
 
+import androidx.compose.ui.text.rememberTextMeasurer
+
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -334,6 +337,10 @@ internal fun PilotButton(
 ) {
     val context = LocalContext.current
     val shape = CircleShape
+    // 2.6.3: a label that does not fit whole is not cut («Избранн») — the button keeps its icon and the label
+    // becomes its spoken name; a button without an icon shows the label with an ellipsis
+    var clipped by remember(label) { mutableStateOf(false) }
+    val hideLabel = clipped && (icon != null || glyph != null)
     Row(modifier.heightIn(min = 36.dp).clip(shape)
         .then(if (primary && enabled) Modifier.background(Nb.grad) else Modifier.background(Nb.cardTop))
         .border(1.dp, Nb.line, shape)
@@ -342,11 +349,16 @@ internal fun PilotButton(
                 { context.siteHaptic(18); action() }
             })
         .padding(horizontal = if (iconOnly) 10.dp else 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        horizontalArrangement = if (hideLabel) Arrangement.Center else Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically) {
         val color = if (enabled) Nb.text else Nb.muted
-        icon?.let { Icon(it, if (iconOnly) label else null, Modifier.size(15.dp), color) }
-        glyph?.let { Text(it, color = color, fontSize = 15.sp) }
-        if (!iconOnly) Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = labelLines)
+        val spoken = if (iconOnly || hideLabel) label else null
+        icon?.let { Icon(it, spoken, Modifier.size(15.dp), color) }
+        glyph?.let { Text(it, color = color, fontSize = 15.sp, modifier = if (spoken != null && icon == null) Modifier.semantics { contentDescription = spoken } else Modifier) }
+        if (!iconOnly) Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = labelLines,
+            softWrap = labelLines > 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = if (hideLabel) Modifier.width(0.dp) else Modifier,
+            onTextLayout = { if (!clipped && (it.hasVisualOverflow || (it.lineCount > 0 && it.isLineEllipsized(it.lineCount - 1)))) clipped = true })
     }
 }
 
@@ -375,7 +387,7 @@ internal fun PilotTabs(selected: Int, count: Int, swipeFraction: Float? = null, 
                 if (still) previous.scrollTo(target) else previous.animateScrollTo(target, tween(340, easing = siteEnter))
             }
         }
-        Box(Modifier.horizontalScroll(previous).padding(vertical = 6.dp)) {
+        Box(Modifier.edgeFade(previous).horizontalScroll(previous).padding(vertical = 6.dp)) {
             Box(Modifier.offset(x = offset).width(width).height(44.dp).clip(CircleShape)
                 .background(Brush.linearGradient(listOf(Color(0x709F7AEA), Color(0x42EC4899))))
                 .border(1.dp, Color(0x57C4A5FF), CircleShape))
@@ -450,17 +462,12 @@ internal fun PilotHeader(
         .border(1.dp, Nb.line, shape).then(beam)
         .animateContentSize(tween(if (still) 0 else 340, easing = siteEnter))
         .padding(horizontal = 14.dp, vertical = (if (bridgeScrollDp != null) 12f - 4f * shrink else 15f - 7f * shrink).dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(if (bridgeScrollDp != null) (48f * (1f - .28f * shrink)).dp else if (compact) 30.dp else 40.dp).clip(RoundedCornerShape(13.dp)).background(Nb.grad),
-                contentAlignment = Alignment.Center) { Icon(Ic.Helm, null, Modifier.size(22.dp), Color.White) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Автопилот", color = Nb.text, fontSize = if (bridgeScrollDp != null) (20f - 2f * shrink).sp else 18.sp, lineHeight = if (bridgeScrollDp != null) (26f - 4f * shrink).sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                if (statusAlpha > 0f) Row(Modifier.graphicsLayer { alpha = statusAlpha }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (!enabledOverride) Color(0xFF6B6478) else if (waiting) PilotGold else Nb.green))
-                    Text(status, color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+        // 2.6.3: the name is never cut — when it and the three controls do not fit one row, the controls go to the
+        // second row next to «Капитал» (360 dp phones, large system font)
+        val titleWidth = with(LocalDensity.current) {
+            rememberTextMeasurer().measure("Автопилот", androidx.compose.ui.text.TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)).size.width.toDp()
+        }
+        val pilotControls = @Composable {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val switchShape = RoundedCornerShape(10.dp)
                 Box(Modifier.size(68.dp, 44.dp).siteTourAnchor("switch").graphicsLayer { scaleX = pressScale; scaleY = pressScale }
@@ -481,11 +488,30 @@ internal fun PilotHeader(
                 PilotHeaderButton("Настроить", Ic.Sliders, 40.dp, rules)
             }
         }
-        Row(Modifier.padding(start = if (compact) 42.dp else 52.dp, top = if (compact) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically,
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val inline = maxWidth >= titleWidth + 52.dp + 12.dp + 172.dp
+        Column {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(if (bridgeScrollDp != null) (48f * (1f - .28f * shrink)).dp else if (compact) 30.dp else 40.dp).clip(RoundedCornerShape(13.dp)).background(Nb.grad),
+                contentAlignment = Alignment.Center) { Icon(Ic.Helm, null, Modifier.size(22.dp), Color.White) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Автопилот", color = Nb.text, fontSize = if (bridgeScrollDp != null) (20f - 2f * shrink).sp else 18.sp, lineHeight = if (bridgeScrollDp != null) (26f - 4f * shrink).sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (statusAlpha > 0f) Row(Modifier.graphicsLayer { alpha = statusAlpha }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (!enabledOverride) Color(0xFF6B6478) else if (waiting) PilotGold else Nb.green))
+                    Text(status, color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (inline) pilotControls()
+        }
+        Row(Modifier.fillMaxWidth().padding(start = if (compact) 42.dp else 52.dp, top = if (compact) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Капитал", Modifier.alignByBaseline(), color = Nb.muted, fontSize = 11.5.sp)
             val total = state.optJSONObject("account")?.amount("total") ?: summary?.amount("equity") ?: "—"
             Box(Modifier.alignByBaseline()) { RollText(total) }
+        }
+        if (!inline) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) { pilotControls() }
+        }
         }
     }
 }

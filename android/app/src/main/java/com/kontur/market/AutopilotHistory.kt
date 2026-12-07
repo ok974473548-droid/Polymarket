@@ -952,7 +952,7 @@ private fun RuleSentence(state: JSONObject, settings: JSONObject, openGroup: (In
             val chip = RoundedCornerShape(10.dp)
             Box(Modifier.fillMaxSize().clip(chip).background(Nb.brandSoft).border(1.dp, Nb.brand.copy(alpha = .35f), chip)
                 .clickable(role = Role.Button) { openGroup(group) }, contentAlignment = Alignment.Center) {
-                Text(label, style = style, color = Nb.text, maxLines = 1)
+                Text(label, style = style, color = Nb.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }.toMap()

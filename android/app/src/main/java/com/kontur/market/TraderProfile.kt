@@ -418,8 +418,11 @@ internal fun TraderProfileBody(
                     ) {
                         scope.launch { list.animateScrollToItem(0) }
                     }
+                // 2.6.3: the floating «Копировать» appears once the header's own button has scrolled away — two
+                // identical buttons on one screen covered the figures under the header
+                val headerGone by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
                 FloatingPanelLayout(Modifier.weight(1f), panel = {
-                    if (h != null)
+                    if (h != null && headerGone)
                         Row(
                             Modifier.padding(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(5.dp),

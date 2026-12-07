@@ -105,7 +105,7 @@ internal fun TraderLead(
                     )
                 }
                 Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
+                    Modifier.fadingHorizontalScroll(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     d.optJSONObject("scout")

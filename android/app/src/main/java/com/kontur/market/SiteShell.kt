@@ -179,13 +179,13 @@ internal fun SitePageCapsule(request: SiteCapsuleRequest?, pulse: String?, modif
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
             details.forEach { detail ->
                 Column(Modifier.weight(1f)) {
-                    Text(detail.label, color = Nb.muted, fontSize = 11.sp, maxLines = 1)
+                    Text(detail.label, color = Nb.muted, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(detail.value, Modifier.peekAmount(), color = detail.color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Text("↑ Наверх", Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x19FFFFFF))
                 .clickable(role = Role.Button) { expanded = false; request?.onTop?.invoke() }.padding(horizontal = 9.dp, vertical = 7.dp),
-                color = Nb.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                color = Nb.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (pulse != null) Text(pulse, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = Nb.text2, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)

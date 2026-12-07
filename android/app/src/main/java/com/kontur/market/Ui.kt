@@ -173,7 +173,7 @@ fun Figure(label: String, value: String, modifier: Modifier = Modifier, color: C
 @Composable
 fun Pill(text: String, color: Color = Nb.text2, bg: Color = Nb.brandSoft) {
     Box(Modifier.clip(RoundedCornerShape(999.dp)).background(bg).padding(horizontal = 9.dp, vertical = 3.dp)) {
-        Text(text, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(text, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

@@ -413,15 +413,20 @@ internal fun TeamRosterBench(
 @Composable
 internal fun TeamBannedCard(player: JSONObject, act: TeamRequest) {
     TeamCard {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            TeamAvatar(player, 32.dp)
-            Column(Modifier.weight(1f)) {
-                SiteEllipsisText(player.displayName(), fontWeight = FontWeight.Bold, color = Nb.text, maxLines = 1)
-                Text(Fmt.nameOf(null, player.wallet()), color = Nb.muted, fontSize = 12.sp)
+        // 2.6.3: the name gets the whole first row (it was squeezed to «Исключён…» beside the buttons), the two
+        // actions share the second one, so the «Снять запрет» hint opens over the name row, not over a button
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                TeamAvatar(player, 32.dp)
+                Column(Modifier.weight(1f)) {
+                    SiteEllipsisText(player.displayName(), fontWeight = FontWeight.Bold, color = Nb.text, maxLines = 1)
+                    Text(Fmt.nameOf(null, player.wallet()), color = Nb.muted, fontSize = 12.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                TeamButton("В состав", "arrow", Modifier.fillMaxWidth(), primary = true) { act(player.wallet(), "restore", false) }
-                TeamButton("Снять запрет", modifier = Modifier.fillMaxWidth(),
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TeamButton("В состав", "arrow", Modifier.weight(1f), primary = true) { act(player.wallet(), "restore", false) }
+                TeamButton("Снять запрет", modifier = Modifier.weight(1f),
                     hint = "Автопилот снова сможет выбрать игрока сам") { act(player.wallet(), "unban", false) }
             }
         }
@@ -753,10 +758,18 @@ internal fun TeamCandidateFilters(
         CandidateField(query, search, "Имя или адрес", "Поиск игрока", Modifier.width(202.dp),
             search = true, showFocus = showSearchFocus)
         CandidateToggle(passed, filter)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            CandidateField(address, editAddress, "Добавить по адресу 0x…", "Адрес игрока", Modifier.weight(1f),
-                onSubmit = addAddress, error = addressError)
-            TeamButton("На скамейку", "plus", enabled = enabled, onClick = addAddress)
+        // 2.6.3: on a narrow screen or with a large font the field takes the whole row and the button goes below
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stacked = maxWidth < (340 * LocalDensity.current.fontScale).dp
+            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
+                CandidateField(address, editAddress, "Добавить по адресу 0x…", "Адрес игрока", Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    onSubmit = addAddress, error = addressError)
+                TeamButton("На скамейку", "plus", enabled = enabled, onClick = addAddress)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                CandidateField(address, editAddress, "Добавить по адресу 0x…", "Адрес игрока", Modifier.weight(1f),
+                    onSubmit = addAddress, error = addressError)
+                TeamButton("На скамейку", "plus", enabled = enabled, onClick = addAddress)
+            }
         }
         if (addressError) Text("Введите адрес: 0x и 40 шестнадцатеричных символов.", color = Nb.red, fontSize = 12.sp)
     }
@@ -984,7 +997,7 @@ private fun TeamButton(
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) TeamIcon(icon, label)
-            if (!iconOnly) Text(text, color = label, fontSize = 12.5.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
+            if (!iconOnly) Text(text, color = label, fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
         }
         if (shown && hint != null) TeamTipPopup(hint) { shown = false }
     }
@@ -1123,7 +1136,7 @@ private fun TeamTipPopup(message: String, close: () -> Unit) {
 @Composable
 internal fun TeamTipLabel(message: String, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(11.dp)
-    Text(message, modifier.widthIn(max = 300.dp).clip(shape).background(Color(0xEB1E182C))
+    Text(message, modifier.widthIn(max = 260.dp).clip(shape).background(Color(0xEB1E182C))
         .border(1.dp, Color(0x29E5E0FF), shape).padding(horizontal = 11.dp, vertical = 8.dp),
         color = Nb.text, fontSize = 12.5.sp, lineHeight = 17.5.sp)
 }
@@ -1225,7 +1238,7 @@ internal fun CandidateField(
                 horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (search) Icon(Ic.Search, null, Modifier.size(15.dp), tint = Nb.muted)
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text(hint, color = Nb.muted, maxLines = 1, fontSize = 13.sp)
+                    if (value.isEmpty()) Text(hint, color = Nb.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 13.sp)
                     inner()
                 }
                 if (search && visibleFocus && value.isNotEmpty()) {

@@ -215,7 +215,7 @@ private fun PeriodScrubber(period: String, select: (String) -> Unit) {
             Text(title, Modifier.onGloballyPositioned { buttonBounds[key] = it.boundsInRoot().translate(-scrubOrigin) }
                 .clip(CircleShape).background(if (active) Nb.brandSoft else Color.Transparent)
                 .clickable(role = Role.Tab) { select(key) }.padding(horizontal = 7.dp, vertical = 5.dp),
-                color = if (active) Nb.text else Nb.muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                color = if (active) Nb.text else Nb.muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -402,7 +402,7 @@ private fun ResultDays(days: List<Pair<Long, Double>>) {
 @Composable
 internal fun PilotLabel(label: String, hint: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = Nb.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = Nb.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         NbHint(label, hint)
     }
 }
@@ -431,7 +431,7 @@ internal fun pilotRound(value: Double, fraction: Int) =
     Fmt.shares(java.math.BigDecimal.valueOf(value).setScale(fraction, java.math.RoundingMode.HALF_UP).toDouble())
 
 private fun pilotSigned(value: Double) = if (DisplayPrefs.masked) Fmt.usd(value)
-    else (if (value >= 0) "+" else "") + Fmt.usd(value).replace("−", "-")
+    else (if (value >= 0) "+" else "") + Fmt.usd(value)
 
 @Composable
 internal fun PilotLoadError(message: String, retry: (() -> Unit)? = null) {

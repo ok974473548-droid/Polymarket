@@ -153,7 +153,7 @@ internal fun ruleNumber(value: Double, digits: Int = 3, minimumDigits: Int = 0):
 
 internal fun ruleMoney(value: Double?): String = when {
     value == null || !value.isFinite() -> "—"
-    value < 0 -> "-$" + ruleNumber(-value, 2, 2)
+    value < 0 -> "−$" + ruleNumber(-value, 2, 2)
     else -> "$" + ruleNumber(value, 2, 2)
 }
 
@@ -293,7 +293,7 @@ internal fun RuleInput(
                 if (numeric) prefix?.let { Text(it, color = rulesMuted, fontSize = 13.sp) }
                 else Icon(Ic.Search, null, Modifier.size(17.dp), tint = rulesMuted)
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty() && placeholder != null) Text(placeholder, color = Color(0xFF8672A2), fontSize = 16.sp, maxLines = 1)
+                    if (value.isEmpty() && placeholder != null) Text(placeholder, color = Color(0xFF8672A2), fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     inner()
                 }
                 if (!numeric && enabled && value.isNotEmpty()) {

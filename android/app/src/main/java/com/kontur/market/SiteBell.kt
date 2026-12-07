@@ -103,7 +103,7 @@ internal fun NotificationsBody(
         val groups = rows.groupBy(::bellGroup)
         val active = filter?.takeIf { it in groups }
         if (groups.size > 1) item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fadingHorizontalScroll(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (group in listOf(null) + BellGroup.entries.filter { it in groups }) {
                     PilotButton(group?.label ?: "Все", primary = group == active) { filter = group }
                 }

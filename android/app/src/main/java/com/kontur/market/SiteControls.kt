@@ -24,6 +24,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 
@@ -34,25 +37,51 @@ internal fun SheetActionFooter(content: @Composable RowScope.() -> Unit) {
         content = content)
 }
 
+/** Natural width of a segment: every label on one line plus the cell and frame padding (follows the font scale). */
+@Composable
+internal fun segmentNaturalWidth(labels: List<String>, fontSize: androidx.compose.ui.unit.TextUnit = 13.sp): androidx.compose.ui.unit.Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = TextStyle(fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily, fontSize = fontSize, fontWeight = FontWeight.SemiBold)
+    // equal cells: every cell is as wide as the widest label needs
+    val widest = with(density) { labels.maxOf { measurer.measure(it, style).size.width.toDp() } }
+    return (widest + 22.dp) * labels.size + 8.dp
+}
+
+/**
+ * Web `.seg` with equal cells. 2.6.3: a label is never broken inside a word — when the labels do not fit on one
+ * line each, the switch becomes the scrollable one (as the site's segment overflows sideways) instead of squeezing.
+ */
 @Composable
 internal fun SiteSegment(labels: List<String>, selected: Int, modifier: Modifier = Modifier, previewIndex: Float? = null, onSelect: (Int) -> Unit) {
     if (labels.isEmpty()) return
-    BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(Nb.bg2)
-        .border(1.dp, Nb.line, CircleShape).padding(3.dp)) {
-        val width = maxWidth / labels.size
-        val target = width * (previewIndex ?: selected.toFloat()).coerceIn(0f, labels.lastIndex.toFloat())
-        val (offset, highlightWidth) = rememberGlide(target, width, animate = previewIndex == null)
-        Box(Modifier.matchParentSize()) {
-            if (selected in labels.indices) Box(Modifier.offset(x = offset).width(highlightWidth).fillMaxHeight()
-                .clip(CircleShape).background(Nb.brandSoft).border(1.dp, Nb.line, CircleShape))
+    val natural = segmentNaturalWidth(labels)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (natural > maxWidth) {
+            val opts = labels.mapIndexed { i, l -> i.toString() to l }
+            SiteScrollableSegment(opts, selected.toString(), previewIndex) { onSelect(it.toInt()) }
+            return@BoxWithConstraints
         }
-        Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-            labels.forEachIndexed { i, label ->
-                Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(CircleShape)
-                    .selectable(i == selected, role = Role.Tab) { onSelect(i) }.padding(3.dp), contentAlignment = Alignment.Center) {
-                    SiteEllipsisText(label, color = if (i == selected) Nb.text else Nb.text2, fontSize = 13.sp,
-                        fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Box(Modifier.fillMaxWidth().clip(CircleShape).background(Nb.bg2).border(1.dp, Nb.line, CircleShape).padding(3.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val width = maxWidth / labels.size
+                val target = width * (previewIndex ?: selected.toFloat()).coerceIn(0f, labels.lastIndex.toFloat())
+                val (offset, highlightWidth) = rememberGlide(target, width, animate = previewIndex == null)
+                Box(Modifier.matchParentSize()) {
+                    if (selected in labels.indices) Box(Modifier.offset(x = offset).width(highlightWidth).fillMaxHeight()
+                        .clip(CircleShape).background(Nb.brandSoft).border(1.dp, Nb.line, CircleShape))
+                }
+                Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                    labels.forEachIndexed { i, label ->
+                        Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(CircleShape)
+                            .selectable(i == selected, role = Role.Tab) { onSelect(i) }.padding(horizontal = 4.dp, vertical = 3.dp),
+                            contentAlignment = Alignment.Center) {
+                            Text(label, color = if (i == selected) Nb.text else Nb.text2, fontSize = 13.sp,
+                                fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
                 }
             }
         }
@@ -104,7 +133,7 @@ internal fun SiteScrollableSegment(options: List<Pair<String, String>>, selected
         }
     }
     Box(Modifier.clip(CircleShape).background(Color(0xB30C0A10)).border(1.dp, Nb.line, CircleShape)
-        .padding(3.dp).horizontalScroll(scroll)) {
+        .padding(3.dp).edgeFade(scroll).horizontalScroll(scroll)) {
         if (index >= 0) Box(Modifier.offset(x = offset).width(width).height(40.dp).clip(CircleShape)
             .background(Brush.linearGradient(listOf(Nb.brand.copy(alpha = .44f), Nb.brand2.copy(alpha = .26f))))
             .border(1.dp, Color(0x57C4A5FF), CircleShape))
@@ -135,4 +164,35 @@ internal fun siteTabDragTarget(index: Int, count: Int, distance: Float, width: F
     val moved = kotlin.math.abs(distance)
     val fast = moved / ms.coerceAtLeast(1) > .5f
     return next.takeIf { moved > width * .28f || fast && moved > 40f }
+}
+
+/**
+ * 2.6.3: fades the edge of a horizontally scrolling row on the side that still has content, like the site's
+ * `mask-image` on `.seg` and tab rows — so a cut label reads as «there is more», not as a broken layout.
+ * Put it before `horizontalScroll` so the fade stays on the viewport.
+ */
+internal fun Modifier.edgeFade(start: Boolean, end: Boolean, width: Dp = 22.dp): Modifier =
+    if (!start && !end) this else this
+        .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
+            val w = width.toPx().coerceAtMost(size.width / 3)
+            if (start) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, w),
+                size = androidx.compose.ui.geometry.Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            if (end) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width),
+                topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f),
+                size = androidx.compose.ui.geometry.Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }
+
+internal fun Modifier.edgeFade(scroll: androidx.compose.foundation.ScrollState): Modifier =
+    edgeFade(scroll.value > 0, scroll.value < scroll.maxValue)
+
+internal fun Modifier.edgeFade(list: androidx.compose.foundation.lazy.LazyListState): Modifier =
+    edgeFade(list.canScrollBackward, list.canScrollForward)
+
+/** A horizontally scrolling row with edge fades — the site's scroll rows. */
+@Composable
+internal fun Modifier.fadingHorizontalScroll(): Modifier {
+    val scroll = rememberScrollState()
+    return edgeFade(scroll).horizontalScroll(scroll)
 }

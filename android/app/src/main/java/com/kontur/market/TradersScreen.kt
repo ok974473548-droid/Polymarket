@@ -306,7 +306,7 @@ private fun RatingSearch(value: String, change: (String) -> Unit, modifier: Modi
 
 @Composable
 private fun TradersSortChips(query: TraderQuery, select: (String) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row(Modifier.fadingHorizontalScroll(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         traderSorts.forEach { (key, text) ->
             val selected = key == query.sort
             val caption = text + if (!selected) "" else if (query.direction == "asc") " ↑" else " ↓"

@@ -45,6 +45,6 @@ internal fun TradeTableValue(label: String, value: Double, max: Double, modifier
         Box(Modifier.width(54.dp).height(5.dp).clip(shape).background(Color(0xCC38294E))) {
             Box(Modifier.fillMaxWidth(tradeBarShare(value, max)).fillMaxHeight().clip(shape).background(Nb.green))
         }
-        Text(label, color = Nb.text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+        Text(label, color = Nb.text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

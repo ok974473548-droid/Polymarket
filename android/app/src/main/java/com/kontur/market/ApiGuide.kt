@@ -244,7 +244,7 @@ private fun GuideRows(group: GuideGroup, widths: List<Int>, actionWidth: Dp, off
                         title,
                         Modifier.width(widths[i].dp).padding(horizontal = 8.dp, vertical = 9.dp),
                         color = Nb.muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
             }

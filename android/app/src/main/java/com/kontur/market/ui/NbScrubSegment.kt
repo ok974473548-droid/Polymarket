@@ -86,7 +86,7 @@ internal fun NbScrubSegment(
                     Box(Modifier.width(widths[i]).height(40.dp).clip(CircleShape)
                         .selectable(key == selected, role = Role.Tab) { if (key != selected) select(key) },
                         contentAlignment = Alignment.Center) {
-                        Text(label, color = if (active == i) Nb.text else Nb.muted, style = style, maxLines = 1)
+                        Text(label, color = if (active == i) Nb.text else Nb.muted, style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -406,17 +406,17 @@ internal fun TicketBody(
                         fontWeight = FontWeight.SemiBold,
                     )
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                SiteSegment(listOf("Купить", "Продать"), if (buy) 0 else 1, Modifier.weight(1f)) {
-                    if (editable) setSide(if (it == 0) "buy" else "sell")
-                }
-                Spacer(Modifier.width(4.dp))
-                SiteSegment(
-                    listOf("Рыночная", "Лимитная"),
-                    if (isLimit) 1 else 0,
-                    Modifier.weight(1.2f),
-                ) {
-                    if (editable) setType(if (it == 0) "market" else "limit")
+            // 2.6.3: side and order type share a row only when both fit whole; otherwise two rows (no broken words)
+            val sides = listOf("Купить", "Продать")
+            val kinds = listOf("Рыночная", "Лимитная")
+            val pairWidth = segmentNaturalWidth(sides) + segmentNaturalWidth(kinds) + 4.dp
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val sideSeg = @Composable { m: Modifier -> SiteSegment(sides, if (buy) 0 else 1, m) { if (editable) setSide(if (it == 0) "buy" else "sell") } }
+                val kindSeg = @Composable { m: Modifier -> SiteSegment(kinds, if (isLimit) 1 else 0, m) { if (editable) setType(if (it == 0) "market" else "limit") } }
+                if (pairWidth <= maxWidth) Row(Modifier.fillMaxWidth()) {
+                    sideSeg(Modifier.weight(1f)); Spacer(Modifier.width(4.dp)); kindSeg(Modifier.weight(1.2f))
+                } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    sideSeg(Modifier.fillMaxWidth()); kindSeg(Modifier.fillMaxWidth())
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

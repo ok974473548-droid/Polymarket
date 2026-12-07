@@ -629,7 +629,7 @@ internal fun EventBody(
                             )
                             if (kind == "multi" || kind == "match")
                                 Row(
-                                    Modifier.horizontalScroll(rememberScrollState()),
+                                    Modifier.fadingHorizontalScroll(),
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
                                     specs.take(if (allLines) specs.size else 4).forEachIndexed {
@@ -838,7 +838,7 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
     val cursor = touch?.let { chartCursorPrice(shown, t0 + (t1 - t0).toDouble() * it) }
     LaunchedEffect(cursor) { cursorCallback?.invoke(cursor) }
     DisposableEffect(Unit) { onDispose { cursorCallback?.invoke(null) } }
-    val labelWidth = if (event) 105.dp else 34.dp
+    val labelWidth = if (event) 118.dp else 34.dp
     Column {
         // the legend: the value at the finger, or the latest one
         if (!event || touch != null)
@@ -857,7 +857,7 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
                             "${l.name.take(14)} ${Fmt.chance(v)}",
                             color = Nb.text2,
                             fontSize = 12.sp,
-                            maxLines = 1,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -915,14 +915,14 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
                 drawLine(
                     Nb.line,
                     Offset(0f, y(g)),
-                    Offset(if (event) size.width - 30.dp.toPx() else w, y(g)),
+                    Offset(if (event) size.width - 32.dp.toPx() else w, y(g)),
                     1f,
                     pathEffect = dash,
                 )
                 drawContext.canvas.nativeCanvas.drawText(
                     "${Math.round(g * 100)}%",
                     size.width - 28.dp.toPx(),
-                    y(g) + 4.dp.toPx(),
+                    y(g) + 3.5.sp.toPx(),
                     android.graphics.Paint().apply {
                         color = android.graphics.Color.argb(255, 155, 145, 170)
                         textSize = 10.sp.toPx()
@@ -931,7 +931,9 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
                 )
                 g += if (hi - lo > 0.5) 0.2 else 0.1
             }
-            val labelY = mutableListOf<Float>()
+            // 2.6.3: names and chances beside the line ends, pushed apart like probchart.js (down by a full tag, then
+            // back up from the bottom) and kept out of the % column on the right
+            val tags = mutableListOf<Pair<Line, Float>>()
             if (event) {
                 val paint =
                     android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -963,28 +965,31 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
                 )
                 val last = l.points.last()
                 drawCircle(l.color, 3.5.dp.toPx(), Offset(x(last.first), y(last.second)))
-                if (event && !l.previous) {
-                    var baseline = y(last.second).coerceIn(15.dp.toPx(), h - 30.dp.toPx())
-                    while (labelY.any { kotlin.math.abs(it - baseline) < 29.dp.toPx() }) baseline +=
-                        29.dp.toPx()
-                    baseline = baseline.coerceAtMost(h - 16.dp.toPx())
-                    labelY.add(baseline)
-                    val paint =
-                        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                            color = l.color.toArgb()
-                            textSize = 10.sp.toPx()
-                        }
-                    val left = w + 5.dp.toPx()
-                    val label = l.name.take(14) + if (l.name.length > 14) "…" else ""
-                    drawContext.canvas.nativeCanvas.drawText(label, left, baseline, paint)
-                    paint.textSize = 15.sp.toPx()
-                    paint.isFakeBoldText = true
-                    drawContext.canvas.nativeCanvas.drawText(
-                        eventPercent(last.second),
-                        left,
-                        baseline + 15.dp.toPx(),
-                        paint,
-                    )
+                if (event && !l.previous) tags += l to y(last.second)
+            }
+            if (event && tags.isNotEmpty()) {
+                val name = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.sp.toPx() }
+                val value = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    textSize = 15.sp.toPx(); isFakeBoldText = true
+                }
+                val tagHeight = 10.sp.toPx() + 15.sp.toPx() + 4.dp.toPx()
+                val top = 10.sp.toPx() + 2.dp.toPx()
+                val bottom = h - tagHeight + 10.sp.toPx()
+                val fits = ((bottom - top) / tagHeight).toInt() + 1
+                val items = tags.sortedBy { it.second }.take(fits).map { (l, at) -> l to (at - 4.sp.toPx()).coerceIn(top, bottom) }.toMutableList()
+                for (i in 1 until items.size) if (items[i].second - items[i - 1].second < tagHeight)
+                    items[i] = items[i].first to items[i - 1].second + tagHeight
+                for (i in items.indices.reversed()) {
+                    val limit = if (i == items.lastIndex) bottom else items[i + 1].second - tagHeight
+                    if (items[i].second > limit) items[i] = items[i].first to limit.coerceAtLeast(top)
+                }
+                val left = w + 5.dp.toPx()
+                val room = size.width - 32.dp.toPx() - left
+                items.forEach { (l, baseline) ->
+                    name.color = l.color.toArgb(); value.color = l.color.toArgb()
+                    val label = android.text.TextUtils.ellipsize(l.name, android.text.TextPaint(name), room, android.text.TextUtils.TruncateAt.END).toString()
+                    drawContext.canvas.nativeCanvas.drawText(label, left, baseline, name)
+                    drawContext.canvas.nativeCanvas.drawText(eventPercent(l.points.last().second), left, baseline + 15.sp.toPx(), value)
                 }
             }
             touch?.let { f -> drawLine(Nb.text2, Offset(f * w, 0f), Offset(f * w, h), 1f) }
