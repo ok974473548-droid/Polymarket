@@ -61,47 +61,59 @@ internal fun PilotJournalBody(
         when {
             rows == null -> item { if (error == null) Placeholder(225) else PilotLoadError(error) }
             groups.isEmpty() -> item { PilotInline("Решений этого вида пока нет.") }
+            // Lab 11 «11б»: a white tile per day — the day and how much happened, then its entries with coloured dots
             else -> groups.forEach { (day, entries) ->
-                item { Text(day, color = Nb.brand, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp)) }
-                entries.forEach { row ->
-                    val id = row.optString("id").ifBlank { row.optString("at") + ":" + row.optString("kind") }
-                    item(key = id) {
+                item(key = "day:$day") {
+                    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 3.dp).nbTile(RoundedCornerShape(18.dp))) {
+                        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(day, Modifier.weight(1f), color = Nb.text, fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            val moves = entries.count { it.optString("kind") in setOf("promote", "bootstrap", "replace", "rotate", "bench", "ban", "retire", "fail") }
+                            Pill(if (moves > 0) "$moves ${pilotPlural(moves, "замена", "замены", "замен")} в составе"
+                                else "${entries.size} ${pilotPlural(entries.size, "запись", "записи", "записей")}",
+                                if (moves > 0) Nb.brandText else Nb.text2, Nb.well)
+                        }
+                        entries.forEachIndexed { index, row ->
+                            if (index > 0) Box(Modifier.padding(start = 40.dp).fillMaxWidth().height(1.dp).background(Nb.tileLine))
+                            val id = row.optString("id").ifBlank { row.optString("at") + ":" + row.optString("kind") }
+                            key(id) {
                         val shown = id in expanded
-                        val wallet = row.optString("wallet")
-                        val at = row.optLong("at")
-                        val shape = RoundedCornerShape(13.dp)
-                        val (glyph, color) = journalIcon(row.optString("kind"))
-                        Column(Modifier.fillMaxWidth().clip(shape).background(if (shown) Nb.card else Color.Transparent).animateContentSize()) {
-                            Row(Modifier.fillMaxWidth()
-                                .clickable { expanded = if (shown) expanded - id else expanded + id }.padding(9.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = .14f)),
-                                    contentAlignment = Alignment.Center) { Text(glyph, color = color, fontSize = 13.sp) }
-                                Text(journalText(row.optString("text")), Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp, lineHeight = 16.sp)
-                                PilotInline(pilotDate(at, "HH:mm"))
-                            }
-                            if (shown) {
-                                if (wallet.isNotBlank() && loadVerdict != null) {
-                                    val detail = loadVerdict(wallet)
-                                    Column(Modifier.padding(start = 40.dp, end = 9.dp, bottom = 6.dp)) {
-                                        val check = detail.data?.optJSONObject("verdict")
-                                        when {
-                                            detail.error != null -> PilotInline(detail.error!!)
-                                            detail.data == null -> Placeholder(16)
-                                            check == null -> PilotInline("Оценка игрока ещё считается.")
-                                            else -> JournalVerdict(check)
-                                        }
+                                val wallet = row.optString("wallet")
+                                val at = row.optLong("at")
+                                val (_, color) = journalIcon(row.optString("kind"))
+                                Column(Modifier.fillMaxWidth().background(if (shown) Nb.well.copy(alpha = .5f) else Color.Transparent).animateContentSize()) {
+                                    Row(Modifier.fillMaxWidth()
+                                        .clickable { expanded = if (shown) expanded - id else expanded + id }.padding(9.dp),
+                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Box(Modifier.padding(horizontal = 8.dp).size(9.dp).clip(RoundedCornerShape(50)).background(color))
+                                        Text(journalText(row.optString("text")), Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp, lineHeight = 16.sp)
+                                        PilotInline(pilotDate(at, "HH:mm"))
                                     }
-                                }
-                                Column(Modifier.padding(start = 40.dp, end = 9.dp, bottom = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    PilotInline(pilotDate(at, "d MMM, HH:mm"))
-                                    if (wallet.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        JournalLink("Профиль игрока", Modifier.traderLinkPreview(wallet)) { open("/traders/$wallet") }
-                                        JournalLink("Почему так") { open("/ap/player/$wallet") }
+                                    if (shown) {
+                                        if (wallet.isNotBlank() && loadVerdict != null) {
+                                            val detail = loadVerdict(wallet)
+                                            Column(Modifier.padding(start = 40.dp, end = 9.dp, bottom = 6.dp)) {
+                                                val check = detail.data?.optJSONObject("verdict")
+                                                when {
+                                                    detail.error != null -> PilotInline(detail.error!!)
+                                                    detail.data == null -> Placeholder(16)
+                                                    check == null -> PilotInline("Оценка игрока ещё считается.")
+                                                    else -> JournalVerdict(check)
+                                                }
+                                            }
+                                        }
+                                        Column(Modifier.padding(start = 40.dp, end = 9.dp, bottom = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            PilotInline(pilotDate(at, "d MMM, HH:mm"))
+                                            if (wallet.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                JournalLink("Профиль игрока", Modifier.traderLinkPreview(wallet)) { open("/traders/$wallet") }
+                                                JournalLink("Почему так") { open("/ap/player/$wallet") }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
+                        Gap(4)
                     }
                 }
             }

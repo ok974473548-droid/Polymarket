@@ -320,30 +320,29 @@ internal fun TeamPath(
         "Скамейка" to (players.objects("bench").size.toString() to "испытание без денег"),
         "Состав" to ("${active.size}/${state.optJSONObject("settings")?.optInt("active_count") ?: 0}" to if (trial > 0) "$trial на испытании с лимитом" else "копируются"),
     )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Lab 11 «10а»: three step tiles, each a little further in; the roster — the last step — is the dark one
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         steps.forEachIndexed { index, (label, meta) ->
             val key = pathSteps[index]
             val current = page == key
-            val shape = RoundedCornerShape(14.dp)
-            Row(Modifier.fillMaxWidth().onGloballyPositioned { measure(key, it.boundsInRoot()) }
-                .clip(shape).background(if (hovered == key) Nb.green.copy(alpha = .12f) else teamWell)
-                .then(if (current && hovered != key) Modifier.background(Brush.linearGradient(listOf(Color(0x387048E0), Color(0x1ACD1D74)))) else Modifier)
-                .border(1.dp, if (hovered == key) Nb.green else if (current) Nb.brand.copy(alpha = .45f) else Nb.line, shape)
-                .clickable(role = Role.Tab) { select(key) }.heightIn(min = 59.dp).padding(8.dp),
+            val hero = index == steps.lastIndex
+            val shape = RoundedCornerShape(16.dp)
+            val ink = if (hero) Nb.heroText else Nb.text
+            val quiet = if (hero) Nb.heroMuted else Nb.muted
+            Row(Modifier.fillMaxWidth().padding(start = (index * 22).dp, bottom = 3.dp).onGloballyPositioned { measure(key, it.boundsInRoot()) }
+                .nbTile(shape, hero = hero)
+                .then(when {
+                    hovered == key -> Modifier.border(2.dp, Nb.green, shape)
+                    current -> Modifier.border(2.dp, if (hero) Nb.brand3 else Nb.brand, shape)
+                    else -> Modifier
+                })
+                .clickable(role = Role.Tab) { select(key) }.heightIn(min = 59.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val stepShape = RoundedCornerShape(9.dp)
-                Box(Modifier.size(26.dp).clip(stepShape).then(
-                    if (current) Modifier.background(Nb.grad) else Modifier.background(Nb.line),
-                ), contentAlignment = Alignment.Center) {
-                    Text((index + 1).toString(), color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 20.sp)
+                    Text(meta.second, fontSize = 11.5.sp, lineHeight = 17.sp, color = quiet)
                 }
-                Column {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(label, color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, lineHeight = 20.sp)
-                        Text(meta.first, color = Nb.muted, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, lineHeight = 20.sp)
-                    }
-                    Text(meta.second, fontSize = 11.5.sp, lineHeight = 17.sp, color = Nb.muted)
-                }
+                Text(meta.first, color = ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp)
             }
         }
         Gap(6)
@@ -986,9 +985,9 @@ private fun TeamButton(
         shown = hovered
     }
     Box {
-        Row(modifier.heightIn(min = 44.dp).clip(shape)
-            .then(if (primary) Modifier.background(Nb.grad) else Modifier.background(Color(0x0C1C1726)))
-            .border(1.dp, if (danger) Nb.red.copy(alpha = .3f) else teamLine, shape)
+        // Lab 11 «5а»: white keys (the primary one in the accent)
+        Row(modifier.heightIn(min = 44.dp).padding(bottom = 3.dp)
+            .nbKeyFace(RoundedCornerShape(12.dp), if (primary && enabled) Nb.brand else null)
             .then(if (iconOnly) Modifier.semantics { contentDescription = text } else Modifier)
             .hoverable(hover, hint != null)
             .combinedClickable(enabled = enabled, role = Role.Button, onClick = onClick,
@@ -1153,15 +1152,15 @@ private fun TeamBadge(text: String, color: Color, hint: String? = null) {
 }
 
 @Composable
-internal fun ScoreRing(score: Double?) {
+internal fun ScoreRing(score: Double?, hero: Boolean = false) {
     val value = score?.coerceIn(0.0, 100.0)
     Box(Modifier.size(46.dp).semantics { contentDescription = "Балл игрока" }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().padding(3.dp)) {
             val stroke = Stroke(width = 5.5.dp.toPx())
-            drawArc(Nb.line, -90f, 360f, false, style = stroke)
-            if (value != null) drawArc(Nb.brand, -90f, (value * 3.6).toFloat(), false, style = stroke)
+            drawArc(if (hero) Nb.heroLine else Nb.line, -90f, 360f, false, style = stroke)
+            if (value != null) drawArc(if (hero) Nb.brand3 else Nb.brand, -90f, (value * 3.6).toFloat(), false, style = stroke)
         }
-        Text(value?.roundToInt()?.toString() ?: "—", color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(value?.roundToInt()?.toString() ?: "—", color = if (hero) Nb.heroText else Nb.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     }
 }
 

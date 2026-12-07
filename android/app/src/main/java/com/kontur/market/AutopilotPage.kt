@@ -425,9 +425,9 @@ internal fun PilotHeader(
             }
         }
     } else Modifier
-    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 16.dp).clip(shape)
-        .background(Brush.linearGradient(listOf(Color(0xD1FFFFFF), Color(0xBFFFFFFF))))
-        .border(1.dp, Nb.line, shape).then(beam)
+    // Lab 11 «9а»: the pult — a dark tile with the state, capital and a big switch
+    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 16.dp)
+        .nbTile(shape, hero = true).then(beam)
         .animateContentSize(tween(if (still) 0 else 340, easing = siteEnter))
         .padding(horizontal = 14.dp, vertical = (if (bridgeScrollDp != null) 12f - 4f * shrink else 15f - 7f * shrink).dp)) {
         // 2.6.3: the name is never cut — when it and the three controls do not fit one row, the controls go to the
@@ -439,17 +439,16 @@ internal fun PilotHeader(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val switchShape = RoundedCornerShape(10.dp)
                 Box(Modifier.size(68.dp, 44.dp).siteTourAnchor("switch").graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-                    .clip(switchShape).background(Color(0x291C1726)).border(1.dp, Nb.line, switchShape)
+                    .clip(switchShape)
                     .holdToAction(!switching, Role.Switch, if (enabledOverride) "Работает" else "Выключен", { held = it },
                         { toggle(!enabledOverride) }, pause.takeIf { enabledOverride })
                     .semantics { toggleableState = if (enabledOverride) ToggleableState.On else ToggleableState.Off },
                     contentAlignment = Alignment.Center) {
-                    if (pressed) Box(Modifier.matchParentSize().background(Color(0x091C1726)))
-                    if (enabledOverride) Box(Modifier.size(48.dp, 31.dp).clip(CircleShape).background(Color(0x247048E0)))
-                    Box(Modifier.size(42.dp, 25.dp).clip(CircleShape)
-                        .then(if (enabledOverride) Modifier.background(Nb.grad) else Modifier.background(Color(0x1A1C1726))),
+                    if (enabledOverride) Box(Modifier.size(60.dp, 36.dp).clip(CircleShape).background(Nb.heroGreen.copy(alpha = .18f)))
+                    Box(Modifier.size(54.dp, 32.dp).clip(CircleShape)
+                        .then(if (enabledOverride) Modifier.background(Nb.heroGreen) else Modifier.background(Color(0x33FFFFFF))),
                         contentAlignment = Alignment.CenterStart) {
-                        Box(Modifier.offset(x = knob).size(knobWidth, 19.dp).clip(CircleShape).background(Color.White))
+                        Box(Modifier.offset(x = knob * 1.25f).size(knobWidth * 1.3f, 25.dp).clip(CircleShape).background(Color.White))
                     }
                 }
                 PilotHeaderButton("Деньги автопилота: пополнить или вывести", Ic.Wallet, 38.dp, money)
@@ -463,10 +462,10 @@ internal fun PilotHeader(
             Box(Modifier.size(if (bridgeScrollDp != null) (48f * (1f - .28f * shrink)).dp else if (compact) 30.dp else 40.dp).clip(RoundedCornerShape(13.dp)).background(Nb.grad),
                 contentAlignment = Alignment.Center) { Icon(Ic.Helm, null, Modifier.size(22.dp), Color.White) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Автопилот", color = Nb.text, fontSize = if (bridgeScrollDp != null) (20f - 2f * shrink).sp else 18.sp, lineHeight = if (bridgeScrollDp != null) (26f - 4f * shrink).sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text("Автопилот", color = Nb.heroText, fontSize = if (bridgeScrollDp != null) (20f - 2f * shrink).sp else 18.sp, lineHeight = if (bridgeScrollDp != null) (26f - 4f * shrink).sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (statusAlpha > 0f) Row(Modifier.graphicsLayer { alpha = statusAlpha }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (!enabledOverride) Color(0xFF9C95A7) else if (waiting) PilotGold else Nb.green))
-                    Text(status, color = Nb.muted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp,
+                    Text(status, color = Nb.heroMuted, fontSize = 11.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -474,9 +473,10 @@ internal fun PilotHeader(
         }
         Row(Modifier.fillMaxWidth().padding(start = if (compact) 42.dp else 52.dp, top = if (compact) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Капитал", Modifier.alignByBaseline(), color = Nb.muted, fontSize = 11.5.sp)
+            Text("Капитал", Modifier.alignByBaseline(), color = Nb.heroMuted, fontSize = 11.5.sp)
             val total = state.optJSONObject("account")?.amount("total") ?: summary?.amount("equity") ?: "—"
-            Box(Modifier.alignByBaseline()) { RollText(total) }
+            Box(Modifier.alignByBaseline()) { RollText(total, color = Nb.heroText,
+                style = androidx.compose.ui.text.TextStyle(fontFamily = Display, fontSize = if (compact) 17.sp else 22.sp, fontWeight = FontWeight.Bold)) }
         }
         if (!inline) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) { pilotControls() }
         }
@@ -486,9 +486,8 @@ internal fun PilotHeader(
 
 @Composable
 private fun PilotHeaderButton(label: String, icon: ImageVector, width: Dp, click: () -> Unit) {
-    Box(Modifier.size(width, 44.dp).clip(CircleShape)
-        .background(Brush.verticalGradient(listOf(Color(0x131C1726), Color(0x091C1726))))
-        .border(1.dp, Color(0x2E7048E0), CircleShape).clickable(role = Role.Button, onClick = click),
+    Box(Modifier.size(width, 44.dp).padding(bottom = 3.dp).nbKeyFace(RoundedCornerShape(12.dp), edge = 3.dp)
+        .clickable(role = Role.Button, onClick = click),
         contentAlignment = Alignment.Center) {
         Icon(icon, label, Modifier.size(15.dp), Nb.text)
     }

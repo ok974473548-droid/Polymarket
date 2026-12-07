@@ -41,7 +41,7 @@ class BarSurfaceParityTest {
             { if (!it.click("Управление автопилотом")) false else { account = copy; true } },
             { it.click("Профиль копирования") },
             { val center = it.bounds("Пауза")?.center ?: return@interact false; it.swipe(center, center, requireDown = true); true },
-            { val center = it.bounds("Настроить")?.center ?: return@interact false; it.swipe(center, center, requireDown = true); true },
+            { val center = it.bounds("Правила")?.center ?: return@interact false; it.swipe(center, center, requireDown = true); true },
             { val center = it.bounds("Деньги")?.center ?: return@interact false; it.swipe(center, center, requireDown = true); true },
         )
         assertEquals(listOf("in", "out", "/autopilot", "/copy-trading?profile=4", "toggle", "settings", "money"), actions)

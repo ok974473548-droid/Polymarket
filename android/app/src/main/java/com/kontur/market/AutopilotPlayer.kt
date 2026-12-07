@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -146,17 +147,7 @@ internal fun PilotPlayerSheet(
     val dismiss = LocalNbSheetDismiss.current
     if (player == null) {
         if (error == null) Placeholder(320)
-        else {
-            val shape = RoundedCornerShape(22.dp)
-            Row(Modifier.fillMaxWidth().clip(shape).background(Nb.red.copy(alpha = .10f))
-                .border(1.dp, Nb.red.copy(alpha = .35f), shape).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("⚠", color = Nb.red, fontSize = 18.sp)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Не удалось загрузить данные", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(error, color = Nb.text2, fontSize = 13.sp)
-                }
-            }
-        }
+        else NbErrorRow(error, null)
         return@NbSheet
     }
     val metrics = player.optJSONObject("metrics")
@@ -168,17 +159,29 @@ internal fun PilotPlayerSheet(
     val still = LocalStill.current
     val profiled = player.optLong("profiled")
     val now = remember(profiled, still) { if (still) profiled + 300 else System.currentTimeMillis() / 1000 }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        TeamAvatar(player, 44.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(player.str("name").ifBlank { Fmt.nameOf(null, wallet) },
-                if (metrics != null) Modifier.clickable { profile() } else Modifier,
-                color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            PilotInline(if (metrics == null) Fmt.nameOf(null, wallet)
-                else "${player.str("kind_label")} · проверен ${playerAgo(profiled, now)}" +
-                    if (metrics.optBoolean("partial")) " · история прочитана частично" else "")
+    // Lab 11 «6а»: who and how they did, on the dark tile at the top; the details follow on white
+    NbCard(Modifier.fillMaxWidth(), hero = true, contentPadding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TeamAvatar(player, 44.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(player.str("name").ifBlank { Fmt.nameOf(null, wallet) },
+                    if (metrics != null) Modifier.clickable { profile() } else Modifier,
+                    color = Nb.heroText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                PilotInline(if (metrics == null) Fmt.nameOf(null, wallet)
+                    else "${player.str("kind_label")} · проверен ${playerAgo(profiled, now)}" +
+                        if (metrics.optBoolean("partial")) " · история прочитана частично" else "", color = Nb.heroMuted)
+            }
+            if (metrics != null) ScoreRing(verdict?.number("score"), hero = true)
         }
-        if (metrics != null) ScoreRing(verdict?.number("score"))
+        val lifetime = card?.let { it.optJSONObject("copies_lifetime") ?: it.optJSONObject("copies") }
+        if (lifetime != null) {
+            Gap(14)
+            Text("Ваши копии за всё время", color = Nb.heroMuted, fontSize = 12.sp)
+            val value = copyValue(lifetime)
+            Text(copyAmount(lifetime), Modifier.peekAmount(), color = when {
+                value == null || value == 0.0 -> Nb.heroText; value > 0 -> Nb.heroGreen; else -> Nb.heroRed },
+                fontFamily = Display, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
+        }
     }
     if (metrics == null) {
         PilotInline("История игрока ещё проверяется в фоне. Обычно это занимает несколько минут.")
@@ -228,8 +231,8 @@ private fun PlayerResults(card: JSONObject) {
         else -> "Закрытые копии и текущая оценка открытых · все включения"
     }
     val started = card.optLong("active_since").takeIf { it > 0 } ?: card.optLong("since")
-    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PlayerResult("Ваши копии за всё время", copyAmount(lifetime), valuation, copyValue(lifetime))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PilotInline(valuation)
         PlayerResult("Зафиксировано", playerMoney(realized, signed = true), "Продажи и разрешённые позиции", realized)
         PlayerResult("Текущее включение", copyAmount(episode), "С ${playerDate(started)}" +
             if (episode?.str("history_quality") == "legacy_aggregate") " · старые агрегированные данные" else "", copyValue(episode))
@@ -241,11 +244,10 @@ private fun PlayerResults(card: JSONObject) {
 
 @Composable
 private fun PlayerResult(label: String, value: String, hint: String, tone: Double?) {
-    val shape = RoundedCornerShape(10.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x177048E0)).border(1.dp, playerLine, shape)
+    Column(Modifier.fillMaxWidth().padding(bottom = 2.dp).nbTile(RoundedCornerShape(16.dp), edge = 2.dp)
         .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = Color(0xFF5F5676), fontSize = 11.sp)
-        Text(value, color = playerTone(tone, 0.0), fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp)
+        Text(value, Modifier.peekAmount(), color = playerTone(tone, 0.0), fontFamily = Display, fontSize = 21.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp)
         Text(hint, color = Color(0xFF5F5676), fontSize = 10.sp, lineHeight = 14.sp)
     }
 }

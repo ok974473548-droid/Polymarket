@@ -116,14 +116,15 @@ internal fun PilotToolbar(
     money: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(24.dp)
-    Row(modifier.clip(shape).background(Color(0xDBFFFFFF)).border(1.dp, Color(0x297048E0), shape)
-        .animateContentSize(tween(if (LocalStill.current) 0 else 500, easing = siteEnter)).padding(6.dp)
+    // Lab 11 «9а»: a row of keys — white «Пауза» and «Правила», the accent «Деньги»
+    val shape = RoundedCornerShape(22.dp)
+    Row(modifier.clip(shape).background(Nb.bg.copy(alpha = .92f)).border(1.dp, Nb.tileLine, shape)
+        .animateContentSize(tween(if (LocalStill.current) 0 else 500, easing = siteEnter)).padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 4.dp)
         .semantics { contentDescription = "Действия страницы" },
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         PilotToolbarButton(if (enabled) "Пауза" else "Включить", if (enabled) Ic.Pause else Ic.Play,
             primary = !enabled, enabled = !busy, onHold = pause.takeIf { enabled }, onClick = toggle)
-        PilotToolbarButton("Настроить", Ic.Sliders, iconOnly = true, onClick = settings)
+        PilotToolbarButton("Правила", Ic.Sliders, onClick = settings)
         PilotToolbarButton("Деньги", Ic.Wallet, primary = true, onClick = money)
     }
 }
@@ -141,17 +142,18 @@ private fun PilotToolbarButton(
     var held by remember { mutableStateOf(false) }
     val progress by animateFloatAsState(if (held) .95f else 1f, tween(if (LocalStill.current) 0 else 500, easing = siteEnter),
         label = "toolbar hold")
-    val shape = RoundedCornerShape(18.dp)
-    Box(Modifier.height(44.dp).then(if (iconOnly) Modifier.width(44.dp) else Modifier)
+    val shape = RoundedCornerShape(14.dp)
+    Box(Modifier.height(47.dp).then(if (iconOnly) Modifier.width(44.dp) else Modifier)
         .graphicsLayer { scaleX = progress; scaleY = progress; alpha = if (enabled) 1f else .5f }
-        .clip(shape).then(if (primary) Modifier.background(Nb.grad) else Modifier.background(Color(0x121C1726)))
+        .padding(bottom = 3.dp).nbKeyFace(shape, if (primary) Nb.brand else null, if (held) 1f else 0f)
         .holdToAction(enabled, Role.Button, label.takeIf { iconOnly }, { held = it }, onClick, onHold),
         contentAlignment = Alignment.Center) {
         if (held) Box(Modifier.matchParentSize().background(Color(0x091C1726)))
         Row(Modifier.padding(horizontal = if (iconOnly) 0.dp else 15.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, label.takeIf { iconOnly }, Modifier.size(if (iconOnly) 18.dp else 16.dp), Nb.text)
-            if (!iconOnly) Text(label, color = Nb.text, fontSize = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight(750))
+            val ink = if (primary) Color.White else Nb.text
+            Icon(icon, label.takeIf { iconOnly }, Modifier.size(if (iconOnly) 18.dp else 16.dp), ink)
+            if (!iconOnly) Text(label, color = ink, fontSize = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight(750))
         }
     }
 }

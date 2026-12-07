@@ -612,9 +612,26 @@ internal fun PortfolioSaleSheet(
     val canSell = ready && !sending && validPortfolioSaleShares(shares, max) != null
     NbSheet("Продать позицию", close, canDismiss = canDismiss, bodySpacing = 12.dp, footer = {
         SheetActionFooter {
-            NbSheetButton("Продать по рынку", Modifier.fillMaxWidth(), enabled = canSell, onClick = sell)
+            NbSheetButton("Продать по рынку", Modifier.fillMaxWidth(), enabled = canSell, danger = true, onClick = sell)
         }
     }) {
+        // Lab 11 «6а»: the result first — a dark tile with what the sale brings, then the fields
+        NbCard(Modifier.fillMaxWidth(), hero = true, contentPadding = PaddingValues(16.dp)) {
+            when {
+                quote != null -> {
+                    Text("Вы получите", color = Nb.heroMuted, fontSize = 12.sp)
+                    Text(if (DisplayPrefs.masked) "••••" else portfolioMoney(quote.portfolioValue("receive")),
+                        Modifier.peekAmount(), color = Nb.heroGreen, fontFamily = Display, fontSize = 30.sp, fontWeight = FontWeight.Bold,
+                        letterSpacing = (-.6).sp)
+                    val fees = quote.portfolioValue("fees")
+                    val parts = listOfNotNull("ср. цена " + portfolioPrice(quote.portfolioValue("avg")),
+                        fees?.takeIf { it != 0.0 }?.let { "комиссия " + portfolioMoney(it) })
+                    Text(parts.joinToString(" · "), Modifier.peekAmount(), color = Nb.heroMuted, fontSize = 12.sp)
+                }
+                quoting -> Text("Рассчитываем продажу…", color = Nb.heroMuted, fontSize = 13.sp)
+                else -> Text("Укажите, сколько акций продать", color = Nb.heroMuted, fontSize = 13.sp)
+            }
+        }
         val heading = androidx.compose.ui.text.buildAnnotatedString {
             pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold))
             append(row.optString("title"))
@@ -636,35 +653,17 @@ internal fun PortfolioSaleSheet(
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(25, 50, 75, 100).forEach { part ->
-                Box(Modifier.heightIn(min = 44.dp).clip(CircleShape)
-                    .background(if (part == selected) Color(0x191C1726) else Color(0xFFE4DEEB))
-                    .border(1.dp, Nb.line, CircleShape).clickable(enabled = !sending, role = Role.Button) { fraction(part) }
-                    .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                    Text(if (part == 100) "Макс." else "$part%", color = Nb.text2, fontSize = 12.sp)
-                }
+                if (part == selected) NbKey(if (part == 100) "Макс." else "$part%", Modifier.heightIn(min = 44.dp),
+                    enabled = !sending, small = true) { fraction(part) }
+                else NbSoftKey(if (part == 100) "Макс." else "$part%", Modifier.heightIn(min = 44.dp),
+                    enabled = !sending, small = true) { fraction(part) }
             }
         }
-        if (quoting) Text("Рассчитываем продажу…", color = Nb.muted, fontSize = 13.sp)
         if (quoteError != null) {
             Text(quoteError, color = Nb.red, fontSize = 13.sp)
             if (retryQuote != null) NbSheetButton("Повторить расчёт", primary = false, onClick = retryQuote)
         }
-        if (quote != null) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            PortfolioSaleFigure("Ср. цена", portfolioPrice(quote.portfolioValue("avg")))
-            val fees = quote.portfolioValue("fees")
-            if (fees != null && fees != 0.0) PortfolioSaleFigure("Комиссия", portfolioMoney(fees))
-            PortfolioSaleFigure("Вы получите", portfolioMoney(quote.portfolioValue("receive")), strong = true)
-        }
         if (actionError != null) Text(actionError, color = Nb.red, fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun PortfolioSaleFigure(label: String, value: String, strong: Boolean = false) {
-    Row(Modifier.fillMaxWidth().peekAmount(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Nb.text2, fontSize = 13.sp)
-        Text(if (DisplayPrefs.masked) "••••" else value, color = if (strong) Nb.green else Nb.text2,
-            fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal, fontSize = if (strong) 15.sp else 13.sp)
     }
 }
 

@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -803,7 +806,7 @@ internal fun PilotPolicyBody(
                     PolicyAction("Все настройки", Ic.Sliders, primary = true) { open("/ap/rules") }
                 }
                 Gap(10)
-                RuleSentence(state, settings) { group -> open("/ap/rules?group=$group") }
+                RuleRegulators(state, settings) { group -> open("/ap/rules?group=$group") }
             }
         }
         item {
@@ -909,54 +912,58 @@ private fun PolicyAction(
     primary: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val brush = if (primary) Nb.grad else Brush.verticalGradient(listOf(Color(0x131C1726), Color(0x091C1726)))
-    Box(modifier.heightIn(min = 48.dp).background(brush, CircleShape).border(1.dp, Color(0x2E7048E0), CircleShape)
+    Box(modifier.heightIn(min = 48.dp).padding(bottom = 3.dp).alpha(if (enabled) 1f else .55f)
+        .nbKeyFace(RoundedCornerShape(12.dp), if (primary) Nb.brand else null)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Row(Modifier.padding(horizontal = if (primary) 12.dp else 6.dp, vertical = 5.dp),
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            val tint = if (enabled) Nb.text else Nb.muted
+            val tint = if (primary) Color.White else if (enabled) Nb.text else Nb.muted
             Icon(icon, null, Modifier.size(14.dp), tint)
             Text(label, color = tint, fontSize = 12.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
+/** Lab 11 «12б»: each rule is a tile — its name, the value large, and a bar for where it sits on its scale. */
 @Composable
-private fun RuleSentence(state: JSONObject, settings: JSONObject, openGroup: (Int) -> Unit) {
-    val pieces = listOf(
-        "Копирую ", " по ", " на ставку, только с выигрышем от ", ", вхожу ", ", на одно событие — не больше ", ", при просадке ", " останавливаю покупки.",
-    )
+private fun RuleRegulators(state: JSONObject, settings: JSONObject, openGroup: (Int) -> Unit) {
     val players = settings.optInt("active_count")
     val share = (state.number("share") ?: 0.0) * (settings.number("copy_pct") ?: 0.0) / 100
-    val values = listOf(
-        0 to "$players ${if (players % 10 == 1 && players != 11) "игрока" else "игроков"}",
-        0 to "~${historyMoney(share)}",
-        3 to "×${historyNumber(settings.number("min_payout") ?: 1.5, 3)}",
-        3 to if (settings.text("copy_mode") == "limit") "по цене игрока, жду ${settings.text("limit_wait_min")} мин" else "по рынку, допуск ${historyPrice(settings.number("copy_slip"))}",
-        0 to "${historyNumber(settings.number("event_cap_pct"))}% капитала",
-        0 to "${historyNumber(settings.number("max_portfolio_drawdown_pct"))}%",
+    val payout = settings.number("min_payout") ?: 1.5
+    val limit = settings.text("copy_mode") == "limit"
+    val event = settings.number("event_cap_pct") ?: 0.0
+    val stop = settings.number("max_portfolio_drawdown_pct") ?: 0.0
+    data class Dial(val group: Int, val name: String, val value: String, val fill: Double, val note: String? = null)
+    val dials = listOf(
+        Dial(0, "Игроков", players.toString(), players / 20.0),
+        Dial(0, "На ставку", "~" + historyMoney(share), (settings.number("copy_pct") ?: 0.0) / 100.0),
+        Dial(3, "Выигрыш от", "×" + historyNumber(payout, 3), (payout - 1) / 3),
+        Dial(3, "Вход", if (limit) "По цене игрока" else "По рынку", if (limit) (settings.number("limit_wait_min") ?: 0.0) / 60 else 1.0,
+            if (limit) "жду ${settings.text("limit_wait_min")} мин" else "допуск ${historyPrice(settings.number("copy_slip"))}"),
+        Dial(0, "На событие", historyNumber(event) + "%", event / 50),
+        Dial(0, "Стоп при спаде", historyNumber(stop) + "%", stop / 50),
     )
-    val text = androidx.compose.ui.text.buildAnnotatedString {
-        for ((index, piece) in pieces.withIndex()) {
-            append(piece)
-            if (index < values.size) appendInlineContent("group$index", values[index].second)
-        }
-    }
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val font = androidx.compose.material3.LocalTextStyle.current.fontFamily
-    val style = androidx.compose.ui.text.TextStyle(fontFamily = font, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val inline = values.mapIndexed { index, (group, label) ->
-        val width = with(density) { (measurer.measure(label, style).size.width.toDp() + 18.dp).toSp() }
-        "group$index" to InlineTextContent(androidx.compose.ui.text.Placeholder(width, 36.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)) {
-            val chip = RoundedCornerShape(10.dp)
-            Box(Modifier.fillMaxSize().clip(chip).background(Nb.brandSoft).border(1.dp, Nb.brand.copy(alpha = .35f), chip)
-                .clickable(role = Role.Button) { openGroup(group) }, contentAlignment = Alignment.Center) {
-                Text(label, style = style, color = Nb.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        dials.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { dial ->
+                    Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = 2.dp).nbTile(RoundedCornerShape(16.dp), edge = 2.dp)
+                        .clickable(role = Role.Button, onClickLabel = "Изменить: ${dial.name}") { openGroup(dial.group) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(dial.name, color = Nb.muted, fontSize = 11.5.sp)
+                        Text(dial.value, color = Nb.text, fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        dial.note?.let { Text(it, color = Nb.text2, fontSize = 11.sp, maxLines = 1) }
+                        Spacer(Modifier.weight(1f))
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Nb.well)) {
+                            Box(Modifier.fillMaxWidth(dial.fill.toFloat().coerceIn(.04f, 1f)).fillMaxHeight().clip(CircleShape).background(Nb.grad))
+                        }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-    }.toMap()
-    androidx.compose.foundation.text.BasicText(text, style = style.copy(color = Nb.text2, lineHeight = 31.5.sp, fontWeight = FontWeight.Normal), inlineContent = inline)
+    }
 }
 
 @Composable
