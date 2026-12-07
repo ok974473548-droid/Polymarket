@@ -22,8 +22,8 @@ android {
         applicationId = "com.kontur.market"
         minSdk = 26
         targetSdk = 35
-        versionCode = 35000
-        versionName = "3.5.0"
+        versionCode = 36000
+        versionName = "3.6.0"
     }
 
     signingConfigs {
@@ -39,7 +39,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // 3.6: R8 — Compose runs noticeably faster after R8 (inlined lambdas, removed checks, smaller dex), and the
+            // APK shrinks; resources nobody references are dropped
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
@@ -75,4 +79,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    // 3.6: installs the startup profile (baseline-prof.txt and the libraries' own) on a phone the APK was copied to,
+    // not only through Google Play: the first screens run compiled, not interpreted
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

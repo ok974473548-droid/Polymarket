@@ -6,7 +6,11 @@ import android.util.JsonToken
 import java.io.StringReader
 import kotlinx.coroutines.CancellationException
 import android.webkit.CookieManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -39,9 +43,29 @@ open class Api(private val ctx: Context) {
     internal suspend fun requireObject(path: String): JSONObject =
         get(path) as? JSONObject ?: throw ApiError("Сервер вернул неожиданный ответ")
 
-    private suspend fun call(method: String, path: String, body: JSONObject?): Any = withContext(Dispatchers.IO) {
-        exchange(method, path, body, showErrorBody=false)
-    }
+    private suspend fun call(method: String, path: String, body: JSONObject?): Any =
+        if (method != "GET") try {
+            withContext(Dispatchers.IO) { exchange(method, path, body, showErrorBody = false) }
+        } finally {
+            // a read asked after a write must see the state after it, never join a read that began before it
+            synchronized(inflight) { inflight.clear() }
+        }
+        else {
+            // The same GET asked by several parts of a screen at once (the header, the dock capsule, the page) goes to
+            // the server once; each caller parses its own copy, so nobody shares a mutable JSONObject.
+            val key = base + path
+            val shared = synchronized(inflight) {
+                inflight[key] ?: Shared.async { readGet(path) }.also { job ->
+                    inflight[key] = job
+                    job.invokeOnCompletion { synchronized(inflight) { if (inflight[key] === job) inflight.remove(key) } }
+                }
+            }
+            val raw = shared.await()
+            withContext(Dispatchers.Default) { interpret(raw, showErrorBody = false) }
+        }
+
+    /** One GET: the status and the body text, with cookies stored; parsing is left to each caller. */
+    private fun readGet(path: String): Raw = transfer("GET", path, null) {}
 
     /** The reference page displays the JSON returned by a public example, including an HTTP error body. */
     suspend fun guideExample(path: String): Any = withContext(Dispatchers.IO) {
@@ -58,13 +82,20 @@ open class Api(private val ctx: Context) {
     }
 
     private fun exchange(method: String, path: String, body: JSONObject?, showErrorBody: Boolean,
-                         connected: (HttpURLConnection)->Unit = {}): Any {
+                         connected: (HttpURLConnection)->Unit = {}): Any =
+        interpret(transfer(method, path, body, showErrorBody, connected), showErrorBody)
+
+    internal class Raw(val code: Int, val text: String)
+
+    private fun transfer(method: String, path: String, body: JSONObject?, showErrorBody: Boolean = false,
+                         connected: (HttpURLConnection)->Unit): Raw {
         val server = base
         val c = try {
             URL(server + path).openConnection() as HttpURLConnection
         } catch (e: Exception) {
             throw ApiError("Неверный адрес сервера")
         }
+        var reusable = false
         return try {
             connected(c)
             c.requestMethod = method
@@ -90,47 +121,58 @@ open class Api(private val ctx: Context) {
             }
             val stream = (if (code >= 400) c.errorStream else c.inputStream)
             val raw = stream?.let { s ->
-                (if (c.contentEncoding == "gzip") GZIPInputStream(s) else s).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                (if (c.contentEncoding == "gzip") GZIPInputStream(s, 16 * 1024) else s).reader(Charsets.UTF_8).buffered(16 * 1024).use { it.readText() }
             } ?: ""
-            if (showErrorBody) {
-                if (raw.isBlank()) throw ApiError("SyntaxError: Failed to execute 'json' on 'Response': Unexpected end of JSON input")
-                // JsonReader in strict mode accepts scalar roots when enclosed in a one-item array.
-                try {
-                    JsonReader(StringReader("[$raw]")).use { reader ->
-                        reader.beginArray()
-                        reader.skipValue()
-                        reader.endArray()
-                        check(reader.peek() == JsonToken.END_DOCUMENT)
-                    }
-                } catch (_: Exception) {
-                    throw ApiError("SyntaxError: Некорректный JSON")
-                }
-            }
-            val parsed: Any = if (raw.isBlank()) JSONObject() else try {
-                JSONTokener(raw).nextValue()
-            } catch (_: org.json.JSONException) {
-                if (code < 400 || showErrorBody) throw ApiError("Сервер вернул неожиданный ответ") else JSONObject()
-            }
-            if (code == 401 && !showErrorBody) throw SignedOut()
-            if (code >= 400 && !showErrorBody) {
-                val msg = (parsed as? JSONObject)?.optString("error")?.takeIf { it.isNotBlank() } ?: "Ошибка сервера ($code)"
-                throw ApiError(msg)
-            }
-            parsed
+            reusable = true
+            Raw(code, raw)
         } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: SignedOut) {
             throw e
         } catch (e: ApiError) {
             throw e
         } catch (e: Exception) {
             throw ApiError(if (showErrorBody) "TypeError: Failed to fetch" else "Нет связи с сервером. Проверьте интернет.")
         } finally {
-            c.disconnect()
+            // A fully read and closed response leaves its socket in the pool for the next request (no new TCP + TLS
+            // handshake, 0.1–0.4 s each); only a broken exchange drops the connection.
+            if (!reusable) c.disconnect()
         }
     }
 
+    private fun interpret(response: Raw, showErrorBody: Boolean): Any {
+        val code = response.code
+        val raw = response.text
+        if (showErrorBody) {
+            if (raw.isBlank()) throw ApiError("SyntaxError: Failed to execute 'json' on 'Response': Unexpected end of JSON input")
+            // JsonReader in strict mode accepts scalar roots when enclosed in a one-item array.
+            try {
+                JsonReader(StringReader("[$raw]")).use { reader ->
+                    reader.beginArray()
+                    reader.skipValue()
+                    reader.endArray()
+                    check(reader.peek() == JsonToken.END_DOCUMENT)
+                }
+            } catch (_: Exception) {
+                throw ApiError("SyntaxError: Некорректный JSON")
+            }
+        }
+        val parsed: Any = if (raw.isBlank()) JSONObject() else try {
+            JSONTokener(raw).nextValue()
+        } catch (_: org.json.JSONException) {
+            if (code < 400 || showErrorBody) throw ApiError("Сервер вернул неожиданный ответ") else JSONObject()
+        }
+        if (code == 401 && !showErrorBody) throw SignedOut()
+        if (code >= 400 && !showErrorBody) {
+            val msg = (parsed as? JSONObject)?.optString("error")?.takeIf { it.isNotBlank() } ?: "Ошибка сервера ($code)"
+            throw ApiError(msg)
+        }
+        return parsed
+    }
+
     companion object {
+        /** Requests shared between callers outlive any one screen, so one caller leaving does not cancel the rest. */
+        private val Shared = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val inflight = HashMap<String, Deferred<Raw>>()
+
         /** The page inside the app knows it runs in the native app by this mark (it hides its own bottom bar). */
         val USER_AGENT = "NebulaNative/${BuildConfig.VERSION_NAME} (Android)"
     }

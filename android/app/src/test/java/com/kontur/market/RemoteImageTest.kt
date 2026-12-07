@@ -2,6 +2,9 @@ package com.kontur.market
 
 import app.cash.paparazzi.Paparazzi
 import android.graphics.Bitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -41,6 +44,27 @@ class RemoteImageTest {
                 assertEquals(256, original.width)
                 assertSame(original, Pictures.load(url, 500))
                 assertEquals(3, requests.get())
+            }
+        }
+    }
+
+    @Test fun manyRowsAskingForOnePictureDownloadItOnce() {
+        val bytes = ByteArrayOutputStream().apply {
+            val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            try { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, this)) } finally { bitmap.recycle() }
+        }.toByteArray()
+        val requests = AtomicInteger()
+        LocalServer().use { server ->
+            server.createContext("/icon") { exchange ->
+                requests.incrementAndGet()
+                Thread.sleep(150)
+                exchange.reply(200, "image/png", bytes)
+            }
+            val url = "http://127.0.0.1:${server.port}/icon"
+            runBlocking {
+                val rows = (1..12).map { async(Dispatchers.IO) { Pictures.load(url, 40) } }.awaitAll()
+                assertTrue(rows.all { it != null })
+                assertEquals(1, requests.get())
             }
         }
     }

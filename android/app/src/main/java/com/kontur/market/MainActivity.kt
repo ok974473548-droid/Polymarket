@@ -34,8 +34,14 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge(androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
-        NotifyWorker.createChannel(this)
-        NotifyWorker.schedule(this)
+        // 3.6: work that does not draw anything — the notification channel, WorkManager's database, the picture
+        // disk cache — leaves the main thread, so the first frame is not waiting for it
+        val appContext = applicationContext
+        Thread({
+            Pictures.installDiskCache(appContext.cacheDir)
+            NotifyWorker.createChannel(appContext)
+            NotifyWorker.schedule(appContext)
+        }, "nebula-startup").start()
         // a cold start with the lock on: nothing of the app is drawn until the phone confirms the person
         app.locked = Prefs.lockOn(this)
         route(intent)

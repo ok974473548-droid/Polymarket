@@ -1,0 +1,5 @@
+# Nebula startup profile (3.6): the app's own code is compiled ahead of time on install, like the Compose libraries'
+# profiles that ship inside them. Wildcards cover every screen, so a cold start and the first scroll do not run
+# interpreted bytecode.
+HSPLcom/kontur/market/**->**(**)**
+Lcom/kontur/market/**;
