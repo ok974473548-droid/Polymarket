@@ -38,6 +38,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,7 +103,14 @@ internal fun BrowseMarketsScreen(
             load(true)
         }
     }
+    val shelves = slug == null && query.category.isEmpty() && query.order == "oi" && siteQuery(route)["view"] != "list"
     MarketCardHost(api, guest, signedOut) {
+        if (shelves) {
+            SitePullBox(refreshing, { scope.launch { load(true) } }, Modifier.fillMaxSize()) {
+                BrowseShelves(api, catalog.cards, error?.message, { scope.launch { load(true) } }, route, setRoute, open, signedOut)
+            }
+            return@MarketCardHost
+        }
         SitePullBox(refreshing, { scope.launch { load(true) } }, Modifier.fillMaxSize()) {
             val fullWidth: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             LazyVerticalGrid(GridCells.Adaptive(browseMarketCellWidth), Modifier.fillMaxSize(), grid,
@@ -172,6 +181,76 @@ internal fun BrowseMarketsScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * Next (Р3): the catalog as shelves — the hottest markets first, then one shelf per topic, each swiped sideways;
+ * «все →» opens the full list of that topic. Search and the phrase screener stay on top.
+ */
+@Composable
+internal fun BrowseShelves(
+    api: Api, hot: List<JSONObject>, error: String?, retry: () -> Unit, route: String, setRoute: (String) -> Unit,
+    open: (String) -> Unit, signedOut: () -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp).withPanelInset(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "title") {
+            Text("Рынки", color = Nb.text, fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+        }
+        item(key = "search") {
+            Row(Modifier.fillMaxWidth().nbWell(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { open("/search") }
+                .padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Ic.Search, null, Modifier.size(16.dp), Nb.muted)
+                Text("Искать рынок или тему", Modifier.weight(1f), color = Nb.muted, fontSize = 15.sp)
+                NbKey("Все темы", tone = Nb.card, ink = Nb.text, small = true) { open("/tags") }
+            }
+        }
+        item(key = "screener") { BrowseScreener { open(sitePath("/search", mapOf("q" to it))) } }
+        item(key = "shelf:hot") {
+            BrowseShelf("Горячие", { setRoute(siteWithQuery(route, "view" to "list")) }) {
+                when {
+                    hot.isNotEmpty() -> BrowseShelfRow(hot, open)
+                    error != null -> ErrorCard(error, retry)
+                    else -> Placeholder(190)
+                }
+            }
+        }
+        items(browseCategories.toList(), key = { "shelf:" + it.first }) { (key, name) ->
+            val rows = rememberMarketLoad("shelf:$key", api.base, everySec = 120, onSignedOut = signedOut) {
+                browseMarketPage(api.get(BrowseMarketRoute(null, key, "oi").endpoint(0))).take(8)
+            }
+            BrowseShelf(name, { setRoute(siteWithQuery("/markets", "category" to key)) }) {
+                val data = rows.data
+                when {
+                    data == null && rows.error != null -> ErrorCard(rows.error!!, rows::refresh)
+                    data == null -> Placeholder(190)
+                    data.isEmpty() -> Text("Сейчас рынков нет.", color = Nb.muted, fontSize = 13.sp)
+                    else -> BrowseShelfRow(data, open)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowseShelf(title: String, all: () -> Unit, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Nb.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("все →", Modifier.clickable(role = Role.Button, onClick = all).padding(vertical = 8.dp, horizontal = 4.dp),
+                color = Nb.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun BrowseShelfRow(rows: List<JSONObject>, open: (String) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 6.dp)) {
+        itemsIndexed(rows, key = { _, row -> browseCardKey(row) }) { i, row -> HomeMarketTile(row, open, wide = i == 0) }
     }
 }
 

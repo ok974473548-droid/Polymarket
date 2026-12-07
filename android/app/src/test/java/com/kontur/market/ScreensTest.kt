@@ -84,6 +84,12 @@ class ScreensTest {
         Frame { MarketsBody(rows, "oi", {}, null, false, {}, androidx.compose.foundation.lazy.rememberLazyListState(), {}, { _, _, _ -> }) }
     }
 
+    @Test
+    fun marketShelves() = paparazzi.snapshot {
+        val rows = JSONArray(text("markets.json")).list()
+        Frame { BrowseShelves(fixtureApi(), rows, null, {}, "/markets", {}, {}, {}) }
+    }
+
     private fun lines(): List<Line> {
         val a = JSONArray(text("lines.json"))
         return (0 until a.length()).map { i ->
@@ -166,6 +172,7 @@ class ScreensTest {
             "/api/autopilot/decisions" -> JSONArray(text("ap_parity_decisions.json"))
             "/api/autopilot/backtest" -> JSONObject(text("ap_parity_backtest.json"))
             "/api/copy/events" -> JSONArray()
+            "/api/markets" -> JSONArray(text("markets.json"))
             "/api/copy/profiles" -> JSONArray(text("copy_profiles.json"))
             "/api/copy/trades" -> JSONArray(text("copy_trades.json"))
             "/api/admin/users", "/api/admin/invites", "/api/watchlist" -> JSONArray()

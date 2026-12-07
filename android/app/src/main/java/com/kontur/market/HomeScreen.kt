@@ -316,13 +316,14 @@ private fun HomeAttention(rows: List<JSONObject>, open: (String) -> Unit) {
     }
 }
 
-/** Г2: one compact market in the shelf — question, chance, small Yes / No keys. */
+/** Г2 / Р3: one market in a shelf — question, chance, Yes / No keys; the first of a shelf is wider. */
 @Composable
-private fun HomeMarketTile(event: JSONObject, open: (String) -> Unit) {
+internal fun HomeMarketTile(event: JSONObject, open: (String) -> Unit, wide: Boolean = false) {
     val slug = event.optString("slug")
     val contract = marketCardContracts(event).first
     val price = contract?.let(::yesPrice)
-    NbCard(Modifier.width(196.dp), onClick = { open(marketRoute(slug)) }, contentPadding = PaddingValues(12.dp)) {
+    val change = contract?.optDouble("change24h")?.takeIf { it.isFinite() && kotlin.math.abs(it) >= .005 }
+    NbCard(Modifier.width(if (wide) 236.dp else 188.dp), onClick = { open(marketRoute(slug)) }, contentPadding = PaddingValues(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RemoteImage(event.optString("image"), 28.dp, 8.dp)
             Text(event.optDouble("volume").takeIf(Double::isFinite)?.let(::eventCompact)?.plus(" объём") ?: "", color = Nb.muted, fontSize = 11.5.sp, maxLines = 1)
@@ -331,7 +332,10 @@ private fun HomeMarketTile(event: JSONObject, open: (String) -> Unit) {
         Text(event.optString("title"), Modifier.height(38.dp), color = Nb.text, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         Gap(6)
-        Text(eventPercent(price), color = Nb.text, fontFamily = Display, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(eventPercent(price), color = Nb.text, fontFamily = Display, fontSize = if (wide) 28.sp else 22.sp, fontWeight = FontWeight.Bold)
+            change?.let { HomeDelta(it * 100, 0) }
+        }
         Gap(8)
         val condition = contract?.optString("condition")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
