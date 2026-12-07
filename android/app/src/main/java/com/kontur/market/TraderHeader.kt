@@ -83,7 +83,8 @@ internal fun TraderLead(
                 Text(
                     name + (if (rank in 1..100) "  #$rank" else ""),
                     modifier = titleModifier,
-                    fontSize = 22.sp,
+                    fontSize = 20.sp,
+                    fontFamily = Display,
                     fontWeight = FontWeight.Bold,
                     color = Nb.text,
                 )
@@ -121,13 +122,7 @@ internal fun TraderLead(
             }
         }
         Gap(12)
-        PilotButton(
-            "Копировать",
-            Modifier.fillMaxWidth(),
-            primary = true,
-            glyph = "▢",
-            onClick = copy,
-        )
+        NbKey("Копировать сделки", Modifier.fillMaxWidth(), onClick = copy)
         Gap(6)
         // 2.6.3: when «Избранное» and «Сравнить» do not fit whole (narrow screen, large font) the buttons show only
         // their glyphs, with the label as the spoken name, instead of «Избран…»
@@ -155,28 +150,29 @@ internal fun TraderLead(
         }
         }
         Gap(12)
-        NbCard {
+        // П1: the passport's main figure on a dark hero tile.
+        NbCard(hero = true) {
             Text(
                 if (pnl < 0) "Потерял за всё время" else "Заработал за всё время",
                 fontSize = 12.sp,
-                color = Nb.muted,
+                color = Nb.heroMuted,
             )
             RollText(
                 if (abs(pnl) >= 1e5) Fmt.wholeMoney(pnl, true) else Fmt.signedUsd(pnl),
-                Nb.sign(pnl),
-                Big,
+                if (pnl < 0) Nb.heroRed else Nb.heroGreen,
+                Big.copy(fontSize = 34.sp),
             )
             if (ready && !s.isNull("gains")) {
-                TraderWonLost(s.optDouble("gains"), s.optDouble("losses", 0.0))
+                TraderWonLost(s.optDouble("gains"), s.optDouble("losses", 0.0), Nb.heroLine)
                 Text(
                     "выиграно +" +
                         eventCompact(s.optDouble("gains")).removePrefix("$") +
                         " · проиграно −" +
                         eventCompact(abs(s.optDouble("losses", 0.0))).removePrefix("$"),
-                    color = Nb.muted,
+                    color = Nb.heroMuted,
                     fontSize = 11.sp,
                 )
-            } else if (!ready) Text("статистика считается", color = Nb.muted, fontSize = 12.sp)
+            } else if (!ready) Text("статистика считается", color = Nb.heroMuted, fontSize = 12.sp)
         }
         Gap(8)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -255,12 +251,12 @@ internal fun traderWonLostTip(gains: Double, losses: Double): String =
     "Выиграно +${ratingCompact(gains.coerceAtLeast(0.0)).removePrefix("$")} · проиграно −${ratingCompact(abs(losses)).removePrefix("$")}"
 
 @Composable
-internal fun TraderWonLost(gains: Double, losses: Double) {
+internal fun TraderWonLost(gains: Double, losses: Double, track: Color = Nb.bg2) {
     if (!gains.isFinite() || !losses.isFinite()) return
     val (positive, negative) = traderWonLostShares(gains, losses)
     val key = remember { "trader-won-lost-${Any().hashCode()}" }
     Row(Modifier.fillMaxWidth().siteDataTip(key, traderWonLostTip(gains, losses))
-        .padding(vertical = 5.dp).height(5.dp).background(Nb.bg2)) {
+        .padding(vertical = 5.dp).height(5.dp).background(track)) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             Spacer(
                 Modifier.fillMaxWidth(negative)
@@ -302,11 +298,22 @@ internal fun TraderStats(d: JSONObject) {
     val roi = ps.portfolioValue("roi_all")
     val best = ps.portfolioValue("best") ?: p.portfolioValue("biggest_win")
     val worst = ps.portfolioValue("worst")
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // П1: three cards — Result, Risk, Trading — each led by one large figure.
+    @Composable
+    fun headline(title: String, label: String, value: String, tone: Color = Nb.text, hint: String = "") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), color = Nb.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (hint.isNotBlank()) NbHint(title, hint)
+        }
+        Text(value, color = tone, fontFamily = Display, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Nb.muted, fontSize = 12.sp)
+        Gap(6)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         NbCard {
-            SectionTitle("Результат")
-            stat(
-                "ROI · всё время",
+            headline(
+                "Результат",
+                "ROI за всё время",
                 roi?.let { (if (it > 0) "+" else "") + traderNumber(it * 100, 1) + "%" } ?: "—",
                 Nb.sign(roi ?: 0.0),
                 "Прибыль всех ставок к деньгам, вложенным в них. Открытые ставки — по цене рынка.",
@@ -319,7 +326,9 @@ internal fun TraderStats(d: JSONObject) {
             }
         }
         NbCard {
-            SectionTitle("Качество")
+            val dd = h.portfolioValue("max_dd")
+            headline("Риск", "самый большой спад итога", cash(dd), if ((dd ?: 0.0) < 0) Nb.red else Nb.text,
+                "Самое большое падение итога от лучшего значения до следующего дна.")
             val all = ps.optJSONObject("all")
             val n = all?.optDouble("n", 0.0) ?: 0.0
             val wins = all?.optDouble("wins", 0.0) ?: 0.0
@@ -338,13 +347,6 @@ internal fun TraderStats(d: JSONObject) {
                 if (pf == null) Nb.text else if (pf >= 1) Nb.green else Nb.red,
                 "Сумма выигрышей к сумме проигрышей. Больше 1 — трейдер в плюсе.",
             )
-            val dd = h.portfolioValue("max_dd")
-            stat(
-                "Макс. спад",
-                cash(dd),
-                if ((dd ?: 0.0) < 0) Nb.red else Nb.text,
-                "Самое большое падение итога от лучшего значения до следующего дна.",
-            )
             stat(
                 "Месяцев в плюс",
                 if (h.optInt("months") > 0) "${h.optInt("months_up")} из ${h.optInt("months")}"
@@ -359,9 +361,9 @@ internal fun TraderStats(d: JSONObject) {
             )
         }
         NbCard {
-            SectionTitle("Как играет")
-            stat(
-                "Ставок в неделю",
+            headline(
+                "Торговля",
+                "ставок в неделю",
                 ps.portfolioValue("per_week")?.let {
                     "≈ " + traderNumber(it, if (it < 10) 1 else 0)
                 } ?: "—",
