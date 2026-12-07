@@ -1,5 +1,8 @@
 package com.kontur.market
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import androidx.compose.foundation.background
@@ -116,6 +119,42 @@ class ScreensTest {
         Frame {
             TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "25", {}, JSONObject(text("quote.json")), null, false, {},
                 sheetClose = {}, expanded = true)
+        }
+    }
+
+    /** 3.7: the person's block on the event page — positions, waiting orders — above the outcomes. */
+    @Test
+    fun eventMine() = paparazzi.snapshot {
+        val e = JSONObject(text("event.json"))
+        val accounts = JSONObject(text("accounts.json")).getJSONArray("accounts").list()
+        val mine = eventMine(e.getString("slug"), listOf(MineAccount(accounts.first(), JSONArray(text("positions.json")),
+            JSONArray(text("orders.json")), null, null)))
+        Frame { Column(Modifier.padding(14.dp)) { EventMineCard(e, mine, {}, {}, {}) } }
+    }
+
+    /** 3.7: С1 — the outcome of the order stays in the sheet; С10 — the account line. */
+    @Test
+    fun ticketResult() = paparazzi.snapshot {
+        val e = JSONObject(text("event.json"))
+        val c = e.getJSONArray("contracts").getJSONObject(0)
+        Frame {
+            TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "", {}, JSONObject(text("quote.json")), null, false, {},
+                done = true, sheetClose = {}, expanded = true,
+                result = ticketResult(JSONObject().put("status", "filled").put("filled", 41.2).put("avg", .485).put("fees", .21), true),
+                accounts = listOf(TicketAccount(1, "Основной счёт", 412.3, 0.0)))
+        }
+    }
+
+    /** 3.7: С11 — selling shows what there is to sell; С12 — a large purchase is held. */
+    @Test
+    fun ticketSellAndHold() = paparazzi.snapshot {
+        val e = JSONObject(text("event.json"))
+        val c = e.getJSONArray("contracts").getJSONObject(0)
+        Frame {
+            Column {
+                TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "60", {}, JSONObject(text("quote.json")), null, false, {},
+                    accounts = listOf(TicketAccount(1, "Основной счёт", 412.3, 0.0)))
+            }
         }
     }
 

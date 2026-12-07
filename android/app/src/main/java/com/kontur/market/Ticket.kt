@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -30,6 +29,37 @@ import org.json.JSONObject
  * «Нет»).
  */
 class TicketFor(val event: JSONObject, val contract: JSONObject, val outcome: Int)
+
+/** 3.7: the page asks the open ticket for a side, an outcome and an account (С5 «Продать», «Докупить»). */
+internal class TicketRequest(val condition: String, val outcome: Int, val side: String, val account: Int?, val shares: Double? = null)
+
+/** С1: what came of the last order, kept in the sheet until the person moves on. */
+internal class TicketResult(val title: String, val detail: String, val ok: Boolean, val bought: Boolean)
+
+internal fun ticketResult(result: JSONObject, buy: Boolean): TicketResult {
+    val filled = result.optDouble("filled", 0.0)
+    val avg = result.portfolioValue("avg")
+    val spent = if (avg != null) filled * avg else null
+    return when (result.optString("status")) {
+        "filled" -> TicketResult(
+            (if (buy) "Куплено " else "Продано ") + "${Fmt.shares(filled)} акц. по ${portfolioPrice(avg)}",
+            spent?.let { (if (buy) "Потрачено " else "Получено ") + Fmt.usd(it) + (result.portfolioValue("fees")?.takeIf { f -> f > 0 }
+                ?.let { f -> " · комиссия " + Fmt.usd(f) } ?: "") }.orEmpty(),
+            true, buy,
+        )
+        "open" -> TicketResult(
+            "Заявка размещена",
+            if (filled > 0) "Сразу исполнено ${Fmt.shares(filled)} акц. по ${portfolioPrice(avg)}, остальное ждёт своей цены"
+            else "Ждёт своей цены. Её видно на странице события и в портфеле, там же — отмена",
+            true, buy && filled > 0,
+        )
+        else -> TicketResult("Заявка: " + result.optString("status"), result.optString("reason"), false, false)
+    }
+}
+
+/** С12: a large purchase is confirmed by holding the key — from $100, or from half of the free money. */
+internal fun ticketNeedsHold(buy: Boolean, cost: Double?, balance: Double?): Boolean =
+    buy && cost != null && (cost >= 100 || (balance != null && balance > 0 && cost >= balance * .5))
 
 private val expiries =
     listOf(
@@ -85,6 +115,9 @@ internal fun TicketSheet(
     guest: Boolean = false,
     login: () -> Unit = {},
     layout: (@Composable (@Composable (Boolean) -> Unit, (JSONObject, Int) -> Unit) -> Unit)? = null,
+    request: TicketRequest? = null,
+    mine: EventMine? = null,
+    afterOrder: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val feel = rememberFeel()
@@ -119,10 +152,29 @@ internal fun TicketSheet(
                     )
             )
         }
+    // С10: the account the order goes to; null — the main one, as the server decides
+    var account by rememberSaveable { mutableStateOf<Int?>(null) }
+    val accounts =
+        if (guest) null
+        else rememberLoad("ticket-accounts", everySec = 60, onSignedOut = onSignedOut) {
+            api.obj("/api/accounts/summary")
+        }
+    var result by remember { mutableStateOf<TicketResult?>(null) }
+    var sendError by remember(condition, side, type, amount, shares, price, account) { mutableStateOf<String?>(null) }
     var bookOpen by rememberSaveable { mutableStateOf(false) }
     var alert by rememberSaveable { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
-    var done by remember { mutableStateOf(false) }
+    LaunchedEffect(request) {
+        val r = request ?: return@LaunchedEffect
+        if (sending) return@LaunchedEffect
+        condition = r.condition
+        outcome = r.outcome
+        side = r.side
+        account = r.account
+        type = "market"
+        result = null
+        shares = r.shares?.let { portfolioDecimal(floor(it * 100) / 100) } ?: ""
+    }
     val useAmount = type == "market" && side == "buy"
     val text = if (useAmount) amount else shares
     val live = !contract.optBoolean("closed") && contract.optBoolean("accepting", true)
@@ -133,6 +185,7 @@ internal fun TicketSheet(
             .put("side", side)
             .put("type", type)
             .apply {
+                account?.let { put("account", it) }
                 put(if (useAmount) "amount" else "shares", quantity)
                 if (type == "limit") {
                     put("price", num(price) ?: 0.0)
@@ -146,15 +199,15 @@ internal fun TicketSheet(
             }
         else null
     var quote by
-        remember(condition, token, side, type, text, price, expiry) {
+        remember(condition, token, side, type, text, price, expiry, account) {
             mutableStateOf<JSONObject?>(null)
         }
     var error by
-        remember(condition, token, side, type, text, price, expiry) {
+        remember(condition, token, side, type, text, price, expiry, account) {
             mutableStateOf<String?>(null)
         }
     var revision by remember { mutableIntStateOf(0) }
-    LaunchedEffect(condition, token, side, type, text, price, expiry, revision, guest, live) {
+    LaunchedEffect(condition, token, side, type, text, price, expiry, revision, guest, live, account) {
         if (
             guest ||
                 !live ||
@@ -182,41 +235,30 @@ internal fun TicketSheet(
     }
     fun submit() {
         val value = num(text) ?: return
-        if (guest || !live || sending || done || value <= 0 || quote == null || error != null)
+        if (guest || !live || sending || result != null || value <= 0 || quote == null || error != null)
             return
         val payload = body(value)
         sending = true
+        sendError = null
         scope.launch {
             try {
-                val result = api.post("/api/order", payload) as? JSONObject ?: JSONObject()
-                val filled = result.optDouble("filled", 0.0)
-                val msg =
-                    when (result.optString("status")) {
-                        "filled" ->
-                            "Исполнено: ${Fmt.shares(filled)} акц. по ${portfolioPrice(result.portfolioValue("avg"))}"
-                        "open" ->
-                            "Заявка размещена" +
-                                (if (filled > 0)
-                                    ", частично исполнена: ${Fmt.shares(filled)} акц. по ${portfolioPrice(result.portfolioValue("avg"))}"
-                                else "")
-                        else -> "Заявка: " + result.optString("status")
-                    }
-                feel(if (result.optString("status") == "filled" || filled > 0) Feel.Confirm else Feel.Tick)
+                val answer = api.post("/api/order", payload) as? JSONObject ?: JSONObject()
+                val made = ticketResult(answer, side == "buy")
+                feel(if (made.ok) Feel.Confirm else Feel.Tick)
                 if (useAmount) ticketRememberAmount(ctx, amount)
-                Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-                done = true
+                result = made
                 amount = ""
                 shares = ""
-                delay(900)
-                done = false
                 revision++
+                afterOrder()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SignedOut) {
                 onSignedOut()
             } catch (e: Exception) {
                 feel(Feel.Reject)
-                Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show()
+                // С1: the reason stays in the sheet until the person changes the order
+                sendError = e.message ?: "Заявка не отправлена — проверьте связь и попробуйте ещё раз"
             } finally {
                 sending = false
             }
@@ -245,7 +287,7 @@ internal fun TicketSheet(
             book?.data,
             expiry,
             { expiry = it },
-            done,
+            result != null,
             bookOpen,
             { bookOpen = !bookOpen },
             bookError = book?.error,
@@ -256,6 +298,13 @@ internal fun TicketSheet(
             sheetClose = if (sheet) onClose else null,
             onAmountStep = { step -> amount = ticketAmountStep(amount, step) },
             onPriceStep = { tick, direction -> price = ticketPriceStep(price, tick, direction) },
+            result = result,
+            again = { result = null },
+            sendError = sendError,
+            accounts = ticketAccounts(accounts?.data, mine, token, side, account),
+            account = account,
+            setAccount = { account = it },
+            holding = mine?.held(token).orEmpty(),
             pickLevel = { level ->
                 type = "limit"
                 price = portfolioDecimal(level)
@@ -274,6 +323,23 @@ internal fun TicketSheet(
             }
         }
     if (alert) PriceAlertSheet(api, current, { alert = false }, onSignedOut)
+}
+
+/** С10: an account the order can go to, with what is free on it and the shares of this outcome it holds. */
+internal class TicketAccount(val id: Int, val name: String, val cash: Double?, val shares: Double)
+
+/** Buying goes to the main account; selling — to any account that holds the outcome (the main one when none does). */
+internal fun ticketAccounts(summary: JSONObject?, mine: EventMine?, token: String, side: String, chosen: Int?): List<TicketAccount> {
+    val all = summary?.optJSONArray("accounts").list()
+    if (all.isEmpty()) return emptyList()
+    val autopilot = summary?.optInt("autopilot_account_id")?.takeIf { it > 0 }
+    val held = mine?.held(token).orEmpty().groupBy { it.accountId }.mapValues { (_, rows) -> rows.sumOf { it.row.optDouble("shares") } }
+    val main = all.firstOrNull { it.optString("kind") == "main" } ?: all.first()
+    val pick = if (side == "sell") all.filter { (held[it.optInt("id")] ?: 0.0) > 1e-6 }.ifEmpty { listOf(main) } else listOf(main)
+    val shown = if (chosen != null && pick.none { it.optInt("id") == chosen }) pick + all.filter { it.optInt("id") == chosen } else pick
+    return shown.map {
+        TicketAccount(it.optInt("id"), mineAccountName(it, autopilot), it.portfolioValue("cash"), held[it.optInt("id")] ?: 0.0)
+    }
 }
 
 /** The ticket drawn from its state — also used by the screenshot tests. */
@@ -311,6 +377,13 @@ internal fun TicketBody(
     scrollPosition: Int = 0,
     onAmountStep: (Int) -> Unit = { setText(ticketAmountStep(text, it)) },
     onPriceStep: (Double, Int) -> Unit = { tick, direction -> setPrice(ticketPriceStep(priceText, tick, direction)) },
+    result: TicketResult? = null,
+    again: () -> Unit = {},
+    sendError: String? = null,
+    accounts: List<TicketAccount> = emptyList(),
+    account: Int? = null,
+    setAccount: (Int?) -> Unit = {},
+    holding: List<MineRow> = emptyList(),
 ) {
     val isLimit = type == "limit"
     val lp = num(priceText)
@@ -361,17 +434,33 @@ internal fun TicketBody(
             quote != null &&
             (got > 0 || isLimit) &&
             editable
-    val action: @Composable () -> Unit = {
+    // С2: an amount is typed and the price is still being counted — say so instead of a silent grey key
+    val waiting = !guest && live && value != null && value > 0 && quote == null && quoteError == null && problem == null
+    val cost = if (buy && !isLimit) value else quote?.optDouble("cost")?.takeIf { it > 0 }
+    val hold = !guest && ready && ticketNeedsHold(buy, cost, balance)
+    val action: @Composable () -> Unit = action@{
         val label =
             when {
                 guest -> "Войдите, чтобы торговать"
-                done -> "Готово"
                 sending -> "Отправка…"
+                waiting -> "Считаем цену…"
                 else -> (if (buy) "Купить " else "Продать ") + name
             }
+        if (result != null) {
+            // С1: the outcome stays here; the person decides what is next
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NbKey(if (result.bought && sheetClose != null) "К позиции" else "Готово", Modifier.weight(1f), tone = Nb.card,
+                    ink = Nb.text) { (sheetClose ?: again)() }
+                NbKey("Ещё ставка", Modifier.weight(1f), onClick = again)
+            }
+            return@action
+        }
         // Т2: one big key; «▾» beside it switches market / limit and opens the order book.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            NbKey(label, Modifier.weight(1f), tone = if (buy) Nb.brand else Nb.red, enabled = guest || ready, onClick = if (guest) login else send)
+            // С12: a large purchase is confirmed by holding, a small one by a tap
+            if (hold) HoldButton("Удерживайте: купить $name на ${Fmt.usd(cost!!)}", Modifier.weight(1f).heightIn(min = 52.dp),
+                enabled = ready, durationMs = 800, onConfirm = send)
+            else NbKey(label, Modifier.weight(1f), tone = if (buy) Nb.brand else Nb.red, enabled = guest || ready, onClick = if (guest) login else send)
             if (!guest && live) Box {
                 var menu by remember { mutableStateOf(false) }
                 NbKey("▾", Modifier.width(56.dp), tone = Nb.card, ink = Nb.text, enabled = editable) { menu = true }
@@ -432,7 +521,34 @@ internal fun TicketBody(
                         fontWeight = FontWeight.SemiBold,
                     )
             }
+            result?.let { r ->
+                Column(Modifier.fillMaxWidth().nbWell(RoundedCornerShape(14.dp)).padding(12.dp)) {
+                    Text((if (r.ok) "✓ " else "") + r.title, color = if (r.ok) Nb.green else Nb.text, fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold)
+                    if (r.detail.isNotBlank()) Text(r.detail, color = Nb.text2, fontSize = 13.sp)
+                }
+            }
+            if (result != null) {
+                // С1: after an order only its outcome and the way on; the form returns with «Ещё ставка»
+                if (sheetClose == null) action()
+                return@Column
+            }
             SiteSegment(listOf("Купить", "Продать"), if (buy) 0 else 1, Modifier.fillMaxWidth()) { if (editable) setSide(if (it == 0) "buy" else "sell") }
+            TicketAccountLine(accounts, account, buy, editable, setAccount)
+            if (!buy && live && !guest) {
+                // С11: what there is to sell, before any number is typed
+                val mineShares = holding.sumOf { it.row.optDouble("shares") }
+                val mineValue = holding.sumOf { it.row.portfolioValue("value") ?: 0.0 }
+                val shown = if (quote != null) held else mineShares
+                if (shown > 1e-6) {
+                    val worth = if (mineShares > 1e-6) mineValue * shown / mineShares else null
+                    Text("У вас ${Fmt.shares(shown)} акц. «$name»" + (worth?.takeIf { it > 0 }?.let { " · стоят ${Fmt.usd(it)}" } ?: ""),
+                        color = Nb.text2, fontSize = 13.sp)
+                }
+                else if (quote != null || accounts.isNotEmpty() && holding.isEmpty() && quoteError == null)
+                    Text("Акций «$name» у вас нет — продавать нечего. Чтобы купить, переключитесь на «Купить».",
+                        color = Nb.muted, fontSize = 13.sp)
+            }
             if (isLimit) Text("Лимитная заявка — своя цена · «▾» вернёт рыночную", color = Nb.brandText, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 outs.take(2).forEachIndexed { i, o ->
@@ -558,7 +674,7 @@ internal fun TicketBody(
                 }
             }
             TicketSummary(t, outcome, buy, isLimit, value, lp, quote, guest)
-            (problem ?: quoteError)?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
+            (sendError ?: problem ?: quoteError)?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
             if (sheetClose == null) action()
             if (!guest) EventChip("Оповестить о цене") { if (editable) alert() }
             if (live && outs.getOrNull(outcome)?.optString("token").orEmpty().isNotBlank()) {
@@ -615,4 +731,19 @@ internal fun ticketLastAmount(ctx: android.content.Context): String? =
 
 internal fun ticketRememberAmount(ctx: android.content.Context, amount: String) {
     if (amount.isNotBlank()) ctx.getSharedPreferences("kontur", 0).edit().putString(TICKET_LAST, amount.trim()).apply()
+}
+
+/** С10: which account the order goes to; a choice only when the outcome sits on more than one. */
+@Composable
+private fun TicketAccountLine(accounts: List<TicketAccount>, chosen: Int?, buy: Boolean, editable: Boolean, set: (Int?) -> Unit) {
+    if (accounts.isEmpty()) return
+    val current = accounts.firstOrNull { it.id == chosen } ?: accounts.first()
+    fun about(a: TicketAccount) = if (buy) a.cash?.let { "${Fmt.usd(it)} свободно" }.orEmpty()
+        else "${Fmt.shares(a.shares)} акц."
+    if (accounts.size == 1)
+        Text("Счёт: ${current.name}" + about(current).takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
+            color = Nb.muted, fontSize = 12.5.sp)
+    else
+        NbSelect(accounts.map { it.id.toString() to it.name + " · " + about(it) }, current.id.toString(),
+            { id -> set(id.toIntOrNull()) }, Modifier.fillMaxWidth(), enabled = editable, label = "Счёт")
 }

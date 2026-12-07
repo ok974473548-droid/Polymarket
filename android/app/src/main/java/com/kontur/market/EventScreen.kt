@@ -73,6 +73,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.conflate
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -159,19 +160,26 @@ fun EventScreen(
             }
         }
     }
-    val live =
-        remember(e, quotes.toMap()) {
-            e?.let { event ->
-                if (quotes.isEmpty()) return@let event
-                val copy = JSONObject(event.toString())
-                copy.optJSONArray("contracts").list().forEach { c ->
-                    c.optJSONArray("outcomes").list().forEach { o ->
-                        quotes[o.optString("token")]?.let { o.put("price", it) }
-                    }
-                }
-                copy
+    // С13: live prices are put into a copy of the event at most twice a second and off the main thread
+    var live by remember(e) { mutableStateOf(e) }
+    LaunchedEffect(e) {
+        val event = e ?: return@LaunchedEffect
+        snapshotFlow { quotes.toMap() }.conflate().collect { q ->
+            if (q.isNotEmpty()) {
+                live = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { eventWithQuotes(event, q) }
+                kotlinx.coroutines.delay(500)
             }
         }
+    }
+    // С5–С7, С9: what the person has in this event, from every account
+    val settledEvent = e?.optBoolean("closed") == true
+    val mine =
+        if (guest) null
+        else rememberLoad(slug, settledEvent, everySec = 30, onSignedOut = onSignedOut) {
+            loadEventMine(api, slug, settledEvent)
+        }
+    var request by remember(slug) { mutableStateOf<TicketRequest?>(null) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val specs = view?.optJSONArray("lines").list()
     val seriesKeys = specs.map { it.optString("token") }
     val history =
@@ -328,6 +336,7 @@ fun EventScreen(
                 scope.launch { page.animateScrollToItem(0) }
             }
             var sheet by rememberSaveable(route) { mutableStateOf(uri.getQueryParameter("ticket") == "1") }
+            val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 760
             val selected =
                 live?.let {
                     eventTicket(
@@ -372,7 +381,37 @@ fun EventScreen(
                         round = {
                             if (e != null) RoundScreen(api, e, onSignedOut, pick, open, embedded = true, updates = roundUpdates)
                         },
-                        inlineTicket = { if (!sheet) form(false) else Spacer(Modifier.height(540.dp)) },
+                        // С3: on a phone the floating keys and the sheet are the ticket; a wide screen keeps it inline
+                        inlineTicket = { if (wide) { if (!sheet) form(false) else Spacer(Modifier.height(540.dp)) } },
+                        mine = mine?.data,
+                        ticketOpen = sheet,
+                        mineCard = { m ->
+                            if (live != null) EventMineCard(live!!, m,
+                                sell = { p ->
+                                    val c = eventAllContracts(live!!).firstOrNull { it.optString("condition") == p.row.optString("condition") }
+                                    request = TicketRequest(p.row.optString("condition"), mineOutcome(c, p.row), "sell", p.accountId,
+                                        p.row.optDouble("shares"))
+                                    sheet = true
+                                },
+                                more = { p ->
+                                    val c = eventAllContracts(live!!).firstOrNull { it.optString("condition") == p.row.optString("condition") }
+                                    request = TicketRequest(p.row.optString("condition"), mineOutcome(c, p.row), "buy", null)
+                                    sheet = true
+                                },
+                                cancel = { o ->
+                                    scope.launch {
+                                        try {
+                                            api.post("/api/order/cancel", JSONObject().put("id", o.row.optInt("id")))
+                                        } catch (c: kotlinx.coroutines.CancellationException) {
+                                            throw c
+                                        } catch (x: Exception) {
+                                            android.widget.Toast.makeText(ctx, x.message ?: "Не удалось отменить заявку",
+                                                android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                        mine?.refresh()
+                                    }
+                                })
+                        },
                         news = { if (e != null) EventNews(api, e, onSignedOut) },
                         chartPrice = chartPrice,
                         onChartCursor = if (singleChart) ({ cursorPrice = it }) else null,
@@ -406,10 +445,22 @@ fun EventScreen(
                     guest = guest,
                     login = login,
                     layout = content,
+                    request = request,
+                    mine = mine?.data,
+                    afterOrder = { mine?.refresh() },
                 )
             }
         }
     }
+}
+
+/** The event with live prices put into its outcomes — a copy, the loaded event stays as it came. */
+internal fun eventWithQuotes(event: JSONObject, quotes: Map<String, Double>): JSONObject {
+    val copy = JSONObject(event.toString())
+    copy.optJSONArray("contracts").list().forEach { c ->
+        c.optJSONArray("outcomes").list().forEach { o -> quotes[o.optString("token")]?.let { o.put("price", it) } }
+    }
+    return copy
 }
 
 internal fun points(a: JSONArray?): List<Pair<Long, Double>> =
@@ -454,6 +505,9 @@ internal fun EventBody(
     onChartCursor: ((Double?) -> Unit)? = null,
     heroPreview: MarketHeroPreview? = null,
     headingBounds: PageHeadingBounds? = null,
+    mine: EventMine? = null,
+    mineCard: @Composable (EventMine) -> Unit = {},
+    ticketOpen: Boolean = false,
     details: @Composable () -> Unit = {},
 ) {
     val slug = e?.optString("slug")
@@ -539,7 +593,7 @@ internal fun EventBody(
             // И5: the page's action bar steps aside while scrolling down and returns on the way up
             val shareApi = LocalEventApi.current
             val share = rememberShareText()
-            androidx.compose.animation.AnimatedVisibility(active && rememberShowOnScrollUp(list),
+            androidx.compose.animation.AnimatedVisibility(active && !ticketOpen && rememberShowOnScrollUp(list),
                 enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut()) {
                 val e = e ?: return@AnimatedVisibility
@@ -587,12 +641,15 @@ internal fun EventBody(
             verticalArrangement = rowGap,
         ) {
             item {
-                Text(
-                    "Рынки     /     Событие",
-                    Modifier.clickable { open("/markets") },
-                    color = Nb.muted,
-                    fontSize = 12.sp,
-                )
+                // С8: the path — the markets, then the event's own section
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Рынки", Modifier.clickable { open("/markets") }.padding(vertical = 6.dp), color = Nb.muted, fontSize = 12.sp)
+                    eventCrumb(e)?.let { (label, path) ->
+                        Text("  /  ", color = Nb.muted, fontSize = 12.sp)
+                        Text(label, Modifier.clickable { open(path) }.padding(vertical = 6.dp), color = Nb.brandText, fontSize = 12.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
             if (e == null || !e.has("title")) {
                 item {
@@ -618,6 +675,8 @@ internal fun EventBody(
                 EventBroadcast(e)
                 EventHeader(e, watch, tags, { tags = it }, open, headingBounds?.title ?: Modifier, shareThumbnail = heroPreview != null)
             }
+            if (e.optBoolean("closed")) item(key = "result") { EventResultCard(e) }
+            if (mine != null && !mine.empty) item(key = "mine") { mineCard(mine) }
             item {
                 Box(Modifier.onGloballyPositioned { pane.tabsBottom = it.boundsInRoot().bottom }) {
                     NbFolderOptions(tabs, tab, previewIndex = tabDrag?.indicator, select = setTab)
@@ -681,7 +740,8 @@ internal fun EventBody(
                             Gap(8)
                             if (lines == null) Box(Modifier.fillMaxWidth().height(300.dp).shimmerWell(RoundedCornerShape(16.dp)))
                             // Lab 14: Г1 smooth lines (Г3 shares for outcomes that split 100%), values above, 0.3 s morph
-                            else EventChart(lines, shares = kind == "multi", onCursor = onChartCursor)
+                            else EventChart(lines, shares = kind == "multi", onCursor = onChartCursor,
+                                marks = remember(mine, specs) { chartMarks(e, specs, mine?.fills.orEmpty()) })
                             Gap(8)
                             EventPeriods(
                                 WINDOWS,

@@ -42,7 +42,10 @@ internal fun RoundScreen(api: Api, event: JSONObject, onSignedOut: () -> Unit,
                 val fresh = api.obj("/api/crypto-round?slug=" + Uri.encode(slug))
                 round = fresh
                 error = null
-                if (fresh.portfolioValue("target") != null || fresh.optBoolean("finished")) break
+                if (fresh.optBoolean("finished")) break
+                // 3.7: with the target known, sleep until the round ends, then ask until the result is confirmed
+                val left = fresh.optDouble("end") - fresh.optDouble("now", System.currentTimeMillis() / 1000.0)
+                if (fresh.portfolioValue("target") != null && left > 5) { delay(((left - 2) * 1000).toLong()); continue }
             } catch (e: CancellationException) { throw e }
             catch (_: SignedOut) { onSignedOut(); break }
             catch (e: Exception) { if (round == null) { error = e.message; break } }
@@ -120,6 +123,14 @@ internal fun RoundBody(event: JSONObject, r: JSONObject?, error: String?, refres
                         RoundCounter(remaining%60, "СЕК")
                     }
                 }
+            }
+            if (ended && last != null && target != null) {
+                // 3.7: the result says itself; until Polymarket confirms it, it is only the last price against the target
+                val up = last >= target
+                Gap(8)
+                Text((if (finished) "Итог: " else "По последней цене: ") + (if (up) "▲ Вверх" else "▼ Вниз") +
+                    (if (finished) "" else " — ждём подтверждения"), color = if (up) roundUp else roundDown, fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold)
             }
             Gap(10)
             RoundPlot(series, target, start, end, now, full, candles, if (ended) emptyList() else updates?.trades.orEmpty())

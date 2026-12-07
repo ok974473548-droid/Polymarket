@@ -183,6 +183,15 @@ internal fun EventTrades(
         }
     var cursor by remember(id, side) { mutableStateOf("") }
     var previous by remember(id, side) { mutableStateOf(emptyList<JSONObject>()) }
+    // С4: pulling the page down starts the list again from the newest trades
+    val pageReads = LocalSitePageReads.current
+    val pulled = pageReads?.revision ?: 0
+    var seen by remember(id, side) { mutableStateOf(pulled) }
+    if (pulled != seen) {
+        seen = pulled
+        cursor = ""
+        previous = emptyList()
+    }
     val data =
         rememberLoad(id, side, cursor, buy || sell, onSignedOut = signedOut) {
             if (!buy && !sell) JSONObject()

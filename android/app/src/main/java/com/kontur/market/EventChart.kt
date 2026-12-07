@@ -126,7 +126,7 @@ private val chartRest = Color(0xFF8E86A3)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun EventChart(lines: List<Line>, shares: Boolean, onCursor: ((Double?) -> Unit)? = null) {
+internal fun EventChart(lines: List<Line>, shares: Boolean, onCursor: ((Double?) -> Unit)? = null, marks: List<ChartMark> = emptyList()) {
     val height = 300.dp
     val target = remember(lines) { chartFrame(lines) }
     if (target == null) {
@@ -167,8 +167,10 @@ internal fun EventChart(lines: List<Line>, shares: Boolean, onCursor: ((Double?)
     Column {
         // Д2а: the strip — the moment and every outcome's value at it; the same height with or without a finger
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(cursorIndex?.let { SimpleDateFormat("d MMM, HH:mm", Locale("ru")).format(Date(target.timeAt(touch!!) * 1000)) }
-                ?: "Сейчас", Modifier.weight(1f), color = Nb.heroMuted, fontSize = 11.5.sp, maxLines = 1)
+            // С9: under the finger near one of the person's trades, the strip names it
+            val near = cursorIndex?.let { i -> chartMarkNear(marks, target, i) }
+            Text(near?.text ?: cursorIndex?.let { SimpleDateFormat("d MMM, HH:mm", Locale("ru")).format(Date(target.timeAt(touch!!) * 1000)) }
+                ?: "Сейчас", Modifier.weight(1f), color = if (near != null) Nb.heroText else Nb.heroMuted, fontSize = 11.5.sp, maxLines = 2)
             if (bands) ChartModeSwitch(stacked) { chosen = it }
         }
         Gap(4)
@@ -276,6 +278,14 @@ internal fun EventChart(lines: List<Line>, shares: Boolean, onCursor: ((Double?)
                 }
             }
             chartTags(tags, w, h)
+            if (!showShares) marks.forEach { m ->
+                val k = target.names.indexOf(m.line).takeIf { it >= 0 && !target.previous[it] } ?: return@forEach
+                if (m.at < target.t0 || m.at > target.t1) return@forEach
+                val at = Offset(w * (m.at - target.t0).toFloat() / (target.t1 - target.t0).toFloat(), y(m.chance))
+                drawCircle(Color(0xFF1C1726), 6.dp.toPx(), at)
+                drawCircle(if (m.buy) Nb.heroGreen else Nb.heroRed, 4.dp.toPx(), at)
+                drawCircle(target.colors[k], 1.6.dp.toPx(), at)
+            }
             cursorIndex?.let { i ->
                 drawLine(Nb.heroText.copy(alpha = .7f), Offset(x(i), 0f), Offset(x(i), h), 1.dp.toPx())
                 if (!showShares) target.values.indices.forEach { k ->
@@ -360,3 +370,11 @@ private fun DrawScope.chartTags(tags: List<Triple<String, Color, Pair<Float, Dou
 
 @Suppress("unused")
 private fun closeEnough(a: Double, b: Double) = abs(a - b) < 1e-9
+
+/** С9: the trade closest to the cursor, within two steps of the grid. */
+internal fun chartMarkNear(marks: List<ChartMark>, frame: ChartFrame, index: Int): ChartMark? {
+    if (marks.isEmpty()) return null
+    val step = (frame.t1 - frame.t0).toDouble() / (CHART_STEPS - 1)
+    val at = frame.t0 + step * index
+    return marks.filter { it.line in frame.names }.minByOrNull { abs(it.at - at) }?.takeIf { abs(it.at - at) <= step * 2 }
+}
