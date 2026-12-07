@@ -375,29 +375,6 @@ private fun PortfolioAction(text: String, icon: ImageVector, primary: Boolean, m
     NbSheetButton(text, modifier, primary = primary, icon = icon, onClick = action)
 
 @Composable
-internal fun PortfolioBreakdown(account: JSONObject) {
-    val shape = RoundedCornerShape(15.dp)
-    val openValue = account.portfolioValue("unrealized")
-    val booked = account.portfolioValue("profit")?.let { profit -> openValue?.let { profit - it } }
-    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xC2FFFFFF)).border(1.dp, portfolioOutline, shape)) {
-        Row(Modifier.height(IntrinsicSize.Min)) {
-            PortfolioAmount("Вложено", portfolioMoney(account.portfolioValue("invested")), "Себестоимость открытых позиций",
-                Modifier.weight(1f).fillMaxHeight().background(Color(0x131DB9CD)), size = 19)
-            PortfolioDivider()
-            PortfolioAmount("Стоимость сейчас", portfolioMoney(account.portfolioValue("positions")), "Оценка открытых позиций", Modifier.weight(1f), size = 19)
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(portfolioOutline))
-        Row(Modifier.height(IntrinsicSize.Min)) {
-            PortfolioAmount("Открытый результат", portfolioMoney(openValue, signed = true), "Пока не зафиксирован", Modifier.weight(1f), color = portfolioTone(openValue), size = 19)
-            PortfolioDivider()
-            PortfolioAmount("Результат без переоценки", portfolioMoney(booked, signed = true), "Общий результат − открытый", Modifier.weight(1f), color = portfolioTone(booked), size = 19)
-        }
-        Box(Modifier.fillMaxWidth(.5f).height(1.dp).background(portfolioOutline))
-        PortfolioAmount("Резерв заявок", portfolioMoney(account.portfolioValue("reserved") ?: 0.0), "Не доступен для новых входов", Modifier.fillMaxWidth(.5f), size = 19)
-    }
-}
-
-@Composable
 internal fun PortfolioScreenError(message: String, retry: () -> Unit) {
     NbErrorRow(message, retry)
 }
@@ -507,12 +484,37 @@ internal fun PortfolioCapitalBack(account: JSONObject, pilotTotal: Double?, turn
                 Text(portfolioMoney(value), Modifier.peekAmount(), color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
+        // П1: what used to be a separate block under the card — the cost, the market value and the two results
+        Box(Modifier.fillMaxWidth().height(1.dp).background(portfolioOutline))
+        portfolioBreakdown(account).chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { (label, value, signed) ->
+                    Column(Modifier.weight(1f)) {
+                        Text(label, color = Nb.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(portfolioMoney(value, signed), Modifier.peekAmount(), color = if (signed) portfolioTone(value) else Nb.text,
+                            fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+            }
+        }
         if (pilotTotal != null && pilotTotal > 0) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(portfolioOutline))
             Text("У автопилота отдельный счёт: ${portfolioMoney(pilotTotal)}", Modifier.peekAmount(), color = Nb.muted, fontSize = 12.5.sp)
         }
         Text("Нажмите, чтобы вернуть", color = Nb.muted, fontSize = 11.5.sp)
     }
+}
+
+/** Cost of the open positions, their market value, the open result and the result without revaluation. */
+internal fun portfolioBreakdown(account: JSONObject): List<Triple<String, Double?, Boolean>> {
+    val open = account.portfolioValue("unrealized")
+    val booked = account.portfolioValue("profit")?.let { profit -> open?.let { profit - it } }
+    return listOf(
+        Triple("Вложено", account.portfolioValue("invested"), false),
+        Triple("Стоит сейчас", account.portfolioValue("positions"), false),
+        Triple("Открытый результат", open, true),
+        Triple("Без переоценки", booked, true),
+    )
 }
 
 /** Free money, open positions at market price and the reserve of open orders: together they are the capital. */

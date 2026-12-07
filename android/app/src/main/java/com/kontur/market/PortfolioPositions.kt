@@ -1,7 +1,6 @@
 package com.kontur.market
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -60,7 +59,6 @@ import java.math.RoundingMode
 import java.text.Collator
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
-import java.time.Instant
 import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
@@ -106,14 +104,109 @@ internal fun LazyListScope.portfolioPositions(
     open: (String) -> Unit,
     sell: (JSONObject) -> Unit,
     drawers: PortfolioPositionDrawers,
+    closedShown: Int = PORTFOLIO_CLOSED_PAGE,
+    showMoreClosed: () -> Unit = {},
 ) {
-    item("portfolio-positions") {
-        PortfolioPositionPane(rows, error, api, signedOut, accountId, accountTotal, status, onStatus,
-            query, onQuery, sort, onSort, open, sell, drawers)
+    // П6: the filters, then one item per event group or closed position — only what is on screen is composed
+    val active = status != "closed"
+    val filtered = rows?.let { positionsFor(it, query, sort) }
+    item("portfolio-position-filters") { PortfolioPositionFilters(query, onQuery, status, onStatus, sort, onSort) }
+    if (filtered.isNullOrEmpty()) {
+        item("portfolio-positions") { PortfolioPositionState(rows, filtered, error, active, query, onQuery, open) }
+        return
+    }
+    if (active) {
+        val groups = positionGroups(filtered)
+        val foldKeys = positionFoldKeys(groups)
+        groups.forEach { group ->
+            item(key = "pos:$accountId:" + positionGroupKey(group)) {
+                PortfolioPositionGroup(group, filtered.size, api, signedOut, accountTotal, System.currentTimeMillis() / 1000, drawers,
+                    sell, open, foldKeys, null)
+            }
+        }
+    } else {
+        filtered.take(closedShown).forEach { row ->
+            item(key = "closed:$accountId:" + row.optString("token")) { PortfolioClosedPosition(row, open, Modifier.nbTile(RoundedCornerShape(18.dp))) }
+        }
+        if (filtered.size > closedShown) item("closed-more") {
+            NbSoftKey("Показать ещё ${minOf(PORTFOLIO_CLOSED_PAGE, filtered.size - closedShown)} из ${filtered.size - closedShown}",
+                Modifier.fillMaxWidth(), small = true, onClick = showMoreClosed)
+        }
     }
 }
 
+internal const val PORTFOLIO_CLOSED_PAGE = 30
+
+private fun positionGroupKey(group: List<JSONObject>) =
+    if (group.size == 1) group[0].optString("token") else "event:" + group[0].optString("event_slug")
+
+private fun positionFoldKeys(groups: List<List<JSONObject>>) =
+    groups.filter { it.size > 1 }.map { "portfolio:event:" + it[0].optString("event_slug") }
+
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PortfolioPositionFilters(query: String, onQuery: (String) -> Unit, status: String, onStatus: (String) -> Unit,
+    sort: String, onSort: (String) -> Unit, openedPicker: String? = null, search: FocusRequester = remember { FocusRequester() }) {
+    FlowRow(
+        modifier = Modifier.zIndex(if (openedPicker != null) 1f else 0f),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        PortfolioSearch(query, onQuery, search)
+        // 2.6.3: the pickers are as wide as their longest option at the current font size (no «Закрыт‑ые»)
+        NbSelect(portfolioStatuses, status, onStatus, Modifier.width(selectWidth(portfolioStatuses, 114.dp)), label = "Статус позиции",
+            fieldHeight = 44.dp, initiallyOpen = openedPicker == "status", preferBelow = true)
+        if (status != "closed") NbSelect(portfolioSorts, sort, onSort, Modifier.width(selectWidth(portfolioSorts, 160.dp)), label = "Сортировка позиций",
+            fieldHeight = 44.dp, initiallyOpen = openedPicker == "sort", preferBelow = true)
+    }
+}
+
+@Composable
+private fun PortfolioPositionState(rows: List<JSONObject>?, filtered: List<JSONObject>?, error: String?, active: Boolean,
+    query: String, onQuery: (String) -> Unit, open: (String) -> Unit) {
+    when {
+        rows == null && error != null -> PortfolioPositionsError(error)
+        filtered == null -> TableSkeleton()
+        !rows.isNullOrEmpty() && query.trim().isNotEmpty() -> PortfolioPositionsEmpty(
+            "По запросу ничего не найдено", "Попробуйте другое название рынка или очистите поиск.", "Очистить поиск",
+        ) { onQuery("") }
+        active -> PortfolioPositionsEmpty(
+            "Нет открытых позиций", "Откройте любой рынок и купите исход в тикете.", "Открыть рынки", primary = true,
+        ) { open("/markets") }
+        else -> PortfolioPositionsEmpty("Нет закрытых позиций")
+    }
+}
+
+/** Lab 13 «В3а»: several positions in one event become one row that opens in place. */
+@Composable
+private fun PortfolioPositionGroup(group: List<JSONObject>, total: Int, api: Api?, signedOut: () -> Unit, accountTotal: Double, now: Long,
+    drawers: PortfolioPositionDrawers, sell: (JSONObject) -> Unit, open: (String) -> Unit, foldKeys: List<String>, initialSwipe: SwipeReveal?) {
+    if (group.size == 1) {
+        PortfolioOpenPosition(group[0], api, signedOut, accountTotal, now, drawers, { sell(group[0]) }, open, initialSwipe)
+        return
+    }
+    var unfolded by rememberListOpen("portfolio:event:" + group[0].optString("event_slug"), total <= 4)
+    val value = group.sumOf { it.optDouble("value", 0.0) }
+    val pnl = group.sumOf { it.optDouble("pnl", 0.0) }
+    // the header is its own row; the positions stay full width under it
+    Column(Modifier.fillMaxWidth().pinchFold(foldKeys).animateContentSize(tween(if (LocalStill.current) 0 else 300)),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        NbFoldGroup(group[0].optString("title"),
+            "${group.size} ${pilotPlural(group.size, "позиция", "позиции", "позиций")} в событии",
+            unfolded, { unfolded = !unfolded },
+            right = {
+                Column(horizontalAlignment = Alignment.End) {
+                    PortfolioPositionValue(portfolioMoney(value))
+                    PortfolioPositionValue(portfolioMoney(pnl, true), portfolioTone(pnl), small = true)
+                }
+            }) {}
+        if (unfolded) group.forEachIndexed { i, row ->
+            key(row.optString("token")) {
+                PortfolioOpenPosition(row, api, signedOut, accountTotal, now, drawers, { sell(row) }, open, initialSwipe.takeIf { i == 0 })
+            }
+        }
+    }
+}
+
 @Composable
 internal fun PortfolioPositionPane(
     rows: List<JSONObject>?,
@@ -138,75 +231,40 @@ internal fun PortfolioPositionPane(
     val search = remember { FocusRequester() }
     val active = status != "closed"
     val filtered = rows?.let { positionsFor(it, query, sort) }
+    var shown by remember { mutableIntStateOf(PORTFOLIO_CLOSED_PAGE) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FlowRow(
-            modifier = Modifier.zIndex(if (openedPicker != null) 1f else 0f),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            PortfolioSearch(query, onQuery, search)
-            // 2.6.3: the pickers are as wide as their longest option at the current font size (no «Закрыт‑ые»)
-            NbSelect(portfolioStatuses, status, onStatus, Modifier.width(selectWidth(portfolioStatuses, 114.dp)), label = "Статус позиции",
-                fieldHeight = 44.dp, initiallyOpen = openedPicker == "status", preferBelow = true)
-            if (active) NbSelect(portfolioSorts, sort, onSort, Modifier.width(selectWidth(portfolioSorts, 160.dp)), label = "Сортировка позиций",
-                fieldHeight = 44.dp, initiallyOpen = openedPicker == "sort", preferBelow = true)
-        }
-        when {
-            rows == null && error != null -> PortfolioPositionsError(error)
-            filtered == null -> TableSkeleton()
-            filtered.isEmpty() && !rows.isNullOrEmpty() && query.trim().isNotEmpty() -> PortfolioPositionsEmpty(
-                "По запросу ничего не найдено", "Попробуйте другое название рынка или очистите поиск.", "Очистить поиск",
-            ) {
-                onQuery("")
-                search.requestFocus()
-            }
-            filtered.isEmpty() -> if (active) PortfolioPositionsEmpty(
-                "Нет открытых позиций", "Откройте любой рынок и купите исход в тикете.", "Открыть рынки", primary = true,
-            ) { open("/markets") } else PortfolioPositionsEmpty("Нет закрытых позиций")
-            else -> {
-                val shape = RoundedCornerShape(23.dp)
-                // Н4: pinch the open positions to fold every event group, spread to open them
-                val foldKeys = if (active) positionGroups(filtered).filter { it.size > 1 }.map { "portfolio:event:" + it[0].optString("event_slug") } else emptyList()
-                Column(Modifier.fillMaxWidth().pinchFold(foldKeys).then(if (active) Modifier else Modifier.clip(shape).background(portfolioPanel).border(1.dp, Nb.line, shape)),
-                    verticalArrangement = Arrangement.spacedBy(if (active) 10.dp else 0.dp)) {
-                    if (active) {
-                        // Lab 13 «В3а»: several positions in one event become one row that opens in place
-                        positionGroups(filtered).forEachIndexed { index, group ->
-                            if (group.size == 1) key(accountId, group[0].optString("token")) {
-                                PortfolioOpenPosition(group[0], api, signedOut, accountTotal, now, drawers, { sell(group[0]) }, open,
-                                    initialSwipe = initialSwipe.takeIf { index == 0 })
-                            } else key(accountId, "event:" + group[0].optString("event_slug")) {
-                                var unfolded by rememberListOpen("portfolio:event:" + group[0].optString("event_slug"), filtered.size <= 4)
-                                val value = group.sumOf { it.optDouble("value", 0.0) }
-                                val pnl = group.sumOf { it.optDouble("pnl", 0.0) }
-                                // the header is its own row; the positions stay full width under it
-                                Column(Modifier.fillMaxWidth().animateContentSize(tween(if (LocalStill.current) 0 else 300)),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    NbFoldGroup(group[0].optString("title"),
-                                        "${group.size} ${pilotPlural(group.size, "позиция", "позиции", "позиций")} в событии",
-                                        unfolded, { unfolded = !unfolded },
-                                        right = {
-                                            Column(horizontalAlignment = Alignment.End) {
-                                                PortfolioPositionValue(portfolioMoney(value))
-                                                PortfolioPositionValue(portfolioMoney(pnl, true), portfolioTone(pnl), small = true)
-                                            }
-                                        }) {}
-                                    if (unfolded) group.forEachIndexed { i, row ->
-                                        key(row.optString("token")) {
-                                            PortfolioOpenPosition(row, api, signedOut, accountTotal, now, drawers, { sell(row) }, open,
-                                                initialSwipe.takeIf { index == 0 && i == 0 })
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else filtered.forEachIndexed { index, row ->
-                        if (index > 0) PortfolioPositionDivider()
-                        key(accountId, row.optString("token")) { PortfolioClosedPosition(row, open) }
+        PortfolioPositionFilters(query, onQuery, status, onStatus, sort, onSort, openedPicker, search)
+        if (filtered.isNullOrEmpty()) PortfolioPositionState(rows, filtered, error, active, query, {
+            onQuery(it)
+            search.requestFocus()
+        }, open)
+        else if (active) {
+            val groups = positionGroups(filtered)
+            val foldKeys = positionFoldKeys(groups)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                groups.forEachIndexed { index, group ->
+                    key(accountId, positionGroupKey(group)) {
+                        PortfolioPositionGroup(group, filtered.size, api, signedOut, accountTotal, now, drawers, sell, open, foldKeys,
+                            initialSwipe.takeIf { index == 0 })
                     }
                 }
             }
+        } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            filtered.take(shown).forEach { row ->
+                key(accountId, row.optString("token")) { PortfolioClosedPosition(row, open, Modifier.nbTile(RoundedCornerShape(18.dp))) }
+            }
+            if (filtered.size > shown) NbSoftKey("Показать ещё ${minOf(PORTFOLIO_CLOSED_PAGE, filtered.size - shown)} из ${filtered.size - shown}",
+                Modifier.fillMaxWidth(), small = true) { shown += PORTFOLIO_CLOSED_PAGE }
         }
     }
+}
+
+/** П4: a price at the very edge means the market is decided and only the payout is pending. */
+internal fun positionSettling(price: Double?): Pair<String, Boolean>? = when {
+    price == null -> null
+    price >= .995 -> "≈ выигрыш · ждёт итога" to true
+    price <= .005 -> "≈ проигрыш · ждёт итога" to false
+    else -> null
 }
 
 /** Positions of one event kept together, in the order the first of them appears in the sorted list. */
@@ -328,25 +386,42 @@ internal fun PortfolioOpenPosition(
     }
 }
 
+/** П5: what a closed position took and gave back — put in, received, the result and its share. */
+internal data class ClosedResult(val label: String, val invested: Double?, val received: Double?, val profit: Double?, val pct: Double?)
+
+internal fun closedResult(row: JSONObject): ClosedResult {
+    val redeemed = row.optString("status") == "redeemed"
+    val payout = row.portfolioValue("payout")
+    val profit = row.portfolioValue("realized")
+    val label = if (!redeemed) "Продана" else if ((payout ?: 0.0) > 0) "Выигрыш" else "Проигрыш"
+    // a redemption pays [payout] and books payout − cost; a sale books proceeds − cost
+    val received = if (redeemed) payout ?: 0.0 else null
+    // a sale leaves no trace of what was put in (the server zeroes the cost), so only redemptions show it
+    val invested = if (received != null && profit != null) (received - profit).takeIf { it > 0.005 } else null
+    return ClosedResult(label, invested, received, profit, invested?.let { i -> profit?.let { it / i } })
+}
+
 @Composable
-private fun PortfolioClosedPosition(row: JSONObject, open: (String) -> Unit) {
+private fun PortfolioClosedPosition(row: JSONObject, open: (String) -> Unit, modifier: Modifier = Modifier) {
     val dense = SettingsDensity.enabled
-    Column(Modifier.fillMaxWidth().padding(if (dense) 10.dp else 13.dp),
-        verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else 10.dp)) {
+    val result = closedResult(row)
+    Column(modifier.fillMaxWidth().padding(if (dense) 10.dp else 13.dp),
+        verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else 9.dp)) {
         val route = positionMarket(row, includeCondition = false)
         PortfolioMarketHeading(row, route, { open(route) })
-        PortfolioPositionCell("Итог") {
-            val paid = row.optDouble("payout", 0.0) > 0
-            val redeemed = row.optString("status") == "redeemed"
-            val value = if (!redeemed) "Продана" else if (paid) "Выигрыш" else "Проигрыш"
-            val color = if (!redeemed) Nb.text2 else if (paid) Nb.green else Nb.red
-            Pill(value, color, color.copy(alpha = .15f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val color = when (result.label) { "Выигрыш" -> Nb.green; "Проигрыш" -> Nb.red; else -> Nb.text2 }
+            Pill(result.label, color, color.copy(alpha = .15f))
+            Text(portfolioDate(row.optLong("updated")).substringBefore(","), color = Nb.muted, fontSize = 11.5.sp)
+            Spacer(Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.End) {
+                PortfolioPositionValue(portfolioMoney(result.profit, true), portfolioTone(result.profit))
+                result.pct?.let { PortfolioPositionValue(String.format(portfolioLocale, "%+.1f%%", it * 100), portfolioTone(it), small = true) }
+            }
         }
-        PortfolioPositionCell("Реализовано") {
-            val value = row.portfolioValue("realized")
-            PortfolioPositionValue(portfolioMoney(value, true), portfolioTone(value))
-        }
-        PortfolioPositionCell("Закрыта") { PortfolioPositionValue(portfolioDate(row.optLong("updated")), hideMoney = false) }
+        if (result.invested != null || result.received != null) Text(
+            "Вложено ${portfolioMoney(result.invested)} → получено ${portfolioMoney(result.received)}",
+            Modifier.peekAmount(), color = Nb.text2, fontSize = 12.sp)
     }
 }
 
@@ -379,6 +454,9 @@ private fun PortfolioMarketHeading(row: JSONObject, route: String, open: () -> U
                     Text(portfolioShares(row.portfolioValue("shares")) + " акц.", color = Nb.muted, fontSize = 11.5.sp)
                     if (accountTotal > 0) PortfolioRiskLight(row, accountTotal, now)
                 }
+                positionSettling(row.portfolioValue("price"))?.let { (text, won) ->
+                    Text(text, color = if (won) Nb.green else Nb.red, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                }
                 val avg = row.portfolioValue("avg")
                 val price = row.portfolioValue("price")
                 if (avg != null && price != null) TeamTooltip("Вход ${portfolioPrice(avg)} → сейчас ${portfolioPrice(price)}") {
@@ -393,16 +471,13 @@ private fun PortfolioMarketHeading(row: JSONObject, route: String, open: () -> U
 private fun PortfolioRiskLight(row: JSONObject, total: Double, now: Long) {
     val share = row.optDouble("value", 0.0) / total
     val lowPrice = row.portfolioValue("price")?.let { it < .15 } == true
-    val end = runCatching { Instant.parse(row.optString("end")).epochSecond }.getOrNull()
-    val days = end?.let { (it - now) / 86400.0 }
+    // П11: positions carry no end date, so the light weighs only the share of the account and the price
     val risk = when {
         share > .20 || lowPrice -> 2
-        share > .08 || (days != null && days > 60) -> 1
+        share > .08 -> 1
         else -> 0
     }
-    val why = "${(share * 100).roundToInt()}% счёта" +
-        (days?.let { ", до конца ${it.roundToInt().coerceAtLeast(0)} дн." } ?: "") +
-        if (lowPrice) ", исход маловероятен" else ""
+    val why = "${(share * 100).roundToInt()}% счёта" + if (lowPrice) ", исход маловероятен" else ""
     TeamTooltip("${listOf("Низкий", "Средний", "Высокий")[risk]} риск: $why") {
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(Nb.green, portfolioGold, Nb.red).forEachIndexed { i, color ->
@@ -562,8 +637,8 @@ internal fun PortfolioSale(
     onDone: () -> Unit,
     signedOut: () -> Unit,
     onSubmissionChanged: (Boolean) -> Unit = {},
+    open: ((String) -> Unit)? = null,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val maxShares = row.portfolioValue("shares") ?: 0.0
     val token = row.optString("token")
@@ -580,7 +655,9 @@ internal fun PortfolioSale(
     var quote by remember(api, token, condition, accountId, quantity, quoteAttempt) { mutableStateOf<JSONObject?>(null) }
     var quoteError by remember(api, token, condition, accountId, quantity, quoteAttempt) { mutableStateOf<String?>(null) }
     var actionError by remember(token, accountId) { mutableStateOf<String?>(null) }
+    var done by remember(token, accountId) { mutableStateOf<TicketResult?>(null) }
     LaunchedEffect(api, token, condition, accountId, quantity, quoteAttempt) {
+        if (done != null) return@LaunchedEffect
         val value = quantity ?: return@LaunchedEffect
         delay(250)
         try {
@@ -608,10 +685,10 @@ internal fun PortfolioSale(
             try {
                 val result = api.post("/api/order", portfolioSalePayload(accountId, row, value)) as? JSONObject
                 completed = true
-                Toast.makeText(context, "Продано ${portfolioShares(result?.portfolioValue("filled"))} акц. по ${portfolioPrice(result?.portfolioValue("avg"))}",
-                    Toast.LENGTH_SHORT).show()
+                // П3: the result stays in the sheet; the row is kept (submission stays «pending») until it is closed
+                done = ticketResult(result ?: JSONObject(), buy = false)
+                sending = false
                 onDone()
-                close()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: SignedOut) {
@@ -651,6 +728,8 @@ internal fun PortfolioSale(
             }
         },
         canDismiss = { !sending },
+        done = done,
+        market = open?.let { go -> { close(); go(positionMarket(row, includeCondition = true)) } },
     )
 }
 
@@ -672,14 +751,23 @@ internal fun PortfolioSaleSheet(
     quoting: Boolean = false,
     retryQuote: (() -> Unit)? = null,
     canDismiss: () -> Boolean = { !sending },
+    done: TicketResult? = null,
+    market: (() -> Unit)? = null,
 ) {
     val max = row.portfolioValue("shares") ?: 0.0
     val canSell = ready && !sending && validPortfolioSaleShares(shares, max) != null
     NbSheet("Продать позицию", close, canDismiss = canDismiss, bodySpacing = 12.dp, footer = {
         SheetActionFooter {
-            NbSheetButton("Продать по рынку", Modifier.fillMaxWidth(), enabled = canSell, danger = true, onClick = sell)
+            if (done != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (market != null) NbSheetButton("На рынок", Modifier.weight(1f), primary = false, onClick = market)
+                NbSheetButton("Готово", Modifier.weight(1f), onClick = close)
+            } else NbSheetButton("Продать по рынку", Modifier.fillMaxWidth(), enabled = canSell, danger = true, onClick = sell)
         }
     }) {
+        if (done != null) {
+            PortfolioSaleDone(done, row)
+            return@NbSheet
+        }
         // Lab 11 «6а»: the result first — a dark tile with what the sale brings, then the fields
         NbCard(Modifier.fillMaxWidth(), hero = true, contentPadding = PaddingValues(16.dp)) {
             when {
@@ -730,6 +818,17 @@ internal fun PortfolioSaleSheet(
         }
         if (actionError != null) Text(actionError, color = Nb.red, fontSize = 13.sp)
     }
+}
+
+/** П3: what the sale did, in place of the form. */
+@Composable
+private fun PortfolioSaleDone(done: TicketResult, row: JSONObject) {
+    NbCard(Modifier.fillMaxWidth(), hero = true, contentPadding = PaddingValues(16.dp)) {
+        Text((if (done.ok) "✓ " else "") + done.title, color = if (done.ok) Nb.heroGreen else Nb.heroRed, fontFamily = Display,
+            fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        if (done.detail.isNotBlank()) Text(done.detail, Modifier.peekAmount(), color = Nb.heroMuted, fontSize = 13.sp, lineHeight = 19.sp)
+    }
+    Text(row.optString("title") + " · " + portfolioOutcome(row.optString("outcome")), color = Nb.text2, fontSize = 13.sp, lineHeight = 19.sp)
 }
 
 internal fun portfolioSalePayload(accountId: Int, row: JSONObject, shares: Double) = JSONObject()

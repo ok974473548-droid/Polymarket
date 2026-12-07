@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -34,14 +36,26 @@ private val ledgerNames = mapOf(
 internal fun LazyListScope.portfolioOrderRows(
     rows: List<JSONObject>?, error: String?, history: Boolean, open: (String) -> Unit, requestCancel: (JSONObject) -> Unit = {},
 ) {
-    item(key = if (history) "orders-history" else "orders-open") {
-        PortfolioOrderBody(rows, error, history, open, requestCancel)
+    // П6: one item per day / per order, so a long list is composed only as far as it is seen
+    when {
+        rows.isNullOrEmpty() -> item(key = if (history) "orders-history" else "orders-open") {
+            PortfolioOrderBody(rows, error, history, open, requestCancel)
+        }
+        history -> {
+            val days = portfolioOrderDays(rows)
+            val keys = days.map { "portfolio:orders:" + it.first }
+            days.forEachIndexed { index, (day, orders) ->
+                item(key = "orders-day:$day") { PortfolioOrderDay(day, orders, index == 0, keys, open) }
+            }
+        }
+        else -> items(rows, key = { "order:" + it.optInt("id") }) { order ->
+            PortfolioOpenOrder(order, open) { requestCancel(order) }
+        }
     }
 }
 
-internal fun LazyListScope.portfolioLedgerRows(rows: List<JSONObject>?, error: String?) {
-    item(key = "portfolio-ledger") { PortfolioLedgerBody(rows, error) }
-}
+internal fun portfolioOrderDays(rows: List<JSONObject>): List<Pair<String, List<JSONObject>>> =
+    rows.groupBy { pilotDate(it.optLong("created"), "yyyy-MM-dd") }.entries.map { it.key to it.value }
 
 @Composable
 internal fun PortfolioOrderBody(
@@ -56,65 +70,72 @@ internal fun PortfolioOrderBody(
         }
         // Lab 13 «В4а»: history by day — a day row with how many orders and the money moved, opened in place
         history -> {
-            val days = rows.groupBy { pilotDate(it.optLong("created"), "yyyy-MM-dd") }.entries.toList()
-            Column(Modifier.pinchFold(days.map { "portfolio:orders:" + it.key }), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            days.forEachIndexed { index, (day, orders) ->
-                key(day) {
-                    var unfolded by rememberListOpen("portfolio:orders:$day", index == 0)
-                    val moved = orders.sumOf { o ->
-                        val sum = o.optDouble("filled", 0.0) * o.optDouble("avg", 0.0)
-                        if (!sum.isFinite()) 0.0 else if (o.optString("side") == "buy") -sum else sum
-                    }
-                    NbFoldGroup(pilotDate(orders[0].optLong("created"), "d MMMM"),
-                        "${orders.size} ${pilotPlural(orders.size, "заявка", "заявки", "заявок")}", unfolded, { unfolded = !unfolded },
-                        right = { Text(portfolioSigned(moved), Modifier.peekAmount(), color = Nb.sign(moved), fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold) }) {
-                        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
-                            orders.forEachIndexed { i, order ->
-                                if (i > 0) {
-                                    Gap(10)
-                                    HorizontalDivider(color = Nb.line)
-                                    Gap(10)
-                                }
-                                PortfolioHistoryRow(order, open)
-                            }
-                        }
-                    }
-                }
+            val days = portfolioOrderDays(rows)
+            val keys = days.map { "portfolio:orders:" + it.first }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                days.forEachIndexed { index, (day, orders) -> key(day) { PortfolioOrderDay(day, orders, index == 0, keys, open) } }
             }
         }
-        }
-        else -> NbCard {
-            rows.forEachIndexed { i, order ->
-                if (i > 0) {
-                    Gap(10)
-                    HorizontalDivider(color = Nb.line)
-                    Gap(10)
-                }
-                PortfolioOpenOrder(order, open) { requestCancel(order) }
-            }
+        else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            rows.forEach { order -> key(order.optInt("id")) { PortfolioOpenOrder(order, open) { requestCancel(order) } } }
         }
     }
 }
 
 @Composable
+private fun PortfolioOrderDay(day: String, orders: List<JSONObject>, first: Boolean, keys: List<String>, open: (String) -> Unit) {
+    var unfolded by rememberListOpen("portfolio:orders:$day", first)
+    val moved = orders.sumOf { o ->
+        val sum = o.optDouble("filled", 0.0) * o.optDouble("avg", 0.0)
+        if (!sum.isFinite()) 0.0 else if (o.optString("side") == "buy") -sum else sum
+    }
+    NbFoldGroup(pilotDate(orders[0].optLong("created"), "d MMMM"),
+        "${orders.size} ${pilotPlural(orders.size, "заявка", "заявки", "заявок")}", unfolded, { unfolded = !unfolded },
+        Modifier.pinchFold(keys),
+        right = { Text(portfolioSigned(moved), Modifier.peekAmount(), color = Nb.sign(moved), fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold) }) {
+        Column(Modifier.padding(bottom = 2.dp)) {
+            orders.forEachIndexed { i, order ->
+                if (i > 0) {
+                    Gap(10)
+                    HorizontalDivider(color = Nb.line)
+                    Gap(10)
+                }
+                PortfolioHistoryRow(order, open)
+            }
+        }
+    }
+}
+
+/** П8: an open order in one line — what, how many, at what price, how much filled, until when. */
+internal fun portfolioOpenOrderLine(order: JSONObject): String {
+    val side = if (order.optString("side") == "buy") "Купить" else "Продать"
+    val outcome = when (val name = order.optString("outcome")) { "Yes", "yes" -> "Да"; "No", "no" -> "Нет"; else -> name }
+    val shares = order.portfolioValue("shares") ?: 0.0
+    val filled = order.portfolioValue("filled") ?: 0.0
+    val until = order.optLong("expires").takeIf { it > 0 }?.let { "до " + pilotDate(it, "d MMM, HH:mm") } ?: "без срока"
+    return "$side «$outcome» · ${portfolioShares(shares)} акц. по ${portfolioPrice(order.portfolioValue("price"))} · " +
+        "исполнено ${portfolioShares(filled)} из ${portfolioShares(shares)} · $until"
+}
+
+/** П8: swipe left cancels (with «Вернуть»), right or a tap opens the market. */
+@Composable
 private fun PortfolioOpenOrder(order: JSONObject, open: (String) -> Unit, cancel: () -> Unit) {
     val market = "/event/" + Uri.encode(order.optString("event_slug"))
     val condition = order.optString("condition")
     val route = if (condition.isBlank()) market else "$market?contract=${Uri.encode(condition)}"
-    OrderMarket(order, 28, route) { open(route) }
-    Gap(9)
-    PortfolioCell("Сторона") { OrderSide(order) }
-    PortfolioValue("Цена", order.amount("price", { portfolioPrice(it) }))
-    PortfolioValue("Исполнено", order.amount("filled", Fmt::shares) + " / " + order.amount("shares", Fmt::shares))
-    val total = order.optDouble("shares") * order.optDouble("price")
-    PortfolioValue("Сумма", if (total.isFinite()) Fmt.usd(total) else "—")
-    PortfolioValue("Срок", order.optLong("expires").takeIf { it > 0 }?.let(::portfolioDate) ?: "Без срока")
-    Gap(9)
-    Box(Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(Nb.text.copy(alpha = .05f))
-        .border(1.dp, Nb.line, CircleShape).clickable(role = Role.Button, onClick = cancel),
-        contentAlignment = Alignment.Center) {
-        Text("Отменить", color = Nb.red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    val toMarket = { if (order.optString("event_slug").isNotBlank()) open(route) }
+    SwipeRow("Отменить", cancel, "На рынок", toMarket) {
+        Row(Modifier.fillMaxWidth().nbTile(RoundedCornerShape(16.dp)).eventLinkPreview(route)
+            .clickable(onClickLabel = "На рынок", onClick = toMarket).padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            RemoteImage(order.optString("image"), 32.dp, 8.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(order.optString("title"), color = Nb.text, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(portfolioOpenOrderLine(order), Modifier.peekAmount(), color = Nb.text2, fontSize = 12.sp, lineHeight = 17.sp)
+            }
+        }
     }
 }
 
@@ -205,21 +226,74 @@ private fun OrderSide(order: JSONObject) {
     Pill(if (buy) "Покупка" else "Продажа", color, color.copy(alpha = .14f))
 }
 
+internal val portfolioLedgerFilters = listOf("main" to "Главное", "money" to "Пополнения и выводы", "trade" to "Сделки",
+    "redeem" to "Выплаты", "all" to "Все")
+
+/** П10: «Главное» hides the reserve of limit orders and its return; «Все» shows them too. */
+internal fun portfolioLedgerShown(rows: List<JSONObject>, filter: String): List<JSONObject> = rows.filter { row ->
+    when (row.optString("kind")) {
+        "reserve", "release" -> filter == "all"
+        "deposit", "withdraw", "transfer_in", "transfer_out" -> filter in setOf("main", "money", "all")
+        "trade" -> filter in setOf("main", "trade", "all")
+        "redeem" -> filter in setOf("main", "redeem", "all")
+        else -> filter in setOf("main", "all")
+    }
+}
+
+/** П9: one line of the money log, as a person would say it. */
+internal fun portfolioLedgerLine(row: JSONObject): String {
+    val kind = row.optString("kind")
+    return (ledgerNames[kind] ?: kind) + " · " + row.amount("amount", ::portfolioSigned) + " · баланс " + row.amount("balance_after")
+}
+
+internal fun LazyListScope.portfolioLedgerRows(rows: List<JSONObject>?, error: String?, filter: String = "main", setFilter: (String) -> Unit = {}) {
+    item(key = "ledger-filter") { SiteScrollableSegment(portfolioLedgerFilters, filter, setFilter) }
+    val shown = rows?.let { portfolioLedgerShown(it, filter) }
+    if (shown.isNullOrEmpty()) item(key = "portfolio-ledger") { PortfolioLedgerState(rows, shown, error) }
+    else {
+        val days = portfolioLedgerDays(shown)
+        val keys = days.map { "portfolio:ledger:" + it.first }
+        days.forEachIndexed { index, (day, list) -> item(key = "ledger-day:$day") { PortfolioLedgerDay(day, list, index == 0, keys) } }
+    }
+}
+
+internal fun portfolioLedgerDays(rows: List<JSONObject>): List<Pair<String, List<JSONObject>>> =
+    rows.groupBy { pilotDate(it.optLong("at"), "yyyy-MM-dd") }.entries.map { it.key to it.value }
+
 @Composable
 internal fun PortfolioLedgerBody(rows: List<JSONObject>?, error: String?) {
-    when {
-        rows == null -> if (error == null) TableSkeleton() else PilotLoadError(error)
-        rows.isEmpty() -> Empty("Операций нет")
-        else -> NbCard {
-            rows.forEachIndexed { i, row ->
-                if (i > 0) {
-                    Gap(14)
-                    HorizontalDivider(color = Nb.line)
-                    Gap(14)
-                }
-                val operation = row.optString("kind")
-                PortfolioLedgerRow(row, ledgerNames[operation] ?: operation)
-            }
+    var filter by remember { mutableStateOf("main") }
+    val shown = rows?.let { portfolioLedgerShown(it, filter) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!rows.isNullOrEmpty()) SiteScrollableSegment(portfolioLedgerFilters, filter) { filter = it }
+        if (shown.isNullOrEmpty()) PortfolioLedgerState(rows, shown, error)
+        else {
+            val days = portfolioLedgerDays(shown)
+            val keys = days.map { "portfolio:ledger:" + it.first }
+            days.forEachIndexed { index, (day, list) -> key(day) { PortfolioLedgerDay(day, list, index == 0, keys) } }
+        }
+    }
+}
+
+@Composable
+private fun PortfolioLedgerState(rows: List<JSONObject>?, shown: List<JSONObject>?, error: String?) = when {
+    rows == null -> if (error == null) TableSkeleton() else PilotLoadError(error)
+    rows.isEmpty() -> Empty("Операций нет")
+    else -> Empty("Таких операций нет", "Выберите «Все», чтобы увидеть и резервы заявок.")
+}
+
+@Composable
+private fun PortfolioLedgerDay(day: String, rows: List<JSONObject>, first: Boolean, keys: List<String>) {
+    var unfolded by rememberListOpen("portfolio:ledger:$day", first)
+    val moved = rows.sumOf { it.optDouble("amount", 0.0).takeIf(Double::isFinite) ?: 0.0 }
+    NbFoldGroup(pilotDate(rows[0].optLong("at"), "d MMMM"),
+        "${rows.size} ${pilotPlural(rows.size, "операция", "операции", "операций")}", unfolded, { unfolded = !unfolded },
+        Modifier.pinchFold(keys),
+        right = { Text(portfolioSigned(moved), Modifier.peekAmount(), color = Nb.sign(moved), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }) {
+        rows.forEachIndexed { i, row ->
+            if (i > 0) HorizontalDivider(color = Nb.line)
+            val operation = row.optString("kind")
+            PortfolioLedgerRow(row, ledgerNames[operation] ?: operation)
         }
     }
 }
@@ -234,24 +308,26 @@ private fun PortfolioLedgerRow(row: JSONObject, name: String) {
     val sum = row.amount("amount", ::portfolioSigned)
     val text = "$name: $sum · ${portfolioDate(row.optLong("at"))}" + row.optString("note").takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
     SwipeRow("Скопировать", { copy(sum) }, "", {}) {
-        Column(Modifier.fillMaxWidth().background(Nb.card)
-            .combinedClickable(onLongClickLabel = "Действия", onLongClick = { menu = true }, onClick = {})) {
-            PortfolioLedgerFields(row, name)
+        Row(Modifier.fillMaxWidth().background(Nb.cardTop)
+            .combinedClickable(onLongClickLabel = "Действия", onLongClick = { menu = true }, onClick = { menu = true })
+            .padding(vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(name, color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                val note = row.optString("note")
+                Text(pilotDate(row.optLong("at"), "HH:mm") + if (note.isNotBlank()) " · $note" else "", color = Nb.muted,
+                    fontSize = 11.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(sum, Modifier.peekAmount(), color = Nb.sign(row.optDouble("amount")), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("баланс " + row.amount("balance_after"), Modifier.peekAmount(), color = Nb.muted, fontSize = 11.5.sp)
+            }
         }
     }
     if (menu) RowActionsSheet(name, text, listOf(
         RowAction("Скопировать сумму · $sum", Ic.Grid) { copy(sum) },
         RowAction("Поделиться", Ic.Arrow) { share(text) },
     )) { menu = false }
-}
-
-@Composable
-private fun PortfolioLedgerFields(row: JSONObject, name: String) {
-    PortfolioValue("Время", portfolioDate(row.optLong("at")))
-    PortfolioValue("Операция", name)
-    PortfolioValue("Описание", row.optString("note").ifBlank { "—" })
-    PortfolioValue("Сумма", row.amount("amount", ::portfolioSigned), Nb.sign(row.optDouble("amount")), money = true)
-    PortfolioValue("Баланс", row.amount("balance_after"), money = true)
 }
 
 @Composable

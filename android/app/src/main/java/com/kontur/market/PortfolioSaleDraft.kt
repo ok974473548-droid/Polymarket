@@ -52,6 +52,7 @@ internal fun PortfolioSaleDraftSheet(
     positions: List<JSONObject>?,
     onDone: () -> Unit,
     signedOut: () -> Unit,
+    open: ((String) -> Unit)? = null,
 ) {
     val target = draft.target ?: return
     val available = if (accountLoaded && accountId == target.accountId) positions?.firstOrNull { row ->
@@ -68,6 +69,6 @@ internal fun PortfolioSaleDraftSheet(
         PortfolioSale(api, target.accountId, row, draft::close, onDone, signedOut, onSubmissionChanged = { pending ->
             draft.setPending(pending)
             submittedRow = row.takeIf { pending }
-        })
+        }, open = open)
     }
 }

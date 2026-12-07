@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -155,6 +156,47 @@ class ScreensTest {
                 TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "60", {}, JSONObject(text("quote.json")), null, false, {},
                     accounts = listOf(TicketAccount(1, "Основной счёт", 412.3, 0.0)))
             }
+        }
+    }
+
+    /** 3.8: П8 — open orders in one line; П9–П10 — the money log by day with its filter. */
+    @Test
+    fun portfolioOrdersAndLedger() = paparazzi.snapshot {
+        val parity = JSONObject(text("portfolio_parity.json"))
+        Frame {
+            Column(Modifier.padding(14.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                PortfolioOrderBody(JSONArray(text("orders.json")).list(), null, false, {})
+                PortfolioLedgerBody(parity.getJSONArray("ledger").list(), null)
+            }
+        }
+    }
+
+    /** 3.8: П5 — closed positions with what went in and came back; П3 — the sale result stays in the sheet. */
+    @Test
+    fun portfolioClosed() = paparazzi.snapshot {
+        val parity = JSONObject(text("portfolio_parity.json"))
+        Frame {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(14.dp)) {
+                PortfolioPositionPane(parity.getJSONArray("positions_closed").list(), null, null, {}, 1, 100.0, "closed", {}, "", {},
+                    "value", {}, {}, {}, PortfolioPositionDrawers())
+            }
+        }
+    }
+
+    /** 3.8: П1 — the back of the capital card carries the breakdown that was a block of its own. */
+    @Test
+    fun portfolioCardBack() = paparazzi.snapshot {
+        val account = JSONObject(text("accounts.json")).getJSONArray("accounts").getJSONObject(0)
+        Frame { Column(Modifier.padding(14.dp)) { PortfolioCapitalBack(account, 199.8) {} } }
+    }
+
+    @Test
+    fun portfolioSold() = paparazzi.snapshot {
+        val row = JSONArray(text("positions.json")).getJSONObject(0)
+        Frame {
+            PortfolioSaleSheet(row, "10", {}, null, {}, null, null, null, false, {}, {},
+                done = ticketResult(JSONObject().put("status", "filled").put("filled", 10.0).put("avg", .62).put("fees", .05), false),
+                market = {})
         }
     }
 

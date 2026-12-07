@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +19,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +34,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -67,7 +72,10 @@ internal fun PortfolioScreen(
     var sort by rememberSaveable(route) { mutableStateOf(uri.getQueryParameter("sort")?.takeIf { it in portfolioSorts } ?: "value") }
     var money by rememberSaveable { mutableStateOf<AccountMoneyAction?>(null) }
     val sale = rememberSaveable(route, api.base, saver = PortfolioSaleDraft.Saver) { PortfolioSaleDraft() }
-    var cancel by remember { mutableStateOf<JSONObject?>(null) }
+    val undo = LocalUndo.current
+    val pageScope = rememberCoroutineScope()
+    val cancelled = remember { mutableStateListOf<Int>() }
+    var cancelError by remember { mutableStateOf<String?>(null) }
     val drafts = rememberSaveable(api.base, saver = AccountMoneyDrafts.Saver) { AccountMoneyDrafts() }
     val accounts = rememberLoad(api.base, onSignedOut = signedOut) { api.obj("/api/accounts/summary") }
     val all = accounts.data?.optJSONArray("accounts").list()
@@ -86,8 +94,11 @@ internal fun PortfolioScreen(
             else -> api.arr("/api/account/positions?id=$id&status=$sub").list()
         }
     }
-    val allocation = rememberLoad(id, onSignedOut = signedOut) {
-        if (id == null) emptyList() else api.arr("/api/account/positions?id=$id&status=open").list()
+    // П7: the open positions are fetched for «Где деньги» only when that fold is open and the list below is not already them
+    val moreOpen by rememberListOpen(PORTFOLIO_MORE, false)
+    val reuse = section == "positions" && positionStatus == "open"
+    val allocation = rememberLoad(id, moreOpen && !reuse, onSignedOut = signedOut) {
+        if (id == null || !moreOpen || reuse) null else api.arr("/api/account/positions?id=$id&status=open").list()
     }
     fun refresh() {
         accounts.refresh()
@@ -96,6 +107,27 @@ internal fun PortfolioScreen(
         allocation.refresh()
     }
 
+    // П8: a swiped-away order disappears at once; the server hears of it when «Вернуть» lapses
+    fun cancelOrder(order: JSONObject) {
+        val orderId = order.optInt("id").takeIf { it > 0 } ?: return
+        cancelled.add(orderId)
+        cancelError = null
+        undo.offerOrCommit("Заявка отменена", undo = { cancelled.remove(orderId) }) {
+            (undo?.scope ?: pageScope).launch {
+                try {
+                    api.post("/api/order/cancel", JSONObject().put("id", orderId))
+                    refresh()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: SignedOut) {
+                    signedOut()
+                } catch (e: Exception) {
+                    cancelled.remove(orderId)
+                    cancelError = e.message ?: "Не удалось отменить заявку"
+                }
+            }
+        }
+    }
     PortfolioAccountBody(all, account, accounts.data?.optInt("autopilot_account_id") ?: -1, accountError, accounts::refresh,
         period, { period = it }, history, section, { section = it }, sub,
         { if (section == "history") historyKind = it else positionStatus = it }, rows,
@@ -106,16 +138,16 @@ internal fun PortfolioScreen(
             }
         },
         money = { money = if (it == "out") AccountMoneyAction.Withdraw else AccountMoneyAction.Deposit },
-        inspect = { row -> id?.let { sale.open(it, row) } }, open = open, actionError = null, cancel = { cancel = it },
-        extras = PortfolioBodyExtras(api, signedOut, query, { query = it }, sort, { sort = it }, allocation.data, onHeaderAmount),
+        inspect = { row -> id?.let { sale.open(it, row) } }, open = open, actionError = cancelError, cancel = ::cancelOrder,
+        extras = PortfolioBodyExtras(api, signedOut, query, { query = it }, sort, { sort = it },
+            if (reuse) rows.data else allocation.data, onHeaderAmount, cancelled.toSet()),
         list = list, hotStrip = { SiteHotStrip(api, open) },
     )
     money?.let { action ->
         AccountMoneyDialog(api, action, accountId = null, drafts = drafts, close = { money = null }, onDone = ::refresh, signedOut = signedOut)
     }
     PortfolioSaleDraftSheet(sale, api, id, accounts.data != null,
-        if (section == "positions" && positionStatus == "open") rows.data else emptyList(), ::refresh, signedOut)
-    cancel?.let { PortfolioCancelOrder(api, it, { cancel = null }, ::refresh, signedOut) }
+        if (section == "positions" && positionStatus == "open") rows.data else emptyList(), ::refresh, signedOut, open)
 }
 
 internal data class PortfolioBodyExtras(
@@ -127,6 +159,7 @@ internal data class PortfolioBodyExtras(
     val setSort: (String) -> Unit = {},
     val allocation: List<JSONObject>? = null,
     val onHeaderAmount: (String?) -> Unit = {},
+    val hiddenOrders: Set<Int> = emptySet(),
 )
 
 @Composable
@@ -155,6 +188,15 @@ internal fun PortfolioAccountBody(
     hotStrip: (@Composable () -> Unit)? = null,
 ) {
     val accountId = account?.optInt("id")
+    val moreOpen by rememberListOpen(PORTFOLIO_MORE, false)
+    var ledgerFilter by rememberSaveable { mutableStateOf("main") }
+    var closedShown by rememberSaveable(accountId, sub) { mutableIntStateOf(PORTFOLIO_CLOSED_PAGE) }
+    val scope = rememberCoroutineScope()
+    fun pick(next: String) {
+        setSection(next)
+        val at = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "segment" }?.index ?: return
+        if (list.firstVisibleItemIndex >= at) scope.launch { list.scrollToItem(at) }
+    }
     var previewQuery by rememberSaveable { mutableStateOf("") }
     var previewSort by rememberSaveable { mutableStateOf("value") }
     val positionDrawers = remember(accountId) { PortfolioPositionDrawers() }
@@ -173,6 +215,7 @@ internal fun PortfolioAccountBody(
         FloatingPanelLayout(Modifier.background(Brush.verticalGradient(listOf(Color(0xFFE2DBEC), Nb.bg, Nb.bg), endY = 450f)), panel = {
             if (account != null) PortfolioFloatingActions(account, pilotId, money, open, Modifier.padding(bottom = 7.dp))
         }) {
+            @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
             LazyColumn(modifier = Modifier.fillMaxSize().then(heading.viewport), state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 12.dp).withPanelInset(),
                 verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 if (hotStrip != null) item(key = "hot") { hotStrip() }
@@ -185,29 +228,42 @@ internal fun PortfolioAccountBody(
                 item { PortfolioTotalHero(accounts) }
                 item { PortfolioStack(accounts, account, pilotId, select) { PortfolioCapitalCard(account, pilotId, pts, money, open, period, setPeriod,
                     pilotTotal = accounts.firstOrNull { it.optInt("id") == pilotId }?.portfolioValue("total")) } }
-                item { PortfolioCapitalChart(account, label, period, setPeriod, pts, share) }
-                item { PortfolioBreakdown(account) }
-                item { PortfolioWhere(extras.allocation ?: rows.data.takeIf { section == "positions" && sub == "open" }, account, open) }
-                item { PortfolioGoal(account, extras.api?.base.orEmpty()) }
-                item { SiteScrollableSegment(portfolioPanes, section, setSection) }
+                // П1: the chart, where the money is and the goal fold away under one row, closed at first
+                item(key = "more") {
+                    var more by rememberListOpen(PORTFOLIO_MORE, false)
+                    NbFoldGroup("График, распределение и цель", "Как менялся капитал, где деньги, к чему идёте", more, { more = !more }) {}
+                }
+                if (moreOpen) {
+                    item(key = "more-chart") { PortfolioCapitalChart(account, label, period, setPeriod, pts, share) }
+                    item(key = "more-where") { PortfolioWhere(extras.allocation ?: rows.data.takeIf { section == "positions" && sub == "open" }, account, open) }
+                    item(key = "more-goal") { PortfolioGoal(account, extras.api?.base.orEmpty()) }
+                }
+                // П2: the section switch stays under the header while the list scrolls
+                stickyHeader(key = "segment") {
+                    Box(Modifier.fillMaxWidth().background(Nb.bg).padding(vertical = 6.dp)) {
+                        SiteScrollableSegment(portfolioPanes, section, ::pick)
+                    }
+                }
                 if (actionError != null) item { PortfolioScreenError(actionError, rows::refresh) }
                 when (section) {
                     "positions" -> portfolioPositions(rows.data, rows.error, extras.api, extras.signedOut, accountId, account.portfolioValue("total") ?: 0.0,
                         sub, setSub, extras.query ?: previewQuery,
                         if (extras.query == null) ({ previewQuery = it }) else extras.setQuery,
                         extras.sort ?: previewSort, if (extras.sort == null) ({ previewSort = it }) else extras.setSort,
-                        open, inspect, positionDrawers)
-                    "orders" -> portfolioOrderRows(rows.data, rows.error, history = false, open = open, requestCancel = cancel)
+                        open, inspect, positionDrawers, closedShown) { closedShown += PORTFOLIO_CLOSED_PAGE }
+                    "orders" -> portfolioOrderRows(rows.data?.filter { it.optInt("id") !in extras.hiddenOrders }, rows.error, history = false, open = open, requestCancel = cancel)
                     "history" -> {
-                        item { SiteScrollableSegment(portfolioHistoryKinds, sub, setSub) }
+                        item(key = "history-kind") { SiteScrollableSegment(portfolioHistoryKinds, sub, setSub) }
                         if (sub == "orders") portfolioOrderRows(rows.data, rows.error, history = true, open = open)
-                        else portfolioLedgerRows(rows.data, rows.error)
+                        else portfolioLedgerRows(rows.data, rows.error, ledgerFilter) { ledgerFilter = it }
                     }
                 }
             }
         }
     }
 }
+
+internal const val PORTFOLIO_MORE = "portfolio:more"
 
 /** The existing compact line is also used on an event, independently of the portfolio chart. */
 @Composable
