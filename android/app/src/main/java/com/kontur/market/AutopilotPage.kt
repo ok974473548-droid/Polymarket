@@ -221,6 +221,14 @@ internal fun AutopilotScreen(
             }
         }
     }
+    // 3.0.1: the summary is read in place. Keyed on every refresh it used to start empty on each live price event,
+    // so the overview flashed its skeleton and the list jumped back to the top while being scrolled.
+    val summary = rememberLoad(api.base, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
+    var summarySeen by remember { mutableStateOf(revision to summaryRefresh) }
+    LaunchedEffect(revision, summaryRefresh) {
+        if (summarySeen != (revision to summaryRefresh)) { summarySeen = revision to summaryRefresh; summary.refresh() }
+    }
+    LaunchedEffect(summary.data) { summary.data?.let { latestSummary = it } }
     val showCap = recentCopy != null || (!wideBridge && pageScroll.offset > 120 * density)
     LaunchedEffect(showCap) { if (!showCap) capsuleOpen = false }
     BackHandler(capsuleOpen) { capsuleOpen = false }
@@ -294,8 +302,6 @@ internal fun AutopilotScreen(
                     HorizontalPager(pager, userScrollEnabled = !wideBridge, modifier = Modifier.fillMaxSize().nestedScroll(nested)) { index ->
                         val page = pilotTabs[index].first
                         if (page == "overview") {
-                            val summary = rememberLoad(api.base, revision, summaryRefresh, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
-                            LaunchedEffect(summary.data) { summary.data?.let { latestSummary = it } }
                             AutopilotBody(summary.data?.let { Pilot(it, data) }, summary.error, summary.busy,
                                 ::refresh, open, includeHeader = false, initialPeriod = initialPeriod, api = api, signedOut = onSignedOut,
                                 listState = overviewScroll, onPeriodChange = { period = it })

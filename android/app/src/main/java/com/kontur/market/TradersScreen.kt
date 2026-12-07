@@ -149,7 +149,9 @@ fun TradersScreen(
             delay(if (board == null && error != null) 15000 else 30000)
         }
     }
-    val pulse = rememberLoad(api.base, query.category, refresh, onSignedOut = onSignedOut) { fetchTraderPulse(query.category, api::obj) }
+    val pulse = rememberLoad(api.base, query.category, onSignedOut = onSignedOut) { fetchTraderPulse(query.category, api::obj) }
+    // a pull refreshes the strip in place instead of emptying it first
+    LaunchedEffect(refresh) { if (refresh > 0) pulse.refresh() }
     val now by produceState(System.currentTimeMillis() / 1000L) {
         while (true) { delay(15000); value = System.currentTimeMillis() / 1000L }
     }
