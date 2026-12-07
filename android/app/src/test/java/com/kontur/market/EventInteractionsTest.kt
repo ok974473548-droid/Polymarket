@@ -214,7 +214,7 @@ class EventInteractionsTest {
         interact(
             {
                 TicketBody(ticket, ticket.outcome, {}, "buy", {}, "", {}, fixture("quote"), null, false, {},
-                    sheetClose = {}, expanded = true)
+                    sheetClose = {}, expanded = true, scrollPosition = 400)
             },
             { nodes ->
                 val bounds = nodes.bounds("Как считается") ?: return@interact false

@@ -53,7 +53,7 @@ class MarketHeroParityTest {
                     MarketPageTransition(route) { page ->
                         val scope = LocalMarketHero.current!!.shared
                         SideEffect { shared = scope }
-                        if (page == origin) BrowseMarketsScreen(api, "/markets", {}, { route = it }, {})
+                        if (page == origin) BrowseMarketsScreen(api, "/markets?view=list", {}, { route = it }, {})
                         else EventScreen(api, page, {}, { route = it })
                     }
                 }

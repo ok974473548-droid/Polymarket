@@ -50,9 +50,18 @@ internal fun TicketSummary(
             Text("Если «$name» выиграет — получите", color = Nb.heroMuted, fontSize = 12.5.sp)
             Text(portfolioMoney(win), Modifier.peekMoneyFigure(portfolioMoney(win)), color = Nb.heroGreen, fontFamily = Display,
                 fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            Text(listOfNotNull("×" + Fmt.shares(win / stake), "прибыль " + portfolioMoney(win - stake), portfolioShares(win) + " акций",
-                quote?.portfolioValue("fees")?.takeIf { entered && it > 0 }?.let { "комиссия " + portfolioMoney(it) }).joinToString(" · "),
-                color = Nb.heroMuted, fontSize = 12.sp)
+            Text("×" + Fmt.shares(win / stake) + " · " + portfolioShares(win) + " акций", color = Nb.heroMuted, fontSize = 12.sp)
+            // each amount is its own figure, so hidden money opens under the finger one by one
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("прибыль", color = Nb.heroMuted, fontSize = 12.sp)
+                val profit = portfolioMoney(win - stake)
+                Text(profit, Modifier.peekMoneyFigure(profit), color = Nb.heroText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                quote?.portfolioValue("fees")?.takeIf { entered && it > 0 }?.let {
+                    val fee = portfolioMoney(it)
+                    Text("· комиссия", color = Nb.heroMuted, fontSize = 12.sp)
+                    Text(fee, Modifier.peekMoneyFigure(fee), color = Nb.heroText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
         if (!entered)
             Text("Пример для $10 — введите свою сумму", color = Nb.muted, fontSize = 12.sp)

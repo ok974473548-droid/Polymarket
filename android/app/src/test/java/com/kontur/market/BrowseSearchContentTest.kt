@@ -24,7 +24,7 @@ class BrowseSearchContentTest {
         api.markets = JSONArray(markets)
         val open = mutableListOf<String>()
         ui.interact(
-            { BrowseMarketsScreen(api, "/markets", {}, { open += it }, {}, guest = true) },
+            { BrowseMarketsScreen(api, "/markets?view=list", {}, { open += it }, {}, guest = true) },
             { it.onSameRow(markets[0].optString("title"), markets[1].optString("title")) },
             { it.click("Нет", Role.Button) },
         )
