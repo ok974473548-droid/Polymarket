@@ -140,16 +140,15 @@ internal fun NotificationsBody(
                     }
                 }
             }
-            items(notes.take(4), key = { it.getLong("id") }, itemContent = noteItem)
-            if (notes.size > 4) {
+            // Lab 13 «В7а»: each kind is a stack of three, the rest opened in place
+            items(notes.take(3), key = { it.getLong("id") }, itemContent = noteItem)
+            if (notes.size > 3) {
                 val openGroup = expanded[group] == true
+                if (openGroup) items(notes.drop(3), key = { it.getLong("id") }, itemContent = noteItem)
                 item(key = group.name + "-more") {
-                    PilotButton(if (openGroup) "Свернуть" else "Ещё ${notes.size - 4}",
-                        Modifier.semantics { stateDescription = if (openGroup) "Развёрнуто" else "Свёрнуто" }) {
-                        expanded[group] = !openGroup
-                    }
+                    NbListToggle(openGroup, if (openGroup) "Свернуть" else
+                        "Ещё ${notes.size - 3} · ${group.label.lowercase()}") { expanded[group] = !openGroup }
                 }
-                if (openGroup) items(notes.drop(4), key = { it.getLong("id") }, itemContent = noteItem)
             }
         }
     }

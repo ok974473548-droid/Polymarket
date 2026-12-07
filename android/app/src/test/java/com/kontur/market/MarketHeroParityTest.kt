@@ -58,7 +58,7 @@ class MarketHeroParityTest {
                     }
                 }
             },
-            { api.marketsRead == 1 && it.visible("Рынки Polymarket") && it.scrollTo(7) },
+            { api.marketsRead == 1 && it.visible("Рынки") && it.scrollTo(7) },
             { nodes ->
                 val bounds = nodes.bounds(name) ?: return@interact false
                 if (!nodes.click(name, bottom = true)) false else {

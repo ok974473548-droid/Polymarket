@@ -74,6 +74,39 @@ internal fun OverviewTicket(bet: JSONObject, now: Long, open: (Rect?) -> Unit) {
     }
 }
 
+/** Lab 13 «Б1»: one bet on one line — small picture, title, side · player · settles; on the right its worth now and the gain or loss. */
+@Composable
+internal fun OverviewBetRow(bet: JSONObject, now: Long, first: Boolean, open: (Rect?) -> Unit) {
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val result = bet.optDouble("result")
+    val until = pilotSettlement(bet.optLong("end"), now)
+    val outcome = when (bet.optString("outcome").lowercase()) { "yes" -> "Да"; "no" -> "Нет"; else -> bet.optString("outcome") }
+    Column {
+        if (!first) Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp))
+            .onGloballyPositioned { bounds = it.boundsInWindow() }.clickable { open(bounds) }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            RemoteImage(bet.optString("image"), 34.dp, 9.dp)
+            Column(Modifier.weight(1f)) {
+                Text(bet.optString("title"), color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(outcome, color = if (outcome.equals("Нет", true)) Nb.red else Nb.green, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    val tail = listOfNotNull(Fmt.nameOf(bet.optString("player"), bet.optString("wallet")).ifBlank { null },
+                        when (until) { "—" -> null; "решается", "сегодня", "завтра" -> until; else -> "через $until" })
+                    Text(tail.joinToString(" · ", prefix = "· "), Modifier.weight(1f, fill = false), color = Nb.muted, fontSize = 11.5.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(bet.amount("value"), Modifier.peekAmount(), color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (result.isFinite()) Text(Fmt.signedUsd(result), Modifier.peekAmount(), color = Nb.sign(result), fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
 @Composable
 private fun PilotBetHeader(bet: JSONObject, full: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

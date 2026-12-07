@@ -12,10 +12,14 @@ import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 class AutopilotOverviewTest {
+    // lists remember open/closed for the whole app run; each test starts from the defaults
+    @Before fun freshLists() = ListMemory.open.clear()
+
     @get:Rule
     val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_6.copy(
         screenWidth = 824, screenHeight = 1678, density = Density.XHIGH,

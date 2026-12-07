@@ -237,7 +237,7 @@ class SearchRecoveryTest {
         }
         ui.interact(
             { BrowseMarketsScreen(api, "/markets?category=crypto", {}, {}, {}, guest = true) },
-            { it.visible("Активных рынков в этой категории нет.") && it.drag("Рынки Polymarket", yDelta = 270f) },
+            { it.visible("Активных рынков в этой категории нет.") && it.drag("Рынки", yDelta = 270f) },
             { it.visible("Временная ошибка") && it.clickTwice("Повторить") },
             { it.visible("Рынок после повтора") && !it.visible("Повторить") },
         )

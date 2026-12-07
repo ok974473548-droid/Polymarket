@@ -53,6 +53,34 @@ internal fun PortfolioOrderBody(
             Empty("Открытых заявок нет", "Лимитные заявки, которые ещё не исполнились, появятся здесь.")
             NbSheetButton("Открыть рынки", Modifier.align(Alignment.CenterHorizontally), primary = false) { open("/markets") }
         }
+        // Lab 13 «В4а»: history by day — a day row with how many orders and the money moved, opened in place
+        history -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val days = rows.groupBy { pilotDate(it.optLong("created"), "yyyy-MM-dd") }.entries.toList()
+            days.forEachIndexed { index, (day, orders) ->
+                key(day) {
+                    var unfolded by rememberListOpen("portfolio:orders:$day", index == 0)
+                    val moved = orders.sumOf { o ->
+                        val sum = o.optDouble("filled", 0.0) * o.optDouble("avg", 0.0)
+                        if (!sum.isFinite()) 0.0 else if (o.optString("side") == "buy") -sum else sum
+                    }
+                    NbFoldGroup(pilotDate(orders[0].optLong("created"), "d MMMM"),
+                        "${orders.size} ${pilotPlural(orders.size, "заявка", "заявки", "заявок")}", unfolded, { unfolded = !unfolded },
+                        right = { Text(portfolioSigned(moved), Modifier.peekAmount(), color = Nb.sign(moved), fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold) }) {
+                        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
+                            orders.forEachIndexed { i, order ->
+                                if (i > 0) {
+                                    Gap(10)
+                                    HorizontalDivider(color = Nb.line)
+                                    Gap(10)
+                                }
+                                PortfolioHistoryOrder(order, open)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         else -> NbCard {
             rows.forEachIndexed { i, order ->
                 if (i > 0) {
@@ -60,7 +88,7 @@ internal fun PortfolioOrderBody(
                     HorizontalDivider(color = Nb.line)
                     Gap(10)
                 }
-                if (history) PortfolioHistoryOrder(order, open) else PortfolioOpenOrder(order, open) { requestCancel(order) }
+                PortfolioOpenOrder(order, open) { requestCancel(order) }
             }
         }
     }

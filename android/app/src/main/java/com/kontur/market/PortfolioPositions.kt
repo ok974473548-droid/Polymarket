@@ -166,20 +166,52 @@ internal fun PortfolioPositionPane(
                 val shape = RoundedCornerShape(23.dp)
                 Column(Modifier.fillMaxWidth().then(if (active) Modifier else Modifier.clip(shape).background(portfolioPanel).border(1.dp, Nb.line, shape)),
                     verticalArrangement = Arrangement.spacedBy(if (active) 10.dp else 0.dp)) {
-                    filtered.forEachIndexed { index, row ->
-                        if (index > 0 && !active) PortfolioPositionDivider()
-                        key(accountId, row.optString("token")) {
-                            if (active) PortfolioOpenPosition(
-                                row, api, signedOut, accountTotal, now, drawers, { sell(row) }, open,
-                                initialSwipe = initialSwipe.takeIf { index == 0 },
-                            )
-                            else PortfolioClosedPosition(row, open)
+                    if (active) {
+                        // Lab 13 «В3а»: several positions in one event become one row that opens in place
+                        positionGroups(filtered).forEachIndexed { index, group ->
+                            if (group.size == 1) key(accountId, group[0].optString("token")) {
+                                PortfolioOpenPosition(group[0], api, signedOut, accountTotal, now, drawers, { sell(group[0]) }, open,
+                                    initialSwipe = initialSwipe.takeIf { index == 0 })
+                            } else key(accountId, "event:" + group[0].optString("event_slug")) {
+                                var unfolded by rememberListOpen("portfolio:event:" + group[0].optString("event_slug"), filtered.size <= 4)
+                                val value = group.sumOf { it.optDouble("value", 0.0) }
+                                val pnl = group.sumOf { it.optDouble("pnl", 0.0) }
+                                // the header is its own row; the positions stay full width under it
+                                Column(Modifier.fillMaxWidth().animateContentSize(tween(if (LocalStill.current) 0 else 300)),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    NbFoldGroup(group[0].optString("title"),
+                                        "${group.size} ${pilotPlural(group.size, "позиция", "позиции", "позиций")} в событии",
+                                        unfolded, { unfolded = !unfolded },
+                                        right = {
+                                            Column(horizontalAlignment = Alignment.End) {
+                                                PortfolioPositionValue(portfolioMoney(value))
+                                                PortfolioPositionValue(portfolioMoney(pnl, true), portfolioTone(pnl), small = true)
+                                            }
+                                        }) {}
+                                    if (unfolded) group.forEachIndexed { i, row ->
+                                        key(row.optString("token")) {
+                                            PortfolioOpenPosition(row, api, signedOut, accountTotal, now, drawers, { sell(row) }, open,
+                                                initialSwipe.takeIf { index == 0 && i == 0 })
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    } else filtered.forEachIndexed { index, row ->
+                        if (index > 0) PortfolioPositionDivider()
+                        key(accountId, row.optString("token")) { PortfolioClosedPosition(row, open) }
                     }
                 }
             }
         }
     }
+}
+
+/** Positions of one event kept together, in the order the first of them appears in the sorted list. */
+internal fun positionGroups(rows: List<JSONObject>): List<List<JSONObject>> {
+    val groups = LinkedHashMap<String, MutableList<JSONObject>>()
+    rows.forEach { row -> groups.getOrPut(row.optString("event_slug").ifBlank { "token:" + row.optString("token") }) { mutableListOf() }.add(row) }
+    return groups.values.toList()
 }
 
 internal fun positionsFor(rows: List<JSONObject>, query: String, sort: String): List<JSONObject> {
@@ -476,7 +508,8 @@ private fun PortfolioPositionCell(label: String, values: @Composable ColumnScope
 private fun PortfolioPositionValue(text: String, color: Color = Nb.text, small: Boolean = false, hideMoney: Boolean = true) {
     Text(if (hideMoney && DisplayPrefs.masked) "••••" else text,
         if (hideMoney) Modifier.peekAmount() else Modifier, color = color,
-        fontSize = if (small) 11.5.sp else 13.5.sp, lineHeight = if (small) 16.sp else 19.sp, textAlign = TextAlign.End)
+        fontSize = if (small) 11.5.sp else 13.5.sp, lineHeight = if (small) 16.sp else 19.sp, textAlign = TextAlign.End,
+        maxLines = 1, softWrap = false)
 }
 
 @Composable

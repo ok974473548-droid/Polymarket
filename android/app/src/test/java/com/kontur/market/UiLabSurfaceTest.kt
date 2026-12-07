@@ -198,14 +198,14 @@ class UiLabSurfaceTest {
         val routes = mutableListOf<String>()
         ui.interact(
             { NotificationsScreen(api, {}, { routes += it }) { read++ } },
-            { !it.visible("Копия 5") && it.click("Ещё 1") },
+            { !it.visible("Копия 4") && it.click("Ещё 2 · копии") },
             {
                 val collapse = it.bounds("Свернуть") ?: return@interact false
                 val fifth = it.bounds("Копия 5") ?: return@interact false
-                assertTrue(collapse.top < fifth.top)
+                assertTrue(collapse.top > fifth.top)
                 it.click("Свернуть")
             },
-            { !it.visible("Копия 5") && it.visible("Копия 1") && it.visible("Ещё 1") },
+            { !it.visible("Копия 5") && it.visible("Копия 1") && it.visible("Ещё 2 · копии") },
         )
         assertEquals(1, read)
         assertTrue(routes.isEmpty())

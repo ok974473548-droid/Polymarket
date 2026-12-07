@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -634,9 +635,11 @@ internal fun EventBody(
                             }
                             if (kind == "multi" || kind == "match") {
                                 Gap(6)
-                                Row(
-                                    Modifier.fadingHorizontalScroll(),
+                                // 3.2: outcome chips wrap onto the next line instead of running off the card edge
+                                FlowRow(
+                                    Modifier.fillMaxWidth().animateContentSize(),
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
                                     specs.take(if (allLines) specs.size else 4).forEachIndexed {
                                         i,
@@ -902,8 +905,8 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
                 }
                 // Lab 11 «15а»: on the dark tile the lines glow
                 if (dark && !l.previous) {
-                    drawPath(p, l.color.copy(alpha = .14f), style = Stroke(10.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    drawPath(p, l.color.copy(alpha = .28f), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    // 3.2: one soft halo instead of two — the wide double glow made thin noisy lines look smeared
+                    drawPath(p, l.color.copy(alpha = .16f), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
                 drawPath(
                     p,
@@ -929,7 +932,7 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
                 val top = 10.sp.toPx() + 2.dp.toPx()
                 val bottom = h - tagHeight + 10.sp.toPx()
                 val fits = ((bottom - top) / tagHeight).toInt() + 1
-                val items = tags.sortedBy { it.second }.take(fits).map { (l, at) -> l to (at - 4.sp.toPx()).coerceIn(top, bottom) }.toMutableList()
+                val items = tags.sortedByDescending { it.first.points.last().second }.take(minOf(fits, 4)).sortedBy { it.second }.map { (l, at) -> l to (at - 4.sp.toPx()).coerceIn(top, bottom) }.toMutableList()
                 for (i in 1 until items.size) if (items[i].second - items[i - 1].second < tagHeight)
                     items[i] = items[i].first to items[i - 1].second + tagHeight
                 for (i in items.indices.reversed()) {

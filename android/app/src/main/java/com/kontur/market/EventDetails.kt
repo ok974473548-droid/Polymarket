@@ -5,6 +5,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -103,14 +104,16 @@ internal fun HolderPanel(
             error != null && groups == null -> PilotLoadError(error)
             groups == null -> TableSkeleton()
             rows.isEmpty() -> Text("Держателей нет.", color = Nb.muted)
-            else ->
-                Column(Modifier.horizontalScroll(rememberScrollState())) {
+            // Lab 13 «В6а»: five per side, the rest opened in place
+            else -> Column {
+                var more by rememberListOpen("event:holders")
+                Column(Modifier.horizontalScroll(rememberScrollState()).animateContentSize()) {
                     val widths = listOf(30, 109, 70, 83, 88, 120)
                     EventTableRow(
                         listOf("#", "ТРЕЙДЕР", "АКЦИИ", "СР. ЦЕНА", "СТОИМОСТЬ", "PNL"),
                         widths,
                     )
-                    rows.forEachIndexed { i, r ->
+                    (if (more) rows else rows.take(5)).forEachIndexed { i, r ->
                         val wallet = r.optString("wallet")
                         EventTableRow(
                             listOf(
@@ -130,6 +133,9 @@ internal fun HolderPanel(
                         )
                     }
                 }
+                if (rows.size > 5) NbListToggle(more, if (more) "Свернуть" else
+                    "Ещё ${rows.size - 5} ${pilotPlural(rows.size - 5, "держатель", "держателя", "держателей")}") { more = !more }
+            }
         }
     }
 }

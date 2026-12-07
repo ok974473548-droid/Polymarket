@@ -74,7 +74,7 @@ internal fun AutopilotBody(
 ) {
     var period by rememberSaveable(initialPeriod) { mutableStateOf(initialPeriod.takeIf { key -> periods.any { it.first == key } } ?: "all") }
     LaunchedEffect(period) { onPeriodChange(period) }
-    var fan by rememberSaveable { mutableStateOf(initialFan) }
+    var fan by rememberListOpen("pilot:open-bets", initialFan)
     var bet by remember { mutableStateOf<Pair<JSONObject, Rect?>?>(null) }
     val hints = remember(initialHint) { NbTooltipState(initialHint) }
     LaunchedEffect(listState.isScrollInProgress, bet) {
@@ -112,27 +112,36 @@ internal fun AutopilotBody(
                 val bets = sum.optJSONArray("open").list()
                 item {
                     NbCard(Modifier.animateContentSize()) {
-                        PilotCardHead("Открытые ставки" + if (bets.isEmpty()) "" else " · ${bets.size}", action = "Все ставки") {
+                        PilotCardHead("Открытые ставки" + if (bets.isEmpty()) "" else " · ${bets.size}", action = if (bets.size > 3) "Все ${bets.size}" else "Все ставки") {
                             open("/autopilot?tab=bets")
                         }
                         Gap(10)
                         if (bets.isEmpty()) PilotInline("Открытых ставок нет. Новые появятся, когда игроки из состава сделают ставки.")
-                        else if (!fan && bets.size > 1) Box(Modifier.padding(bottom = 15.dp)) {
-                            val sheets = if (bets.size >= 3) 2 else 1
-                            for (i in sheets downTo 1) {
-                                Box(Modifier.matchParentSize().padding(horizontal = (i * 8).dp).offset(y = (i * 8).dp)
-                                    .clip(RoundedCornerShape(15.dp)).background(Nb.cardTop).border(1.dp, Nb.line, RoundedCornerShape(15.dp)))
+                        else {
+                            // Lab 13 «А1»: totals, three bets, «Ещё 5» opens the list in place (it stays open while the app runs).
+                            val cost = bets.sumOf { it.optDouble("cost").takeIf(Double::isFinite) ?: 0.0 }
+                            val worth = bets.sumOf { it.optDouble("value").takeIf(Double::isFinite) ?: 0.0 }
+                            val payout = bets.sumOf { it.optDouble("shares").takeIf(Double::isFinite) ?: 0.0 }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(Triple("Вложено", Fmt.usd(cost), null), Triple("Стоит сейчас", Fmt.usd(worth), worth - cost),
+                                    Triple("При выигрыше", Fmt.usd(payout), null)).forEach { (label, value, sign) ->
+                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(Nb.bg2).padding(horizontal = 9.dp, vertical = 7.dp)) {
+                                        Text(label, color = Nb.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(value, Modifier.peekAmount(), color = sign?.let(Nb::sign) ?: Nb.text, fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
-                            OverviewTicket(bets.first(), sum.optLong("at")) { fan = true }
-                        } else {
-                            bets.take(8).forEachIndexed { i, row ->
-                                if (i > 0) Gap(8)
-                                OverviewTicket(row, sum.optLong("at")) { bounds -> bet = row to bounds }
+                            Gap(6)
+                            val shown = if (fan) bets.take(8) else bets.take(3)
+                            shown.forEachIndexed { i, row ->
+                                OverviewBetRow(row, sum.optLong("at"), i == 0) { bounds -> bet = row to bounds }
                             }
-                            if (bets.size > 1) Text("Свернуть стопку", Modifier.align(Alignment.CenterHorizontally).clickable { fan = false }.padding(8.dp),
-                                color = Nb.muted, fontSize = 13.sp)
+                            if (bets.size > 3) {
+                                val extra = minOf(bets.size, 8) - 3
+                                NbListToggle(fan, if (fan) "Свернуть" else "Ещё $extra ${pilotPlural(extra, "ставка", "ставки", "ставок")}") { fan = !fan }
+                            }
                         }
-                        if (bets.size > 8) PilotButton("Все ставки · ${bets.size}", icon = Ic.Next, onClick = { open("/autopilot?tab=bets") })
                     }
                 }
                 item {
@@ -151,6 +160,7 @@ internal fun AutopilotBody(
                         }
                         Gap(8)
                         ResultDays(raw)
+                        ResultWeeks(raw)
                     }
                 }
             }
@@ -333,7 +343,10 @@ private fun PilotContributions(state: JSONObject, open: (String) -> Unit) {
     }.sortedByDescending { it.second.optDouble("pnl") }.take(8)
     if (rows.isEmpty()) { PilotInline("Результатов копий пока нет."); return }
     val maximum = rows.maxOf { abs(it.second.optDouble("pnl")) }
-    rows.forEach { (player, copies) ->
+    // Lab 13 «В1а»: three best, «Ещё N» opens the rest in place.
+    var all by rememberListOpen("pilot:contributions")
+    Column(Modifier.animateContentSize(tween(300))) {
+    (if (all) rows else rows.take(3)).forEach { (player, copies) ->
         val wallet = player.optString("wallet")
         val pnl = copies.optDouble("pnl")
         Row(Modifier.fillMaxWidth().traderLinkPreview(wallet).clickable { open("/traders/$wallet") }.padding(vertical = 5.dp),
@@ -344,6 +357,8 @@ private fun PilotContributions(state: JSONObject, open: (String) -> Unit) {
             PilotTrack((abs(pnl) / maximum).toFloat(), Nb.sign(pnl), Modifier.weight(.55f))
             Text(Fmt.signedUsd(pnl), Modifier.peekAmount(), color = Nb.sign(pnl), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
+    }
+    if (rows.size > 3) NbListToggle(all, if (all) "Свернуть" else "Ещё ${rows.size - 3} ${pilotPlural(rows.size - 3, "игрок", "игрока", "игроков")}") { all = !all }
     }
 }
 
@@ -375,6 +390,40 @@ private fun Curve(raw: JSONArray?, since: Long?, hero: Boolean = false) {
         val last = Offset(x(pts.lastIndex), y(pts.last()))
         drawCircle(if (hero) Nb.heroBottom else Nb.bg, 4.5.dp.toPx(), last)
         drawCircle(color, 3.5.dp.toPx(), last)
+    }
+}
+
+/** Lab 13 «В2а»: under the bars, weeks that open into their days; three latest weeks, older ones behind «Ещё». */
+@Composable
+private fun ResultWeeks(days: List<Pair<Long, Double>>) {
+    if (days.size < 2) return
+    val zone = java.time.ZoneId.systemDefault()
+    val weeks = days.groupBy { (t, _) ->
+        java.time.Instant.ofEpochSecond(t).atZone(zone).toLocalDate().with(java.time.DayOfWeek.MONDAY)
+    }.toSortedMap(compareByDescending { it }).toList()
+    var older by rememberListOpen("pilot:weeks:older")
+    val months = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.forLanguageTag("ru-RU"))
+    val dayName = java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale.forLanguageTag("ru-RU"))
+    Gap(8)
+    Column(Modifier.animateContentSize(tween(300)), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        (if (older) weeks else weeks.take(3)).forEachIndexed { index, (monday, list) ->
+            var open by rememberListOpen("pilot:week:$monday", index == 0)
+            val total = list.sumOf { it.second }
+            val sunday = monday.plusDays(6)
+            NbFoldGroup("${monday.format(months)} – ${sunday.format(months)}".replace(".", ""),
+                "${list.size} ${pilotPlural(list.size, "день", "дня", "дней")} · ${list.count { it.second > 0 }} в плюс",
+                open, { open = !open },
+                right = { Text(Fmt.signedUsd(total), Modifier.peekAmount(), color = Nb.sign(total), fontSize = 13.sp, fontWeight = FontWeight.Bold) }) {
+                list.sortedByDescending { it.first }.forEach { (t, v) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(java.time.Instant.ofEpochSecond(t).atZone(zone).format(dayName).replaceFirstChar { it.uppercase() },
+                            Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp)
+                        Text(Fmt.signedUsd(v), Modifier.peekAmount(), color = Nb.sign(v), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        if (weeks.size > 3) NbListToggle(older, if (older) "Свернуть" else "Ещё ${weeks.size - 3} ${pilotPlural(weeks.size - 3, "неделя", "недели", "недель")}") { older = !older }
     }
 }
 

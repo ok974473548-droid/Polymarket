@@ -74,8 +74,7 @@ internal fun PilotJournalBody(
                                 else "${entries.size} ${pilotPlural(entries.size, "запись", "записи", "записей")}",
                                 if (moves > 0) Nb.brandText else Nb.text2, Nb.well)
                         }
-                        entries.forEachIndexed { index, row ->
-                            if (index > 0) Box(Modifier.padding(start = 40.dp).fillMaxWidth().height(1.dp).background(Nb.tileLine))
+                        val entry: @Composable (JSONObject) -> Unit = { row ->
                             val id = row.optString("id").ifBlank { row.optString("at") + ":" + row.optString("kind") }
                             key(id) {
                         val shown = id in expanded
@@ -113,6 +112,37 @@ internal fun PilotJournalBody(
                                     }
                                 }
                             }
+                                                }
+                        // Lab 13 «В5б»: the same decision repeated in a row is one line «N раз», opened in place
+                        journalRuns(entries).forEachIndexed { index, run ->
+                            if (index > 0) Box(Modifier.padding(start = 40.dp).fillMaxWidth().height(1.dp).background(Nb.tileLine))
+                            if (run.size < 3) run.forEachIndexed { i, row ->
+                                if (i > 0) Box(Modifier.padding(start = 40.dp).fillMaxWidth().height(1.dp).background(Nb.tileLine))
+                                entry(row)
+                            } else key("run:" + run[0].optString("id") + run[0].optString("at")) {
+                                var unfolded by rememberListOpen("journal:run:" + run[0].optString("at") + ":" + run.size)
+                                val (_, color) = journalIcon(run[0].optString("kind"))
+                                Column(Modifier.fillMaxWidth().animateContentSize()) {
+                                    Row(Modifier.fillMaxWidth().clickable { unfolded = !unfolded }.padding(9.dp),
+                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Box(Modifier.padding(horizontal = 8.dp).size(9.dp).clip(RoundedCornerShape(50)).background(color))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(journalText(run[0].optString("text")), color = Nb.text2, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                            Text("и ещё ${run.size - 1} ${pilotPlural(run.size - 1, "такое же", "таких же", "таких же")} · " +
+                                                pilotDate(run.last().optLong("at"), "HH:mm") + "–" + pilotDate(run[0].optLong("at"), "HH:mm"),
+                                                color = Nb.muted, fontSize = 11.5.sp)
+                                        }
+                                        Pill("×${run.size}", Nb.brandText, Nb.well)
+                                    }
+                                    if (unfolded) Column(Modifier.padding(start = 16.dp)) {
+                                        run.forEachIndexed { i, row ->
+                                            if (i > 0) Box(Modifier.padding(start = 40.dp).fillMaxWidth().height(1.dp).background(Nb.tileLine))
+                                            entry(row)
+                                        }
+                                    }
+                                }
+                            }
                         }
                         Gap(4)
                     }
@@ -143,6 +173,18 @@ private fun JournalVerdict(verdict: JSONObject) {
 @Composable
 private fun JournalLink(title: String, modifier: Modifier = Modifier, open: () -> Unit) {
     Text(title, modifier.clickable(onClick = open).padding(vertical = 5.dp), color = Nb.brand, fontSize = 12.sp)
+}
+
+/** Consecutive entries of one kind whose text differs only in numbers and addresses. */
+internal fun journalRuns(entries: List<JSONObject>): List<List<JSONObject>> {
+    fun shape(row: JSONObject) = row.optString("kind") + "|" +
+        row.optString("text").replace(Regex("0x[0-9a-fA-F]+(-\\d+)?"), "#").replace(Regex("[\\d.,$%]+"), "#")
+    val runs = mutableListOf<MutableList<JSONObject>>()
+    entries.forEach { row ->
+        val last = runs.lastOrNull()
+        if (last != null && shape(last[0]) == shape(row)) last.add(row) else runs.add(mutableListOf(row))
+    }
+    return runs
 }
 
 private fun journalDay(ts: Long, now: Long): String {

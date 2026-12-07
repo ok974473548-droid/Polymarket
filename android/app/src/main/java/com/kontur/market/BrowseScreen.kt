@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
@@ -117,23 +118,37 @@ internal fun BrowseMarketsScreen(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp).withPanelInset(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (slug == null) {
+                    // 3.2: the list has the same header as the shelves — a title, the search row and the topics as chips
                     item(key = "heading", span = fullWidth) {
-                        BrowseHeading("Рынки Polymarket",
-                            "События, исходы, цены и объёмы. Откройте рынок, чтобы изучить правила и совершить виртуальную ставку.",
-                            "NEBULA / ПОИСК И СОПОСТАВЛЕНИЕ")
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Рынки", Modifier.weight(1f), color = Nb.text, fontFamily = Display, fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+                            NbKey("Обзор", tone = Nb.card, ink = Nb.text, small = true) {
+                                setRoute(siteWithQuery(route, "sort" to null, "category" to null, "view" to null))
+                            }
+                        }
+                    }
+                    item(key = "search", span = fullWidth) {
+                        Row(Modifier.fillMaxWidth().nbWell(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { open("/search") }
+                            .padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Ic.Search, null, Modifier.size(16.dp), Nb.muted)
+                            Text("Искать рынок или тему", Modifier.weight(1f), color = Nb.muted, fontSize = 15.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            NbKey("Все темы", tone = Nb.card, ink = Nb.text, small = true) { open("/tags") }
+                        }
                     }
                     item(key = "categories", span = fullWidth) {
-                        val selected = query.category.ifEmpty { if (query.order == "new") "new" else "overview" }
-                        val options = listOf("overview" to "Обзор", "new" to "Новые") + browseCategories.toList()
+                        val selected = query.category.ifEmpty { if (query.order == "new") "new" else "all" }
+                        val options = listOf("all" to "Все", "new" to "Новые") + browseCategories.toList()
                         SiteScrollableSegment(options, selected) { next ->
                             setRoute(when (next) {
-                                "overview" -> siteWithQuery(route, "sort" to null, "category" to null)
+                                "all" -> siteWithQuery(route, "sort" to null, "category" to null, "view" to "list")
                                 "new" -> siteWithQuery(route, "sort" to "new", "category" to null)
                                 else -> siteWithQuery(route, "category" to next)
                             })
                         }
                     }
-                    item(key = "screener", span = fullWidth) { BrowseScreener { open(sitePath("/search", mapOf("q" to it))) } }
                 } else {
                     item(key = "heading", span = fullWidth) {
                         val title = label.data?.takeIf(String::isNotBlank) ?: slug.replace('-', ' ')
@@ -150,12 +165,14 @@ internal fun BrowseMarketsScreen(
                     }
                 }
                 item(key = "list-heading", span = fullWidth) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(query.sectionTitle, color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Row(Modifier.fillMaxWidth().zIndex(1f), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(query.sectionTitle, Modifier.weight(1f), color = Nb.text, fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val sorts = browseMarketSort.filterKeys { slug == null || it != "liquidity" }
                         NbSelect(sorts.toList(), query.order,
                             { setRoute(siteWithQuery(route, "sort" to it.takeUnless { key -> key == "oi" })) },
-                            label = "Сортировка")
+                            Modifier.width(selectWidth(sorts.toList(), 150.dp)), label = "Сортировка", fieldHeight = 40.dp)
                     }
                 }
                 items(catalog.cards, key = { "market:" + browseCardKey(it) }) { row ->

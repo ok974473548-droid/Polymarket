@@ -141,7 +141,8 @@ internal fun EventCard(e: JSONObject, onClick: () -> Unit, buy: (JSONObject, JSO
             Gap(8)
             YesNo(c, { i -> buy(e, c, i) })
         } else {
-            contracts.sortedByDescending { yesPrice(it) }.take(3).forEach { c ->
+            var more by rememberListOpen("market:outcomes:" + e.optString("slug"))
+            contracts.sortedByDescending { yesPrice(it) }.take(if (more) 12 else 3).forEach { c ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     SiteEllipsisText(c.optString("label").ifBlank { c.optString("question") }, color = Nb.text2, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
                     Text(Fmt.chance(yesPrice(c)), color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -151,7 +152,8 @@ internal fun EventCard(e: JSONObject, onClick: () -> Unit, buy: (JSONObject, JSO
                     SmallBuy("Нет", Nb.red) { buy(e, c, 1) }
                 }
             }
-            if (contracts.size > 3) Text("ещё ${contracts.size - 3}", color = Nb.muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp))
+            if (contracts.size > 3) NbListToggle(more, if (more) "Свернуть" else
+                "Ещё ${contracts.size - 3} ${pilotPlural(contracts.size - 3, "исход", "исхода", "исходов")}") { more = !more }
         }
         Gap(8)
         Text("Объём ${Fmt.compact(e.optDouble("volume", 0.0))}", color = Nb.muted, fontSize = 12.sp)

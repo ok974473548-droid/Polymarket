@@ -13,6 +13,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.animateContentSize
+import androidx.compose.runtime.MutableState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -43,6 +45,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -380,3 +385,68 @@ val Big = TextStyle(fontFamily = Display, fontSize = 32.sp, fontWeight = FontWei
 fun Gap(h: Int = 12) = Spacer(Modifier.height(h.dp))
 
 val rowGap = Arrangement.spacedBy(10.dp)
+
+/**
+ * Lab 13 «Г3а»: the one way to open a list in place — «Ещё N ⌄» under the list, «Свернуть ⌃» when open.
+ * The list itself grows with animateContentSize on its container («Г1а»).
+ */
+@Composable
+fun NbListToggle(expanded: Boolean, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, tween(280), label = "list toggle")
+    Row(
+        modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(12.dp))
+            .background(Nb.brand.copy(alpha = .09f))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .semantics { stateDescription = if (expanded) "раскрыто" else "свёрнуто" },
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Nb.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text("⌄", Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = turn }, color = Nb.brandText, fontSize = 13.sp,
+            fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Lab 13 «Г4а»: what was opened stays open until the app is closed, also after leaving the section and coming back. */
+internal object ListMemory {
+    val open = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+}
+
+@Composable
+internal fun rememberListOpen(key: String, initial: Boolean = false): MutableState<Boolean> = remember(key) {
+    object : MutableState<Boolean> {
+        override var value: Boolean
+            get() = ListMemory.open[key] ?: initial
+            set(v) { ListMemory.open[key] = v }
+        override fun component1() = value
+        override fun component2(): (Boolean) -> Unit = { value = it }
+    }
+}
+
+/**
+ * Lab 13: a group row that opens in place — a title with a short line under it, a figure on the right and a turning
+ * chevron; the rows under it appear with the container's size animation.
+ */
+@Composable
+internal fun NbFoldGroup(
+    title: String, sub: String, open: Boolean, toggle: () -> Unit, modifier: Modifier = Modifier,
+    dot: Color? = null, right: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(280), label = "fold")
+    val shape = RoundedCornerShape(14.dp)
+    Column(modifier.fillMaxWidth().clip(shape).background(Nb.cardTop).border(1.dp, Nb.line, shape).animateContentSize(tween(300))) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = toggle)
+            .semantics { stateDescription = if (open) "раскрыто" else "свёрнуто" }.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            if (dot != null) Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (sub.isNotBlank()) Text(sub, color = Nb.muted, fontSize = 11.5.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            right?.invoke()
+            Text("⌄", Modifier.graphicsLayer { rotationZ = turn }, color = Nb.muted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        if (open) Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), content = content)
+    }
+}

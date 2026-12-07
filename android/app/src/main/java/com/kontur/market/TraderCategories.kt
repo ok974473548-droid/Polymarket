@@ -3,6 +3,7 @@ package com.kontur.market
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -113,26 +114,31 @@ internal fun TraderCategories(d: JSONObject) {
             Text(categoryFacts(best), color = Nb.heroMuted, fontSize = 12.sp)
         }
     }
+    // Lab 13 «В8а»: the other categories as rows that open in place — result on the right, details and won/lost inside
     val rest = rows.filter { it !== best }
-    rest.chunked(2).forEach { pair ->
+    if (rest.isNotEmpty()) {
         Gap(8)
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            pair.forEach { r ->
-                val pnl = r.optDouble("pnl", 0.0)
-                Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = 3.dp).nbTile(RoundedCornerShape(18.dp))
-                    .padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text(category(r), Modifier.weight(1f), color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        r.portfolioValue("rank")?.takeIf { it <= 1000 }
-                            ?.let { Text("#" + traderNumber(it), color = Nb.muted, fontSize = 11.sp) }
+        var more by rememberListOpen("trader:categories")
+        Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            (if (more) rest else rest.take(3)).forEach { r ->
+                key(r.optString("category")) {
+                    var open by rememberListOpen("trader:category:" + r.optString("category"))
+                    val pnl = r.optDouble("pnl", 0.0)
+                    val rank = r.portfolioValue("rank")?.takeIf { it <= 1000 }?.let { "место #" + traderNumber(it) + " · " }.orEmpty()
+                    NbFoldGroup(category(r), rank + (r.portfolioValue("positions")?.let { "ставок " + traderNumber(it) } ?: "оборот " +
+                        (r.portfolioValue("volume")?.let(::eventCompact) ?: "—")), open, { open = !open },
+                        dot = if (pnl < 0) Nb.red else Nb.green,
+                        right = { Text(signed(pnl), color = Nb.sign(pnl), fontFamily = Display, fontSize = 15.sp, fontWeight = FontWeight.Bold) }) {
+                        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            r.portfolioValue("gains")?.let { TraderWonLost(it, r.optDouble("losses", 0.0)) }
+                            Text(categoryFacts(r), color = Nb.text2, fontSize = 12.sp, lineHeight = 16.sp)
+                        }
                     }
-                    Text(signed(pnl), color = Nb.sign(pnl), fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text(categoryFacts(r), color = Nb.muted, fontSize = 11.sp, lineHeight = 15.sp)
                 }
             }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
+        if (rest.size > 3) NbListToggle(more, if (more) "Свернуть" else
+            "Ещё ${rest.size - 3} ${pilotPlural(rest.size - 3, "категория", "категории", "категорий")}") { more = !more }
     }
 }
 

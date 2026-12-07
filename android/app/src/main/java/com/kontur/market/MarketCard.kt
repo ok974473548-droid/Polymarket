@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -568,8 +569,10 @@ private fun MarketMultiple(event: JSONObject, contracts: List<JSONObject>, press
             }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        contracts.take(2).forEach { c ->
+    // Lab 13 «В9а»: the other outcomes open inside the card
+    var more by rememberListOpen("market:outcomes:" + event.optString("slug"))
+    Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        (if (more) contracts.take(12) else contracts.take(2)).forEach { c ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SiteEllipsisText(marketContractName(event, c), Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp,
                     maxLines = 1)
@@ -586,6 +589,8 @@ private fun MarketMultiple(event: JSONObject, contracts: List<JSONObject>, press
             }
         }
     }
+    if (contracts.size > 2) NbListToggle(more, if (more) "Свернуть" else
+        "Ещё ${contracts.size - 2} ${pilotPlural(contracts.size - 2, "исход", "исхода", "исходов")}") { more = !more }
 }
 
 @Composable
