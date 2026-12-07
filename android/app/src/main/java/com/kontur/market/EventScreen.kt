@@ -611,25 +611,29 @@ internal fun EventBody(
                 if (kind == "round") item { round() }
                 if (kind in listOf("multi", "match", "single"))
                     item {
-                        NbCard {
+                        // Lab 11 «15а»: the chart on the dark tile — the leader's chance large, glowing lines,
+                        // the periods along the bottom
+                        NbCard(hero = true) {
                             val specs = e.optJSONObject("view")?.optJSONArray("lines").list()
-                            if (kind == "single")
-                                specs.firstOrNull()?.let { l ->
-                                    Text(eventOutcome(l.optString("name")), color = Nb.muted)
-                                    Text(
-                                        eventPercent(chartPrice ?: l.portfolioValue("price")) + " вероятность",
-                                        color = Nb.text,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 22.sp,
-                                    )
-                                }
-                            EventPeriods(
-                                WINDOWS,
-                                if (customPeriod) "" else window,
-                                setWindow,
-                                holdPeriod,
-                            )
-                            if (kind == "multi" || kind == "match")
+                            fun linePrice(l: JSONObject) = markets
+                                .firstOrNull { it.optString("condition") == l.optString("condition") }
+                                ?.optJSONArray("outcomes")?.optJSONObject(l.optInt("index"))
+                                ?.portfolioValue("price") ?: l.optDouble("price")
+                            val leader = if (kind == "single") specs.firstOrNull() else specs.maxByOrNull { linePrice(it) }
+                            leader?.let { l ->
+                                Text(eventOutcome(l.optString("name")), color = Nb.heroMuted, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    eventPercent(if (kind == "single") chartPrice ?: l.portfolioValue("price") else linePrice(l)) +
+                                        if (kind == "single") " вероятность" else "",
+                                    color = Nb.heroText,
+                                    fontFamily = Display,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 28.sp,
+                                )
+                            }
+                            if (kind == "multi" || kind == "match") {
+                                Gap(6)
                                 Row(
                                     Modifier.fadingHorizontalScroll(),
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -637,31 +641,34 @@ internal fun EventBody(
                                     specs.take(if (allLines) specs.size else 4).forEachIndexed {
                                         i,
                                         l ->
-                                        val price =
-                                            markets
-                                                .firstOrNull {
-                                                    it.optString("condition") ==
-                                                        l.optString("condition")
-                                                }
-                                                ?.optJSONArray("outcomes")
-                                                ?.optJSONObject(l.optInt("index"))
-                                                ?.portfolioValue("price") ?: l.optDouble("price")
                                         EventChip(
-                                            l.optString("name") + " " + eventPercent(price),
+                                            l.optString("name") + " " + eventPercent(linePrice(l)),
                                             i !in hidden,
+                                            dark = true,
                                         ) {
                                             toggleLine(i)
                                         }
                                     }
                                     if (specs.size > 4)
                                         EventChip(
-                                            if (allLines) "− Меньше" else "+${specs.size-4} ещё"
+                                            if (allLines) "− Меньше" else "+${specs.size-4} ещё",
+                                            dark = true,
                                         ) {
                                             setAll(!allLines)
                                         }
                                 }
+                            }
                             Gap(8)
-                            if (lines == null) Placeholder(300) else Chart(lines, event = true, onCursor = onChartCursor)
+                            if (lines == null) Box(Modifier.fillMaxWidth().height(300.dp).shimmerWell(RoundedCornerShape(16.dp)))
+                            else Chart(lines, event = true, onCursor = onChartCursor, dark = true)
+                            Gap(8)
+                            EventPeriods(
+                                WINDOWS,
+                                if (customPeriod) "" else window,
+                                setWindow,
+                                holdPeriod,
+                                dark = true,
+                            )
                         }
                     }
                 val multiple = markets.size > 1
@@ -749,7 +756,7 @@ internal fun EventBody(
  * moment and values.
  */
 @Composable
-internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double?) -> Unit)? = null) {
+internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double?) -> Unit)? = null, dark: Boolean = false) {
     val height = if (event) 320.dp else 200.dp
     val shown = lines.filter { it.points.size >= 2 }
     if (shown.isEmpty()) {
@@ -757,10 +764,10 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
             Modifier.fillMaxWidth()
                 .height(height)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Nb.bg2),
+                .background(if (dark) Color(0x14FFFFFF) else Nb.bg2),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Истории цены за этот период нет", color = Nb.muted, fontSize = 13.sp)
+            Text("Истории цены за этот период нет", color = if (dark) Nb.heroMuted else Nb.muted, fontSize = 13.sp)
         }
         return
     }
@@ -795,7 +802,7 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
                         Spacer(Modifier.width(5.dp))
                         Text(
                             "${l.name.take(14)} ${Fmt.chance(v)}",
-                            color = Nb.text2,
+                            color = if (dark) Nb.heroText else Nb.text2,
                             fontSize = 12.sp,
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
@@ -806,7 +813,7 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
             val at = (t0 + (t1 - t0) * f) * 1000
             Text(
                 SimpleDateFormat("d MMM, HH:mm", Locale("ru")).format(Date(at.toLong())),
-                color = Nb.muted,
+                color = if (dark) Nb.heroMuted else Nb.muted,
                 fontSize = 11.5.sp,
             )
         }
@@ -853,7 +860,7 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
             var g = lo
             while (g <= hi + 1e-9) {
                 drawLine(
-                    Nb.line,
+                    if (dark) Nb.heroLine else Nb.line,
                     Offset(0f, y(g)),
                     Offset(if (event) size.width - 32.dp.toPx() else w, y(g)),
                     1f,
@@ -864,7 +871,7 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
                     size.width - 28.dp.toPx(),
                     y(g) + 3.5.sp.toPx(),
                     android.graphics.Paint().apply {
-                        color = android.graphics.Color.argb(255, 155, 145, 170)
+                        color = if (dark) Nb.heroMuted.toArgb() else android.graphics.Color.argb(255, 155, 145, 170)
                         textSize = 10.sp.toPx()
                         isAntiAlias = true
                     },
@@ -877,7 +884,7 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
             if (event) {
                 val paint =
                     android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                        color = Nb.muted.toArgb()
+                        color = (if (dark) Nb.heroMuted else Nb.muted).toArgb()
                         textSize = 10.sp.toPx()
                     }
                 drawContext.canvas.nativeCanvas.drawText(
@@ -892,9 +899,14 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
                 l.points.forEachIndexed { i, (t, v) ->
                     if (i == 0) p.moveTo(x(t), y(v)) else p.lineTo(x(t), y(v))
                 }
+                // Lab 11 «15а»: on the dark tile the lines glow
+                if (dark && !l.previous) {
+                    drawPath(p, l.color.copy(alpha = .14f), style = Stroke(10.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(p, l.color.copy(alpha = .28f), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
                 drawPath(
                     p,
-                    l.color,
+                    if (dark) lerpColor(l.color, Color.White, .18f) else l.color,
                     style =
                         Stroke(
                             2.2.dp.toPx(),
@@ -932,7 +944,7 @@ internal fun Chart(lines: List<Line>, event: Boolean = false, onCursor: ((Double
                     drawContext.canvas.nativeCanvas.drawText(eventPercent(l.points.last().second), left, baseline + 15.sp.toPx(), value)
                 }
             }
-            touch?.let { f -> drawLine(Nb.text2, Offset(f * w, 0f), Offset(f * w, h), 1f) }
+            touch?.let { f -> drawLine(if (dark) Nb.heroText else Nb.text2, Offset(f * w, 0f), Offset(f * w, h), 1f) }
         }
     }
 }

@@ -547,7 +547,7 @@ internal fun TicketBody(
             if (sheetClose == null) action()
             if (!guest) EventChip("Оповестить о цене") { if (editable) alert() }
             if (live && outs.getOrNull(outcome)?.optString("token").orEmpty().isNotBlank()) {
-                EventChip("Стакан «$name» · глубина и уровни цены", bookOpen, toggleBook)
+                EventChip("Стакан «$name» · глубина и уровни цены", bookOpen, action = toggleBook)
                 if (bookOpen) {
                     if (book != null)
                         EventBook(book, lp.takeIf { isLimit }) { if (editable) pickLevel(it) }

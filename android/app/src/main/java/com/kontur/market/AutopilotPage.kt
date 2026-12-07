@@ -346,12 +346,14 @@ internal fun PilotButton(
     // becomes its spoken name; a button without an icon shows the label with an ellipsis
     var clipped by remember(label) { mutableStateOf(false) }
     val hideLabel = clipped && (icon != null || glyph != null)
-    Row(modifier.heightIn(min = 36.dp).padding(bottom = 3.dp)
-        .nbKeyFace(shape, if (primary && enabled) Nb.brand else null, sink)
+    // the touch target includes the lip under the key, so the key keeps its full height for a finger
+    Row(modifier.heightIn(min = 36.dp)
         .combinedClickable(interactionSource = press, indication = null, enabled = enabled, role = Role.Button, onClick = onClick,
             onLongClick = onHold?.let { action ->
                 { context.siteHaptic(18); action() }
             })
+        .padding(bottom = 3.dp)
+        .nbKeyFace(shape, if (primary && enabled) Nb.brand else null, sink)
         .padding(horizontal = if (iconOnly) 10.dp else 12.dp),
         horizontalArrangement = if (hideLabel || iconOnly) Arrangement.Center else Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically) {

@@ -122,13 +122,16 @@ private fun TraderCell(
     detail: String = "",
     tone: androidx.compose.ui.graphics.Color = Nb.text,
     modifier: Modifier = Modifier,
+    big: Boolean = false,
 ) {
-    Column(modifier.padding(4.dp)) {
+    Column(modifier.padding(4.dp), horizontalAlignment = if (big) Alignment.CenterHorizontally else Alignment.Start) {
         Text(label, color = Nb.muted, fontSize = 11.sp, lineHeight = 14.sp)
         Text(
             value,
             color = tone,
-            fontSize = 15.sp,
+            fontFamily = if (big) Display else null,
+            fontSize = if (big) 16.sp else 15.sp,
+            maxLines = 1,
             lineHeight = 18.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.sp,
@@ -236,69 +239,73 @@ internal fun TraderBetRow(r: JSONObject, open: Boolean, event: (String) -> Unit)
     val price = r.portfolioValue("current_price")
     val entry = r.portfolioValue("avg_price")
     val slug = r.optString("event_slug").takeIf(String::isNotBlank)
-    NbCard(Modifier.eventLinkPreview(slug?.let { marketRoute(it) }), onClick = { slug?.let(event) },
-        contentPadding = if (SettingsDensity.enabled) PaddingValues(horizontal = 12.dp, vertical = 7.dp) else PaddingValues(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RemoteImage(r.optString("icon"), 40.dp, 9.dp)
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(r.optString("title"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(
-                    eventOutcome(r.optString("outcome")) +
-                        "   " +
-                        Fmt.shares(f.shares) +
-                        " акций · вход " +
-                        (entry?.let(Fmt::cents) ?: "—") +
-                        (if (open) " · сейчас " + (price?.let(Fmt::cents) ?: "—")
-                        else
-                            r.portfolioValue("last_event_at")?.let {
-                                " · закрыта " + historyAgo(it, System.currentTimeMillis() / 1000.0)
-                            } ?: ""),
-                    fontSize = 11.sp,
-                    color = Nb.muted,
+    val fate = when (f.fate) { "won" -> "Сыграла"; "lost" -> "Не сыграла"; else -> "Продана" }
+    // Lab 11 «14б»: a small ticket — the bet on the left, a tear line, the payout (or the result) on the right
+    Row(Modifier.fillMaxWidth().padding(bottom = 3.dp).eventLinkPreview(slug?.let { marketRoute(it) })
+        .nbTile(RoundedCornerShape(18.dp)).clickable { slug?.let(event) }.height(IntrinsicSize.Min)) {
+        Column(Modifier.weight(1f).padding(if (SettingsDensity.enabled) 9.dp else 13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RemoteImage(r.optString("icon"), 40.dp, 9.dp)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(r.optString("title"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        eventOutcome(r.optString("outcome")) +
+                            "   " +
+                            Fmt.shares(f.shares) +
+                            " акций · вход " +
+                            (entry?.let(Fmt::cents) ?: "—") +
+                            (if (open) " · сейчас " + (price?.let(Fmt::cents) ?: "—")
+                            else
+                                r.portfolioValue("last_event_at")?.let {
+                                    " · закрыта " + historyAgo(it, System.currentTimeMillis() / 1000.0)
+                                } ?: ""),
+                        fontSize = 11.sp,
+                        color = Nb.muted,
+                    )
+                    if (open && price != null && entry != null)
+                        Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+                            val y = size.height / 2
+                            drawLine(
+                                Nb.line,
+                                androidx.compose.ui.geometry.Offset(0f, y),
+                                androidx.compose.ui.geometry.Offset(size.width, y),
+                                3.dp.toPx(),
+                            )
+                            drawLine(
+                                if (price >= entry) Nb.green else Nb.red,
+                                androidx.compose.ui.geometry.Offset(0f, y),
+                                androidx.compose.ui.geometry.Offset(
+                                    size.width * price.coerceIn(0.0, 1.0).toFloat(),
+                                    y,
+                                ),
+                                3.dp.toPx(),
+                            )
+                            val x = size.width * entry.coerceIn(0.0, 1.0).toFloat()
+                            drawLine(
+                                Nb.text,
+                                androidx.compose.ui.geometry.Offset(x, 0f),
+                                androidx.compose.ui.geometry.Offset(x, size.height),
+                            )
+                        }
+                }
+            }
+
+            Gap(6)
+            Row {
+
+                TraderCell("Поставлено", traderMoney(f.stake), modifier = Modifier.weight(1f))
+                TraderCell(
+                    if (open) "Стоит сейчас" else "Получено",
+                    traderMoney(f.value),
+                    if (open) traderMoney(f.result, true) else fate,
+                    modifier = Modifier.weight(1f),
                 )
-                if (open && price != null && entry != null)
-                    Canvas(Modifier.fillMaxWidth().height(8.dp)) {
-                        val y = size.height / 2
-                        drawLine(
-                            Nb.line,
-                            androidx.compose.ui.geometry.Offset(0f, y),
-                            androidx.compose.ui.geometry.Offset(size.width, y),
-                            3.dp.toPx(),
-                        )
-                        drawLine(
-                            if (price >= entry) Nb.green else Nb.red,
-                            androidx.compose.ui.geometry.Offset(0f, y),
-                            androidx.compose.ui.geometry.Offset(
-                                size.width * price.coerceIn(0.0, 1.0).toFloat(),
-                                y,
-                            ),
-                            3.dp.toPx(),
-                        )
-                        val x = size.width * entry.coerceIn(0.0, 1.0).toFloat()
-                        drawLine(
-                            Nb.text,
-                            androidx.compose.ui.geometry.Offset(x, 0f),
-                            androidx.compose.ui.geometry.Offset(x, size.height),
-                        )
-                    }
             }
         }
-        Gap(6)
-        Row {
-            TraderCell("Поставлено", traderMoney(f.stake), modifier = Modifier.weight(1f))
-            val fate =
-                when (f.fate) {
-                    "won" -> "Сыграла"
-                    "lost" -> "Не сыграла"
-                    else -> "Продана"
-                }
-            TraderCell(
-                if (open) "Стоит сейчас" else "Получено",
-                traderMoney(f.value),
-                if (open) traderMoney(f.result, true) else fate,
-                modifier = Modifier.weight(1f),
-            )
+        TicketPerforation()
+        Column(Modifier.width(108.dp).fillMaxHeight().padding(horizontal = 6.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.Center) {
             TraderCell(
                 if (!open) "Итог" else if (f.fate == "won") "Выплата" else "При выигрыше",
                 if (!open) traderMoney(f.result, true)
@@ -309,7 +316,7 @@ internal fun TraderBetRow(r: JSONObject, open: Boolean, event: (String) -> Unit)
                     traderTimes(f.payout / f.stake) + " к ставке"
                 else "",
                 if (open) Nb.green else Nb.sign(f.result),
-                Modifier.weight(1f),
+                Modifier.fillMaxWidth(), big = true,
             )
         }
     }

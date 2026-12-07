@@ -3,6 +3,8 @@ package com.kontur.market
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -58,6 +60,7 @@ internal fun EventPeriods(
     period: String,
     select: (String) -> Unit,
     hold: (String?) -> Unit,
+    dark: Boolean = false,
 ) {
     val cells = remember { mutableStateMapOf<String, Rect>() }
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -72,7 +75,9 @@ internal fun EventPeriods(
     }?.first
     val hovered = finger?.let(::at)
     val active = hovered ?: period
-    Box(Modifier.nbWell(RoundedCornerShape(14.dp)).padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 5.dp)) {
+    val track = RoundedCornerShape(14.dp)
+    Box((if (dark) Modifier.clip(track).background(Color(0x14FFFFFF)).border(1.dp, Nb.heroLine, track) else Modifier.nbWell(track))
+        .padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 5.dp)) {
         Box(
             Modifier.onGloballyPositioned {
                 coordinates = it
@@ -159,7 +164,7 @@ internal fun EventPeriods(
                                 }
                             }
                             .padding(horizontal = 10.dp, vertical = 9.dp),
-                        color = if (active == id) Nb.text else Nb.text2,
+                        color = if (active == id) Nb.text else if (dark) Nb.heroMuted else Nb.text2,
                         fontSize = 12.sp,
                     )
                 }

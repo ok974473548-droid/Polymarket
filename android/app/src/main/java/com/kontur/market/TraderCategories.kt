@@ -9,6 +9,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -93,34 +95,49 @@ internal fun TraderCategories(d: JSONObject) {
             )
         }
     }
+    // Lab 11 «14б»: a bento — the strongest category on the dark tile, the rest as small tiles two in a row
     val best = rows.maxByOrNull { it.optDouble("pnl", 0.0) }
-    for (r in rows) {
-        Gap(7)
-        NbCard {
-            Row {
-                Text(category(r), Modifier.weight(1f))
-                if (r === best) Pill("сильнейшая", Nb.green)
-                else
-                    r.portfolioValue("rank")
-                        ?.takeIf { it <= 1000 }
-                        ?.let { Text("#" + traderNumber(it), color = Nb.muted, fontSize = 12.sp) }
+    fun signed(pnl: Double) = (if (pnl < 0) "−" else "+") + eventCompact(abs(pnl)).removePrefix("$")
+    if (best != null) {
+        Gap(8)
+        NbCard(Modifier.fillMaxWidth(), hero = true, contentPadding = PaddingValues(16.dp)) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(category(best), Modifier.weight(1f), color = Nb.heroText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Pill("сильнейшая", Nb.heroGreen, Nb.heroGreen.copy(alpha = .16f))
             }
-            val pnl = r.optDouble("pnl", 0.0)
-            Text(
-                (if (pnl < 0) "−" else "+") + eventCompact(abs(pnl)).removePrefix("$"),
-                color = Nb.sign(pnl),
-                fontSize = 20.sp,
-            )
-            r.portfolioValue("gains")?.let { TraderWonLost(it, r.optDouble("losses", 0.0)) }
-            r.portfolioValue("win_rate")?.let { Figure("Выигрыши", traderNumber(it) + "%") }
-            r.portfolioValue("positions")?.let {
-                Figure(
-                    "Ставок",
-                    traderNumber(it) +
-                        (if (r.optInt("active") > 0) " · ${r.optInt("active")} откр." else ""),
-                )
+            val pnl = best.optDouble("pnl", 0.0)
+            Text(signed(pnl), color = if (pnl < 0) Nb.heroRed else Nb.heroGreen, fontFamily = Display, fontSize = 30.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
+            best.portfolioValue("gains")?.let { TraderWonLost(it, best.optDouble("losses", 0.0), track = Nb.heroLine) }
+            Gap(6)
+            Text(categoryFacts(best), color = Nb.heroMuted, fontSize = 12.sp)
+        }
+    }
+    val rest = rows.filter { it !== best }
+    rest.chunked(2).forEach { pair ->
+        Gap(8)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pair.forEach { r ->
+                val pnl = r.optDouble("pnl", 0.0)
+                Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = 3.dp).nbTile(RoundedCornerShape(18.dp))
+                    .padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(category(r), Modifier.weight(1f), color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        r.portfolioValue("rank")?.takeIf { it <= 1000 }
+                            ?.let { Text("#" + traderNumber(it), color = Nb.muted, fontSize = 11.sp) }
+                    }
+                    Text(signed(pnl), color = Nb.sign(pnl), fontFamily = Display, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(categoryFacts(r), color = Nb.muted, fontSize = 11.sp, lineHeight = 15.sp)
+                }
             }
-            Figure("Оборот", r.portfolioValue("volume")?.let(::eventCompact) ?: "—")
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
     }
 }
+
+private fun categoryFacts(r: JSONObject): String = listOfNotNull(
+    r.portfolioValue("win_rate")?.let { "выигрыши " + traderNumber(it) + "%" },
+    r.portfolioValue("positions")?.let { "ставок " + traderNumber(it) + (if (r.optInt("active") > 0) " · ${r.optInt("active")} откр." else "") },
+    "оборот " + (r.portfolioValue("volume")?.let(::eventCompact) ?: "—"),
+).joinToString(" · ")

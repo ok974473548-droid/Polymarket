@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -176,16 +177,20 @@ internal fun EventHeader(
 }
 
 @Composable
-internal fun EventChip(label: String, selected: Boolean = false, action: () -> Unit) {
+internal fun EventChip(label: String, selected: Boolean = false, dark: Boolean = false, action: () -> Unit) {
     // Lab 11 «4б»: a well cell; the chosen one is raised white
     val shape = RoundedCornerShape(12.dp)
     Box(
         Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .then(if (selected) Modifier.nbTile(shape, edge = 2.dp) else Modifier.nbWell(shape))
+            .then(when {
+                selected -> Modifier.nbTile(shape, edge = 2.dp)
+                dark -> Modifier.clip(shape).background(Color(0x14FFFFFF)).border(1.dp, Nb.heroLine, shape)
+                else -> Modifier.nbWell(shape)
+            })
             .clickable(role = Role.Button, onClick = action)
             .padding(horizontal = 11.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 12.sp, color = if (selected) Nb.text else Nb.text2,
+    ) { Text(label, fontSize = 12.sp, color = if (selected) Nb.text else if (dark) Nb.heroMuted else Nb.text2,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
 }
 

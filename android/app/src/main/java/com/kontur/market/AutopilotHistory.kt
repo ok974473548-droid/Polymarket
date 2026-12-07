@@ -951,7 +951,7 @@ private fun RuleRegulators(state: JSONObject, settings: JSONObject, openGroup: (
                         .clickable(role = Role.Button, onClickLabel = "Изменить: ${dial.name}") { openGroup(dial.group) }
                         .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(dial.name, color = Nb.muted, fontSize = 11.5.sp)
-                        Text(dial.value, color = Nb.text, fontFamily = Display, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                        Text(dial.value, color = Nb.text, fontFamily = Display, fontSize = if (dial.value.length > 9) 14.sp else 17.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         dial.note?.let { Text(it, color = Nb.text2, fontSize = 11.sp, maxLines = 1) }
                         Spacer(Modifier.weight(1f))

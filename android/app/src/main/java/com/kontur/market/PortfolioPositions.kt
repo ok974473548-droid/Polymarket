@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -163,9 +164,10 @@ internal fun PortfolioPositionPane(
             ) { open("/markets") } else PortfolioPositionsEmpty("Нет закрытых позиций")
             else -> {
                 val shape = RoundedCornerShape(23.dp)
-                Column(Modifier.fillMaxWidth().clip(shape).background(portfolioPanel).border(1.dp, Nb.line, shape)) {
+                Column(Modifier.fillMaxWidth().then(if (active) Modifier else Modifier.clip(shape).background(portfolioPanel).border(1.dp, Nb.line, shape)),
+                    verticalArrangement = Arrangement.spacedBy(if (active) 10.dp else 0.dp)) {
                     filtered.forEachIndexed { index, row ->
-                        if (index > 0) PortfolioPositionDivider()
+                        if (index > 0 && !active) PortfolioPositionDivider()
                         key(accountId, row.optString("token")) {
                             if (active) PortfolioOpenPosition(
                                 row, api, signedOut, accountTotal, now, drawers, { sell(row) }, open,
@@ -239,33 +241,47 @@ internal fun PortfolioOpenPosition(
     val expanded = drawers.isOpen(token)
     Column(Modifier.fillMaxWidth().animateContentSize(tween(if (LocalStill.current) 0 else 340, easing = siteEnter))) {
         SwipeRow("Продать", sell, "На рынок", { open(route) }, initialReveal = initialSwipe) {
+            // Lab 11 «13б»: a ticket — the question and the stake on the left, a perforation, the payout large on the right
             val dense = SettingsDensity.enabled
-            Column(Modifier.fillMaxWidth().padding(if (dense) 10.dp else 13.dp),
-                verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else 10.dp)) {
-                PortfolioMarketHeading(row, route, { open(route) }, accountTotal, now)
-                PortfolioPositionCell("Ср. → текущая") {
-                    PortfolioPositionValue("${portfolioPrice(row.portfolioValue("avg"))} → ${portfolioPrice(row.portfolioValue("price"))}")
-                }
-                val cost = row.portfolioValue("cost")
-                PortfolioPositionCell("Вложено") { PortfolioPositionValue(portfolioMoney(cost)) }
-                PortfolioPositionCell("Стоимость") {
-                    PortfolioPositionValue(portfolioMoney(row.portfolioValue("value")))
-                    row.portfolioValue("pnl")?.let { pnl ->
-                        val pct = cost?.takeIf { it != 0.0 }?.let { " (${String.format(Locale.ROOT, "%.1f", pnl / it * 100)}%)" }.orEmpty()
-                        PortfolioPositionValue(portfolioMoney(pnl, true) + pct, portfolioTone(pnl), small = true)
+            val cost = row.portfolioValue("cost")
+            val payout = row.portfolioValue("to_win")
+            Column(Modifier.fillMaxWidth().padding(bottom = 3.dp).nbTile(RoundedCornerShape(18.dp))) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    Column(Modifier.weight(1f).padding(if (dense) 10.dp else 13.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (dense) 5.dp else 8.dp)) {
+                        PortfolioMarketHeading(row, route, { open(route) }, accountTotal, now)
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Column {
+                                Text("Поставлено", color = Nb.muted, fontSize = 11.sp)
+                                PortfolioPositionValue(portfolioMoney(cost))
+                            }
+                            Column {
+                                Text("Стоит сейчас", color = Nb.muted, fontSize = 11.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+                                    PortfolioPositionValue(portfolioMoney(row.portfolioValue("value")))
+                                    row.portfolioValue("pnl")?.let { pnl ->
+                                        val pct = cost?.takeIf { it != 0.0 }?.let { String.format(Locale.ROOT, "%.1f", pnl / it * 100) + "%" }
+                                        if (pct != null) PortfolioPositionValue(pct, portfolioTone(pnl), small = true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    TicketPerforation()
+                    Column(Modifier.width(128.dp).padding(horizontal = 8.dp, vertical = 13.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text("выигрыш", color = Nb.muted, fontSize = 11.sp)
+                        Text(if (DisplayPrefs.masked) "••••" else portfolioMoney(payout), Modifier.peekAmount(), color = Nb.text,
+                            fontFamily = Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        if (payout != null && cost != null) PortfolioPositionValue(portfolioMoney(payout - cost, true),
+                            portfolioTone(payout - cost), small = true)
                     }
                 }
-                PortfolioPositionCell("Выплата при выигрыше") {
-                    val payout = row.portfolioValue("to_win")
-                    PortfolioPositionValue(portfolioMoney(payout))
-                    if (payout != null && cost != null)
-                        PortfolioPositionValue("Прибыль: " + portfolioMoney(payout - cost, true), portfolioTone(payout - cost), small = true)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PortfolioPositionButton("Продать", Modifier.weight(1f), onClick = sell)
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NbSoftKey("Продать", Modifier.weight(1f), small = true, onClick = sell)
                     val down by animateFloatAsState(if (expanded) 90f else -90f, tween(if (LocalStill.current) 0 else 210), label = "position drawer")
-                    Box(Modifier.size(48.dp, 44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x091C1726))
-                        .border(1.dp, portfolioEdge, RoundedCornerShape(14.dp))
+                    Box(Modifier.size(48.dp, 39.dp).padding(bottom = 3.dp).nbKeyFace(RoundedCornerShape(12.dp))
                         .clickable(role = Role.Button) { drawers.toggle(token) }
                         .semantics { contentDescription = if (expanded) "Свернуть подробности о позиции" else "Подробнее о позиции" },
                         contentAlignment = Alignment.Center) {
@@ -396,15 +412,15 @@ private fun PortfolioDrawer(row: JSONObject, api: Api?, signedOut: () -> Unit, d
             drawers.prices[token] = emptyList()
         }
     }
-    PortfolioPositionDivider()
-    Column(Modifier.fillMaxWidth().background(Color(0x99FFFFFF)).padding(horizontal = 27.dp, vertical = 16.dp),
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, start = 6.dp, end = 6.dp).nbWell(RoundedCornerShape(16.dp))
+        .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Цена за неделю", color = Nb.muted, fontSize = 11.sp, lineHeight = 16.sp)
         val values = drawers.prices[token].orEmpty()
         if (values.size >= 2) PortfolioPositionChart(values, row.portfolioValue("avg"))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PortfolioPositionButton("Продать", onClick = sell)
-            PortfolioPositionButton("На рынок", onClick = market)
+            NbSoftKey("Продать", small = true, onClick = sell)
+            NbSoftKey("На рынок", small = true, onClick = market)
         }
         Spacer(Modifier.height(1.dp))
     }
@@ -432,6 +448,20 @@ private fun PortfolioPositionChart(points: List<Pair<Long, Double>>, entry: Doub
         }
         drawPath(curve, tint, style = Stroke(width = 2.dp.toPx()))
     }
+}
+
+/** The dashed tear line of a ticket, with the half-circle notches top and bottom. */
+@Composable
+internal fun TicketPerforation(dark: Boolean = false) {
+    Box(Modifier.width(14.dp).fillMaxHeight().drawBehind {
+        val x = size.width / 2
+        drawLine(if (dark) Nb.heroLine else Nb.tileLine, androidx.compose.ui.geometry.Offset(x, 10.dp.toPx()),
+            androidx.compose.ui.geometry.Offset(x, size.height - 10.dp.toPx()), 1.5.dp.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+        val r = 7.dp.toPx()
+        drawCircle(Nb.bg, r, androidx.compose.ui.geometry.Offset(x, 0f))
+        drawCircle(Nb.bg, r, androidx.compose.ui.geometry.Offset(x, size.height))
+    })
 }
 
 @Composable

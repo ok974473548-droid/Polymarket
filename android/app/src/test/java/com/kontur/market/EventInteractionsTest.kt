@@ -103,6 +103,12 @@ class EventInteractionsTest {
         interact(
             { EventScreen(api, route, {}, {}) },
             { nodes ->
+                // the periods sit under the chart on its dark tile (Lab 11 «15а») — bring them into view first
+                if (api.priceWindows.size < lines || !nodes.selected("1Ч")) return@interact false
+                nodes.swipe(Offset(200f, 700f), Offset(200f, 300f))
+                true
+            },
+            { nodes ->
                 if (api.priceWindows.size < lines || !nodes.selected("1Ч")) return@interact false
                 assertNull(nodes.bounds("Диапазон"))
                 val first = nodes.bounds("1Ч") ?: return@interact false

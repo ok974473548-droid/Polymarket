@@ -15,6 +15,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,11 +80,35 @@ fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAdd
         }
     }
 
-    Box(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(Modifier.fillMaxWidth().padding(top = 48.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(Nb.grad))
-            Text("Nebula", color = Nb.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Аналитика Polymarket и виртуальная торговля. Войдите тем же именем и паролем, что на сайте.", color = Nb.text2, fontSize = 15.sp)
+    // Lab 11 «16в»: a dark cover with the nebula mark, the form on a white tile pulled up over its edge
+    Column(Modifier.fillMaxSize().background(Nb.bg).imePadding().verticalScroll(rememberScrollState())) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Nb.heroTop, Nb.heroBottom)))
+                .drawBehind {
+                    drawCircle(Brush.radialGradient(listOf(Nb.brand.copy(alpha = .45f), Color.Transparent),
+                        center = Offset(size.width * .82f, size.height * .1f), radius = size.width * .7f),
+                        radius = size.width * .7f, center = Offset(size.width * .82f, size.height * .1f))
+                    drawCircle(Brush.radialGradient(listOf(Nb.brand2.copy(alpha = .28f), Color.Transparent),
+                        center = Offset(size.width * .1f, size.height * .75f), radius = size.width * .55f),
+                        radius = size.width * .55f, center = Offset(size.width * .1f, size.height * .75f))
+                }
+                .statusBarsPadding()
+                .padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 64.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Image(painterResource(R.drawable.nebula_mark), null, Modifier.size(64.dp))
+            Gap(6)
+            Text("Nebula", color = Nb.heroText, fontFamily = Display, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
+            Text("Аналитика Polymarket и виртуальная торговля. Войдите тем же именем и паролем, что на сайте.",
+                color = Nb.heroMuted, fontSize = 15.sp, lineHeight = 21.sp)
+        }
+        Column(
+            Modifier.fillMaxWidth().offset(y = (-36).dp).padding(horizontal = 16.dp)
+                .nbTile(RoundedCornerShape(24.dp)).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Вход", color = Nb.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Имя") }, singleLine = true, colors = nbFieldColors(),
                 shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -88,11 +120,13 @@ fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAdd
                 keyboardActions = KeyboardActions(onDone = { submit() }),
             )
             error?.let { Text(it, color = Nb.red, fontSize = 14.sp) }
+            Gap(2)
             BrandButton(if (busy) "Входим…" else "Войти", Modifier.fillMaxWidth(), enabled = !busy && user.isNotBlank() && pass.isNotEmpty()) { submit() }
-            TextButton({ if (!commands.sending.value) onPasskey() }, Modifier.fillMaxWidth(), enabled = !busy) {
-                Text("Войти по отпечатку (ключ доступа)", color = Nb.text2)
+            NbSoftKey("Войти по отпечатку (ключ доступа)", Modifier.fillMaxWidth(), enabled = !busy) {
+                if (!commands.sending.value) onPasskey()
             }
-
+        }
+        Column(Modifier.fillMaxWidth().offset(y = (-28).dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!editServer) {
                 TextButton({ editServer = true }, Modifier.fillMaxWidth()) {
                     Text("Сервер: ${api.base.substringAfter("://")} · изменить", color = Nb.muted, fontSize = 13.sp)
@@ -102,11 +136,11 @@ fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAdd
                     server, { server = it }, Modifier.fillMaxWidth(), label = { Text("Адрес сервера") }, singleLine = true, colors = nbFieldColors(),
                     shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
-                TextButton({
+                NbSoftKey("Сохранить адрес", Modifier.fillMaxWidth(), small = true) {
                     val url = Prefs.normalize(server)
                     if (url == null) error = "Введите адрес, например https://….up.railway.app или http://192.168.1.10:8787"
                     else { Prefs.setServer(ctx, url); server = url; editServer = false; error = null }
-                }) { Text("Сохранить адрес") }
+                }
             }
         }
     }
