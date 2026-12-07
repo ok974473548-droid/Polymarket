@@ -168,23 +168,25 @@ private fun PilotTotals(sum: JSONObject, state: JSONObject, period: String, sele
         risk.optDouble("drawdown_pct", 0.0) else null
     val limit = risk?.optDouble("limit_pct", 0.0) ?: 0.0
     val share = if (current == null || limit <= 0) 0f else (current / limit).toFloat().coerceIn(0f, 1f)
-    NbCard {
+    // А2: the result is the large dark tile of the bento; the smaller light tiles follow.
+    NbCard(hero = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PilotLabel("Итог", totalHint, Modifier.weight(1f))
+            PilotLabel("Итог", totalHint, Modifier.weight(1f), Nb.heroMuted)
             PeriodScrubber(period, select)
         }
         Gap(3)
-        Text(if (total.isFinite()) pilotSigned(total) else "—", Modifier.peekAmount(), color = Nb.sign(total), style = Big.copy(fontSize = 34.sp))
+        Text(if (total.isFinite()) pilotSigned(total) else "—", Modifier.peekAmount(),
+            color = if (!total.isFinite() || total >= 0) Nb.heroGreen else Nb.heroRed, style = Big.copy(fontSize = 34.sp))
         val context = if (period == "all") "закрыто ${if (total.isFinite()) pilotSigned(total - open) else "—"} · открыто ${pilotSigned(open)}"
             else "за " + periods.first { it.first == period }.second.replace("Сутки", "сутки")
-        PilotInline((if (percentage.isFinite()) "${Fmt.signedPct(percentage).replace(" ", "")} ${if (period == "all") "к внесённому" else "к капиталу"} · " else "") + context)
+        PilotInline((if (percentage.isFinite()) "${Fmt.signedPct(percentage).replace(" ", "")} ${if (period == "all") "к внесённому" else "к капиталу"} · " else "") + context, Nb.heroMuted)
         Gap(3)
-        Curve(sum.optJSONArray("curve"), period.removeSuffix("d").toLongOrNull()?.let { sum.optLong("at") - it * 86400 })
+        Curve(sum.optJSONArray("curve"), period.removeSuffix("d").toLongOrNull()?.let { sum.optLong("at") - it * 86400 }, hero = true)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            PilotLabel("Спад", riskHint)
-            PilotTrack(share, when { share < .6f -> Nb.green; share < .85f -> PilotGold; else -> Nb.red }, Modifier.weight(1f))
+            PilotLabel("Спад", riskHint, color = Nb.heroMuted)
+            PilotTrack(share, when { share < .6f -> Nb.heroGreen; share < .85f -> Nb.gold; else -> Nb.heroRed }, Modifier.weight(1f), Nb.heroLine)
             Text(current?.let { "${pilotRound(it, 1)}% из ${Fmt.shares(limit)}%" } ?: "ждём оценку",
-                color = Nb.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                color = Nb.heroText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -243,7 +245,7 @@ internal fun OverviewTiles(sum: JSONObject, state: JSONObject, period: String, o
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RatioRing(wins, color, 44)
                     Column {
-                        Text(wins?.let { "${(it * 100).roundToInt()}%" } ?: "—", color = Nb.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(wins?.let { "${(it * 100).roundToInt()}%" } ?: "—", color = Nb.text, fontFamily = Display, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         PilotInline(if (selected.optInt("closed") > 0) "${selected.optInt("wins")} из ${selected.optInt("closed")} решённых" else "решённых копий нет")
                     }
                 }
@@ -257,7 +259,7 @@ internal fun OverviewTiles(sum: JSONObject, state: JSONObject, period: String, o
                 PilotInline(if (n == 0) "открытых ставок нет" else "$n ${pilotPlural(n, "ставка", "ставки", "ставок")} · можно получить ${Fmt.wholeMoney(payout)}")
             }
             Text(if (marketValue >= 1000) Fmt.wholeMoney(marketValue) else Fmt.usd(marketValue),
-                Modifier.peekAmount(), color = Nb.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Modifier.peekAmount(), color = Nb.text, fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             PilotAllocation(bets)
         }
     }
@@ -288,7 +290,7 @@ private fun PilotDayTile(amount: Double, day: JSONObject, bets: List<JSONObject>
             Text("Весь журнал ›", Modifier.clickable { open("/autopilot?tab=journal") }, color = Nb.brand, fontSize = 11.sp)
         } else {
             PilotLabel("За сутки", dayHint)
-            Text(Fmt.signedUsd(amount), Modifier.peekAmount(), color = Nb.sign(amount), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(Fmt.signedUsd(amount), Modifier.peekAmount(), color = Nb.sign(amount), fontFamily = Display, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             PilotInline(if (day.optInt("closed") > 0) "закрыто ${day.optInt("closed")}, в плюс ${day.optInt("wins")}" else "копии не закрывались")
         }
     }
@@ -344,14 +346,14 @@ private fun PilotContributions(state: JSONObject, open: (String) -> Unit) {
 }
 
 @Composable
-private fun Curve(raw: JSONArray?, since: Long?) {
+private fun Curve(raw: JSONArray?, since: Long?, hero: Boolean = false) {
     val all = points(raw)
     val window = if (since == null) all else listOfNotNull(all.lastOrNull { it.first < since }?.let { since to it.second }) + all.filter { it.first >= since }
     val base = if (since == null) 0.0 else window.firstOrNull()?.second ?: 0.0
     val pts = window.map { it.second - base }
     if (pts.size < 2) {
         Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
-            PilotInline("Кривая появится после первых часов работы")
+            PilotInline("Кривая появится после первых часов работы", if (hero) Nb.heroMuted else Nb.muted)
         }
         return
     }
@@ -364,12 +366,12 @@ private fun Curve(raw: JSONArray?, since: Long?) {
         val line = Path()
         pts.forEachIndexed { i, v -> if (i == 0) line.moveTo(x(i), y(v)) else line.lineTo(x(i), y(v)) }
         val area = Path().apply { addPath(line); lineTo(x(pts.lastIndex), y(0.0)); lineTo(x(0), y(0.0)); close() }
-        val color = if (pts.last() >= 0) Nb.green else Nb.red
-        drawLine(Nb.text.copy(alpha = .16f), Offset(0f, y(0.0)), Offset(size.width, y(0.0)), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
+        val color = if (pts.last() >= 0) (if (hero) Nb.heroGreen else Nb.green) else (if (hero) Nb.heroRed else Nb.red)
+        drawLine((if (hero) Nb.heroText else Nb.text).copy(alpha = .16f), Offset(0f, y(0.0)), Offset(size.width, y(0.0)), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
         drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = .28f), Color.Transparent)))
         drawPath(line, color, style = Stroke(width = 2.2.dp.toPx(), join = StrokeJoin.Round))
         val last = Offset(x(pts.lastIndex), y(pts.last()))
-        drawCircle(Nb.bg, 4.5.dp.toPx(), last)
+        drawCircle(if (hero) Nb.heroBottom else Nb.bg, 4.5.dp.toPx(), last)
         drawCircle(color, 3.5.dp.toPx(), last)
     }
 }
@@ -400,15 +402,15 @@ private fun ResultDays(days: List<Pair<Long, Double>>) {
 }
 
 @Composable
-internal fun PilotLabel(label: String, hint: String, modifier: Modifier = Modifier) {
+internal fun PilotLabel(label: String, hint: String, modifier: Modifier = Modifier, color: Color = Nb.muted) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = Nb.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(label, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         NbHint(label, hint)
     }
 }
 
 @Composable
-internal fun PilotInline(text: String) = Text(text, color = Nb.muted, fontSize = 12.sp, lineHeight = 15.sp)
+internal fun PilotInline(text: String, color: Color = Nb.muted) = Text(text, color = color, fontSize = 12.sp, lineHeight = 15.sp)
 
 @Composable
 private fun PilotCardHead(title: String, hint: String? = null, action: String, open: () -> Unit) {
@@ -421,8 +423,8 @@ private fun PilotCardHead(title: String, hint: String? = null, action: String, o
 }
 
 @Composable
-internal fun PilotTrack(ratio: Float, color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Nb.line)) {
+internal fun PilotTrack(ratio: Float, color: Color, modifier: Modifier = Modifier, track: Color = Nb.line) {
+    Box(modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(track)) {
         if (ratio > 0) Box(Modifier.fillMaxWidth(ratio.coerceIn(0f, 1f)).fillMaxHeight().background(color, CircleShape))
     }
 }
