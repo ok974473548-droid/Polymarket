@@ -645,6 +645,7 @@ internal fun EventBody(
                                             l.optString("name") + " " + eventPercent(linePrice(l)),
                                             i !in hidden,
                                             dark = true,
+                                            toggle = true,
                                         ) {
                                             toggleLine(i)
                                         }

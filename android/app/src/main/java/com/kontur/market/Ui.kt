@@ -68,7 +68,7 @@ internal object DisplayPrefs {
     }
 }
 
-/** Nebula Next palette «Полутень»: light violet-grey paper, white tactile tiles, dark «hero» tiles for the main figure. */
+/** Nebula 3.0 palette «Полутень»: light violet-grey paper, white tactile tiles, dark «hero» tiles for the main figure. */
 object Nb {
     val bg = Color(0xFFECE8F3)
     val bg2 = Color(0xFFE2DCEE)

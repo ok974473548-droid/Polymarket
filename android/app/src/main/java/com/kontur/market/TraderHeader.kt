@@ -88,12 +88,16 @@ internal fun TraderLead(
                     fontWeight = FontWeight.Bold,
                     color = Nb.text,
                 )
+                var copied by remember(w) { mutableStateOf(false) }
+                LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1800); copied = false } }
                 Text(
-                    if (name == short) "Скопировать адрес  ▢" else "$short  ▢",
-                    Modifier.clickable { clipboard.setText(AnnotatedString(w)) }
-                        .padding(vertical = 5.dp),
+                    if (copied) "Адрес скопирован  ✓" else if (name == short) "Скопировать адрес  ▢" else "$short  ▢",
+                    Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Скопировать адрес") {
+                        clipboard.setText(AnnotatedString(w))
+                        copied = true
+                    }.padding(vertical = 5.dp),
                     fontSize = 12.sp,
-                    color = Nb.muted,
+                    color = if (copied) Nb.green else Nb.muted,
                 )
                 val start =
                     d.optJSONObject("profile")?.portfolioValue("join_date")

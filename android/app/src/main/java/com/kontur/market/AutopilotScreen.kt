@@ -1,5 +1,7 @@
 package com.kontur.market
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -216,7 +218,7 @@ private fun PeriodScrubber(period: String, select: (String) -> Unit) {
             val active = key == (hovered ?: period)
             Text(title, Modifier.onGloballyPositioned { buttonBounds[key] = it.boundsInRoot().translate(-scrubOrigin) }
                 .clip(CircleShape).background(if (active) Nb.brandSoft else Color.Transparent)
-                .clickable(role = Role.Tab) { select(key) }.padding(horizontal = 7.dp, vertical = 5.dp),
+                .clickable(role = Role.Tab) { select(key) }.semantics { selected = key == period }.padding(horizontal = 7.dp, vertical = 5.dp),
                 color = if (active) Nb.text else Nb.muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }

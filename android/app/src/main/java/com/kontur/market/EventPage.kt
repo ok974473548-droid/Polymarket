@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -177,7 +178,7 @@ internal fun EventHeader(
 }
 
 @Composable
-internal fun EventChip(label: String, selected: Boolean = false, dark: Boolean = false, action: () -> Unit) {
+internal fun EventChip(label: String, selected: Boolean = false, dark: Boolean = false, toggle: Boolean = false, action: () -> Unit) {
     // Lab 11 «4б»: a well cell; the chosen one is raised white
     val shape = RoundedCornerShape(12.dp)
     Box(
@@ -187,7 +188,8 @@ internal fun EventChip(label: String, selected: Boolean = false, dark: Boolean =
                 dark -> Modifier.clip(shape).background(Color(0x14FFFFFF)).border(1.dp, Nb.heroLine, shape)
                 else -> Modifier.nbWell(shape)
             })
-            .clickable(role = Role.Button, onClick = action)
+            .then(if (toggle) Modifier.toggleable(selected, role = Role.Checkbox) { action() }
+                else Modifier.clickable(role = Role.Button, onClick = action))
             .padding(horizontal = 11.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, fontSize = 12.sp, color = if (selected) Nb.text else if (dark) Nb.heroMuted else Nb.text2,

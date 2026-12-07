@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Nebula Next: палитра «Полутень» -->
+    <!-- Nebula 3.0: палитра «Полутень» -->
     <color name="bg">#ECE8F3</color>
     <color name="surface">#FFFFFF</color>
     <color name="ink">#1C1726</color>

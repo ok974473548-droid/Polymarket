@@ -191,12 +191,14 @@ internal fun PortfolioGoalBody(total: Double?, goal: Double?, update: (Double?) 
     val current = total ?: 0.0
     val focus = LocalFocusManager.current
     var input by rememberSaveable(goal) { mutableStateOf("") }
+    var wrong by remember(goal) { mutableStateOf(false) }
     fun enterGoal() {
-        val amount = input.toDoubleOrNull()
+        val amount = input.replace(" ", "").replace(",", ".").removePrefix("$").toDoubleOrNull()
         if (amount != null && amount.isFinite() && amount >= 1 && amount % 1 == 0.0) {
+            wrong = false
             focus.clearFocus()
             update(amount)
-        }
+        } else wrong = true
     }
     NbCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -211,7 +213,7 @@ internal fun PortfolioGoalBody(total: Double?, goal: Double?, update: (Double?) 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val shape = RoundedCornerShape(14.dp)
                 val example = Math.round((if (current == 0.0) 100.0 else current) * 2.0)
-                BasicTextField(input, { input = it }, Modifier.weight(1f).height(44.dp).clip(shape)
+                BasicTextField(input, { input = it; wrong = false }, Modifier.weight(1f).height(44.dp).clip(shape)
                     .background(Nb.well).border(1.dp, Nb.wellLine, shape).semantics { contentDescription = "Цель в долларах" },
                     singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = Nb.text, fontSize = 15.sp, letterSpacing = 0.sp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
@@ -229,6 +231,8 @@ internal fun PortfolioGoalBody(total: Double?, goal: Double?, update: (Double?) 
                     Text("Поставить", color = Nb.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
                 }
             }
+            if (wrong) Text("Введите цель целым числом долларов, например ${'$'}${Math.round((if (current == 0.0) 100.0 else current) * 2.0)}.", Modifier.padding(top = 6.dp),
+                color = Nb.red, fontSize = 12.5.sp, letterSpacing = 0.sp)
         } else {
             val progress = (current / goal).coerceIn(0.0, 1.0)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

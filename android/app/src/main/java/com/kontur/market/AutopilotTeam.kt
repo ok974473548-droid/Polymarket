@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -336,7 +337,7 @@ internal fun TeamPath(
                     current -> Modifier.border(2.dp, if (hero) Nb.brand3 else Nb.brand, shape)
                     else -> Modifier
                 })
-                .clickable(role = Role.Tab) { select(key) }.heightIn(min = 59.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                .clickable(role = Role.Tab) { select(key) }.semantics { selected = current }.heightIn(min = 59.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(label, color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 20.sp)
