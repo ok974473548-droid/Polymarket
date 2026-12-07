@@ -102,7 +102,7 @@ internal fun TraderRow(
     val face: @Composable () -> Unit = {
         val shape = RoundedCornerShape(14.dp)
         val menu = if (pressSlide != null && onBrief != null) Modifier.pressSlideMenu(pressSlide, "Действия с трейдером", onBrief) else Modifier
-        Column(Modifier.fillMaxWidth().then(menu).clip(shape).background(Color(0xFFE3DEEC)).border(1.dp, Nb.line, shape)
+        Column(Modifier.fillMaxWidth().then(menu).nbTile(shape, edge = 2.dp)
             .semantics { if (actions.isNotEmpty()) customActions = actions }.padding(horizontal = 10.dp, vertical = if (SettingsDensity.enabled) 6.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(if (SettingsDensity.enabled) 5.dp else 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

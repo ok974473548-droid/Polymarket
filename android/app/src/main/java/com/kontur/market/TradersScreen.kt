@@ -240,9 +240,8 @@ internal fun TradersBody(
             if (hotStrip != null) item("hot") { hotStrip() }
             item("head") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("NEBULA / ТРЕЙДЕРЫ", color = Color(0xFF248094), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
-                    Text("Трейдеры Polymarket", color = Nb.text, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-.7).sp)
-                    Text("Прибыль, доходность и победы трейдеров Polymarket за выбранный период.", color = Nb.text2, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
+                    Text("Трейдеры", color = Nb.text, fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+                    Text("Кто больше всех заработал на Polymarket за выбранный период.", color = Nb.text2, fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
                 }
             }
             if (pulse != null) item("pulse") { Box(Modifier.fillMaxWidth().siteTourAnchor("pulse")) { pulse() } }
@@ -272,7 +271,11 @@ internal fun TradersBody(
             if (rows.isEmpty()) item("board-empty") {
                 Text("По этим условиям трейдеров нет.", Modifier.padding(14.dp), color = Nb.muted, fontSize = 14.sp)
             }
-            itemsIndexed(rows, key = { index, row -> "rating:${row.optString("wallet")}:$index" }) { index, row ->
+            // Л1: the first three of the board stand on a podium; the list continues from the fourth.
+            val podium = customRow == null && first == 0 && search.isBlank() && rows.size >= 3
+            if (podium) item("podium") { TradersPodium(rows.take(3), openTrader) }
+            itemsIndexed(if (podium) rows.drop(3) else rows, key = { index, row -> "rating:${row.optString("wallet")}:$index" }) { i, row ->
+                val index = if (podium) i + 3 else i
                 if (customRow == null) TraderRow(row, first + index + 1, view, topProfit, search) { openTrader(row.optString("wallet")) }
                 else customRow(row, first + index + 1)
             }
@@ -451,4 +454,39 @@ internal suspend fun fetchTraderPulse(category: String, load: suspend (String) -
     TraderPulse(week.await().filter { it.optDouble("pnl", 0.0) > 0 }.take(8),
         best.await().filter { it.optDouble("score", 0.0) > 0 }.take(3),
         whales.await().filter { it.optDouble("networth", 0.0) > 0 }.take(3))
+}
+
+
+/** Л1: the top three — second, first, third — on steps of different height; the winner on a dark hero step. */
+@Composable
+internal fun TradersPodium(top: List<JSONObject>, openTrader: (String) -> Unit) {
+    val order = listOf(1, 0, 2)
+    val steps = listOf(112.dp, 84.dp, 64.dp)
+    val medals = listOf(Nb.gold, Color(0xFF7D8A9E), Color(0xFFA5603E))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+        order.forEach { place ->
+            val r = top[place]
+            val pnl = traderValue(r, "pnl") ?: 0.0
+            val first = place == 0
+            Column(Modifier.weight(1f).clickable(role = Role.Button) { openTrader(r.optString("wallet")) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    Box(Modifier.clip(CircleShape).border(3.dp, medals[place], CircleShape).padding(3.dp)) { RatingAvatar(r, if (first) 58.dp else 46.dp) }
+                    Box(Modifier.size(22.dp).clip(CircleShape).background(medals[place]), contentAlignment = Alignment.Center) {
+                        Text("${place + 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+                Text(ratingName(r), color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                NbCard(Modifier.fillMaxWidth().height(steps[place]), hero = first, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(ratingCompact(pnl, signed = true), color = if (first) Nb.heroGreen else Nb.sign(pnl), fontFamily = Display,
+                            fontSize = if (first) 17.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        traderValue(r, "roi")?.let {
+                            Text("ROI " + ratingRoi(it), color = if (first) Nb.heroMuted else Nb.muted, fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
