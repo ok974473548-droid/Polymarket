@@ -318,14 +318,21 @@ private fun HomeAttention(rows: List<JSONObject>, open: (String) -> Unit) {
 
 /** Г2 / Р3: one market in a shelf — question, chance, Yes / No keys; the first of a shelf is wider. */
 @Composable
-internal fun HomeMarketTile(event: JSONObject, open: (String) -> Unit, wide: Boolean = false) {
+internal fun HomeMarketTile(event: JSONObject, open: (String) -> Unit, wide: Boolean = false, modifier: Modifier? = null) {
     val slug = event.optString("slug")
     val contract = marketCardContracts(event).first
     val price = contract?.let(::yesPrice)
     val change = contract?.optDouble("change24h")?.takeIf { it.isFinite() && kotlin.math.abs(it) >= .005 }
-    NbCard(Modifier.width(if (wide) 236.dp else 188.dp), onClick = { open(marketRoute(slug)) }, contentPadding = PaddingValues(12.dp)) {
+    val peek = LocalPeek.current
+    val hero = LocalMarketHero.current?.journey
+    NbCard(modifier ?: Modifier.width(if (wide) 236.dp else 188.dp), onClick = {
+        // the event page starts from this tile's title and picture while it loads (shared thumbnail)
+        hero?.prepare(MarketHeroPreview(slug, event.optString("title"), event.optString("image")))
+        open(marketRoute(slug))
+    }, contentPadding = PaddingValues(12.dp),
+        onLongClick = peek?.let { { it(marketRoute(slug)) } }, longClickLabel = "Коротко о рынке") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RemoteImage(event.optString("image"), 28.dp, 8.dp)
+            Box(Modifier.marketHero(slug)) { RemoteImage(event.optString("image"), 28.dp, 8.dp) }
             Text(event.optDouble("volume").takeIf(Double::isFinite)?.let(::eventCompact)?.plus(" объём") ?: "", color = Nb.muted, fontSize = 11.5.sp, maxLines = 1)
         }
         Gap(8)

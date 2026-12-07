@@ -27,7 +27,7 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /*
- * 3.1 «Шторки вместо переходов» (Lab 12): a tap on a market or a trader in a list opens a sheet over the
+ * 3.1 «Шторки вместо переходов» (Lab 12), since 3.4 on hold: holding a market or a trader in a list opens a sheet over the
  * section instead of a new page. Closing it (swipe down, ×, system back, tap on the dimmed list) leaves the
  * list exactly where it was. The full page stays one tap away («Открыть рынок», «Профиль»).
  * Only plain routes peek: a market with a chosen outcome or any other page still opens as before.
@@ -35,6 +35,9 @@ import kotlin.math.roundToInt
 
 /** The page-opening action without the peek: for buttons that say they open the full page («Открыть рынок», «Профиль»). */
 internal val LocalOpenPage = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** Shows a market or trader sheet over the section — what holding a card does. */
+internal val LocalPeek = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 private val peekWallet = Regex("^0x[0-9a-fA-F]{40}$")
 
@@ -67,10 +70,10 @@ internal fun PeekHost(
     var ticket by remember(api.base) { mutableStateOf<TicketFor?>(null) }
     var copy by remember(api.base) { mutableStateOf<JSONObject?>(null) }
     val latestOpen by rememberUpdatedState(open)
-    val go: (String) -> Unit = remember(api.base) {
-        { route -> peekTarget(route)?.let { target = it } ?: latestOpen(route) }
-    }
-    CompositionLocalProvider(LocalOpenPage provides { route: String -> latestOpen(route) }) { content(go) }
+    // 3.4: a tap opens the page at once; holding a market or a trader shows the sheet (LocalPeek)
+    val go: (String) -> Unit = remember(api.base) { { route -> latestOpen(route) } }
+    val peek: (String) -> Unit = remember(api.base) { { route -> peekTarget(route)?.let { target = it } ?: latestOpen(route) } }
+    CompositionLocalProvider(LocalOpenPage provides { route: String -> latestOpen(route) }, LocalPeek provides peek) { content(go) }
     when (val t = target) {
         is PeekTarget.Market -> MarketPeek(api, t.slug, { target = null }, signedOut,
             open = { route -> target = null; latestOpen(route) },

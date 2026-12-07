@@ -26,7 +26,7 @@ class BrowseSearchContentTest {
         ui.interact(
             { BrowseMarketsScreen(api, "/markets?view=list", {}, { open += it }, {}, guest = true) },
             { it.onSameRow(markets[0].optString("title"), markets[1].optString("title")) },
-            { it.click("Нет", Role.Button) },
+            { it.click("Нет " + marketCents(marketCardContracts(markets[0]).first?.let { 1 - yesPrice(it) }), Role.Button) },
         )
         val target = open.single()
         assertEquals("/event/${markets[0].optString("slug")}", target.substringBefore('?'))

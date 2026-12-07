@@ -54,6 +54,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal val browseMarketCellWidth = 300.dp
+internal val browseTileCellWidth = 160.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,7 +115,7 @@ internal fun BrowseMarketsScreen(
         }
         SitePullBox(refreshing, { scope.launch { load(true) } }, Modifier.fillMaxSize()) {
             val fullWidth: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-            LazyVerticalGrid(GridCells.Adaptive(browseMarketCellWidth), Modifier.fillMaxSize(), grid,
+            LazyVerticalGrid(GridCells.Adaptive(browseTileCellWidth), Modifier.fillMaxSize(), grid,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp).withPanelInset(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (slug == null) {
@@ -175,8 +176,9 @@ internal fun BrowseMarketsScreen(
                             Modifier.width(selectWidth(sorts.toList(), 150.dp)), label = "Сортировка", fieldHeight = 40.dp)
                     }
                 }
+                // 3.4: «все →» shows the same tiles as the shelves, in a grid; hold a tile for the short sheet
                 items(catalog.cards, key = { "market:" + browseCardKey(it) }) { row ->
-                    MarketCard(row, api, guest, open, login, signedOut)
+                    HomeMarketTile(row, open, modifier = Modifier.fillMaxWidth())
                 }
                 if (catalog.cards.isEmpty() && error == null) item(key = "status", span = fullWidth) {
                     if (loading || catalog.nextOffset == 0) Placeholder(146)

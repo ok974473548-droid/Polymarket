@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.MutableState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -159,9 +160,11 @@ fun NebulaTheme(content: @Composable () -> Unit) {
 }
 
 /** A tactile tile: white top-lit surface, a thin border, a darker bottom edge and a soft shadow; pressed, it sinks. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun NbCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, contentPadding: PaddingValues = PaddingValues(16.dp),
-    hero: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    hero: Boolean = false, onLongClick: (() -> Unit)? = null, longClickLabel: String? = null,
+    content: @Composable ColumnScope.() -> Unit) {
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val sink by animateFloatAsState(if (pressed && onClick != null) 1f else 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1400f), label = "press")
@@ -170,7 +173,18 @@ fun NbCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content
         modifier
             .fillMaxWidth()
             .nbTile(shape, sink, hero)
-            .then(if (onClick != null) Modifier.clickable(interactionSource = press, indication = null, onClick = onClick) else Modifier)
+            .then(when {
+                onClick != null && onLongClick != null -> {
+                    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                    Modifier.combinedClickable(interactionSource = press, indication = null, onClick = onClick,
+                        onLongClickLabel = longClickLabel, onLongClick = {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            onLongClick()
+                        })
+                }
+                onClick != null -> Modifier.clickable(interactionSource = press, indication = null, onClick = onClick)
+                else -> Modifier
+            })
             .padding(contentPadding),
         content = content,
     )
