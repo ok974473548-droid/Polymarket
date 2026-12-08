@@ -328,12 +328,6 @@ internal fun TraderScreen(
         user,
         guest,
         acting,
-        insights = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TraderBehaviourCard(api, wallet, onSignedOut)
-                TraderLinksCard(api, wallet, onSignedOut, open)
-            }
-        },
     )
     if (compare) profile.data?.let { TraderCompare(api, it, onSignedOut) { compare = false } }
     if (why)
@@ -353,7 +347,6 @@ internal fun TraderProfileBody(
     initialHint: String? = null,
     initialStake: Int = 20,
     initialChartPoint: Int? = null,
-    insights: @Composable () -> Unit = {},
 ) {
     val h = d.profile
     val hints = remember { NbTooltipState(initialHint) }
@@ -530,7 +523,7 @@ internal fun TraderProfileBody(
                         }
                         item("tabs") { NbFolderOptions(profileTabs, q.tab, previewIndex = drag?.indicator, select = ::changeTab) }
                         when (q.tab) {
-                            "chart" -> {
+                            "chart" ->
                                 item("chart") {
                                     Column(swipe) {
                                         TraderChart(
@@ -545,9 +538,6 @@ internal fun TraderProfileBody(
                                         )
                                     }
                                 }
-                                // 3.20: «Как торгует» и связанные кошельки — те же данные, что у сайта 1.51
-                                item("insights") { Column(swipe) { insights() } }
-                            }
                             "positions" -> {
                                 item("betControls") {
                                     Column(swipe) {

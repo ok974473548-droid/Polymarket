@@ -400,8 +400,6 @@ internal fun PortfolioNextHeader(open: (String) -> Unit, titleModifier: Modifier
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NbKey("Копирование", Modifier.weight(1f), tone = Nb.card, ink = Nb.text, small = true) { open("/copy-trading") }
             NbKey("Автопилот", Modifier.weight(1f), tone = Nb.card, ink = Nb.text, small = true) { open("/autopilot") }
-            // 3.20: позиции на Polymarket и Limitless по адресу — рядом с виртуальными счетами
-            NbKey("Кошельки", Modifier.weight(1f), tone = Nb.card, ink = Nb.text, small = true) { open("/wallets") }
         }
     }
 }

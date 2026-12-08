@@ -391,10 +391,6 @@ internal fun SignedInRoutes(
                             path == "/app-settings" -> "Настройки"
                             path == "/search" -> "Поиск"
                             path == "/watchlist" -> "Избранное"
-                            path == "/analytics" -> "Аналитика"
-                            path == "/calendar" -> "Календарь"
-                            path == "/arbitrage" -> "Вилки"
-                            path == "/wallets" -> "Мои кошельки"
                             path == "/notify" -> "Уведомления"
                             path == "/admin" -> "Пользователи"
                             path == "/api" -> "API"
@@ -423,11 +419,6 @@ internal fun SignedInRoutes(
                         }
                         else if (key.substringBefore('?') == "/search") Box(Modifier.weight(1f)) { SearchScreen(api, signedOut, go, key, replace = replace, session = searchSession) }
                         else if (path == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, go, key, replace) }
-                        // 3.20: разделы аналитики сайта 1.51
-                        else if (path == "/analytics") Box(Modifier.weight(1f)) { AnalyticsScreen(api, signedOut, go) }
-                        else if (path == "/calendar") Box(Modifier.weight(1f)) { CalendarScreen(api, key, replace, signedOut, go) }
-                        else if (path == "/arbitrage") Box(Modifier.weight(1f)) { ArbitrageScreen(api, key, replace, signedOut, go) }
-                        else if (path == "/wallets") Box(Modifier.weight(1f)) { WalletsScreen(api, signedOut, go) }
                         else if (key == "/notify") Box(Modifier.weight(1f)) { NotificationsScreen(api, signedOut, open, fullScreen = true) { st.unread = 0 } }
                         else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key, st.user, false, signedOut, peekHeader, { accountMenu = true }) }
                         else if (path.startsWith("/event/")) Box(Modifier.weight(1f)) { EventScreen(api, key, signedOut, peekHeader, username = st.user, menu = { accountMenu = true }) }

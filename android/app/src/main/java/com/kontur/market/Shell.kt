@@ -66,9 +66,8 @@ internal fun lockDue(awayMs: Long, minutes: Int): Boolean = awayMs >= 0 && awayM
 /** 3.12 (М2): the menu lists what the dock does not — markets, traders, autopilot and portfolio are already there. */
 internal fun siteMenuLinks(admin: Boolean, guest: Boolean): List<Pair<String, String>> =
     listOf("Уведомления" to "/notify", "Копирование" to "/copy-trading", "Поиск" to "/search",
-        "Избранное" to "/watchlist", "Теги" to "/tags",
-        "Обзор" to "/analytics", "Календарь" to "/calendar", "Вилки" to "/arbitrage", "Мои кошельки" to "/wallets", "API" to "/api")
-        .filterNot { guest && it.second in setOf("/notify", "/wallets") } +
+        "Избранное" to "/watchlist", "Теги" to "/tags", "API" to "/api")
+        .filterNot { guest && it.second == "/notify" } +
         (if (admin) listOf("Пользователи" to "/admin") else emptyList()) +
         (if (guest) emptyList() else listOf("Настройки" to "/settings"))
 

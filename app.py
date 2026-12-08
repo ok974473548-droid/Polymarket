@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from kontur import VERSION, accounts, analytics, arb, assets, audit, behaviour, external, links, compress, jobs, passkeys, procs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
+from kontur import VERSION, accounts, assets, audit, compress, jobs, passkeys, procs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
 from kontur import db as store
 from kontur import state as svc
 from kontur import polymarket as pm
@@ -537,34 +537,6 @@ def _(c):
     return news.for_event(c.db, c.q("title")[:300])
 
 
-@api("GET", "/api/event-flow", doc="Куда шли деньги события за 24 часа: купили и продали по исходам")
-def _(c):
-    return analytics.flow(c.db, c.q("event_id"))
-
-
-@api("GET", "/api/fear-greed", doc="Индекс страха и жадности крипторынка (alternative.me) с историей за 30 дней")
-def _(c):
-    return analytics.fear_greed(c.db)
-
-
-@api("GET", "/api/calendar", doc="Календарь: открытые события, которые заканчиваются в ближайшие дни (days, tag)")
-def _(c):
-    try:
-        days = int(c.q("days") or 14)
-    except ValueError:
-        days = 14
-    return analytics.calendar(c.db, days, c.q("tag")[:80])
-
-
-@api("GET", "/api/arbitrage", doc="Тот же вопрос на Kalshi и у букмекеров: расхождения и вилки (only=arb|gap, venue, slug)")
-def _(c):
-    try:
-        min_match = float(c.q("min_match") or 0)
-    except ValueError:
-        min_match = 0.0
-    return arb.snapshot(c.db, only=c.q("only"), venue=c.q("venue"), slug=c.q("slug")[:240], min_match=min_match)
-
-
 @api("GET", "/api/tags", doc="Теги с числом событий (q — поиск)")
 def _(c):
     db = c.db
@@ -685,16 +657,6 @@ def _(c):
     return pm.trades(c.db, user=c.q("wallet"), side=c.q("side"), cursor=c.q("cursor"), limit=25)
 
 
-@api("GET", "/api/trader/behaviour", doc="Поведенческий профиль трейдера: темы, размер ставки, частота, цены, стиль")
-def _(c):
-    return behaviour.of_wallet(c.db, c.q("wallet"))
-
-
-@api("GET", "/api/trader/links", doc="Связанные кошельки: совместные ставки, встречные сделки, общий источник денег")
-def _(c):
-    return links.linked(c.db, c.q("wallet"))
-
-
 @api("GET", "/api/trader/categories", doc="Категории трейдера (подробности считаются в фоне)")
 def _(c):
     wallet = pm.address(c.q("wallet"))
@@ -713,21 +675,6 @@ def _aid(c):
 @api("GET", "/api/accounts/summary", "user", "Сводка всех счетов одним снимком")
 def _(c):
     return account_summaries(c.db, c.uid)
-
-
-@api("GET", "/api/external", "user", "Внешние портфели: кошельки на других площадках и их позиции")
-def _(c):
-    return external.listing(c.db, c.uid)
-
-
-@api("POST", "/api/external/add", "user", "Подключить кошелёк другой площадки (только чтение по адресу)")
-def _(c):
-    return external.add(c.db, c.uid, c.body)
-
-
-@api("POST", "/api/external/remove", "user", "Отключить внешний кошелёк")
-def _(c):
-    return external.remove(c.db, c.uid, c.body)
 
 
 @api("GET", "/api/first-steps", "user", "Первые шаги")

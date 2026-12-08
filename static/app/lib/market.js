@@ -183,17 +183,7 @@ export function openTicket({ event, contract, outcome = 0, side = "buy", account
       }
     }, 280);
   }
-  on(b, "click", "[data-side] [data-seg]", (e, x) => { side = x.dataset.seg; b.querySelectorAll("[data-side] [data-seg]").forEach((y) => y.setAttribute("aria-selected", String(y === x))); fillAccounts(); sync(); });
-  // 1.51.1: the autopilot's money is only for its copies — its account is offered for selling, never for buying
-  let pilotId = null;
-  const fillAccounts = () => {
-    if (!accounts) return;
-    const shown = accounts.filter((a) => side === "sell" || a.id !== pilotId);
-    if (acc && !shown.some((a) => a.id === acc)) { acc = shown.find((a) => a.kind === "main")?.id || null; refresh(); }
-    $("[data-acc-f]").hidden = shown.length < 2;
-    if (shown.length < 2) return;
-    $("[data-acc]").innerHTML = shown.map((a) => `<option value="${a.id}" ${a.id === acc ? "selected" : ""}>${esc(a.kind === "main" ? "Собственные ставки" : a.id === pilotId ? "Автопилот" : a.name)} · ${usd(a.cash)}</option>`).join("");
-  };
+  on(b, "click", "[data-side] [data-seg]", (e, x) => { side = x.dataset.seg; b.querySelectorAll("[data-side] [data-seg]").forEach((y) => y.setAttribute("aria-selected", String(y === x))); sync(); });
   on(b, "click", "[data-type] [data-seg]", (e, x) => { type = x.dataset.seg; b.querySelectorAll("[data-type] [data-seg]").forEach((y) => y.setAttribute("aria-selected", String(y === x))); sync(); });
   on(b, "click", "[data-out]", (e, x) => { outcome = +x.dataset.out; price.value = ""; sync(); });
   on(b, "click", "[data-add]", (e, x) => { qty.value = String((num(qty.value) || 0) + +x.dataset.add); haptic(4); refresh(); });
@@ -234,9 +224,11 @@ export function openTicket({ event, contract, outcome = 0, side = "buy", account
   });
   api("/api/accounts/summary").then((d) => {
     accounts = (d?.accounts || []).filter((a) => a.kind === "main" || a.id === d.autopilot_account_id || a.kind === "copy");
-    pilotId = d?.autopilot_account_id ?? null;
+    if (accounts.length < 2) return;
+    const sel = $("[data-acc]");
+    sel.innerHTML = accounts.map((a) => `<option value="${a.id}" ${a.id === acc ? "selected" : ""}>${esc(a.kind === "main" ? "Собственные ставки" : a.id === d.autopilot_account_id ? "Автопилот" : a.name)} · ${usd(a.cash)}</option>`).join("");
+    $("[data-acc-f]").hidden = false;
     if (!acc) acc = accounts.find((a) => a.kind === "main")?.id || null;
-    fillAccounts();
   }).catch(() => {});
   sync();
   setTimeout(() => qty.focus({ preventScroll: true }), 300);

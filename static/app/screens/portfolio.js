@@ -23,8 +23,7 @@ export default async function portfolio(ctx) {
   el.innerHTML = `<h1 class="h1">Портфель</h1><div data-accs></div><div data-hero>${sk(190)}</div>
     <div class="tile"><div class="chart-box" data-chart style="min-height:160px">${sk(160)}</div><div data-win style="margin-top:8px">${seg(WINDOWS, win)}</div></div>
     <div class="tabs fit" role="tablist" data-tabs>${TABS.map(([v, l]) => `<button type="button" class="tab" role="tab" data-tab="${v}" aria-selected="${v === tab}">${l}</button>`).join("")}</div>
-    <div data-list>${sk(240)}</div>
-    <a class="tile li ext-link" href="${BASE}/wallets"><span class="mic">${icon("bank", 18)}</span><span class="main"><b>Мои кошельки на других площадках</b><small>Polymarket и Limitless по адресу — только чтение</small></span>${icon("next", 14)}</a>`;
+    <div data-list>${sk(240)}</div>`;
   const $ = (q) => el.querySelector(q);
   const label = (a) => a.kind === "main" ? "Собственные ставки" : a.id === sum?.autopilot_account_id ? "Автопилот" : (a.name || "Копирование");
 

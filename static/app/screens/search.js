@@ -10,7 +10,7 @@ const GROUPS = [["events", "События"], ["traders", "Трейдеры"], [
 export default async function search(ctx) {
   ctx.title("Поиск");
   const { el } = ctx;
-  el.innerHTML = `<div class="search-in"><label class="input-wrap"><input class="input" type="search" enterkeyhint="search" placeholder="Рынки, трейдеры, адрес 0x… — можно по-русски" aria-label="Поиск" data-q autocomplete="off" value="${esc(ctx.query.get("q") || "")}">
+  el.innerHTML = `<div class="search-in"><label class="input-wrap"><input class="input" type="search" enterkeyhint="search" placeholder="Рынки, трейдеры, темы — можно по-русски" aria-label="Поиск" data-q autocomplete="off" value="${esc(ctx.query.get("q") || "")}">
     <button type="button" class="eye" data-clear aria-label="Очистить">${icon("close", 18)}</button></label></div><div data-res></div>`;
   const q = el.querySelector("[data-q]"), res = el.querySelector("[data-res]");
   let seq = 0, timer = 0;
@@ -47,19 +47,11 @@ export default async function search(ctx) {
         const g = r?.groups?.[k];
         return g?.rows?.length ? `<section class="shelf"><div class="section"><h2>${l}</h2><span class="muted small">${g.total ?? g.rows.length}</span></div><div class="tile"><div class="list">${g.rows.slice(0, 10).map(row).join("")}</div></div></section>` : "";
       }).join("");
-      const goRow = r?.go ? `<div class="tile"><div class="list"><a class="li" href="${appHref(r.go)}" data-go>${icon(r.go.startsWith("/traders/") ? "user" : "next", 18)}
-          <span class="main"><b>${r.go.startsWith("/traders/") ? "Кошелёк " + esc(r.go.split("/")[2].slice(0, 6) + "…" + r.go.split("/")[2].slice(-4)) : "Открыть"}</b><small>${r.go.startsWith("/traders/") ? "Профиль, ставки и связанные кошельки — любой адрес Polymarket" : esc(r.go)}</small></span>${icon("next", 16)}</a></div></div>` : "";
-      res.innerHTML = (r?.notes?.length ? `<div class="stale">${esc(r.notes.join(" · "))}</div>` : "") + goRow + (parts || (goRow ? "" : empty("Ничего не нашли", "Попробуйте другое слово, английское название или адрес кошелька 0x…")));
+      res.innerHTML = (r?.notes?.length ? `<div class="stale">${esc(r.notes.join(" · "))}</div>` : "") + (parts || empty("Ничего не нашли", "Попробуйте другое слово или английское название."));
     } catch (e) { if (ctx.active() && id === seq) errorRow(res, e, find); }
   }
   q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(find, 260); });
-  q.addEventListener("keydown", async (e) => {
-    if (e.key !== "Enter") return;
-    clearTimeout(timer);
-    const m = q.value.trim().match(/0x[0-9a-fA-F]{40}/);
-    if (m) { ctx.go(`/traders/${m[0].toLowerCase()}`); return; }   // адрес — сразу в профиль
-    find(); q.blur();
-  });
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(timer); find(); q.blur(); } });
   on(el, "click", "[data-clear]", () => { q.value = ""; find(); q.focus(); });
   on(el, "click", "[data-phrase]", (e, b) => { q.value = b.dataset.phrase; find(); });
   on(el, "click", "[data-clear-recent]", async () => { try { await api("/api/search/recent/clear", {}); home(); } catch (x) { tell(x.message); } });

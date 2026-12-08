@@ -65,7 +65,6 @@ internal fun SearchIdentityIcon(row: JSONObject, size: Dp = 30.dp) {
                     "wallet" -> Ic.Wallet
                     "copy" -> Ic.Swap
                     "search" -> Ic.Search
-                    "bolt" -> Ic.Bolt
                     else -> Ic.Arrow
                 }
                 "copy" -> Ic.Swap

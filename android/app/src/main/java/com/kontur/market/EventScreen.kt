@@ -412,13 +412,7 @@ fun EventScreen(
                                     }
                                 })
                         },
-                        news = {
-                            // 3.20: аналитика события (объём за сутки, поток денег) и другие площадки — как на сайте 1.51
-                            if (e != null) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                EventInsights(api, e, onSignedOut, open)
-                                EventNews(api, e, onSignedOut)
-                            }
-                        },
+                        news = { if (e != null) EventNews(api, e, onSignedOut) },
                         chartPrice = chartPrice,
                         onChartCursor = if (singleChart) ({ cursorPrice = it }) else null,
                         heroPreview = heroPreview,

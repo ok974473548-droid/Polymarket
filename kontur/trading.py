@@ -387,21 +387,10 @@ def _apply_fills(db, order, legs, liquidity):
     return total_q
 
 
-AUTOPILOT_BUY = "Счёт автопилота — только для его копий. Ставьте с основного счёта"
-
-
-def is_autopilot_account(db, aid):
-    """1.51.1: the autopilot's money is not spent on the person's own bets — a manual buy there would mix
-    into its result, its protection of profit and its risk limits. Selling what is held stays allowed."""
-    return db.execute("SELECT 1 FROM ap_state WHERE account_id=?", (aid,)).fetchone() is not None
-
-
 def place(db, uid, body, *, account_id=None, source="manual", copy_trade_id=None, info=None, book=None):
     """Validate, match against the live book and store an order. Returns the stored order."""
     spec = _spec(body)
     acc = owned_account(db, uid, account_id or body.get("account") or main_account(db, uid)["id"])
-    if spec["side"] == "buy" and source == "manual" and is_autopilot_account(db, acc["id"]):
-        raise ValueError(AUTOPILOT_BUY)
     if spec["side"] == "buy" and copy_trade_id is not None:
         reason = _copy_buy_reason(db, acc["id"], copy_trade_id, refresh=True)
         if reason:

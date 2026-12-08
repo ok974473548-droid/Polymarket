@@ -8,7 +8,6 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
-from . import arb
 from . import audit
 from . import autopilot
 from . import books
@@ -518,11 +517,6 @@ def job_money_check(db):
 
 MONEY_CHECK_EVERY = 6 * 3600
 
-
-def job_arb(db):
-    """1.51: other venues — a full pass every 6 hours, prices of the found pairs every 5 minutes (arb.step)."""
-    arb.step(db)
-
 # 1.38: declared jobs (kontur/jobs.py): name, function, every N seconds, budget of one run, thread group
 FAST = [
     jobs.declare("copy", job_copy, 5, budget=20, doc="Запасное копирование через Data API"),
@@ -548,7 +542,6 @@ SLOW = [
     jobs.declare("index_people", job_index_people, 600, budget=300, group="slow", doc="Индекс трейдеров для поиска"),
     jobs.declare("search_alerts", job_search_alerts, 60, budget=60, group="slow", doc="Оповещения сохранённых поисков"),
     jobs.declare("money_check", job_money_check, 600, budget=120, group="slow", doc="Проверка денег (раз в 6 часов)"),
-    jobs.declare("arb", job_arb, 60, budget=900, group="slow", doc="Расхождения с Kalshi и букмекерами"),
 ]
 
 
