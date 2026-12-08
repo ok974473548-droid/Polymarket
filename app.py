@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from kontur import VERSION, accounts, assets, audit, compress, jobs, passkeys, procs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
 from kontur import db as store
+from kontur.learn import mm
 from kontur import state as svc
 from kontur import polymarket as pm
 from kontur.worker import FAST, SLOW, ScoutPool, WalletPool, Worker, HEALTH_SILENT, stream_silence
@@ -450,6 +451,11 @@ def _(c):
 def _(c):
     days = c.q("days", "7")
     return rum.summary(c.db, int(days) if days.isdigit() else 7)
+
+
+@api("GET", "/api/admin/mm", "admin", "Тень: свои заявки «купить по бид — продать по аск» (без денег)")
+def _(c):
+    return mm.report(c.db)
 
 
 @api("GET", "/api/admin/health", "admin", "Состояние сервиса: поток, копии, задачи, деньги")

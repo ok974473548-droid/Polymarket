@@ -21,6 +21,7 @@ STALE_AFTER = 30          # seconds without any message from the stream -> books
 MAX_TOKENS = 800
 TRADES_KEPT = 500         # last trades per token in memory (1.38: the queue model of resting orders)
 TAPE_EVERY = 10.0         # seconds between two books of one token on the tape
+TAPE_SAME_EVERY = 60.0    # 1.53: an unchanged book is written again after this long
 LOG = logging.getLogger("kontur.books")
 
 
@@ -42,6 +43,8 @@ class BookStream(threading.Thread):
         self.recording = {}       # 1.38: token -> until (monotonic): tokens whose books go to the tape
         self.tape = []            # (token, at, kind, data) waiting to be written by the «tape» job
         self.taped = {}           # token -> time of the last book written to the tape
+        self.taped_book = {}      # token -> that book
+        self.depth = {}           # 1.53: token -> levels per side written to the tape (30 unless asked otherwise)
 
     # ---------------------------------------------------------------- public
     def watch(self, tokens, ttl=120):
@@ -149,9 +152,14 @@ class BookStream(threading.Thread):
         for tok in self.recording:
             b = self.books.get(tok)
             if b and b["gen"] == self.gen and now - self.taped.get(tok, 0) >= TAPE_EVERY:
+                depth = self.depth.get(tok, 30)
+                book = {"a": sorted(b["asks"].items())[:depth], "b": sorted(b["bids"].items(), reverse=True)[:depth]}
+                # 1.53: an unchanged book is written again only once a minute (the tape of 20 busy outcomes stays small)
+                if book == self.taped_book.get(tok) and now - self.taped.get(tok, 0) < TAPE_SAME_EVERY:
+                    continue
                 self.taped[tok] = now
-                self.tape.append((tok, b["at"], "book", {"a": sorted(b["asks"].items())[:30],
-                                                         "b": sorted(b["bids"].items(), reverse=True)[:30]}))
+                self.taped_book[tok] = book
+                self.tape.append((tok, b["at"], "book", book))
 
     def _subscribe_new(self, ws):
         now = time.monotonic()
@@ -319,13 +327,15 @@ def trades_since(tok, ts):
         return [t for t in st.trades.get(str(tok), ()) if t[0] > ts]
 
 
-def record(tokens, ttl=120):
-    """Write the books and trades of these tokens to the tape (book_tape) for the next ttl seconds."""
+def record(tokens, ttl=120, depth=30):
+    """Write the books and trades of these tokens to the tape (book_tape) for the next ttl seconds.
+    depth: levels per side kept (1.53; resting orders keep 30, the shadow market making 10)."""
     if STREAM is not None:
         until = time.monotonic() + ttl
         with STREAM.lock:
             for tok in map(str, tokens):
                 STREAM.recording[tok] = until
+                STREAM.depth[tok] = max(depth, STREAM.depth.get(tok, 0))   # resting orders need the full 30
             for tok in [t for t, u in STREAM.recording.items() if u < time.monotonic()]:
                 del STREAM.recording[tok]
 

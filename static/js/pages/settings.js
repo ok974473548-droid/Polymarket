@@ -27,6 +27,9 @@ export async function settingsPage(main) {
         <section class="card set-card set-wide" aria-labelledby="set-rum"><h3 id="set-rum">${icon("chart", 16)} Скорость у людей за 7 дней</h3>
           <p class="muted small">75-й процентиль: три из четырёх открытий были не медленнее. Цели: ответ на нажатие (INP) до 200 мс, первая страница (LCP) до 2,5 с, переход до 1 с, сдвиг вёрстки (CLS) до 0,1.</p>
           <div id="rum-box"><div class="sk-block"></div></div></section>
+        <section class="card set-card set-wide" aria-labelledby="set-mm"><h3 id="set-mm">${icon("chart", 16)} Тень: свои заявки</h3>
+          <p class="muted small">Без денег. По записанным стаканам 20 оживлённых рынков: заявка на покупку стоит по лучшему биду, купленное продаётся по лучшему аску; очередь перед нами учитывается. «Сдвиг за минуту» — куда ушла цена через минуту после исполнения: минус значит, что нам продавали перед падением.</p>
+          <div id="mm-box"><div class="sk-block"></div></div></section>
         <section class="card set-card set-wide"><div class="set-list"><a href="/admin">${icon("users", 15)} <span>Пользователи и приглашения</span>${icon("right", 13)}</a></div></section>` : ""}
     </div>`;
   const hs = main.querySelector("[data-haptics-state]");
@@ -48,7 +51,7 @@ export async function settingsPage(main) {
         if (err.name !== "AbortError") toast(err.message, "bad");
       } finally { b.disabled = false; }
     };
-    await Promise.all([loadService(main), loadRum(main)]);
+    await Promise.all([loadService(main), loadRum(main), loadShadow(main)]);
   }
 }
 
@@ -163,6 +166,33 @@ async function loadRum(main) {
       ${r.before?.length ? `<tr class="svc-before"><td>Неделей раньше</td>${metricsOrder.map((m) => cell(r.before, m, "mobile") + cell(r.before, m, "desktop")).join("")}</tr>` : ""}
       ${pages.map((p) => `<tr><td>${RUM_PAGES[p] || esc(p)}</td>${metricsOrder.map((m) => cell(r.pages.filter((x) => x.page === p), m, "mobile") + cell(r.pages.filter((x) => x.page === p), m, "desktop")).join("")}</tr>`).join("")}
       </tbody></table></div>`;
+  } catch (e) {
+    if (scope.active() && e.name !== "AbortError") box.innerHTML = errorBox(e, false);
+  }
+}
+
+// ------------------------------------------------------------------ 1.53: shadow market making
+const MM_NAMES = { join: "По лучшей цене", improve: "На шаг лучше при широком спреде", wide: "Только спред от 4¢", lean: "С разгрузкой запаса" };
+
+async function loadShadow(main) {
+  const scope = pageScope(main);
+  const box = $("#mm-box", main);
+  if (!box || !scope.active()) return;
+  try {
+    const r = await api("/api/admin/mm", undefined, { signal: scope.signal });
+    if (!scope.active()) return;
+    const live = r.markets.filter((m) => m.active);
+    if (!r.variants.some((v) => v.days)) {
+      box.innerHTML = `<p class="muted small">Стаканы записываются (рынков: ${live.length}). Первые итоги — через час-два, выводы — через 2–4 недели.</p>`;
+      return;
+    }
+    const pct = (x) => (x == null ? "—" : `${x > 0 ? "+" : ""}${x.toFixed(2).replace(".", ",")}%`);
+    const share = (x) => (x == null ? "—" : `${x > 0 ? "+" : ""}${(x * 100).toFixed(2).replace(".", ",")}%`);
+    box.innerHTML = `<div class="table-wrap"><table class="table"><thead><tr><th>Вариант</th><th>Дней</th><th>в плюсе</th><th>Сделок</th><th>Оборот</th><th>Итог</th><th>на $100 оборота</th><th>Сдвиг за минуту</th><th>Держим</th></tr></thead><tbody>
+      ${r.variants.map((v) => `<tr><td>${MM_NAMES[v.variant] || esc(v.variant)}</td><td>${v.days}</td><td>${v.days_up}</td><td>${v.fills}</td><td>${usd(v.traded)}</td>
+        <td class="${v.pnl >= 0 ? "is-good" : "is-bad"}">${usd(v.pnl)}</td><td>${pct(v.per_100)}</td><td>${share(v.markout)}</td><td>${usd(v.held)}</td></tr>`).join("")}
+      </tbody></table></div>
+      <p class="muted small">Заявка — $${r.size_usd}, итог считается по середине стакана. Рынки: ${live.map((m) => esc(m.question)).slice(0, 6).join(" · ")}${live.length > 6 ? " и другие" : ""}.</p>`;
   } catch (e) {
     if (scope.active() && e.name !== "AbortError") box.innerHTML = errorBox(e, false);
   }

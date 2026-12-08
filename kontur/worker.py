@@ -23,6 +23,7 @@ from . import state as svc
 from . import stream
 from . import traders
 from . import trading
+from .learn import mm
 
 LOG = logging.getLogger("kontur.worker")
 
@@ -111,6 +112,23 @@ def job_orders(db):
     if tokens:
         books.record(tokens)            # 1.38: their books and trades go to the tape (book_tape)
         trading.match_resting(db, _books(tokens))
+
+
+def job_mm_watch(db):
+    """1.53: choose the outcomes of the shadow market making (hourly) and keep their books and trades on the tape."""
+    try:
+        mm.pick(db)
+    except (pm.UpstreamError, ValueError, LookupError) as exc:
+        LOG.warning("mm pick: %s", exc)
+    tokens = mm.recorded(db)
+    books.watch(tokens, ttl=180)
+    books.record(tokens, ttl=180, depth=mm.TAPE_DEPTH)
+
+
+def job_mm_shadow(db):
+    """1.53: replay the new tape through every shadow market-making variant."""
+    mm.run(db, budget=90)
+    mm.trim_tape(db)
 
 
 def job_tape(db):
@@ -528,6 +546,7 @@ FAST = [
     jobs.declare("autopilot", job_autopilot, 30, budget=60, doc="Пересмотр состава и риска автопилота"),
     jobs.declare("health", job_health, 30, doc="Тревоги: молчащий поток, отстающие задачи"),
     jobs.declare("tape", job_tape, 30, doc="Лента стаканов и сделок для проверки исполнения"),
+    jobs.declare("mm_watch", job_mm_watch, 60, budget=30, doc="Тень: рынки для своих заявок, их стаканы на ленту"),
 ]
 SLOW = [
     jobs.declare("boards", job_boards, 900, budget=300, group="slow", doc="Рейтинги трейдеров"),
@@ -541,6 +560,7 @@ SLOW = [
     jobs.declare("index_events", job_index_events, 20, budget=120, group="slow", doc="Индекс событий для поиска"),
     jobs.declare("index_people", job_index_people, 600, budget=300, group="slow", doc="Индекс трейдеров для поиска"),
     jobs.declare("search_alerts", job_search_alerts, 60, budget=60, group="slow", doc="Оповещения сохранённых поисков"),
+    jobs.declare("mm_shadow", job_mm_shadow, 600, budget=120, group="slow", doc="Тень: свои заявки по ленте стаканов"),
     jobs.declare("money_check", job_money_check, 600, budget=120, group="slow", doc="Проверка денег (раз в 6 часов)"),
 ]
 

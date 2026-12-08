@@ -490,6 +490,43 @@ CREATE TABLE IF NOT EXISTS book_tape(
   data BLOB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS book_tape_token ON book_tape(token, at);
+-- 1.53: shadow market making (kontur/learn/mm.py): recorded outcomes, per-variant state, fills and day results
+CREATE TABLE IF NOT EXISTS mm_markets(
+  token TEXT PRIMARY KEY,
+  condition TEXT NOT NULL,
+  question TEXT NOT NULL DEFAULT '',
+  cat TEXT NOT NULL DEFAULT 'other',
+  end_ts REAL,
+  picked REAL NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS mm_state(
+  variant TEXT NOT NULL,
+  token TEXT NOT NULL,
+  state TEXT NOT NULL,
+  through REAL NOT NULL,
+  PRIMARY KEY(variant, token)
+);
+CREATE TABLE IF NOT EXISTS mm_fills(
+  variant TEXT NOT NULL,
+  token TEXT NOT NULL,
+  at REAL NOT NULL,
+  side TEXT NOT NULL,
+  price REAL NOT NULL,
+  shares REAL NOT NULL,
+  mid REAL,
+  markout REAL
+);
+CREATE INDEX IF NOT EXISTS mm_fills_variant ON mm_fills(variant, at);
+CREATE TABLE IF NOT EXISTS mm_days(
+  variant TEXT NOT NULL,
+  token TEXT NOT NULL,
+  day TEXT NOT NULL,
+  pnl REAL NOT NULL DEFAULT 0,
+  fills INTEGER NOT NULL DEFAULT 0,
+  traded REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY(variant, token, day)
+);
 -- 1.41: passkeys (WebAuthn, kontur/passkeys.py): the public half of each key, and one-time challenges
 CREATE TABLE IF NOT EXISTS passkeys(
   cred_id TEXT PRIMARY KEY,
@@ -601,7 +638,7 @@ INDEXES = [
 # wait, and the two side files can be deleted: they are made again and refilled. Queries do not change: the side
 # files are ATTACHed, and SQLite finds a table by its name in any of them.
 MARKET_TABLES = ("cache", "board", "wallets", "event_tags", "series", "census", "scout_wallets", "wallet_closed",
-                 "scout_packs", "book_tape", "wallet_categories", "wallet_category_requests")
+                 "scout_packs", "book_tape", "mm_markets", "wallet_categories", "wallet_category_requests")
 SEARCH_TABLES = ("search_items", "search_fts", "search_vocab")
 SIDE = {"market": MARKET_TABLES, "search": SEARCH_TABLES}
 
