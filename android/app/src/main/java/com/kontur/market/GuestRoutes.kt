@@ -61,12 +61,16 @@ internal fun GuestRoutes(api: Api, st: AppState, signedIn: () -> Unit) {
                             path == "/markets" || path.startsWith("/tags/") -> BrowseMarketsScreen(api, page, replace, open, {}, guest = true, login = showLogin)
                             path == "/tags" -> BrowseTagsScreen(api, page, replace, open, {}, guest = true, login = showLogin)
                             path == "/watchlist" -> WatchlistScreen(api, {}, open, page, replace, guest = true, login = showLogin)
+                            path == "/analytics" -> AnalyticsScreen(api, {}, open)
+                            path == "/calendar" -> CalendarScreen(api, page, replace, {}, open)
+                            path == "/arbitrage" -> ArbitrageScreen(api, page, replace, {}, open)
                             path == "/search" -> SearchScreen(api, {}, open, page, replace, guest = true, login = showLogin, session = searchSession)
                             else -> {
                                 val (title, note) = when (path) {
                                     "/copy-trading/new" -> "Копирование сделок" to "Войдите, чтобы настроить копирование."
                                     "/copy-trading", "/copy" -> "Копирование сделок" to "Войдите, чтобы копировать сделки трейдеров на виртуальный счёт."
                                     "/settings", "/app-settings" -> "Настройки" to "Войдите, чтобы настроить вход и приложение."
+                                    "/wallets" -> "Мои кошельки" to "Войдите, чтобы подключить кошельки Polymarket и Limitless."
                                     else -> "Вход в Nebula" to "Войдите, чтобы открыть этот раздел."
                                 }
                                 Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 48.dp)) {

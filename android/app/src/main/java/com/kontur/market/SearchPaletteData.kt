@@ -22,6 +22,10 @@ private val paletteCommandList = listOf(
     PaletteCommand("Избранное", "/watchlist", "star", "избранное watchlist"),
     PaletteCommand("Теги", "/tags", "tag", "теги tags"),
     PaletteCommand("Расширенный поиск", "/search", "search", "поиск фильтры search"),
+    PaletteCommand("Аналитика", "/analytics", "chart", "аналитика страх жадность обзор analytics"),
+    PaletteCommand("Календарь событий", "/calendar", "chart", "календарь события скоро calendar"),
+    PaletteCommand("Вилки и расхождения", "/arbitrage", "bolt", "вилки расхождения kalshi арбитраж arbitrage"),
+    PaletteCommand("Мои кошельки", "/wallets", "wallet", "кошельки кошелёк limitless wallets"),
     PaletteCommand("API", "/api", "code", "api"),
 )
 

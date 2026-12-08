@@ -37,12 +37,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private val siteMenuIcons = mapOf(
     "/notify" to Ic.Bell, "/copy-trading" to Ic.Swap, "/search" to Ic.Search, "/watchlist" to Ic.Star,
-    "/tags" to Ic.Grid, "/api" to Ic.More, "/admin" to Ic.People, "/settings" to Ic.Sliders,
+    "/tags" to Ic.Grid, "/api" to Ic.More, "/analytics" to Ic.Trend, "/calendar" to Ic.Clock, "/arbitrage" to Ic.Bolt, "/wallets" to Ic.Bank, "/admin" to Ic.People, "/settings" to Ic.Sliders,
 )
 private val siteMenuNotes = mapOf(
     "/notify" to "Копии, сделки, автопилот", "/copy-trading" to "Повторять сделки трейдеров", "/search" to "Рынки, трейдеры, теги",
     "/watchlist" to "Отмеченные рынки и люди", "/tags" to "Все темы рынков", "/api" to "Адреса для своих программ",
-    "/admin" to "Приглашения и доступ", "/settings" to "Вход, отпечаток, уведомления",
+    "/admin" to "Приглашения и доступ", "/analytics" to "Страх и жадность, развязки, расхождения",
+    "/calendar" to "Что решится в ближайшие дни", "/arbitrage" to "Polymarket против Kalshi", "/wallets" to "Позиции на Polymarket и Limitless", "/settings" to "Вход, отпечаток, уведомления",
 )
 
 /** Аватар по имени: оттенок из первых букв, как в шапке (PilotSiteTop). */
@@ -52,11 +53,14 @@ internal fun siteAvatarHue(name: String): Int {
     return hues[seed % hues.size]
 }
 
-/** 3.19: разделы меню двумя группами — «Разделы» и «Аккаунт» (раньше — столбик кнопок разной ширины). */
+/** 3.19: разделы меню группами — «Разделы», «Аналитика» (3.20) и «Аккаунт» (раньше — столбик кнопок разной ширины). */
 internal fun siteMenuGroups(admin: Boolean, guest: Boolean): List<Pair<String, List<Pair<String, String>>>> {
     val links = siteMenuLinks(admin, guest)
     val account = setOf("/admin", "/settings", "/api")
-    return listOf("Разделы" to links.filterNot { it.second in account }, "Аккаунт" to links.filter { it.second in account })
+    val insight = setOf("/analytics", "/calendar", "/arbitrage", "/wallets")
+    // 3.20: разделы аналитики сайта 1.51 — своей группой, как в меню веб-приложения
+    return listOf("Разделы" to links.filterNot { it.second in account || it.second in insight },
+        "Аналитика" to links.filter { it.second in insight }, "Аккаунт" to links.filter { it.second in account })
         .filter { it.second.isNotEmpty() }
 }
 
