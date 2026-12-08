@@ -5,6 +5,9 @@ import app.cash.paparazzi.Paparazzi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import org.json.JSONArray
@@ -67,7 +70,13 @@ class NarrowScreensTest {
     @Test
     fun markets() = paparazzi.snapshot {
         val rows = JSONArray(text("markets.json")).list()
-        Frame { MarketsBody(rows, "oi", {}, null, false, {}, androidx.compose.foundation.lazy.rememberLazyListState(), {}, { _, _, _ -> }) }
+        // 3.14: the large market tiles of «Рынки» (the old list screen is gone)
+        Frame {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(14.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                rows.take(3).forEach { MarketTile(it, {}, androidx.compose.ui.Modifier.fillMaxWidth()) }
+            }
+        }
     }
 
     private fun lines(): List<Line> {

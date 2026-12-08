@@ -73,7 +73,9 @@ internal fun PeekHost(
     // 3.4: a tap opens the page at once; holding a market or a trader shows the sheet (LocalPeek)
     val go: (String) -> Unit = remember(api.base) { { route -> latestOpen(route) } }
     val peek: (String) -> Unit = remember(api.base) { { route -> peekTarget(route)?.let { target = it } ?: latestOpen(route) } }
-    CompositionLocalProvider(LocalOpenPage provides { route: String -> latestOpen(route) }, LocalPeek provides peek) { content(go) }
+    val quick: (TicketFor) -> Unit = remember(api.base) { { next -> ticket = next } }
+    CompositionLocalProvider(LocalOpenPage provides { route: String -> latestOpen(route) }, LocalPeek provides peek,
+        LocalQuickTicket provides quick) { content(go) }
     when (val t = target) {
         is PeekTarget.Market -> MarketPeek(api, t.slug, { target = null }, signedOut,
             open = { route -> target = null; latestOpen(route) },

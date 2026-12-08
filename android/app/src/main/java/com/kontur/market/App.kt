@@ -203,6 +203,7 @@ internal fun SignedInRoutes(
     val pageOverlay = st.overlay.takeUnless { it == pilotSheet }
     var homeTraders by rememberSaveable { mutableStateOf(false) }
     var homeTop by rememberSaveable { mutableStateOf(0) }
+    var marketsTop by rememberSaveable { mutableStateOf(0) }
     var marketsRoute by rememberSaveable { mutableStateOf("/markets") }
     var tradersRoute by rememberSaveable { mutableStateOf("/traders") }
     val pilotModalOpen = pilotSheet != null || menu || accountMenu || palette || bell
@@ -327,6 +328,8 @@ internal fun SignedInRoutes(
         SiteDockHost(dockSection, {
             // 3.12 (Г6): «Главная» pressed while already on it scrolls back to the top
             if (it == Tab.HOME && tab == Tab.HOME && st.overlay == null) homeTop++
+            // 3.14 (Р17): the same for «Рынки»
+            if (it == Tab.MARKETS && tab == Tab.MARKETS && st.overlay == null) marketsTop++
             tab = it; st.overlay = null; trail = arrayListOf()
         }, { menu = true },
             modifier = Modifier.padding(pad).consumeWindowInsets(pad),
@@ -391,7 +394,8 @@ internal fun SignedInRoutes(
                     Tab.AUTOPILOT -> CompositionLocalProvider(LocalPilotChrome provides pilotChrome, LocalPilotModalOpen provides pilotModalOpen) {
                         PilotSections(api, pilotRoute, { pilotRoute = it }, go, signedOut, st.account, pilotRevision) { pilotSnapshot = it }
                     }
-                    Tab.MARKETS -> BrowseMarketsScreen(api, marketsRoute, { marketsRoute = it }, go, signedOut)
+                    Tab.MARKETS -> BrowseMarketsScreen(api, marketsRoute, { marketsRoute = it }, go, signedOut,
+                        scrollToTopSignal = marketsTop)
                     Tab.TRADERS -> TradersScreen(api, signedOut, go, route = tradersRoute, onRouteChange = { tradersRoute = it })
                     Tab.HOME -> HomeScreen(api, signedOut, go, homeTraders, { homeTraders = it }, onSessionChanged = ::refreshAccount,
                         scrollToTopSignal = homeTop)

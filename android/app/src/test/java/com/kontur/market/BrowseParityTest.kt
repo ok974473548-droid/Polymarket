@@ -39,8 +39,9 @@ class BrowseParityTest {
         assertEquals(21, loaded.cards.size)
         val revised = JSONObject(first[1].toString()).put("title", "Обновлённый заголовок")
         val result = loaded.refresh(listOf(revised, JSONObject().put("slug", "new")))
-        assertEquals(loaded.cards.map(::browseCardKey), result.cards.map(::browseCardKey))
-        assertEquals("Обновлённый заголовок", result.cards[1].getString("title"))
+        // 3.14 (Р3): loaded pages keep their order; a market new to the first page now shows up at the top
+        assertEquals(listOf("new") + loaded.cards.map(::browseCardKey), result.cards.map(::browseCardKey))
+        assertEquals("Обновлённый заголовок", result.cards[2].getString("title"))
         assertEquals(40, result.nextOffset)
     }
 

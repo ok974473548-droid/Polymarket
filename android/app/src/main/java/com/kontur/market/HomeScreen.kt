@@ -419,8 +419,17 @@ private fun HomeAttention(rows: List<HomeAlert>, open: (String) -> Unit) {
 @Composable
 internal fun HomeMarketTile(event: JSONObject, open: (String) -> Unit, wide: Boolean = false, modifier: Modifier? = null) {
     val slug = event.optString("slug")
-    val contract = marketCardContracts(event).first
-    val price = contract?.let(::yesPrice)
+    // 3.14 (Р2): for an event with several questions, the leader — named — rather than the first question's price
+    val outcomes = remember(event) { tileOutcomes(event, 1) }
+    val leader = outcomes.leaders.firstOrNull()
+    val contract = leader?.contract
+    val price = leader?.price
+    val quick = LocalQuickTicket.current
+    fun buy(side: Int) {
+        val c = contract ?: return open(marketRoute(slug))
+        val token = c.optJSONArray("outcomes")?.optJSONObject(side)?.optString("token").orEmpty()
+        if (quick != null && token.isNotBlank()) quick(TicketFor(event, c, side)) else open(marketRoute(slug, c.optString("condition"), side))
+    }
     val change = contract?.optDouble("change24h")?.takeIf { it.isFinite() && kotlin.math.abs(it) >= .005 }
     val peek = LocalPeek.current
     val hero = LocalMarketHero.current?.journey
@@ -438,15 +447,16 @@ internal fun HomeMarketTile(event: JSONObject, open: (String) -> Unit, wide: Boo
         Text(event.optString("title"), Modifier.height(38.dp), color = Nb.text, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         Gap(6)
+        if (!outcomes.single && leader != null) Text(leader.name, color = Nb.text2, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(eventPercent(price), color = Nb.text, fontFamily = Display, fontSize = if (wide) 28.sp else 22.sp, fontWeight = FontWeight.Bold)
             change?.let { HomeDelta(it * 100, 0) }
         }
         Gap(8)
-        val condition = contract?.optString("condition")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NbKey("Да " + marketCents(price), Modifier.weight(1f), tone = Nb.green, small = true) { open(marketRoute(slug, condition, 0)) }
-            NbKey("Нет " + marketCents(price?.let { 1 - it }), Modifier.weight(1f), tone = Nb.red, small = true) { open(marketRoute(slug, condition, 1)) }
+            NbKey("Да " + marketCents(price), Modifier.weight(1f), tone = Nb.green, small = true) { buy(0) }
+            NbKey("Нет " + marketCents(price?.let { 1 - it }), Modifier.weight(1f), tone = Nb.red, small = true) { buy(1) }
         }
     }
 }

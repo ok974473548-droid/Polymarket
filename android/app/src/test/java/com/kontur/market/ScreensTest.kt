@@ -2,6 +2,7 @@ package com.kontur.market
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
@@ -85,7 +86,16 @@ class ScreensTest {
     @Test
     fun markets() = paparazzi.snapshot {
         val rows = JSONArray(text("markets.json")).list()
-        Frame { MarketsBody(rows, "oi", {}, null, false, {}, androidx.compose.foundation.lazy.rememberLazyListState(), {}, { _, _, _ -> }) }
+        // 3.14: the large market tiles of «Рынки» (the old list screen is gone)
+        Frame {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(14.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                // one question, a match being played, few trades: the chance with its bar and the badges
+                val single = JSONObject(rows[2].toString()).put("count", 1).put("live", true).put("volume24h", 120.0)
+                    .put("contracts", JSONArray().put(rows[2].getJSONArray("contracts").getJSONObject(0).put("change24h", .06)))
+                (rows.take(2) + single).forEach { MarketTile(it, {}, androidx.compose.ui.Modifier.fillMaxWidth()) }
+            }
+        }
     }
 
     @Test

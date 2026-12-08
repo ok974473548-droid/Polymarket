@@ -18,20 +18,21 @@ class BrowseSearchContentTest {
     val paparazzi = ui.paparazzi
 
     @Test
-    fun catalogueShowsAdjacentMarketCardsAndOpensTheSelectedContractAndOutcome() {
+    fun catalogueTileOpensTheNamedLeaderOfAnEventWithSeveralQuestions() {
         val api = FixtureApi()
         val markets = JSONArray(fixture("markets")).list().take(2)
         api.markets = JSONArray(markets)
         val open = mutableListOf<String>()
+        // 3.14 (Р2): the tile names the leading questions and buys «Да» of the one pressed
+        val leader = tileOutcomes(markets[0]).leaders.first()
         ui.interact(
             { BrowseMarketsScreen(api, "/markets?view=list", {}, { open += it }, {}, guest = true) },
-            { it.onSameRow(markets[0].optString("title"), markets[1].optString("title")) },
-            { it.click("Нет " + marketCents(marketCardContracts(markets[0]).first?.let { 1 - yesPrice(it) }), Role.Button) },
+            { it.visible(markets[0].optString("title")) && it.visible(leader.name) },
+            { it.click("Да " + marketCents(leader.price), Role.Button) },
         )
         val target = open.single()
         assertEquals("/event/${markets[0].optString("slug")}", target.substringBefore('?'))
-        val condition = markets[0].getJSONArray("contracts").getJSONObject(0).getString("condition")
-        assertEquals(mapOf("contract" to condition, "outcome" to "1"), siteQuery(target))
+        assertEquals(mapOf("contract" to leader.contract.getString("condition"), "outcome" to "0"), siteQuery(target))
     }
 
     @Test

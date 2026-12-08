@@ -139,6 +139,8 @@ internal fun MarketCardHost(api: Api?, guest: Boolean, onSignedOut: () -> Unit, 
                             val starred = result?.optBoolean("on", want) ?: want
                             watch.saved = if (starred) watch.saved + id else watch.saved - id
                             if (kind == "event") marketPins?.watchChanged()
+                            // 3.14 (Р21): adding is confirmed in the same strip where removing offers «Вернуть»
+                            if (starred) undoBoard?.say("Добавлено в избранное")
                             if (!starred) {
                                 val restore = { if (id !in watch.saved) watch.toggle(kind, key, label, image, updated) }
                                 val board = undoBoard

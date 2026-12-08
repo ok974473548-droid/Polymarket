@@ -215,7 +215,6 @@ class SearchRecoveryTest {
         ui.interact(
             { BrowseMarketsScreen(api, "/markets?category=crypto&sort=volume", {}, {}, {}, guest = true) },
             { it.scrollTo(24) },
-            { it.click("Загрузить ещё") },
             { it.visible("Временная ошибка") && it.click("Повторить") },
             { it.visible("Рынок на второй странице") && !it.visible("Повторить") },
             { it.scrollTo(4) },
@@ -266,7 +265,6 @@ class SearchRecoveryTest {
         ui.interact(
             { BrowseMarketsScreen(api, route, { route = it }, {}, { signedOut++ }) },
             { it.scrollTo(24) },
-            { it.click("Загрузить ещё") },
             { if (late == null) false else { route = "/markets?category=politics"; true } },
             {
                 if (!it.visible("Рынок нового фильтра")) false else {

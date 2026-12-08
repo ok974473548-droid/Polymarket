@@ -138,7 +138,7 @@ class MarketHeroParityTest {
         var eventReturned = false
         var marketRefreshReturned = false
         val cards = List(20) { i ->
-            JSONObject().put("slug", "fixture-$i").put("title", "Карточка $i").put("closed", true)
+            JSONObject().put("slug", "fixture-$i").put("title", "Карточка $i")
         }
 
         override suspend fun get(path: String): Any = when (path.substringBefore('?')) {
