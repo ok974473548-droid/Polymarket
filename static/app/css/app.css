@@ -415,3 +415,18 @@ a.tile:active, button.tile:active, .tile.press:active { transform: translateY(2p
 .unread { box-shadow: inset 3px 0 0 var(--brand); padding-left: 10px !important; }
 .search-in { position: sticky; top: calc(56px + var(--safe-t)); z-index: 5; }
 .pager { display: flex; justify-content: center; padding: 6px 0; }
+
+/* Настройки и пользователи (1.50) */
+.set-h { margin: 20px 4px 8px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+button.li.set-row { width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; }
+.set-row .main small { white-space: normal; }
+.center { text-align: center; }
+.li > .avatar { width: 36px; height: 36px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 15px; }
+.tile.stack { display: flex; flex-direction: column; gap: 12px; }
+.head-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.head-row .h1 { flex: 1 1 auto; min-width: 0; }
+input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+/* пять вкладок автопилота помещаются на телефоне без прокрутки */
+.tabs.fit { overflow: visible; margin: 0; padding: 2px 0 6px; gap: 4px; }
+.tabs.fit .tab { flex: 1 1 0; justify-content: center; padding: 0 4px; font-size: 14px; min-width: 0; }
+@media (max-width: 380px) { .tabs.fit .tab { font-size: 13px; } }

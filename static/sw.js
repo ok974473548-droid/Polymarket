@@ -45,6 +45,9 @@ self.addEventListener("notificationclick", (e) => {
         return undefined;
       }
     }
-    return self.clients.openWindow(url);
+    // 1.50: nothing open — start the app (/app), the installed icon opens it too
+    const u = new URL(url);
+    if (u.origin === self.location.origin && !u.pathname.startsWith("/app")) u.pathname = "/app" + (u.pathname === "/" ? "/" : u.pathname);
+    return self.clients.openWindow(u.href);
   })());
 });
