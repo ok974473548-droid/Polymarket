@@ -79,6 +79,7 @@ internal fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit
         if (probing) return
         val url = Prefs.normalize(server)
         if (url == null) { error = "Введите адрес, например https://….up.railway.app или http://192.168.1.10:8787"; return }
+        if (!Prefs.plainHttpAllowed(url)) { error = Prefs.PLAIN_HTTP_REFUSED; return }
         val last = probed
         if (last != null && last.first == url && last.second is ServerProbe.Fail) { saveServer(url); return }
         error = null

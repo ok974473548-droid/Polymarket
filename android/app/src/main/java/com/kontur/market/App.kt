@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -152,7 +153,12 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                         )
                         st.stage == Stage.CHECKING -> {
                             LaunchedEffect(api, st) {
-                                checkStartupSession(st, Prefs.lastUser(activity), { Prefs.setLastUser(activity, it) }) { api.obj("/api/session") }
+                                checkStartupSession(st, Prefs.lastUser(activity), {
+                                    Prefs.setLastUser(activity, it)
+                                    // 3.18: signed in — the «войдите снова» note goes, the widget shows this person
+                                    if (it != null) NotifyWorker.signedIn(activity)
+                                    Thread { CapitalWidget.refresh(activity) }.start()
+                                }) { api.obj("/api/session") }
                             }
                             CheckingScreen { st.stage = Stage.SERVER }
                         }
@@ -226,6 +232,8 @@ internal fun SignedInRoutes(
     val overlayPath = pageOverlay?.substringBefore('?')
     val onAutopilot = tab == Tab.AUTOPILOT && overlayPath == null
     val dockSection = if (overlayPath != null) siteDockSection(overlayPath) else tab
+    // 3.18: the app's log notes on which screen a slowdown or a crash happened
+    SideEffect { Health.screen = pageOverlay ?: tab.name.lowercase() }
     val pilotCapsule = pilotChrome.capsule.takeIf { tab == Tab.AUTOPILOT && pageOverlay == null }
     val portfolioCapsule = portfolioHeader.takeIf { tab == Tab.PORTFOLIO && pageOverlay == null }
     val refreshes = remember(api) { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }

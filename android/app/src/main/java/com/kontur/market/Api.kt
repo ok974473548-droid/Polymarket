@@ -130,6 +130,8 @@ open class Api(private val ctx: Context) {
     private fun transfer(method: String, path: String, body: JSONObject?, showErrorBody: Boolean = false,
                          connected: (HttpURLConnection)->Unit): Raw {
         val server = base
+        // 3.18: a server saved before this check, at an internet address over plain HTTP, gets nothing sent to it
+        if (!Prefs.plainHttpAllowed(server)) throw ApiError(Prefs.PLAIN_HTTP_REFUSED)
         val c = try {
             URL(server + path).openConnection() as HttpURLConnection
         } catch (e: Exception) {

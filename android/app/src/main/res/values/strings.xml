@@ -12,4 +12,5 @@
     <string name="shortcut_server">Сменить сервер</string>
     <string name="channel_name">Копирование и заявки</string>
     <string name="channel_desc">Скопированные сделки, исполненные заявки, замены игроков в автопилоте</string>
+    <string name="widget_desc">Капитал всех счетов, изменение за день и автопилот</string>
 </resources>

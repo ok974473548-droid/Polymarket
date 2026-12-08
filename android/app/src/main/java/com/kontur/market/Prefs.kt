@@ -25,6 +25,10 @@ object Prefs {
         edit.apply()
     }
 
+    /** 3.18: «войдите снова» was shown for this sign-out. */
+    fun signedOutTold(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("signedOutTold", false)
+    fun setSignedOutTold(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("signedOutTold", on).apply()
+
     fun setServer(ctx: Context, url: String) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString(SERVER, url)
@@ -43,6 +47,44 @@ object Prefs {
         if (host.isEmpty() || host.contains(' ')) return null
         return s
     }
+
+    /**
+     * 3.18: plain HTTP (no encryption) only to a server at home: the phone itself, the home Wi-Fi (10.…, 172.16–31.…,
+     * 192.168.…), a «.local» name, or a VPN such as Tailscale (100.64–127.…). A password or a session sent in the clear
+     * across the internet could be read on the way.
+     */
+    fun plainHttpAllowed(url: String): Boolean {
+        if (!url.startsWith("http://", ignoreCase = true)) return true
+        val host = url.substringAfter("://").substringBefore('/').substringAfterLast('@').let {
+            if (it.startsWith("[")) it.substringBefore(']').trimStart('[') else it.substringBefore(':')
+        }.lowercase()
+        if (host == "localhost" || host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".home.arpa")) return true
+        if (host == "::1" || host.startsWith("fe80:") || host.startsWith("fd") && host.contains(':')) return true
+        val parts = host.split('.').map { it.toIntOrNull() ?: return false }
+        if (parts.size != 4 || parts.any { it !in 0..255 }) return false
+        val (a, b) = parts
+        return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 100 && b in 64..127) ||
+            (a == 169 && b == 254)
+    }
+
+    const val PLAIN_HTTP_REFUSED = "Без шифрования (http://) можно подключаться только к серверу в домашней сети или через VPN: " +
+        "192.168.…, 10.…, 172.16–31.…, имя .local или Tailscale (100.64–127.…). Для сервера в интернете укажите https://"
+
+    /** 3.18: the screen is hidden from screenshots, screen recording and the recent-apps preview. */
+    fun secureScreen(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("secureScreen", false)
+    fun setSecureScreen(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("secureScreen", on).apply()
+        applySecureScreen(ctx, on)
+    }
+    fun applySecureScreen(ctx: Context, on: Boolean) {
+        val window = (ctx as? android.app.Activity)?.window ?: return
+        if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    /** 3.18: the speed numbers (no names, no sums) may go to the server's speed panel; off unless the person turns it on. */
+    fun sendSpeed(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("sendSpeed", false)
+    fun setSendSpeed(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("sendSpeed", on).apply()
 
     /** 2.0: the app opens only after the phone's fingerprint (or screen lock) confirms the person. */
     fun lockOn(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("lock", false)

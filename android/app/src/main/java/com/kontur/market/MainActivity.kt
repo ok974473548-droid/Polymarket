@@ -29,7 +29,19 @@ class MainActivity : FragmentActivity() {
         return super.dispatchKeyEvent(event) || siteKeys?.invoke(event) == true
     }
 
+    private var firstFrame = true
+
+    /** 3.18: every finished frame — slow ones go to the app's log, long ones to the speed numbers. */
+    private val frames = android.view.Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+        val ms = metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION) / 1_000_000
+        if (firstFrame) {
+            firstFrame = false
+            Health.started(android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())
+        } else Health.frame(ms)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        Health.install(this)
         // light paper: dark status and navigation icons, whatever the phone's own dark mode
         enableEdgeToEdge(androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
@@ -46,6 +58,11 @@ class MainActivity : FragmentActivity() {
         }, "nebula-startup").start()
         // a cold start with the lock on: nothing of the app is drawn until the phone confirms the person
         app.locked = Prefs.lockOn(this)
+        Prefs.applySecureScreen(this, Prefs.secureScreen(this))
+        runCatching {
+            val watcher = android.os.HandlerThread("nebula-frames").apply { start() }
+            window.addOnFrameMetricsAvailableListener(frames, android.os.Handler(watcher.looper))
+        }
         Prefs.hideFromRecents(this, app.locked)
         route(intent)
         setContent {
@@ -108,6 +125,12 @@ class MainActivity : FragmentActivity() {
         val own = Lock.prompting || Lock.skipNextStop
         Lock.skipNextStop = false
         hiddenAt = if (own || app.locked) 0 else System.currentTimeMillis()
+        // 3.18: with the person's consent, the speed numbers of this visit go to the server's panel
+        val numbers = Health.takeNumbers()
+        val base = Prefs.server(this) ?: Prefs.DEFAULT_SERVER
+        if (numbers != null && Prefs.sendSpeed(this) && Prefs.plainHttpAllowed(base)) {
+            Thread({ runCatching { postNotificationAction(base, null, "/api/rum", numbers.toString()) } }, "nebula-speed").start()
+        }
         super.onStop()
     }
 

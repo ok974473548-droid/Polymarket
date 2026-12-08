@@ -86,6 +86,7 @@ internal class Repo<T : Any>(
                 fetchedAt = now
                 _state.value = RepoState(value, now, fromDisk = false)
                 store?.write(key, encode(value), now)
+                if (store != null) Repos.saved(path)
             } catch (e: CancellationException) {
                 _state.update { it.copy(busy = false) }
                 throw e
@@ -151,7 +152,15 @@ internal object Repos {
     @Volatile
     private var store: SnapshotStore? = null
 
+    /** 3.18: a copy was saved on the phone — the home-screen widget redraws from the accounts. */
+    @Volatile
+    internal var onSaved: (String) -> Unit = {}
+
+    fun saved(path: String) = onSaved(path)
+
     fun init(context: android.content.Context) {
+        val app = context.applicationContext
+        onSaved = { path -> if (path == "/api/accounts/summary") Thread({ CapitalWidget.refresh(app) }, "nebula-widget").start() }
         if (store == null) store = RoomSnapshotStore(context)
         if (MoneySend.journal == null) MoneySend.journal = RoomPendingJournal(context)
     }
@@ -181,6 +190,7 @@ internal object Repos {
         current?.forget() ?: store?.clear()
         current = null
         MoneySend.forget()
+        saved("/api/accounts/summary")
     }
 }
 

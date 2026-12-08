@@ -130,7 +130,15 @@ internal fun NativeSettingsScreen(
                 context.siteHaptic(20)
             }
             DevicePreference("Плотные списки", Ic.Menu, SettingsDensity.enabled) { SettingsDensity.update(context, it) }
+            var secure by remember { mutableStateOf(Prefs.secureScreen(context)) }
+            DevicePreference("Защита экрана", Ic.Shield, secure) {
+                secure = it
+                Prefs.setSecureScreen(activity, it)
+                board.tell(context, if (it) "Экран не попадёт на снимки, запись экрана и в список недавних приложений"
+                    else "Снимки экрана снова разрешены")
+            }
         }
+        SettingsHealth(context)
         if (admin) {
             SettingsService(api, signedOut)
             SettingsRum(api, signedOut)
@@ -443,4 +451,40 @@ private fun SettingsPasswordField(label: String, value: String, update: (String)
         visualTransformation = if (shown) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = { PasswordEye(shown) { shown = !shown } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+}
+
+/** 3.18: the app's own log — crashes and freezes on this phone; shared only by the person, numbers only by consent. */
+@Composable
+private fun SettingsHealth(context: Context) {
+    val board = LocalUndo.current
+    var entries by remember { mutableStateOf(Health.entries()) }
+    var send by remember { mutableStateOf(Prefs.sendSpeed(context)) }
+    NbCard {
+        SettingsSection(Ic.Wave, "Журнал работы")
+        val crashes = entries.count { it.kind == "crash" }
+        val slow = entries.count { it.kind == "slow" }
+        Text(when {
+            entries.isEmpty() -> "Сбоев и подвисаний не было."
+            else -> "Сбоев: $crashes · подвисаний дольше ${Health.SLOW_MS / 1000.0} с: $slow".replace(".0 с", " с")
+        }, color = Nb.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp))
+        for (e in entries.takeLast(4).asReversed()) {
+            Text("${Fmt.ago(e.at / 1000)} · ${e.text}", color = if (e.kind == "crash") Nb.red else Nb.text, fontSize = 12.sp,
+                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+        }
+        if (entries.isNotEmpty()) {
+            SettingsAction(Ic.Share, "Поделиться журналом", action = {
+                Lock.skipNextStop = true
+                shareText(context, Health.report(MainActivity.VERSION), "Журнал работы Nebula")
+            })
+            SettingsAction(Ic.Trash, "Очистить журнал", action = {
+                Health.clear(); entries = emptyList(); board.tell(context, "Журнал очищен")
+            })
+        }
+        DevicePreference("Отправлять замеры скорости", Ic.Chart, send) {
+            send = it
+            Prefs.setSendSpeed(context, it)
+            board.tell(context, if (it) "На сервер уходят только числа: сколько длились кадры в каждом разделе" else "Замеры не отправляются")
+        }
+    }
 }
