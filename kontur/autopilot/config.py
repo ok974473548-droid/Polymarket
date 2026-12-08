@@ -49,6 +49,8 @@ SETTINGS = {
     "copy_mode": "limit", "limit_wait_min": 2, "copy_slip_pct": 3,
     # 1.49: a copy whose expected return after fee and slippage is below this is bought by a limit order or skipped
     "min_trade_edge": 1.0,
+    # 1.52: skip copies of a kind that lost with confidence on the open Polymarket history (learn/prior.py)
+    "history_filter": True,
     # probation
     "probation_days": 14, "probation_min_bets": 15, "allow_early": True, "early_days": 7, "bootstrap": True,
     # replacement
@@ -69,7 +71,7 @@ LIMITS = {
     "min_payout": (float, 1.1, 10),
     "max_days_to_end": (int, 0, 730), "copy_slip": (float, 0.005, 0.2),
     "copy_mode": (str, ("limit", "market")), "limit_wait_min": (int, 1, 30), "copy_slip_pct": (float, 0.5, 50),
-    "min_trade_edge": (float, 0, 20),
+    "min_trade_edge": (float, 0, 20), "history_filter": (bool,),
     "selection": (str, tuple(scout.SELECTIONS)), "min_skill_edge": (float, 0, 30),
     "cat_mode": (str, tuple(scout.CAT_MODES)), "cat_min_events": (int, 5, 60),
     "probation_days": (int, 3, 60), "probation_min_bets": (int, 1, 50), "allow_early": (bool,), "early_days": (int, 1, 60),
@@ -108,6 +110,7 @@ NAMES = {  # as in the settings dialog, for error messages
     "limit_wait_min": "Ждать цену игрока, минут",
     "copy_slip_pct": "Цена копии хуже цены игрока, % цены, не больше",
     "min_trade_edge": "Ожидаемая доходность копии после затрат, от",
+    "history_filter": "Не копировать то, что теряло на истории",
     "selection": "Как отбирать игроков",
     "cat_mode": "Категории",
     "cat_min_events": "Событий в категории для оценки, от",

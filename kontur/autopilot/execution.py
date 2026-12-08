@@ -18,6 +18,7 @@ from .. import polymarket as pm
 from .. import scout
 from .. import state as apstate
 from .. import trading
+from ..learn import prior as _prior
 from . import config as _config
 
 
@@ -60,6 +61,11 @@ def copy_buy(db, uid, ct, trade, info):
         return skip((f"Малый выигрыш: по цене ${price:.2f} ставка вернёт ×{scout.payout(price):.2f}, "
                      f"нужно от ×{s['min_payout']:g}").replace(".", ","), want, f"×{scout.payout(price):.2f}".replace(".", ","))
     ok(want, f"×{scout.payout(price):.2f}".replace(".", ","))
+    lost = _history_skip(db, trade, info, price, s)
+    if lost:
+        return skip(lost, "Такие копии не теряли на истории", "теряли")
+    if s.get("history_filter"):
+        ok("Такие копии не теряли на истории", "нет")
     skip_cat = _category_skip(db, ct, trade, info, s)
     if skip_cat:
         return skip(skip_cat, "Категория рынка", "не подходит")
@@ -225,6 +231,22 @@ def _leader_put(db, ct, token, days=30):
                         WHERE e.copy_trade_id=? AND o.token=? AND e.side='buy' AND e.at>=?""",
                      (ct["id"], token, time.time() - days * _config.DAY)).fetchone()
     return float(row[0] or 0.0)
+
+
+def _history_skip(db, trade, info, price, s):
+    """1.52: reason to skip a copy whose kind (price band, topic) lost with confidence on the open history, or None."""
+    if not s.get("history_filter"):
+        return None
+    slug = info.get("event_slug") or trade.get("event_slug") or ""
+    topic = categories.of_event(db, slug, info.get("event_title") or trade.get("title") or "")
+    cell = _prior.check(price, topic)
+    if not cell:
+        return None
+    what = cell["what"]
+    if cell.get("topic"):
+        what = f"в теме «{categories.CATS.get(cell['topic'], cell['topic'])}»"
+    return (f"Копии {what} на истории Polymarket теряли {abs(cell['mean']) * 100:.1f}% "
+            f"(±{cell['se'] * 200:.1f}%, {cell['n']:,} копий)").replace(",", " ").replace(".", ",")
 
 
 def _category_skip(db, ct, trade, info, s):

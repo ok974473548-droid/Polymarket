@@ -106,3 +106,31 @@ class NoLookAheadTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PriorTest(unittest.TestCase):
+    def test_bands(self):
+        from kontur.learn import prior
+        self.assertEqual([prior.band(p) for p in (0.05, 0.1, 0.55, 0.65, 0.95)], ["<10", "10-20", "50-65", "65-80", "90+"])
+
+    def test_only_confident_losers_are_skipped(self):
+        from kontur.learn import prior
+        saved = prior._TABLE
+        try:
+            prior._TABLE = {"band": {"50-65": {"n": 1000, "events": 500, "mean": -0.05, "se": 0.01},
+                                     "<10": {"n": 1000, "events": 500, "mean": -0.15, "se": 0.10},
+                                     "35-50": {"n": 100, "events": 50, "mean": -0.30, "se": 0.01}},
+                            "topic": {"crypto": {"n": 4000, "events": 500, "mean": -0.08, "se": 0.02}}}
+            self.assertEqual(prior.check(0.55)["what"], "по цене 50–65¢")
+            self.assertIsNone(prior.check(0.05))                 # lost, but the spread is too wide to be sure
+            self.assertIsNone(prior.check(0.40))                 # too few copies
+            self.assertEqual(prior.check(0.40, "crypto")["topic"], "crypto")
+            self.assertIsNone(prior.check(0.40, "sports"))
+        finally:
+            prior._TABLE = saved
+
+    def test_shipped_table_loads(self):
+        from kontur.learn import prior
+        t = prior.table()
+        self.assertGreater(t["rows"], 10000)
+        self.assertIn("50-65", t["band"])

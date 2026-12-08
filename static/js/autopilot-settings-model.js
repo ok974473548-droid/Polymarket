@@ -27,7 +27,7 @@ export const INTEGER_SETTINGS = new Set([
 export const PRIMARY_SETTINGS = new Set([
   'active_count', 'bench_size', 'copy_pct', 'event_cap_pct', 'max_bet_pct', 'size_by_leader',
   'selection', 'min_skill_edge', 'min_recent', 'max_slip', 'cat_mode',
-  'copy_mode', 'min_trade_edge', 'limit_wait_min', 'copy_slip_pct', 'copy_slip', 'min_payout', 'min_leader_trade', 'max_days_to_end',
+  'copy_mode', 'min_trade_edge', 'history_filter', 'limit_wait_min', 'copy_slip_pct', 'copy_slip', 'min_payout', 'min_leader_trade', 'max_days_to_end',
   'probation_days', 'probation_min_bets', 'allow_early', 'early_days', 'bootstrap',
   'max_drawdown_pct', 'inactive_days', 'rotation', 'max_swaps_per_day',
   'history_window', 'history_min_events', 'max_portfolio_drawdown_pct', 'profit_giveback_pct',
@@ -39,6 +39,7 @@ export const SETTING_GUIDES = Object.freeze({
   copy_pct: 'Доля средств, выделенных игроку, для одной новой копии. Не процент от общего баланса.',
   event_cap_pct: 'Общий предел себестоимости открытых копий одного события, даже если его торгуют разные игроки.',
   min_trade_edge: 'Перед каждой копией: насколько исходы игрока выигрывают чаще цены, минус комиссия этого рынка и проскальзывание по этой цене. Не окупается рыночной покупкой — ставится лимитная по цене игрока; не окупается и так — копия пропускается.',
+  history_filter: 'Пропускать копии тех видов, которые на открытой истории Polymarket (все сделки всех людей за полгода) уверенно теряли деньги после комиссий: сейчас это цена 50–65¢ и крипторынки.',
   max_bet_pct: 'Сколько капитала может стоять на одном исходе. Одна неудачная ставка не съедает заметную часть счёта.',
   size_by_leader: 'Копия растёт или уменьшается вместе с тем, сколько игрок вложил по сравнению со своей обычной ставкой (до ×2). Пробная мелкая ставка игрока — маленькая копия.',
   selection: 'Выбирает метод исторического отбора. Высокий процент выигрышей сам по себе не доказывает преимущество.',

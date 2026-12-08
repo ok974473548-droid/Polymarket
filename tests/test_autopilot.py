@@ -255,6 +255,18 @@ class AutopilotTests(Base):
         row = copytrade.events(self.db, self.uid, self.aid)[0]
         self.assertFalse(json.loads(row["checks"])[-1][2])
 
+    def test_history_filter_skips_kinds_that_lost(self):
+        # 1.52: was — a copy at 55¢ was bought like any other; now — the open history says such copies lost, so it is skipped
+        autopilot.review(self.db, self.uid)
+        leader = self.players("active")[0]
+        (status, reason, extra), _, _ = self.copy_buy(leader, price=0.55)
+        self.assertEqual(status, "skipped")
+        self.assertIn("на истории Polymarket теряли", reason)
+        self.assertEqual(extra["checks"][-1][:3], ["Такие копии не теряли на истории", "теряли", False])
+        autopilot.update_settings(self.db, self.uid, {"history_filter": False})
+        (status, reason, _), _, _ = self.copy_buy(leader, price=0.55)
+        self.assertEqual(status, "filled", reason)
+
     def test_event_cap_and_price_range(self):
         autopilot.review(self.db, self.uid)
         leader = self.players("active")[0]
