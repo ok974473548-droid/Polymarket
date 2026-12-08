@@ -74,4 +74,27 @@ class StartupSessionTest {
         st.replacePage("/", "/markets")
         assertEquals("/markets", st.overlay)
     }
+
+    @Test
+    fun noServerOpensForTheLastPersonWithTheirCopies() = runBlocking {
+        // 3.16: no answer at start — the last person on this server gets the app with the copies on the phone
+        val st = AppState()
+        checkStartupSession(st, "anna") { throw java.net.ConnectException() }
+        assertEquals(Stage.MAIN, st.stage)
+        assertEquals("anna", st.user)
+        // nobody signed in before — the old «Нет связи» screen
+        val fresh = AppState()
+        checkStartupSession(fresh, null) { throw java.net.ConnectException() }
+        assertEquals(Stage.OFFLINE, fresh.stage)
+        // the server says «sign in again» — never into the app
+        val out = AppState()
+        checkStartupSession(out, "anna") { throw SignedOut() }
+        assertEquals(Stage.OFFLINE, out.stage)
+        // a good answer remembers who signed in; signed out — forgotten
+        var kept: String? = "x"
+        checkStartupSession(AppState(), null, { kept = it }) { JSONObject("""{"user":{"username":"boris"}}""") }
+        assertEquals("boris", kept)
+        checkStartupSession(AppState(), "boris", { kept = it }) { JSONObject("""{"user":null}""") }
+        assertNull(kept)
+    }
 }

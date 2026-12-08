@@ -68,19 +68,8 @@ internal fun dockNow(summary: JSONObject?): DockNow? {
 /** И8: a small capsule over the dock; swipe it down to hide it until something new happens. */
 @Composable
 internal fun DockCapsule(api: Api, open: (String) -> Unit, signedOut: () -> Unit) {
-    var summary by remember(api.base) { mutableStateOf<JSONObject?>(null) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(api.base, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                try { summary = api.obj("/api/accounts/summary") }
-                catch (e: CancellationException) { throw e }
-                catch (_: SignedOut) { signedOut(); return@repeatOnLifecycle }
-                catch (_: Exception) {}
-                delay(45_000)
-            }
-        }
-    }
+    // 3.16: the shared copy of the accounts — an order placed on any screen shows here at once
+    val summary = rememberRepo(api, { it.accounts }, everySec = 45, onSignedOut = signedOut) { it.raw }.data
     val now = dockNow(summary)
     var hidden by rememberSaveable(api.base) { mutableStateOf("") }
     val still = LocalStill.current

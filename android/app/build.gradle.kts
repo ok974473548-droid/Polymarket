@@ -4,6 +4,8 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
+    id("org.jetbrains.kotlin.plugin.serialization")
     id("app.cash.paparazzi")   // 2.0: screenshots of the native screens without a phone (gradle recordPaparazziDebug)
 }
 
@@ -22,8 +24,8 @@ android {
         applicationId = "com.kontur.market"
         minSdk = 26
         targetSdk = 35
-        versionCode = 315000
-        versionName = "3.15.0"
+        versionCode = 316000
+        versionName = "3.16.0"
     }
 
     signingConfigs {
@@ -82,4 +84,9 @@ dependencies {
     // 3.6: installs the startup profile (baseline-prof.txt and the libraries' own) on a phone the APK was copied to,
     // not only through Google Play: the first screens run compiled, not interpreted
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // 3.16: the data layer — the last good answers of the main screens on disk (Room), typed money models
+    implementation("androidx.room:room-runtime:2.7.2")
+    implementation("androidx.room:room-ktx:2.7.2")
+    ksp("androidx.room:room-compiler:2.7.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
 }

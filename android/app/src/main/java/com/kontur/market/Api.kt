@@ -26,7 +26,7 @@ import java.util.zip.GZIPInputStream
 class SignedOut : Exception("Войдите заново")
 
 /** The server refused with its own message ({"error": "…"}) or there is no connection. */
-class ApiError(message: String) : Exception(message)
+open class ApiError(message: String) : Exception(message)
 
 /** 3.15 (О2): why a request did not reach the server. */
 internal enum class NetworkFailure { TIMEOUT, UNREACHABLE, BROKEN }
@@ -79,6 +79,8 @@ open class Api(private val ctx: Context) {
     private suspend fun call(method: String, path: String, body: JSONObject?): Any =
         if (method != "GET") try {
             withContext(Dispatchers.IO) { exchange(method, path, body, showErrorBody = false) }
+                // 3.16: a write that went through makes the money stores stale — every screen showing them reads again
+                .also { Repos.afterWrite(path) }
         } finally {
             // a read asked after a write must see the state after it, never join a read that began before it
             synchronized(inflight) { inflight.clear() }

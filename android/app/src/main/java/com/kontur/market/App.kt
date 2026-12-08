@@ -76,7 +76,13 @@ class AppState {
     }
 }
 
-internal suspend fun checkStartupSession(st: AppState, load: suspend () -> JSONObject) {
+/**
+ * [lastUser] — who was signed in on this server last time: 3.16, with no answer from the server the app opens for them
+ * with the copies kept on the phone (the money of the last minutes, marked «Не обновилось»), instead of a dead end.
+ * [remember] keeps the person who signed in now.
+ */
+internal suspend fun checkStartupSession(st: AppState, lastUser: String? = null, remember: (String?) -> Unit = {},
+    load: suspend () -> JSONObject) {
     if (st.stage != Stage.CHECKING) return
     val session = try {
         load()
@@ -86,7 +92,10 @@ internal suspend fun checkStartupSession(st: AppState, load: suspend () -> JSONO
         currentCoroutineContext().ensureActive()
         if (st.stage == Stage.CHECKING) {
             st.offline = e.message ?: "Нет связи"
-            st.stage = Stage.OFFLINE
+            if (e !is SignedOut && !lastUser.isNullOrBlank()) {
+                st.user = lastUser
+                st.stage = Stage.MAIN
+            } else st.stage = Stage.OFFLINE
         }
         return
     }
@@ -97,6 +106,7 @@ internal suspend fun checkStartupSession(st: AppState, load: suspend () -> JSONO
     st.account = session.optJSONObject("account")
     st.unread = session.optInt("unread")
     st.setup = user == null && session.optBoolean("setup")
+    remember(user?.optString("username")?.takeIf(String::isNotBlank))
     if (user == null) {
         st.stage = Stage.LOGIN
     } else {
@@ -112,7 +122,11 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
     val api = remember(activity) { DisplayPrefs.load(activity); SettingsDensity.load(activity); Api(activity) }
     val sessionCommands = remember(api) { SiteSessionCommands(api) }
     val check = { st.stage = Stage.CHECKING }
+    val forgetScope = rememberCoroutineScope()
     val signedOut: () -> Unit = {
+        // 3.16: the money of the person who left does not stay on the phone
+        if (st.user.isNotEmpty()) forgetScope.launch { Repos.forget() }
+        Prefs.setLastUser(activity, null)
         st.user = ""
         st.admin = false
         st.unread = 0
@@ -137,7 +151,9 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                             },
                         )
                         st.stage == Stage.CHECKING -> {
-                            LaunchedEffect(api, st) { checkStartupSession(st) { api.obj("/api/session") } }
+                            LaunchedEffect(api, st) {
+                                checkStartupSession(st, Prefs.lastUser(activity), { Prefs.setLastUser(activity, it) }) { api.obj("/api/session") }
+                            }
                             CheckingScreen { st.stage = Stage.SERVER }
                         }
                         st.stage == Stage.OFFLINE -> OfflineScreen(st.offline, check, changeServer = { st.stage = Stage.SERVER })
@@ -153,7 +169,7 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                         else -> {
                             val undoScope = rememberCoroutineScope()
                             val undoBoard = remember(api.base) { UndoBoard(undoScope) }
-                            CompositionLocalProvider(LocalUndo provides undoBoard) { HowCountedHost {
+                            CompositionLocalProvider(LocalUndo provides undoBoard, LocalRepos provides remember(api.base, st.user) { Repos.session(api.base, st.user) }) { HowCountedHost {
                                 SignedInRoutes(api, st, sessionCommands, signedOut) { open ->
                                     NativeSettingsScreen(activity, api, signedOut, st.admin, open,
                                         changeServer = { st.overlay = null; st.stage = Stage.SERVER })
@@ -213,7 +229,8 @@ internal fun SignedInRoutes(
     val pilotCapsule = pilotChrome.capsule.takeIf { tab == Tab.AUTOPILOT && pageOverlay == null }
     val portfolioCapsule = portfolioHeader.takeIf { tab == Tab.PORTFOLIO && pageOverlay == null }
     val refreshes = remember(api) { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
-    fun refreshAccount() { refreshes.tryEmit(Unit) }
+    val repos = remember(api.base, st.user) { Repos.session(api.base, st.user) }
+    fun refreshAccount() { refreshes.tryEmit(Unit); repos.moneyChanged() }
     val siteFeed = rememberSiteLiveFeed(api, ::refreshAccount)
     val pulse = if (onAutopilot) null else siteFeed.copy?.let(::siteCopyMessage)
     val scope = rememberCoroutineScope()

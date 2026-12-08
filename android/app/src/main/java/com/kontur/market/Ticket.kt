@@ -154,11 +154,9 @@ internal fun TicketSheet(
         }
     // С10: the account the order goes to; null — the main one, as the server decides
     var account by rememberSaveable { mutableStateOf<Int?>(null) }
-    val accounts =
-        if (guest) null
-        else rememberLoad("ticket-accounts", everySec = 60, onSignedOut = onSignedOut) {
-            api.obj("/api/accounts/summary")
-        }
+    // 3.16: the same copy as the portfolio and the header — the cash shown is the one just checked
+    val accounts = rememberRepo(api, { it.accounts }, everySec = 60, onSignedOut = onSignedOut, enabled = !guest) { it.raw }
+        .takeUnless { guest }
     var result by remember { mutableStateOf<TicketResult?>(null) }
     var sendError by remember(condition, side, type, amount, shares, price, account) { mutableStateOf<String?>(null) }
     var bookOpen by rememberSaveable { mutableStateOf(false) }

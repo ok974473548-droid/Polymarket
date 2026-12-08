@@ -52,3 +52,28 @@ jobs:
           name: browser-regression-diagnostics
           path: test-results/
           retention-days: 7
+  android:
+    # 3.16: the phone app is built and its tests run on every push (snapshot pictures are drawn, not compared:
+    # they are not kept in git)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests and screen snapshots
+        run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest
+      - name: Debug build
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: android/app/build/reports/tests/
+          retention-days: 7

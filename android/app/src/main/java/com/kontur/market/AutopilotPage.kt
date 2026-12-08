@@ -86,7 +86,7 @@ internal fun AutopilotScreen(
     val ctx = LocalContext.current
     val board = LocalUndo.current
     val scope = rememberCoroutineScope()
-    val state = rememberLoad(api.base, onSignedOut = onSignedOut) { api.obj("/api/autopilot") }
+    val state = rememberRepo(api, { it.autopilotState }, onSignedOut = onSignedOut) { it }
     val data = state.data
     LaunchedEffect(revision) { if (state.data != null) state.refresh() }
     LaunchedEffect(data) { data?.let(onSnapshot) }
@@ -214,7 +214,7 @@ internal fun AutopilotScreen(
     val recentCopy = siteFeed?.copy
     // 3.0.1: the summary is read in place. Keyed on every refresh it used to start empty on each live price event,
     // so the overview flashed its skeleton and the list jumped back to the top while being scrolled.
-    val summary = rememberLoad(api.base, onSignedOut = onSignedOut) { api.obj("/api/autopilot/summary") }
+    val summary = rememberRepo(api, { it.autopilotSummary }, onSignedOut = onSignedOut) { it }
     LaunchedEffect(siteFeed, api.base, still) {
         if (still || siteFeed == null) return@LaunchedEffect
         var lastRefresh = 0L

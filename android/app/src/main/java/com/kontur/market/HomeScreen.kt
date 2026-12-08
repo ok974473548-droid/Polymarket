@@ -110,10 +110,9 @@ internal fun HomeScreen(
     val popular = rememberMarketLoad("home-popular", api.base, everySec = 120, onSignedOut = signedOut) { api.arr("/api/hot").list() }
     // 3.12 (Г1): the shelf always holds markets; a /?show=traders link scrolls to the traders' shelf instead
     var marketRows by rememberMarketSource("home-market-order", api.base) { mutableStateOf(emptyList<JSONObject>()) }
-    val catalog = rememberMarketLoad("home-market-list", api.base, everySec = 60, onSignedOut = signedOut) {
-        val incoming = api.obj("/api/markets?order=oi&tag=&offset=0").optJSONArray("data").list()
-        homeTeaser(incoming, marketRows).also { marketRows = it }
-    }
+    // 3.16: the top of the catalog from the shared store (on the phone's disk too); the shelf keeps its order
+    val catalog = rememberRepo(api, { it.marketsTop }, everySec = 60, onSignedOut = signedOut) { homeTeaser(it, marketRows) }
+    LaunchedEffect(catalog.data) { catalog.data?.let { marketRows = it } }
     // 3.12 (Г10): starred markets as a shelf
     val watchCache = remember(api) { mutableMapOf<Pair<String, String>, JSONObject>() }
     val watched = rememberMarketLoad("home-watched", api.base, guest, everySec = 120, onSignedOut = signedOut) {
@@ -145,12 +144,9 @@ internal fun HomeScreen(
         }
     }
     // Next (Г1): the money first — all accounts in one snapshot, and the autopilot's week and «needs attention»
-    val accounts = rememberMarketLoad("home-accounts", api.base, guest, everySec = 60, onSignedOut = signedOut) {
-        if (guest) null else api.obj("/api/accounts/summary")
-    }
-    val pilot = rememberMarketLoad("home-pilot", api.base, guest, everySec = 120, onSignedOut = signedOut) {
-        if (guest) null else api.get("/api/autopilot/summary") as? JSONObject ?: JSONObject().put(HOME_NO_PILOT, true)
-    }
+    // 3.16: the same stores as the portfolio, the header and the autopilot — one read, one copy, kept on the phone
+    val accounts = rememberRepo(api, { it.accounts }, everySec = 60, onSignedOut = signedOut, enabled = !guest) { it.raw }
+    val pilot = rememberRepo(api, { it.autopilotSummary }, everySec = 120, onSignedOut = signedOut, enabled = !guest) { it }
     // 3.12 (Г5): money, the tiles and «needs attention» follow the live channel instead of waiting a minute
     val feed = LocalSiteLiveFeed.current
     LaunchedEffect(feed, guest) {

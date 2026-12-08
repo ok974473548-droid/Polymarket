@@ -15,6 +15,16 @@ object Prefs {
     fun server(ctx: Context): String? =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(SERVER, null) ?: DEFAULT_SERVER
 
+    /** 3.16: who was signed in last on the chosen server — the app can open for them without a network. */
+    fun lastUser(ctx: Context): String? = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("lastUser", null)
+        ?.takeIf { it.substringBefore('|') == (server(ctx) ?: DEFAULT_SERVER) }?.substringAfter('|')?.takeIf(String::isNotBlank)
+
+    fun setLastUser(ctx: Context, user: String?) {
+        val edit = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+        if (user.isNullOrBlank()) edit.remove("lastUser") else edit.putString("lastUser", (server(ctx) ?: DEFAULT_SERVER) + "|" + user)
+        edit.apply()
+    }
+
     fun setServer(ctx: Context, url: String) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString(SERVER, url)

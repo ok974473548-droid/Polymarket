@@ -95,9 +95,7 @@ internal fun RulesScreen(api: Api, signedOut: () -> Unit, close: () -> Unit,
     val context = LocalContext.current
     val board = LocalUndo.current
     val snapshot = remember { stateAtOpen }
-    val state = if (snapshot == null) rememberLoad("ap-rules", everySec = 3600, onSignedOut = signedOut) {
-        api.obj("/api/autopilot")
-    } else null
+    val state = if (snapshot == null) rememberRepo(api, { it.autopilotState }, everySec = 3600, onSignedOut = signedOut) { it } else null
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }

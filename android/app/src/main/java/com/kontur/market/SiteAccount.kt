@@ -31,7 +31,7 @@ internal fun siteAccountRows(summary: JSONObject): List<SiteAccountRow> =
 @Composable
 internal fun SiteAccountMenu(api: Api, username: String, admin: Boolean, close: () -> Unit,
                              open: (String) -> Unit, logout: () -> Unit, signedOut: () -> Unit) {
-    val summary = rememberLoad(api, username, everySec = 60, onSignedOut = signedOut) { api.obj("/api/accounts/summary") }
+    val summary = rememberRepo(api, { it.accounts }, everySec = 60, onSignedOut = signedOut) { it.raw }
     fun visit(path: String) { close(); open(path) }
     SiteHeaderMenu(username, wide = false, close = close) {
         Text("Виртуальные счета", color = Nb.muted, fontSize = 13.sp)

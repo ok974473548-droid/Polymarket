@@ -77,7 +77,7 @@ internal fun PortfolioScreen(
     val cancelled = remember { mutableStateListOf<Int>() }
     var cancelError by remember { mutableStateOf<String?>(null) }
     val drafts = rememberSaveable(api.base, saver = AccountMoneyDrafts.Saver) { AccountMoneyDrafts() }
-    val accounts = rememberLoad(api.base, onSignedOut = signedOut) { api.obj("/api/accounts/summary") }
+    val accounts = rememberRepo(api, { it.accounts }, onSignedOut = signedOut) { it.raw }
     val all = accounts.data?.optJSONArray("accounts").list()
     val main = all.firstOrNull { it.optString("kind") == "main" }
     val account = main?.let { all.firstOrNull { it.optInt("id") == selected } ?: it }
