@@ -29,6 +29,8 @@ import org.json.JSONObject
 internal class SiteLiveFeed {
     val events = MutableSharedFlow<FeedMessage>(extraBufferCapacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     var copy by mutableStateOf<JSONObject?>(null)
+    /** 3.17: whether the channel is connected, waiting for the network or pausing after failures. */
+    var live by mutableStateOf(LiveState.CONNECTING)
 }
 
 internal val LocalSiteLiveFeed = staticCompositionLocalOf<SiteLiveFeed?> { null }
@@ -79,10 +81,12 @@ internal fun rememberSiteLiveFeed(api: Api, onAccountChanged: () -> Unit): SiteL
         if (still) return@LaunchedEffect
         collectSiteLiveFeed(
             lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.RESUMED) },
-            connect = { liveFeed(api, "/api/stream", cursor) },
+            connect = { liveFeed(api, "/api/stream", cursor) { state.live = it } },
             publishCopy = { state.copy = it },
             onEvent = {
                 state.events.tryEmit(it)
+                // 3.17: the live channel feeds the shared stores directly — every screen showing them reads again
+                Repos.onLive(it.kind)
                 if (it.kind in setOf("resync", "notify", "account", "copy", "fill")) accountChanged()
             },
             haptic = {

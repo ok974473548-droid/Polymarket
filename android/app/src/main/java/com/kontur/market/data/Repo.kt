@@ -113,13 +113,28 @@ internal class RepoSession(val base: String, val user: String, val store: Snapsh
     val autopilotSummary = Repo("/api/autopilot/summary", { it as? JSONObject ?: JSONObject().put(HOME_NO_PILOT, true) }, { it.toString() })
     val autopilotState = Repo("/api/autopilot", { it as? JSONObject ?: JSONObject() }, { it.toString() })
     val marketsTop = Repo("/api/markets?order=oi&tag=&offset=0", ::marketsPage, { JSONObject().put("data", JSONArray(it)).toString() })
-    private val money = listOf<Repo<*>>(accounts, autopilotSummary, autopilotState)
-    private val all = money + marketsTop
+    private val fixed = listOf<Repo<*>>(accounts, autopilotSummary, autopilotState)
+    /** 3.17: reads of one account (its positions, orders, movements, value history) — money too, one store per address. */
+    private val accountReads = java.util.concurrent.ConcurrentHashMap<String, Repo<Any>>()
+    private val money get() = fixed + accountReads.values
+    private val all get() = money + marketsTop
+
+    fun account(path: String): Repo<Any> = accountReads.getOrPut(path) { Repo(path, { it }, { it.toString() }) }
 
     fun key(repo: Repo<*>) = "$base|$user|${repo.path}"
 
     /** Money changed — after our own write or a live event: every money store reads again. */
     fun moneyChanged() = money.forEach { it.invalidate() }
+
+    private var pricesAt = 0L
+
+    /** 3.17: an event of the live channel: the autopilot's own news, prices of held outcomes (at most every 10 s). */
+    fun onLive(kind: String, now: Long = System.currentTimeMillis()) {
+        when (kind) {
+            "autopilot" -> { autopilotSummary.invalidate(); autopilotState.invalidate() }
+            "prices" -> if (now - pricesAt >= 10_000) { pricesAt = now; accounts.invalidate(); autopilotSummary.invalidate() }
+        }
+    }
 
     suspend fun forget() {
         all.forEach { it.clear() }
@@ -138,6 +153,7 @@ internal object Repos {
 
     fun init(context: android.content.Context) {
         if (store == null) store = RoomSnapshotStore(context)
+        if (MoneySend.journal == null) MoneySend.journal = RoomPendingJournal(context)
     }
 
     internal fun useStore(test: SnapshotStore?) { store = test }
@@ -155,6 +171,8 @@ internal object Repos {
         current?.moneyChanged()
     }
 
+    fun onLive(kind: String) { current?.onLive(kind) }
+
     private val moneyNeutral = listOf("/api/search", "/api/watch", "/api/notif", "/api/auth", "/api/rum", "/api/push", "/api/passkey",
         "/api/csp", "/api/alerts", "/api/tour")
 
@@ -162,6 +180,7 @@ internal object Repos {
     suspend fun forget() {
         current?.forget() ?: store?.clear()
         current = null
+        MoneySend.forget()
     }
 }
 
@@ -174,9 +193,9 @@ internal val LocalRepos = staticCompositionLocalOf<RepoSession?> { null }
  */
 @Composable
 internal fun <T : Any, R> rememberRepo(api: Api, pick: (RepoSession) -> Repo<T>, everySec: Int = 30, onSignedOut: () -> Unit,
-    enabled: Boolean = true, map: (T) -> R): Loaded<R> {
+    enabled: Boolean = true, key: Any? = null, map: (T) -> R): Loaded<R> {
     val session = LocalRepos.current ?: remember(api.base) { RepoSession(api.base, "", null) }
-    val repo = remember(session) { pick(session) }
+    val repo = remember(session, key) { pick(session) }
     val key = remember(session, repo) { session.key(repo) }
     val mapper by rememberUpdatedState(map)
     val loaded = remember(repo, enabled) { Loaded<R>().also { if (enabled) mirror(it, repo.state.value, map) } }

@@ -84,15 +84,18 @@ internal fun PortfolioScreen(
     val accountError = accounts.error ?: if (accounts.data != null && main == null) "Основной счёт не найден" else null
     val id = account?.optInt("id")?.takeIf { it > 0 }
     val sub = if (section == "history") historyKind else positionStatus
-    val history = rememberLoad(id, period, everySec = 60, onSignedOut = signedOut) {
-        if (id == null) JSONArray() else api.arr("/api/account/history?id=$id&window=$period")
+    // 3.17: the account's lists come from the shared stores — an order placed anywhere shows here at once, and the last
+    // copy opens without a network
+    val historyPath = "/api/account/history?id=$id&window=$period"
+    val history = rememberRepo(api, { it.account(historyPath) }, everySec = 60, onSignedOut = signedOut, enabled = id != null,
+        key = historyPath) { it as? JSONArray ?: JSONArray() }
+    val rowsPath = when (section) {
+        "orders" -> "/api/account/orders?id=$id&status=open"
+        "history" -> if (sub == "orders") "/api/account/orders?id=$id&status=done" else "/api/account/activity?id=$id"
+        else -> "/api/account/positions?id=$id&status=$sub"
     }
-    val rows = rememberLoad(id, section, sub, onSignedOut = signedOut) {
-        if (id == null) emptyList() else when (section) {
-            "orders" -> api.arr("/api/account/orders?id=$id&status=open").list()
-            "history" -> api.arr(if (sub == "orders") "/api/account/orders?id=$id&status=done" else "/api/account/activity?id=$id").list()
-            else -> api.arr("/api/account/positions?id=$id&status=$sub").list()
-        }
+    val rows = rememberRepo(api, { it.account(rowsPath) }, onSignedOut = signedOut, enabled = id != null, key = rowsPath) {
+        (it as? JSONArray).list()
     }
     // П7: the open positions are fetched for «Где деньги» only when that fold is open and the list below is not already them
     val moreOpen by rememberListOpen(PORTFOLIO_MORE, false)

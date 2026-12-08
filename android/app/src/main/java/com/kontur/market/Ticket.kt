@@ -157,11 +157,13 @@ internal fun TicketSheet(
     // 3.16: the same copy as the portfolio and the header — the cash shown is the one just checked
     val accounts = rememberRepo(api, { it.accounts }, everySec = 60, onSignedOut = onSignedOut, enabled = !guest) { it.raw }
         .takeUnless { guest }
-    var result by remember { mutableStateOf<TicketResult?>(null) }
-    var sendError by remember(condition, side, type, amount, shares, price, account) { mutableStateOf<String?>(null) }
+    // 3.17: the preview, the send and its outcome live in the ticket's model, apart from the drawing
+    val model = screenModel(api.base) { TicketModel({ path, body -> api.post(path, body) }) }
+    val result = model.result
+    val sending = model.sending
+    val sendError = model.sendError
     var bookOpen by rememberSaveable { mutableStateOf(false) }
     var alert by rememberSaveable { mutableStateOf(false) }
-    var sending by remember { mutableStateOf(false) }
     LaunchedEffect(request) {
         val r = request ?: return@LaunchedEffect
         if (sending) return@LaunchedEffect
@@ -170,7 +172,7 @@ internal fun TicketSheet(
         side = r.side
         account = r.account
         type = "market"
-        result = null
+        model.again()
         shares = r.shares?.let { portfolioDecimal(floor(it * 100) / 100) } ?: ""
     }
     val useAmount = type == "market" && side == "buy"
@@ -196,70 +198,27 @@ internal fun TicketSheet(
                 api.obj("/api/book?token=" + android.net.Uri.encode(token))
             }
         else null
-    var quote by
-        remember(condition, token, side, type, text, price, expiry, account) {
-            mutableStateOf<JSONObject?>(null)
-        }
-    var error by
-        remember(condition, token, side, type, text, price, expiry, account) {
-            mutableStateOf<String?>(null)
-        }
     var revision by remember { mutableIntStateOf(0) }
     LaunchedEffect(condition, token, side, type, text, price, expiry, revision, guest, live, account) {
-        if (
-            guest ||
-                !live ||
-                token.isBlank() ||
-                (type == "limit" && (num(price) ?: 0.0) !in 0.001..0.999)
-        )
-            return@LaunchedEffect
-        delay(300)
-        while (true) {
-            try {
-                quote =
-                    api.post("/api/quote", body(num(text)?.takeIf { it > 0 } ?: 1.0)) as? JSONObject
-                error = null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: SignedOut) {
-                onSignedOut()
-                return@LaunchedEffect
-            } catch (e: Exception) {
-                error = e.message
-                quote = null
-            }
-            delay(5000)
-        }
+        model.formChanged()
+        val previewable = !guest && live && token.isNotBlank() && !(type == "limit" && (num(price) ?: 0.0) !in 0.001..0.999)
+        model.watchQuote(if (previewable) body(num(text)?.takeIf { it > 0 } ?: 1.0) else null, onSignedOut)
     }
+    val quote = model.quote
+    val error = model.quoteError
     fun submit() {
         val value = num(text) ?: return
-        if (guest || !live || sending || result != null || value <= 0 || quote == null || error != null)
-            return
-        val payload = body(value)
-        sending = true
-        sendError = null
-        scope.launch {
-            try {
-                val answer = api.post("/api/order", payload) as? JSONObject ?: JSONObject()
-                val made = ticketResult(answer, side == "buy")
-                feel(if (made.ok) Feel.Confirm else Feel.Tick)
-                if (useAmount) ticketRememberAmount(ctx, amount)
-                result = made
-                amount = ""
-                shares = ""
-                revision++
-                afterOrder()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: SignedOut) {
-                onSignedOut()
-            } catch (e: Exception) {
-                feel(Feel.Reject)
-                // С1: the reason stays in the sheet until the person changes the order
-                sendError = e.message ?: "Заявка не отправлена — проверьте связь и попробуйте ещё раз"
-            } finally {
-                sending = false
-            }
+        if (guest || !live || value <= 0 || !model.ready()) return
+        val buying = side == "buy"
+        val remembered = if (useAmount) amount else null
+        model.submit(body(value), buying, onSignedOut) { made, _ ->
+            if (made == null) { feel(Feel.Reject); return@submit }
+            feel(if (made.ok) Feel.Confirm else Feel.Tick)
+            remembered?.let { ticketRememberAmount(ctx, it) }
+            amount = ""
+            shares = ""
+            revision++
+            afterOrder()
         }
     }
     val form: @Composable (Boolean) -> Unit = { sheet ->
@@ -297,7 +256,7 @@ internal fun TicketSheet(
             onAmountStep = { step -> amount = ticketAmountStep(amount, step) },
             onPriceStep = { tick, direction -> price = ticketPriceStep(price, tick, direction) },
             result = result,
-            again = { result = null },
+            again = model::again,
             sendError = sendError,
             accounts = ticketAccounts(accounts?.data, mine, token, side, account),
             account = account,

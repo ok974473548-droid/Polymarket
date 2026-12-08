@@ -32,9 +32,30 @@ internal interface SnapshotDao {
     suspend fun prune(before: Long)
 }
 
-@Database(entities = [SnapshotRow::class], version = 1, exportSchema = false)
+// 3.17: version 2 adds the money actions on the way; the copies are a cache, so an older file is simply rebuilt
+@Database(entities = [SnapshotRow::class, PendingMoney::class], version = 2, exportSchema = false)
 internal abstract class NebulaDb : RoomDatabase() {
     abstract fun snapshots(): SnapshotDao
+    abstract fun pending(): PendingMoneyDao
+
+    companion object {
+        @Volatile
+        private var one: NebulaDb? = null
+
+        fun of(context: Context): NebulaDb = one ?: synchronized(this) {
+            one ?: Room.databaseBuilder(context.applicationContext, NebulaDb::class.java, "nebula-data.db")
+                .fallbackToDestructiveMigration(true)
+                .build().also { one = it }
+        }
+    }
+}
+
+internal class RoomPendingJournal(context: Context) : PendingJournal {
+    private val db by lazy { NebulaDb.of(context) }
+    override suspend fun put(row: PendingMoney) = db.pending().put(row)
+    override suspend fun remove(id: String) = db.pending().remove(id)
+    override suspend fun of(owner: String) = db.pending().of(owner)
+    override suspend fun clear() = db.pending().clear()
 }
 
 internal class Snapshot(val body: String, val savedAt: Long)
@@ -54,11 +75,7 @@ internal class MemorySnapshotStore : SnapshotStore {
 }
 
 internal class RoomSnapshotStore(context: Context) : SnapshotStore {
-    private val db by lazy {
-        Room.databaseBuilder(context.applicationContext, NebulaDb::class.java, "nebula-data.db")
-            .fallbackToDestructiveMigration(true)
-            .build()
-    }
+    private val db by lazy { NebulaDb.of(context) }
     private var pruned = false
 
     override suspend fun read(key: String): Snapshot? = runCatching { db.snapshots().get(key) }.getOrNull()?.let { Snapshot(it.body, it.savedAt) }

@@ -237,6 +237,19 @@ internal fun SignedInRoutes(
     val ctx = LocalContext.current
     val board = LocalUndo.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // 3.17: money actions whose screen was closed tell their outcome here; one left on the way when the app was closed
+    // is checked once at the start
+    LaunchedEffect(api.base, st.user) {
+        launch {
+            try {
+                MoneySend.recover(api.base + "|" + st.user, api::get).forEach { board.tell(ctx, it); delay(UNDO_MILLIS) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+        }
+        MoneySend.late.collect { text ->
+            board.tell(ctx, text, error = text.startsWith("Связь") || text.contains(" не "))
+            refreshAccount()
+        }
+    }
     LaunchedEffect(api, st.user, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val periodic = flow { while (true) { delay(30_000); emit(Unit) } }

@@ -78,10 +78,15 @@ open class Api(private val ctx: Context) {
 
     private suspend fun call(method: String, path: String, body: JSONObject?): Any =
         if (method != "GET") try {
-            withContext(Dispatchers.IO) { exchange(method, path, body, showErrorBody = false) }
-                // 3.16: a write that went through makes the money stores stale — every screen showing them reads again
-                .also { Repos.afterWrite(path) }
+            // 3.17: money goes out through the queue that outlives the screen and checks a broken answer
+            if (body != null && MoneySend.guards(path)) {
+                MoneySend.send(base + "|" + (Repos.current?.user ?: ""), path, body,
+                    post = { p, b -> withContext(Dispatchers.IO) { exchange(method, p, b, showErrorBody = false) } },
+                    read = { p -> get(p) })
+            } else withContext(Dispatchers.IO) { exchange(method, path, body, showErrorBody = false) }
         } finally {
+            // 3.16: a write makes the money stores stale — every screen showing them reads again (a refused one costs one read)
+            Repos.afterWrite(path)
             // a read asked after a write must see the state after it, never join a read that began before it
             synchronized(inflight) { inflight.clear() }
         }
@@ -131,6 +136,8 @@ open class Api(private val ctx: Context) {
             throw ApiError("Неверный адрес сервера")
         }
         var reusable = false
+        // 3.17: once the whole request is written, a failure no longer means «not sent» — the server may have done it
+        var written = false
         return try {
             connected(c)
             c.requestMethod = method
@@ -146,6 +153,7 @@ open class Api(private val ctx: Context) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                written = true
             }
             val code = c.responseCode
             val receivedCookies = c.headerFields.entries.filter { (name, _) -> name?.equals("Set-Cookie", ignoreCase = true) == true }
@@ -165,7 +173,8 @@ open class Api(private val ctx: Context) {
         } catch (e: ApiError) {
             throw e
         } catch (e: Exception) {
-            throw ApiError(if (showErrorBody) "TypeError: Failed to fetch" else networkErrorText(networkFailureOf(e), phoneOnline(ctx)))
+            val text = if (showErrorBody) "TypeError: Failed to fetch" else networkErrorText(networkFailureOf(e), phoneOnline(ctx))
+            throw if (written && method != "GET") SendUnknown(text) else ApiError(text)
         } finally {
             // A fully read and closed response leaves its socket in the pool for the next request (no new TCP + TLS
             // handshake, 0.1–0.4 s each); only a broken exchange drops the connection.
