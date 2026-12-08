@@ -11,6 +11,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Python libraries
+        run: pip install -r requirements.txt
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
