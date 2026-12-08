@@ -195,6 +195,7 @@ internal fun SignedInRoutes(
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var palette by rememberSaveable { mutableStateOf(false) }
+    var paletteText by rememberSaveable { mutableStateOf("") }
     var accountMenu by rememberSaveable { mutableStateOf(false) }
     var bell by rememberSaveable { mutableStateOf(false) }
     val searchSession = rememberSearchSession()
@@ -339,7 +340,7 @@ internal fun SignedInRoutes(
             Box(Modifier.fillMaxSize().backPeek(backPeek)) {
             MarketPageTransition(pageOverlay ?: "tab:" + tab.name) { key ->
                 CompositionLocalProvider(LocalSitePageCapsule provides shellCapsule, LocalSitePinCache provides marketPins,
-                    LocalSiteLiveFeed provides siteFeed) {
+                    LocalSiteLiveFeed provides siteFeed, LocalSearchPalette provides { text: String -> paletteText = text; palette = true }) {
                 if (!key.startsWith("tab:")) {
                     Column(Modifier.fillMaxSize()) {
                         val path = key.substringBefore('?')
@@ -381,7 +382,7 @@ internal fun SignedInRoutes(
                         }
                         else if (key.substringBefore('?') == "/search") Box(Modifier.weight(1f)) { SearchScreen(api, signedOut, go, key, replace = replace, session = searchSession) }
                         else if (path == "/watchlist") Box(Modifier.weight(1f)) { WatchlistScreen(api, signedOut, go, key, replace) }
-                        else if (key == "/notify") Box(Modifier.weight(1f)) { NotificationsScreen(api, signedOut, open) { st.unread = 0 } }
+                        else if (key == "/notify") Box(Modifier.weight(1f)) { NotificationsScreen(api, signedOut, open, fullScreen = true) { st.unread = 0 } }
                         else if (key.startsWith("/traders/")) Box(Modifier.weight(1f)) { TraderScreen(api, key, st.user, false, signedOut, peekHeader, { accountMenu = true }) }
                         else if (path.startsWith("/event/")) Box(Modifier.weight(1f)) { EventScreen(api, key, signedOut, peekHeader, username = st.user, menu = { accountMenu = true }) }
                         else if (path !in Tab.entries.map { it.path } && path !in setOf("/settings", "/notifications", "/copy-trading"))
@@ -405,7 +406,7 @@ internal fun SignedInRoutes(
         }
     }
     }
-    if (palette) SearchPalette(api, "", false, searchSession, { palette = false }, open, signedOut, signedOut)
+    if (palette) SearchPalette(api, paletteText, false, searchSession, { palette = false; paletteText = "" }, open, signedOut, signedOut)
     if (pilotCapsule != null) {
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 5.dp, end = 52.dp)) {
             AutopilotCapsule(pilotCapsule.summary, pilotCapsule.period, pilotCapsule.account, pilotCapsule.expanded,
@@ -436,6 +437,6 @@ internal fun SignedInRoutes(
     if (menu) SiteMenu(st.admin, { menu = false }, open, logout = ::logout)
     if (accountMenu) SiteAccountMenu(api, st.user, st.admin, { accountMenu = false }, open, ::logout, signedOut)
     if (bell) SiteHeaderMenu("Уведомления", wide = true, close = { bell = false }) {
-        NotificationsScreen(api, signedOut, { bell = false; open(it) }) { st.unread = 0 }
+        NotificationsScreen(api, signedOut, { bell = false; open(it) }, feed = siteFeed) { st.unread = 0 }
     }
 }

@@ -107,7 +107,8 @@ class SearchRecoveryTest {
             { SearchScreen(api, {}, {}, "/search") },
             { it.visible("Недавние запросы") && it.clickTwice("Очистить историю") },
             {
-                if (!it.disabled("Очистить историю")) false else {
+                // 3.11 (П4): the history leaves the page at once, one post is in flight
+                if (it.visible("Недавние запросы") || api.posts.isEmpty()) false else {
                     assertEquals(1, api.posts.size)
                     response.complete(Unit)
                     true

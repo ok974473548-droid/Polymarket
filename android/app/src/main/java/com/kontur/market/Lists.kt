@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -70,22 +69,26 @@ class Watch(val on: Boolean, val toggle: () -> Unit)
 @Composable
 fun rememberWatch(api: Api, kind: String, key: String, label: String = "", image: String = ""): Watch {
     val ctx = LocalContext.current
+    val board = LocalUndo.current
     val scope = rememberCoroutineScope()
     var on by remember(kind, key) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(kind, key) {
         on = runCatching { api.arr("/api/watchlist").list().any { it.optString("kind") == kind && it.optString("key").equals(key, true) } }.getOrNull()
     }
-    return Watch(on == true) {
-        val want = on != true
+    // П5: the answer in the strip at the bottom, with «Вернуть» that switches it back
+    fun send(want: Boolean, offerUndo: Boolean) {
         scope.launch {
             try {
                 val result = api.post("/api/watchlist", JSONObject().put("kind", kind).put("key", key).put("on", want)
                     .put("label", label).put("image", image)) as? JSONObject
                 on = result?.optBoolean("on", want) ?: want
-                Toast.makeText(ctx, if (want) "Добавлено в избранное" else "Убрано из избранного", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) { Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show() }
+                val text = if (want) "Добавлено в избранное" else "Убрано из избранного"
+                if (offerUndo && board != null) board.offer(text, { send(!want, false) }) else board.tell(ctx, text)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { board.tell(ctx, e.message, true) }
         }
     }
+    return Watch(on == true) { send(on != true, true) }
 }
 
 @Composable

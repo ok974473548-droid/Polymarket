@@ -104,7 +104,8 @@ class SearchInteractionsTest {
                 if (api.postsFor("/api/search/saved/delete").isEmpty()) false
                 else {
                     assertEquals(1, api.postsFor("/api/search/saved/delete").size)
-                    assertTrue(it.visible("Мои рынки"))
+                    // 3.11 (П4): the row leaves at once; without a strip to offer «Вернуть» the delete is sent right away
+                    assertFalse(it.visible("Мои рынки"))
                     finishDelete.complete(Unit)
                     true
                 }

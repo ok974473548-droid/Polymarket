@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.Locale
 
@@ -30,6 +31,9 @@ private val searchExamples = listOf("трамп", "трейдеры полити
     "киты купили да за сутки", "биткоин горячие", "@", "мои позиции", "ьшфьш")
 private const val searchHomeTip = "Пишите фразой: «киты купили да трамп за сутки», «крипто 30–70¢ до конца недели», «@ трейдеры политика винрейт > 70%». Поиск сам разберёт тему, цену и срок."
 private const val searchFacetsTip = "Выберите вкладку, чтобы уточнить поиск фильтрами. Условия можно писать и прямо в строке: «рынки до конца недели», «трейдеры капитал от 1 млн»."
+
+/** П10: the page's search line opens the quick palette with its hints, carrying what is typed. */
+internal val LocalSearchPalette = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 @Composable
 internal fun SearchScreen(
@@ -55,6 +59,42 @@ internal fun SearchScreen(
     var retry by remember(api, request, guest) { mutableIntStateOf(0) }
     var save by remember(request) { mutableStateOf(false) }
     val homeRevision = if (request.home && request.saved == null) history.homeRevision else 0
+    val board = LocalUndo.current
+    val palette = LocalSearchPalette.current
+    // П4: a deleted saved search and a cleared history leave the page at once and reach the server when «Вернуть» lapses
+    var hiddenSaved by remember(api) { mutableStateOf(emptySet<String>()) }
+    var historyCleared by remember(api) { mutableStateOf(false) }
+    // П6: the next 50 results come by themselves at the end of the list
+    var extra by remember(api, request, guest) { mutableStateOf(emptyList<JSONObject>()) }
+    var extraBusy by remember(api, request, guest) { mutableStateOf(false) }
+    var extraError by remember(api, request, guest) { mutableStateOf<String?>(null) }
+    val extraScope = rememberCoroutineScope()
+    val loadMore: () -> Unit = {
+        if (!extraBusy) {
+            extraBusy = true
+            extraError = null
+            val from = request.offset + 50 + extra.size
+            extraScope.launch {
+                try {
+                    val next = api.requireObject(request.copy(offset = from).endpoint(false)).optJSONArray("rows").list()
+                    extra = extra + next
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: SignedOut) {
+                    signedOut()
+                } catch (failure: Exception) {
+                    extraError = failure.message ?: "Не удалось загрузить ещё"
+                } finally {
+                    extraBusy = false
+                }
+            }
+        }
+    }
+    // П11: saved searches with unread notifications are marked «новое»
+    val bellRows = if (providedHome == null && request.home && !guest)
+        rememberLoad(api, everySec = 120, onSignedOut = signedOut) { api.obj("/api/notifications").optJSONArray("rows").list() }.data
+        else null
+    val fresh = remember(bellRows) { bellSavedFresh(bellRows.orEmpty()) }
     val reload: () -> Unit = {
         if (response != null || error != null) {
             response = null
@@ -126,7 +166,8 @@ internal fun SearchScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (request.saved == null) {
                 BrowseHeading("Поиск", "Пишите как думаете: по-русски, с опечатками, в любой раскладке, с условиями — «трейдеры политика винрейт > 70%».")
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (palette != null) SearchPaletteField(input) { palette(input) }
+                else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     BrowseField(input, { input = it }, "Трейдер, адрес 0x…, ссылка, рынок или условие", "Поиск", Modifier.weight(1f), submit = submit)
                     PilotButton("Найти", primary = true, onClick = submit)
                 }
@@ -139,10 +180,32 @@ internal fun SearchScreen(
                 request.home -> {
                     if (wide) SearchTip(searchHomeTip)
                     if (data == null) Placeholder(140)
-                    else SearchHome(data, guest, follow, open, login, mutation::busy) { command ->
-                        mutation.send(command) {
-                            response = searchHomeAfterWrite(response ?: data, command)
-                            history.invalidate()
+                    else {
+                        var shown: JSONObject = data
+                        for (id in hiddenSaved) shown = searchHomeAfterWrite(shown, searchSavedDelete(id))
+                        if (historyCleared) shown = searchHomeAfterWrite(shown, searchClearHistory())
+                        SearchHome(shown, guest, follow, open, login, mutation::busy, fresh) { command ->
+                            val write = {
+                                mutation.send(command) {
+                                    response = searchHomeAfterWrite(response ?: data, command)
+                                    history.invalidate()
+                                }
+                                Unit
+                            }
+                            val id = command.body.optString("id")
+                            // a row with a write in flight takes no second one; nothing is hidden that will not be sent
+                            if (mutation.busy(command.key)) return@SearchHome
+                            when {
+                                command.path == "/api/search/saved/delete" -> {
+                                    hiddenSaved = hiddenSaved + id
+                                    board.offerOrCommit("Поиск удалён", { hiddenSaved = hiddenSaved - id }, write)
+                                }
+                                command.key == searchClearHistoryKey -> {
+                                    historyCleared = true
+                                    board.offerOrCommit("История очищена", { historyCleared = false }, write)
+                                }
+                                else -> write()
+                            }
                         }
                     }
                 }
@@ -158,7 +221,8 @@ internal fun SearchScreen(
                         SearchCountBar(data, kind, route, open) { if (guest) login() else save = true }
                         SearchNotes(data)
                         SearchResults(data, kind, request, route, guest, login, follow, open,
-                            benchBusy = { mutation.busy(searchBenchKey(it)) }, bench = bench)
+                            benchBusy = { mutation.busy(searchBenchKey(it)) }, bench = bench,
+                            extra = extra, more = SearchMore(extraBusy, extraError, loadMore))
                     }
                     if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Column(Modifier.width(210.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -273,6 +337,7 @@ private fun SearchNotes(result: JSONObject) {
 private fun SearchResults(
     data: JSONObject, kind: String, request: SearchRoute, route: String, guest: Boolean, login: () -> Unit,
     follow: (JSONObject) -> Unit, open: (String) -> Unit, benchBusy: (String) -> Boolean, bench: (JSONObject) -> Unit,
+    extra: List<JSONObject> = emptyList(), more: SearchMore? = null,
 ) {
     val render: @Composable (List<JSONObject>) -> Unit = { rows ->
         SearchList { rows.forEach { SearchResultItem(it, guest, login, follow, open, benchBusy, bench) } }
@@ -319,19 +384,22 @@ private fun SearchResults(
             else SearchTradeTable(rows, open)
         }
         else -> {
-            val rows = data.optJSONArray("rows").list()
+            val first = data.optJSONArray("rows").list()
+            val rows = (first + extra).distinctBy { listOf(it.optString("kind"), it.optString("key"), it.optString("url")) }
             if (rows.isEmpty()) Empty("Ничего не найдено", "Попробуйте убрать часть условий или поискать во вкладке «Всё».")
             else render(rows)
-            val total = data.optInt("total", rows.size)
-            if (total > 50) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                if (request.offset > 0) PilotButton("‹ Назад") {
-                    open(siteWithQuery(route, "offset" to (request.offset - 50).takeIf { it > 0 }?.toString()))
+            val total = data.optInt("total", first.size)
+            val shownTo = request.offset + first.size + extra.size
+            if (total > 50) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // an old link into the middle of the list can still step back to the start
+                if (request.offset > 0) PilotButton("‹ К началу") { open(siteWithQuery(route, "offset" to null)) }
+                val pending = shownTo < total && first.size >= 50 && extra.size % 50 == 0
+                if (more != null && pending) {
+                    if (more.error == null) LaunchedEffect(extra.size) { more.load() }
+                    if (more.error != null) NbErrorRow(more.error, more.load)
+                    else Text("Загружаем ещё…", color = Nb.muted, fontSize = 12.sp)
                 }
-                Text("${request.offset + 1}–${minOf(total, request.offset + 50)} из $total", Modifier.padding(horizontal = 7.dp),
-                    color = Nb.muted, fontSize = 12.sp)
-                if (request.offset + 50 < total) PilotButton("Дальше ›") {
-                    open(siteWithQuery(route, "offset" to (request.offset + 50).toString()))
-                }
+                Text("Показано ${request.offset + 1}–${minOf(total, shownTo)} из $total", color = Nb.muted, fontSize = 12.sp)
             }
         }
     }
@@ -356,7 +424,7 @@ private fun SearchList(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun SearchHome(
     data: JSONObject, guest: Boolean, follow: (JSONObject) -> Unit, open: (String) -> Unit, login: () -> Unit,
-    busy: (String) -> Boolean, change: (SearchWrite) -> Unit,
+    busy: (String) -> Boolean, fresh: Set<String> = emptySet(), change: (SearchWrite) -> Unit,
 ) {
     SearchGroupHeading("Попробуйте")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -369,12 +437,17 @@ private fun SearchHome(
             val id = row.optString("id")
             val notify = row.searchFlag("notify")
             val sending = busy(searchSavedKey(id))
-            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // П4: a swipe deletes too, with «Вернуть»
+            SwipeRow("Удалить", { change(searchSavedDelete(id)) }, "", {}, enabled = !sending) {
+            Row(Modifier.fillMaxWidth().background(Nb.card).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).clickable { open(searchSavedIdRoute(id)) }, horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     SearchIdentityIcon(JSONObject())
                     Column {
-                        Text(row.optString("name"), color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(row.optString("name"), color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            if (id in fresh) Pill("новое", Nb.brand3)
+                        }
                         Text(searchSavedMeta(row), color = Nb.muted, fontSize = 11.sp, maxLines = 2)
                     }
                 }
@@ -382,6 +455,7 @@ private fun SearchHome(
                     change(searchSavedNotify(id, !notify))
                 }
                 SearchIconButton("Удалить", null, glyph = "×", enabled = !sending) { change(searchSavedDelete(id)) }
+            }
             }
         } }
     }
@@ -426,5 +500,21 @@ private fun SearchSaveSheet(request: SearchRoute, kind: String, busy: Boolean, c
         Text("Проверка раз в 5 минут. Уведомление придёт в колокольчик, когда появится новый рынок, трейдер или сделка.",
             color = Nb.muted, fontSize = 11.sp, lineHeight = 16.sp)
         CandidateToggle(pinned, { if (!busy) pinned = it }, "Показывать в быстром поиске")
+    }
+}
+
+internal class SearchMore(val busy: Boolean, val error: String?, val load: () -> Unit)
+
+/** П10: looks like the search line; a tap opens the quick palette with the hints, carrying the typed phrase. */
+@Composable
+private fun SearchPaletteField(text: String, open: () -> Unit) {
+    val shape = RoundedCornerShape(11.dp)
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(Nb.well).border(1.dp, Nb.wellLine, shape)
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Открыть поиск с подсказками", onClick = open)
+        .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Ic.Search, null, Modifier.size(16.dp), Nb.muted)
+        Text(text.ifBlank { "Трейдер, адрес 0x…, ссылка, рынок или условие" }, Modifier.weight(1f),
+            color = if (text.isBlank()) Nb.muted else Nb.text, fontSize = 15.sp, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

@@ -75,19 +75,22 @@ internal class SearchMutations(
 @Composable
 internal fun rememberSearchMutations(api: Api, signedOut: () -> Unit): SearchMutations {
     val scope = rememberCoroutineScope()
-    val notice = rememberSearchNotice()
+    val notice = rememberSearchNotice(error = true)
     val currentSignedOut = rememberUpdatedState(signedOut)
     return remember(scope, api, notice) {
         SearchMutations(scope, api, { currentSignedOut.value() }, notice)
     }
 }
 
+/** П5: what a search action did, or why it failed, in the strip above the bottom panel (a toast only without one). */
 @Composable
-internal fun rememberSearchNotice(): (String) -> Unit {
+internal fun rememberSearchNotice(error: Boolean = false): (String) -> Unit {
     val context = LocalContext.current
     val still = LocalStill.current
-    return remember(context, still) { { message ->
-        if (!still) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    val board = LocalUndo.current
+    return remember(context, still, board, error) { { message ->
+        if (board != null) board.say(message, error)
+        else if (!still) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     } }
 }
 
