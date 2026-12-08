@@ -22,7 +22,7 @@ internal val traderRanges = listOf(
 )
 internal val traderSorts = listOf("pnl" to "Прибыль", "roi" to "ROI", "pwin" to "Победы", "volume" to "Объём", "last" to "Последняя")
 internal val traderPageSizes = listOf(10, 25, 50, 100)
-private val sortKeys = setOf("pnl", "roi", "score", "networth", "pwin", "volume", "last", "win", "positions", "active", "gains", "losses")
+private val sortKeys = setOf("pnl", "pnl_15d", "roi", "score", "networth", "pwin", "volume", "last", "win", "positions", "active", "gains", "losses")
 private val rangeKeys = traderRanges.flatMap { (field) -> listOf("${field}_min", "${field}_max") }
 private val filterKeys = listOf("tag", "active") + rangeKeys
 
@@ -163,9 +163,9 @@ internal fun ratingName(row: JSONObject): String {
     else name
 }
 
+// 3.10 (Т2): in a view other than profit the right figure is the view's own; the line under the name keeps the profit
 internal fun ratingSubline(row: JSONObject, sort: String): String = when {
-    sort == "networth" && row.optDouble("networth", 0.0) > .5 -> "в игре ${ratingCompact(row.optDouble("networth"))}"
-    sort == "score" && row.optDouble("score", 0.0) > 0 -> "оценка Nebula ${row.optDouble("score").roundToInt()}"
+    sort in ratingFigureViews && traderValue(row, "pnl") != null -> "итог за всё время ${ratingCompact(row.optDouble("pnl"), true)}"
     ratingText(row, "kind_label").isNotBlank() -> ratingText(row, "kind_label")
     row.isNull("stats_at") -> ""
     else -> traderValue(row, "per_week")?.let { if (it < .1) "нет ставок за 30 дн." else "≈ ${ratingNumber(it, if (it < 10) 1 else 0)} ставок в неделю" }.orEmpty()
@@ -199,7 +199,7 @@ internal fun ratingRoi(value: Double?, passport: Boolean = false): String = valu
     sign + ratingNumber(abs(it * 100), if (!passport && abs(it) < .1) 1 else 0) + "%"
 } ?: "—"
 
-internal fun ratingPnlFraction(value: Double, top: Double): Float = (abs(value) / top.coerceAtLeast(1.0)).coerceIn(.02, 1.0).toFloat()
+internal fun ratingPnlFraction(value: Double, top: Double): Float = (abs(value) / top.coerceAtLeast(1e-9)).coerceIn(.02, 1.0).toFloat()
 
 internal suspend fun loadTraderBoard(query: TraderQuery, load: suspend (String) -> JSONObject): TraderBoard {
     val result = load(query.endpoint())
@@ -213,3 +213,37 @@ internal class TraderRequestGate {
     fun invalidate() { next() }
     fun isCurrent(ticket: Long): Boolean = ticket == revision
 }
+
+internal val ratingFigureViews = setOf("pnl_15d", "roi", "score", "networth")
+
+/** 3.10 (Т2): the figure a row stands on — the one the list is sorted by. [value] scales the bar and picks the tone. */
+internal data class RatingFigure(val text: String, val value: Double?, val caption: String, val signed: Boolean)
+
+internal fun ratingFigure(row: JSONObject, view: String): RatingFigure {
+    fun money(v: Double) = if (abs(v) < 1e4) ratingFull(v) else ratingCompact(v, signed = true)
+    return when (view) {
+        "pnl_15d" -> traderValue(row, "pnl_15d").let { v ->
+            val pct = traderValue(row, "pct_15d")?.let { p -> " · " + (if (p > 0) "+" else if (p < 0) "−" else "") + ratingNumber(abs(p), 1) + "%" }.orEmpty()
+            RatingFigure(v?.let(::money) ?: "—", v, "за 15 дней$pct", true)
+        }
+        "roi" -> traderValue(row, "roi").let { v ->
+            RatingFigure(if (row.isNull("stats_at")) "считается" else ratingRoi(v), v, "ROI", true)
+        }
+        "score" -> traderValue(row, "score")?.takeIf { it > 0 }.let { v ->
+            RatingFigure(v?.let { "${it.roundToInt()}/100" } ?: "—", v, "оценка Nebula", false)
+        }
+        "networth" -> traderValue(row, "networth").let { v ->
+            RatingFigure(if (DisplayPrefs.masked) "••••" else v?.takeIf { it > .5 }?.let { ratingCompact(it) } ?: "$0", v, "в игре сейчас", false)
+        }
+        else -> (traderValue(row, "pnl") ?: 0.0).let { RatingFigure(money(it), it, "", true) }
+    }
+}
+
+/** 3.10 (Т10): the Nebula score in words — the same thresholds as the profile's verdict. */
+internal fun ratingGrade(row: JSONObject): String? = traderValue(row, "score")?.takeIf { it > 0 }?.let {
+    "Nebula ${it.roundToInt()} · " + when { it >= 60 -> "сильный"; it >= 40 -> "средний"; else -> "слабый" }
+}
+
+/** The largest figure of the shown rows in a view — the full length of the bar. */
+internal fun ratingTop(rows: List<JSONObject>?, view: String): Double =
+    rows.orEmpty().maxOfOrNull { abs(ratingFigure(it, view).value ?: 0.0) }?.takeIf { it > 0 } ?: 1.0

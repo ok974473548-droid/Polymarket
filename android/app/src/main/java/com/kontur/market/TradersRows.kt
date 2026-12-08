@@ -78,7 +78,7 @@ internal fun TraderRow(
     r: JSONObject, place: Int, view: String, topProfit: Double = abs(r.optDouble("pnl", 0.0)).coerceAtLeast(1.0), search: String = "",
     starred: Boolean? = null, onStar: (() -> Unit)? = null, onCopy: (() -> Unit)? = null, onBrief: (() -> Unit)? = null,
     now: Long = System.currentTimeMillis() / 1000L, onHover: ((Rect?) -> Unit)? = null,
-    pressSlide: NbPressSlideState? = null, onClick: () -> Unit,
+    pressSlide: NbPressSlideState? = null, onCompare: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
     val pnl = traderValue(r, "pnl") ?: 0.0
     val rank = r.optInt("rank", place).takeIf { it > 0 } ?: place
@@ -98,7 +98,8 @@ internal fun TraderRow(
     }
     val starLabel = if (starred == true) "Убрать из избранного" else "В избранное"
     val actions = listOfNotNull(onStar?.let { CustomAccessibilityAction(starLabel) { it(); true } },
-        onCopy?.let { CustomAccessibilityAction("Копировать") { it(); true } })
+        onCopy?.let { CustomAccessibilityAction("Копировать") { it(); true } },
+        onCompare?.let { CustomAccessibilityAction("Сравнить") { it(); true } })
     val face: @Composable () -> Unit = {
         val shape = RoundedCornerShape(14.dp)
         val menu = if (pressSlide != null && onBrief != null) Modifier.pressSlideMenu(pressSlide, "Действия с трейдером", onBrief) else Modifier
@@ -119,19 +120,26 @@ internal fun TraderRow(
                         Text(highlighted, color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val sub = ratingSubline(r, view)
                         if (sub.isNotEmpty()) Text(sub, color = Nb.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val tags = ratingTags(r).take(2)
+                        // Т10: the Nebula grade first, then one more mark
+                        val grade = ratingGrade(r)
+                        val tags = listOfNotNull(grade) + ratingTags(r).map { traderTags[it] ?: it }.take(if (grade == null) 2 else 1)
                         if (tags.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            tags.forEach { RatingTag(traderTags[it] ?: it) }
+                            tags.forEach { RatingTag(it) }
                         }
                     }
                 }
-                val value = if (abs(pnl) < 1e4) ratingFull(pnl) else ratingCompact(pnl, signed = true)
-                val tip = if (abs(pnl) >= 1e4) Modifier.siteDataTip("pnl-$wallet", ratingFull(pnl)) else Modifier
+                // Т2: the figure the list is sorted by, with its bar on the same scale
+                val figure = ratingFigure(r, view)
+                val amount = figure.value ?: 0.0
+                val barTone = if (figure.signed) Nb.sign(amount) else Nb.brand
+                val tip = if (view !in ratingFigureViews && abs(pnl) >= 1e4) Modifier.siteDataTip("pnl-$wallet", ratingFull(pnl)) else Modifier
                 Column(tip, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(value, Modifier.peekAmount(), color = Nb.sign(pnl), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(figure.text, Modifier.peekAmount(), color = if (figure.signed) Nb.sign(amount) else Nb.text, fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Box(Modifier.width(72.dp).height(4.dp).clip(CircleShape).background(Nb.line)) {
-                        Box(Modifier.fillMaxWidth(ratingPnlFraction(pnl, topProfit)).fillMaxHeight().background(Nb.sign(pnl)))
+                        if (figure.value != null) Box(Modifier.fillMaxWidth(ratingPnlFraction(amount, topProfit)).fillMaxHeight().background(barTone))
                     }
+                    if (figure.caption.isNotEmpty()) Text(figure.caption, color = Nb.muted, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(start = 34.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {

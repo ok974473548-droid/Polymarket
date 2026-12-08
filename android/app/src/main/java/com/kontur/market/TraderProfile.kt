@@ -4,7 +4,6 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -119,6 +118,7 @@ internal fun TraderScreen(
     }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    val board = LocalUndo.current
     val profile =
         rememberLoad(wallet, everySec = 120, onSignedOut = onSignedOut) {
             api.obj("/api/trader?wallet=$wallet")
@@ -255,6 +255,7 @@ internal fun TraderScreen(
                                 ) as? JSONObject
                             val message =
                                 when {
+                                    action == "remove" -> "Игрок убран со скамейки"
                                     action == "bench" ->
                                         "Игрок на скамейке автопилота: начато испытание"
                                     reply?.optJSONObject("card")?.optString("state") == "active" ->
@@ -262,12 +263,27 @@ internal fun TraderScreen(
                                     else ->
                                         "Состав заполнен: игрок на скамейке, войдёт после испытания"
                                 }
-                            Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
+                            // Т9, Т11: the answer in the strip at the bottom; a bench can be taken back at once
+                            if (action == "bench" && board != null)
+                                board.offer(message, {
+                                    scope.launch {
+                                        try {
+                                            api.post("/api/autopilot/action", JSONObject().put("wallet", wallet).put("action", "remove"))
+                                            board.say("Игрок убран со скамейки")
+                                        } catch (e: SignedOut) {
+                                            onSignedOut()
+                                        } catch (e: ApiError) {
+                                            board.say(e.message ?: "Не получилось вернуть", true)
+                                        }
+                                        player.refresh()
+                                    }
+                                })
+                            else board.tell(ctx, message)
                             player.refresh()
                         } catch (e: SignedOut) {
                             onSignedOut()
                         } catch (e: ApiError) {
-                            Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show()
+                            board.tell(ctx, e.message, true)
                         } finally {
                             acting = false
                         }
@@ -652,7 +668,12 @@ internal fun TraderProfileBody(
                         if (!d.rows.isNullOrEmpty() && d.panelError != null && q.tab in listOf("trades","positions"))
                             item("pageError") { ErrorCard(d.panelError, a.retry) }
                         if (d.next && q.tab in listOf("positions", "trades"))
-                            item("more") { PilotButton("Показать ещё", onClick = a.more) }
+                            // Т7: the next page comes by itself once the end of the list is in view
+                            item("more") {
+                                LaunchedEffect(d.rows?.size) { a.more() }
+                                Text("Загружаем ещё…", Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Показать ещё", onClick = a.more).padding(vertical = 6.dp), color = Nb.muted, fontSize = 12.sp,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
                         item("footer") { SiteFooter(a.open, java.time.LocalDate.now().year) }
                     }
                 }

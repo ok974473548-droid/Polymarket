@@ -220,6 +220,16 @@ class ScreensTest {
     }
 
     @Test
+    fun tradersInForm() = paparazzi.snapshot {
+        Frame { TradersBody(JSONArray(text("traders.json")).list(), null, false, {}, "pnl_15d", {}, "all", {}, "overall", {}, "", {}, {}) }
+    }
+
+    @Test
+    fun tradersForCopying() = paparazzi.snapshot {
+        Frame { TradersBody(JSONArray(text("traders.json")).list(), null, false, {}, "score", {}, "all", {}, "overall", {}, "", {}, {}) }
+    }
+
+    @Test
     fun trader() = paparazzi.snapshot {
         Frame { TraderProfileBody(TraderPanelData(profile = JSONObject(text("trader.json"))), ProfileRequest(), TraderActions(), user = "Orion") }
     }

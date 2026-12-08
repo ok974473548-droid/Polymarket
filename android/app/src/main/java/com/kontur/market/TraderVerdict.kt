@@ -124,7 +124,8 @@ internal fun TraderVerdict(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (m != null) PilotButton("Почему так", onClick = why)
                 when (status) {
-                    null -> PilotButton("На скамейку", enabled = !busy) { act("bench") }
+                    // Т11: a bench takes a hold, as other changes to the team do
+                    null -> HoldButton("Удерживайте: на скамейку", Modifier.weight(1f), enabled = !busy) { act("bench") }
                     "retired",
                     "banned" ->
                         PilotButton("Вернуть в состав", primary = true, enabled = !busy) {

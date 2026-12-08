@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,6 +51,7 @@ internal fun traderChange(raw: List<JSONObject>, days: Int): Double? {
 @Composable
 fun CopySheet(api: Api, t: JSONObject, onClose: () -> Unit, onSignedOut: () -> Unit, editing: JSONObject? = null) {
     val ctx = LocalContext.current
+    val board = LocalUndo.current
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val profiles = rememberLoad("copy-profiles", everySec = 600, onSignedOut = onSignedOut) { api.arr("/api/copy/profiles").list() }
@@ -95,7 +95,7 @@ fun CopySheet(api: Api, t: JSONObject, onClose: () -> Unit, onSignedOut: () -> U
                 else body.put("percent", percent.replace(',', '.').toDoubleOrNull() ?: 0.0)
                 body.put("max_per_trade", number(perTrade) ?: JSONObject.NULL).put("daily_limit", number(perDay) ?: JSONObject.NULL)
                 if (editing != null) api.post("/api/copy/trade/update", body.put("id", editing.getInt("id"))) else api.post("/api/copy/trade", body)
-                Toast.makeText(ctx, if (editing == null) "Копирование запущено" else "Условия сохранены", Toast.LENGTH_LONG).show()
+                board.tell(ctx, if (editing == null) "Копирование запущено" else "Условия сохранены")
                 sheet.hide()
                 onClose()
             } catch (e: SignedOut) {

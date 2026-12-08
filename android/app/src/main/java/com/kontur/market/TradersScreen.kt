@@ -41,19 +41,22 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal val VIEWS = listOf("pnl" to "Рейтинг", "roi" to "Доходность", "score" to "Для копирования", "networth" to "Киты")
+internal val VIEWS = listOf("pnl" to "Рейтинг", "pnl_15d" to "В форме", "roi" to "Доходность", "score" to "Для копирования", "networth" to "Киты")
 internal val PERIODS_T = listOf("day" to "День", "week" to "Неделя", "month" to "Месяц", "all" to "Всё время")
 internal val CATEGORIES = listOf(
     "overall" to "Все рынки", "politics" to "Политика", "sports" to "Спорт", "crypto" to "Крипто", "esports" to "Киберспорт",
     "finance" to "Финансы", "economy" to "Экономика", "tech" to "Технологии", "culture" to "Культура", "weather" to "Погода", "mentions" to "Упоминания",
 )
 private val viewNotes = mapOf(
-    "pnl" to "Больше всех заработали за выбранный период", "roi" to "Больше всего прибыли на каждый вложенный доллар",
-    "score" to "Лучшая оценка Nebula: умение, стабильность, копируемость", "networth" to "Больше всех денег в открытых ставках",
+    "pnl" to "Кто больше всех заработал за выбранный период", "pnl_15d" to "Кто больше всех заработал за последние 15 дней — кто в форме сейчас",
+    "roi" to "Больше всего прибыли на каждый вложенный доллар",
+    "score" to "Лучшая оценка Nebula: умение, стабильность, копируемость",
+    "networth" to "Больше всех денег в открытых ставках сейчас — среди лучших по прибыли за выбранный период",
 )
 private val periodNotes = mapOf("day" to "за день", "week" to "за неделю", "month" to "за месяц", "all" to "за всё время")
 private val sortHints = mapOf(
@@ -73,7 +76,7 @@ fun TradersScreen(
     onRouteChange: (String) -> Unit = {}, guest: Boolean = false, onLogin: () -> Unit = onSignedOut,
 ) {
     var stateRoute by rememberSaveable(api.base) { mutableStateOf(route) }
-    val query = remember(stateRoute) { TraderQuery.fromRoute(stateRoute) }
+    val query = remember(stateRoute) { TraderQuery.fromRoute(stateRoute).copy(page = 1) }
     var search by rememberSaveable(api.base) { mutableStateOf(query.search) }
     var board by remember(api.base) { mutableStateOf<TraderBoard?>(null) }
     var error by remember(api.base) { mutableStateOf<String?>(null) }
@@ -86,12 +89,43 @@ fun TradersScreen(
     var hover by remember { mutableStateOf<Pair<String, Rect>?>(null) }
     BackHandler(hover != null) { hover = null }
     var compareWallet by rememberSaveable { mutableStateOf<String?>(null) }
+    var sorting by rememberSaveable { mutableStateOf(false) }
+    val board0 = LocalUndo.current
+    val latestQuery by rememberUpdatedState(query)
+    // Т6: the next pages come by themselves at the end of the list; page one keeps refreshing on its own
+    var extra by remember(api.base, query) { mutableStateOf(emptyList<JSONObject>()) }
+    var extraPage by remember(api.base, query) { mutableIntStateOf(1) }
+    var moreBusy by remember(api.base, query) { mutableStateOf(false) }
+    var moreError by remember(api.base, query) { mutableStateOf<String?>(null) }
+    val moreScope = rememberCoroutineScope()
 
     fun openTrader(wallet: String) { if (wallet.isNotBlank()) open("/traders/${traderEncode(wallet)}") }
     val page = LocalOpenPage.current ?: open
     fun openProfile(wallet: String) { if (wallet.isNotBlank()) page("/traders/${traderEncode(wallet)}") }
     fun copy(wallet: String) {
         if (guest) onLogin() else if (wallet.isNotBlank()) open("/copy-trading/new?leader=${traderEncode(wallet)}")
+    }
+    fun loadMore() {
+        val loaded = board?.takeIf { it.query == query } ?: return
+        if (moreBusy || extraPage.toLong() * loaded.size >= loaded.total) return
+        val asked = query
+        val pageNo = extraPage + 1
+        moreBusy = true
+        moreError = null
+        moreScope.launch {
+            try {
+                val next = loadTraderBoard(asked.copy(page = pageNo, size = loaded.size), api::obj)
+                if (asked == latestQuery) { extra = extra + next.rows; extraPage = pageNo }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: SignedOut) {
+                onSignedOut()
+            } catch (failure: Exception) {
+                if (asked == latestQuery) moreError = failure.message ?: "Ошибка"
+            } finally {
+                if (asked == latestQuery) moreBusy = false
+            }
+        }
     }
     fun invalidate(keepResults: Boolean) {
         requests.invalidate()
@@ -108,7 +142,7 @@ fun TradersScreen(
         onRouteChange(url)
     }
     LaunchedEffect(route) {
-        val incoming = TraderQuery.fromRoute(route)
+        val incoming = TraderQuery.fromRoute(route).copy(page = 1)
         if (incoming != query) {
             invalidate(false)
             stateRoute = route
@@ -159,10 +193,10 @@ fun TradersScreen(
     }
     val briefCache = remember(api.base) { mutableStateMapOf<String, JSONObject>() }
     MarketCardHost(api, guest, onSignedOut) {
-        val rows = board?.rows
-        val topProfit = rows.orEmpty().maxOfOrNull { abs(traderValue(it, "pnl") ?: 0.0) } ?: 1.0
         val shown = board?.query ?: query
-        SiteTourHost(SiteTour.Traders, !pulse.busy && editFilter == null && actionRow == null && compareWallet == null) {
+        val rows = board?.rows?.let { first -> (first + extra).distinctBy { it.optString("wallet") } }
+        val topProfit = ratingTop(rows, shown.sort)
+        SiteTourHost(SiteTour.Traders, !pulse.busy && editFilter == null && actionRow == null && compareWallet == null && !sorting) {
             TradersBody(rows, error, busy, { refresh++ }, query.sort, { apply(query.copy(sort = it, direction = "desc", page = 1)) },
                 query.period, { apply(query.copy(period = it, page = 1)) }, query.category, { apply(query.copy(category = it, page = 1)) },
                 search, { input ->
@@ -171,17 +205,19 @@ fun TradersScreen(
                 }, ::openTrader,
                 hotStrip = { SiteHotStrip(api, open) },
                 controls = { TradersActiveFilters(query, { editFilter = it }, { apply(query.removeFilter(it)) }) },
-                pager = { board?.let { TraderBoardPager(it, { p -> apply(query.copy(page = p), keepResults = true) }, { size -> apply(query.copy(size = size, page = 1), keepResults = true) }) } },
-                first = (((board?.page ?: query.page).toLong() - 1) * (board?.size ?: query.size)).coerceAtMost(Int.MAX_VALUE - 100L).toInt(),
+                pager = { board?.let { TraderBoardMore(rows?.size ?: 0, it.total, moreBusy, moreError, ::loadMore) } },
                 pulse = { TraderPulseBody(pulse.data, { kind ->
                     if (kind == "week") apply(query.copy(sort = "pnl", period = "week", direction = "desc", page = 1))
                     else apply(query.copy(sort = kind, direction = "desc", page = 1))
                 }, ::openTrader, ::copy, ::openProfile) },
                 filterButton = {
                     val count = query.filters.size
+                    // Т5: the extra sorts live behind one button next to the filters
+                    val sortName = traderSorts.firstOrNull { it.first == query.sort }?.second
+                    RatingAction(if (sortName != null && query.sort !in VIEWS.map { it.first }) "$sortName ${if (query.direction == "asc") "↑" else "↓"}" else "Сортировка",
+                        selected = sortName != null && query.sort !in VIEWS.map { it.first }) { sorting = true }
                     RatingAction("Фильтры${if (count > 0) " $count" else ""}") { if (board != null) editFilter = "" }
                 },
-                sorts = { TradersSortChips(query) { apply(query.sorted(it)) } },
                 boardNote = { board?.takeIf { it.complete < it.total }?.let { state ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Ic.Clock, null, Modifier.size(14.dp), Nb.muted)
@@ -192,8 +228,15 @@ fun TradersScreen(
                 customRow = { row, rank ->
                     val wallet = row.optString("wallet")
                     val watch = marketWatch("trader", wallet, ratingText(row, "name"), ratingText(row, "image"), onLogin)
-                    TraderRow(row, rank, shown.sort, topProfit, shown.search, watch.on, watch.toggle, { copy(wallet) }, { hover = null; actionRow = row }, now,
-                        pressSlide = actionSlide,
+                    // Т9: the star says what it did and can be taken back
+                    val star = {
+                        val was = watch.on
+                        watch.toggle()
+                        if (!guest) board0?.offer(if (was) "Убран из избранного" else "Добавлен в избранное", { watch.toggle() })
+                        Unit
+                    }
+                    TraderRow(row, rank, shown.sort, topProfit, shown.search, watch.on, star, { copy(wallet) }, { hover = null; actionRow = row }, now,
+                        pressSlide = actionSlide, onCompare = { compareWallet = wallet },
                         onHover = { anchor ->
                             if (anchor != null) hover = wallet to anchor
                             else if (hover?.first == wallet) hover = null
@@ -213,6 +256,7 @@ fun TradersScreen(
                 { openProfile(wallet) }, { copy(wallet) }, { compareWallet = wallet })
         }
         compareWallet?.let { wallet -> TraderCompareFromRating(api, wallet, onSignedOut) { compareWallet = null } }
+        if (sorting) TradersSortSheet(query, { sorting = false }) { key -> sorting = false; apply(query.sorted(key)) }
     }
 }
 
@@ -226,7 +270,7 @@ internal fun TradersBody(
     hotStrip: (@Composable () -> Unit)? = null,
     customRow: (@Composable (JSONObject, Int) -> Unit)? = null,
 ) {
-    val topProfit = rows.orEmpty().maxOfOrNull { abs(traderValue(it, "pnl") ?: 0.0) } ?: 1.0
+    val topProfit = ratingTop(rows, view)
     val list = rememberLazyListState()
     TrackSiteCapsule(list, "Трейдеры Polymarket", firstItemHeight = 103)
     val tour = LocalSiteTour.current
@@ -245,7 +289,10 @@ internal fun TradersBody(
             item("head") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Трейдеры", color = Nb.text, fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
-                    Text("Кто больше всех заработал на Polymarket за выбранный период.", color = Nb.text2, fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
+                    // Т4: the line under the title follows the view
+                    val category = CATEGORIES.firstOrNull { it.first == cat }?.second.orEmpty()
+                    val note = viewNotes[view] ?: traderSorts.firstOrNull { it.first == view }?.let { "Сортировка: ${it.second.lowercase()}" } ?: viewNotes.getValue("pnl")
+                    Text(note + (if (cat == "overall") "" else " · $category") + ".", color = Nb.text2, fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
                 }
             }
             if (pulse != null) item("pulse") { Box(Modifier.fillMaxWidth().siteTourAnchor("pulse")) { pulse() } }
@@ -259,14 +306,6 @@ internal fun TradersBody(
             }
             item("categories") { SiteScrollableSegment(CATEGORIES, cat, setCat) }
             item("filters") { controls() }
-            item("sort") { sorts() }
-            viewNotes[view]?.let { text -> item("view-note") {
-                val category = CATEGORIES.firstOrNull { it.first == cat }?.second.orEmpty()
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Ic.Alert, null, Modifier.size(14.dp), Nb.muted)
-                    Text(text + (if (cat == "overall") "" else " · $category") + ".", color = Nb.muted, fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp)
-                }
-            } }
             item("board-note") { boardNote() }
             if (rows == null) {
                 item("board-state") { if (error != null) RatingError(error, refresh) else Placeholder(320) }
@@ -276,8 +315,9 @@ internal fun TradersBody(
                 Text("По этим условиям трейдеров нет.", Modifier.padding(14.dp), color = Nb.muted, fontSize = 14.sp)
             }
             // Л1: the first three of the board stand on a podium; the list continues from the fourth.
-            val podium = customRow == null && first == 0 && search.isBlank() && rows.size >= 3
-            if (podium) item("podium") { TradersPodium(rows.take(3), openTrader) }
+            // Т3: the podium also stands on the app's own rows
+            val podium = first == 0 && search.isBlank() && rows.size >= 3
+            if (podium) item("podium") { TradersPodium(rows.take(3), openTrader, view) }
             itemsIndexed(if (podium) rows.drop(3) else rows, key = { index, row -> "rating:${row.optString("wallet")}:$index" }) { i, row ->
                 val index = if (podium) i + 3 else i
                 if (customRow == null) TraderRow(row, first + index + 1, view, topProfit, search) { openTrader(row.optString("wallet")) }
@@ -311,17 +351,24 @@ private fun RatingSearch(value: String, change: (String) -> Unit, modifier: Modi
         } })
 }
 
+/** Т5: the sorts that are not views — one tap picks, a second tap on the chosen one turns the order around. */
 @Composable
-private fun TradersSortChips(query: TraderQuery, select: (String) -> Unit) {
-    Row(Modifier.fadingHorizontalScroll(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+private fun TradersSortSheet(query: TraderQuery, close: () -> Unit, select: (String) -> Unit) {
+    NbSheet("Сортировка", close) {
         traderSorts.forEach { (key, text) ->
             val selected = key == query.sort
-            val caption = text + if (!selected) "" else if (query.direction == "asc") " ↑" else " ↓"
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                RatingAction(caption, selected = selected) { select(key) }
-                if (selected) NbHint("rating-sort-$key", sortHints.getValue(key))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Nb.brandSoft else Color.Transparent)
+                .clickable(role = Role.Button) { select(key) }.padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(text, color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(sortHints.getValue(key), color = Nb.muted, fontSize = 12.sp, lineHeight = 16.sp)
+                }
+                if (selected) Text(if (query.direction == "asc") "↑ по возрастанию" else "↓ по убыванию", color = Nb.brand, fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold)
             }
         }
+        Text("Повторное нажатие на выбранную сортировку меняет порядок.", color = Nb.muted, fontSize = 12.sp)
     }
 }
 
@@ -340,34 +387,21 @@ private fun TradersActiveFilters(query: TraderQuery, edit: (String) -> Unit, cle
     }
 }
 
+/** Т6: «shown N of M» and the next page loading by itself when this line comes into view. */
 @Composable
-private fun TraderBoardPager(board: TraderBoard, pageClick: (Int) -> Unit, sizeClick: (Int) -> Unit) {
-    val pages = ratingPageCount(board.total, board.size)
-    val last = minOf(board.total.toLong(), board.page.toLong() * board.size).toInt()
-    val from = (board.page.toLong() - 1) * board.size + 1
-    val count = ratingNumber(board.total.toDouble())
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val range = if (pages == 1) count else "${ratingNumber(from.toDouble())}–${ratingNumber(last.toDouble())}"
-                Text("Показано $range из $count", color = Nb.muted, fontSize = 12.sp, letterSpacing = 0.sp)
-                if (pages > 1) Box(Modifier.width(120.dp).height(3.dp).clip(CircleShape).background(Nb.line)) {
-                    Box(Modifier.fillMaxWidth((last.toFloat() / board.total).coerceIn(0f, 1f)).fillMaxHeight().background(Nb.brand))
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("Строк", color = Nb.muted, fontSize = 12.sp)
-                NbSelect(traderPageSizes.map { it.toString() to it.toString() }, board.size.toString(), { sizeClick(it.toInt()) },
-                    Modifier.width(68.dp), label = "Строк", fieldHeight = 35.dp)
-            }
+private fun TraderBoardMore(shown: Int, total: Int, busy: Boolean, error: String?, load: () -> Unit) {
+    if (shown == 0) return
+    val more = shown < total
+    if (more && error == null) LaunchedEffect(shown) { load() }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (error != null) NbErrorRow(error, load)
+        else if (more) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (busy) Icon(Ic.Clock, null, Modifier.size(13.dp), Nb.muted)
+            Text("Загружаем следующих…", color = Nb.muted, fontSize = 12.sp)
         }
-        if (pages > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (board.page > 1) RatingAction("‹", Modifier.semantics { contentDescription = "Назад" }) { pageClick(board.page - 1) }
-            for (page in traderPageLinks(board.page, pages)) {
-                if (page == null) Text("…", Modifier.padding(7.dp), color = Nb.muted, fontSize = 12.sp)
-                else RatingAction(page.toString(), selected = page == board.page) { pageClick(page) }
-            }
-            if (board.page < pages) RatingAction("›", Modifier.semantics { contentDescription = "Вперёд" }) { pageClick(board.page + 1) }
+        Text("Показано ${ratingNumber(shown.toDouble())} из ${ratingNumber(total.toDouble())}", color = Nb.muted, fontSize = 12.sp, letterSpacing = 0.sp)
+        if (total > 0) Box(Modifier.width(120.dp).height(3.dp).clip(CircleShape).background(Nb.line)) {
+            Box(Modifier.fillMaxWidth((shown.toFloat() / total).coerceIn(0f, 1f)).fillMaxHeight().background(Nb.brand))
         }
     }
 }
@@ -454,14 +488,15 @@ internal suspend fun fetchTraderPulse(category: String, load: suspend (String) -
 
 /** Л1: the top three — second, first, third — on steps of different height; the winner on a dark hero step. */
 @Composable
-internal fun TradersPodium(top: List<JSONObject>, openTrader: (String) -> Unit) {
+internal fun TradersPodium(top: List<JSONObject>, openTrader: (String) -> Unit, view: String = "pnl") {
     val order = listOf(1, 0, 2)
     val steps = listOf(112.dp, 84.dp, 64.dp)
     val medals = listOf(Nb.gold, Color(0xFF7D8A9E), Color(0xFFA5603E))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
         order.forEach { place ->
             val r = top[place]
-            val pnl = traderValue(r, "pnl") ?: 0.0
+            val figure = ratingFigure(r, view)
+            val amount = figure.value ?: 0.0
             val first = place == 0
             Column(Modifier.weight(1f).clickable(role = Role.Button) { openTrader(r.optString("wallet")) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -474,11 +509,16 @@ internal fun TradersPodium(top: List<JSONObject>, openTrader: (String) -> Unit) 
                 Text(ratingName(r), color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 NbCard(Modifier.fillMaxWidth().height(steps[place]), hero = first, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(ratingCompact(pnl, signed = true), color = if (first) Nb.heroGreen else Nb.sign(pnl), fontFamily = Display,
-                            fontSize = if (first) 17.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        traderValue(r, "roi")?.let {
-                            Text("ROI " + ratingRoi(it), color = if (first) Nb.heroMuted else Nb.muted, fontSize = 11.sp, maxLines = 1)
+                        val text = if (view in ratingFigureViews) figure.text else ratingCompact(amount, signed = true)
+                        val tone = when {
+                            !figure.signed -> if (first) Color.White else Nb.text
+                            first -> if (amount < 0) Nb.heroRed else Nb.heroGreen
+                            else -> Nb.sign(amount)
                         }
+                        Text(text, color = tone, fontFamily = Display, fontSize = if (first) 17.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        val under = if (view in ratingFigureViews) figure.caption else traderValue(r, "roi")?.let { "ROI " + ratingRoi(it) }
+                        under?.let { Text(it, color = if (first) Nb.heroMuted else Nb.muted, fontSize = 11.sp, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                     }
                 }
             }
