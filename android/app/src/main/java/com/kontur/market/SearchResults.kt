@@ -48,7 +48,7 @@ private val searchTagColors = mapOf(
 @Composable
 internal fun SearchIdentityIcon(row: JSONObject, size: Dp = 30.dp) {
     when (row.optString("kind")) {
-        "event" -> RemoteImage(row.optString("image"), size, 7.dp)
+        "event" -> RemoteImage(row.optString("image"), size, 7.dp, label = row.optString("title"))
         "trader", "player" -> RatingAvatar(JSONObject().put("wallet", row.optString("key"))
             .put("image", row.optString("image")).put("profile_image", row.optString("image"))
             .put("name", row.optString("title")), size)
@@ -85,8 +85,8 @@ internal fun SearchIdentityIcon(row: JSONObject, size: Dp = 30.dp) {
 @Composable
 internal fun SearchBadges(row: JSONObject) {
     if (row.optBoolean("watched")) Text("★", color = Nb.brand, fontSize = 12.sp)
-    if (row.optBoolean("mine")) Text("моё", color = Nb.green, fontSize = 10.sp)
-    if (row.optBoolean("external")) Text("Polymarket", color = Nb.muted, fontSize = 10.sp)
+    if (row.optBoolean("mine")) Text("моё", color = Nb.green, fontSize = 11.sp)
+    if (row.optBoolean("external")) Text("Polymarket", color = Nb.muted, fontSize = 11.sp)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -97,7 +97,7 @@ internal fun SearchTagChips(tags: List<String>, modifier: Modifier = Modifier.pa
         for (tag in tags) {
             val (fill, ink) = searchTagColors[tag] ?: (Color(0x191C1726) to Nb.text2)
             Text(searchTagLabels[tag] ?: tag, Modifier.clip(RoundedCornerShape(4.dp)).background(fill)
-                .padding(horizontal = 6.dp, vertical = 1.dp), color = ink, fontSize = 10.5.sp,
+                .padding(horizontal = 6.dp, vertical = 1.dp), color = ink, fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
         detail?.let { BrowseChip(it) }
@@ -106,7 +106,7 @@ internal fun SearchTagChips(tags: List<String>, modifier: Modifier = Modifier.pa
 
 @Composable
 internal fun SearchIconButton(description: String, icon: ImageVector?, glyph: String = "", checked: Boolean = false, enabled: Boolean = true, click: () -> Unit) {
-    Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
         .background(if (checked) Nb.brandSoft else Color.Transparent).clickable(enabled = enabled, role = Role.Button, onClick = click)
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         if (icon != null) Icon(icon, null, Modifier.size(14.dp), if (checked) Nb.brand else Nb.muted)
@@ -181,7 +181,7 @@ internal fun SearchResultItem(
 @Composable
 internal fun SearchMetric(label: String, value: String, color: Color = Nb.text) {
     Column(Modifier.widthIn(max = 100.dp), horizontalAlignment = Alignment.End) {
-        if (label.isNotEmpty()) Text(label, color = Nb.muted, fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (label.isNotEmpty()) Text(label, color = Nb.muted, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text(value, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

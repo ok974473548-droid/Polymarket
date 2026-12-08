@@ -22,8 +22,8 @@ android {
         applicationId = "com.kontur.market"
         minSdk = 26
         targetSdk = 35
-        versionCode = 314000
-        versionName = "3.14.0"
+        versionCode = 315000
+        versionName = "3.15.0"
     }
 
     signingConfigs {

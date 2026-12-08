@@ -144,7 +144,7 @@ internal fun PortfolioPageHeader(open: (String) -> Unit, titleModifier: Modifier
 
 @Composable
 private fun PortfolioKicker(text: String) {
-    Text(text, color = portfolioKicker, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight(780), letterSpacing = 1.3.sp)
+    Text(text, color = portfolioKicker, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight(780), letterSpacing = 1.3.sp)
 }
 
 @Composable
@@ -173,7 +173,7 @@ internal fun PortfolioAggregateCard(accounts: List<JSONObject>, initiallyExpande
         }
         Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PortfolioKicker("ВСЕ ВИРТУАЛЬНЫЕ СЧЕТА")
-            Text("${totals.count} счет(а) · внутренние переводы не прибавляются повторно", color = Color(0xFF5F5676), fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.sp)
+            Text("${totals.count} счет(а) · внутренние переводы не прибавляются повторно", color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.sp)
         }
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 13.dp)) {
             PortfolioAmount("Капитал сейчас", portfolioMoney(totals.total), "Деньги, резервы и оценка позиций",

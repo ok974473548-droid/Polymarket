@@ -43,7 +43,7 @@ internal fun RollText(
     style: TextStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold),
     rollIn: Boolean = false,
 ) {
-    if (LocalStill.current || DisplayPrefs.hideMoney) {
+    if (calmMotion || DisplayPrefs.hideMoney) {
         Text(text, Modifier.peekAmount(), color = color, style = style)
         return
     }

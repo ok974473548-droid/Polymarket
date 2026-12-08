@@ -63,6 +63,7 @@ internal fun SiteDockHost(
     FloatingPanelLayout(modifier, panel = {
         // И2 / И8: «Вернуть» and the running-now capsule sit above the dock; the dock itself does not change.
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            OfflineStrip()
             undo?.let { UndoStrip(it) }
             accessory()
             SiteDock(tab, select, menu, hold = hold)

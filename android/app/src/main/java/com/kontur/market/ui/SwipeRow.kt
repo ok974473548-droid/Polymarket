@@ -62,7 +62,7 @@ internal fun SwipeRow(
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
-    val still = LocalStill.current
+    val still = calmMotion
     val scope = rememberCoroutineScope()
     val view = androidx.compose.ui.platform.LocalView.current
     val left by rememberUpdatedState(onLeft)

@@ -18,7 +18,7 @@ internal fun FlipCard(
     front: @Composable (toggle: () -> Unit) -> Unit,
     back: @Composable (toggle: () -> Unit) -> Unit,
 ) {
-    val still = LocalStill.current
+    val still = calmMotion
     val rotation by animateFloatAsState(
         if (flipped) 180f else 0f,
         tween(if (still) 0 else 500, easing = siteEnter),

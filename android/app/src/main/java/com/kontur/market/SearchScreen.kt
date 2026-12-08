@@ -446,7 +446,7 @@ private fun SearchHome(
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(row.optString("name"), color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            if (id in fresh) Pill("новое", Nb.brand3)
+                            if (id in fresh) NbBadge("новое", BadgeTone.BRAND)
                         }
                         Text(searchSavedMeta(row), color = Nb.muted, fontSize = 11.sp, maxLines = 2)
                     }

@@ -116,11 +116,11 @@ internal fun TraderLead(
                     d.optJSONObject("scout")
                         ?.optString("kind_label")
                         ?.takeIf { it.isNotBlank() }
-                        ?.let { Pill(it, Nb.brand) }
+                        ?.let { NbBadge(it, BadgeTone.BRAND) }
                     val tags = s.optJSONArray("tags")
                     repeat(minOf(tags?.length() ?: 0, 3)) {
                         val t = tags!!.optString(it)
-                        Pill(traderTags[t] ?: t, Nb.green)
+                        NbBadge(traderTags[t] ?: t, BadgeTone.SUCCESS)
                     }
                 }
             }
@@ -207,7 +207,7 @@ internal fun TraderLead(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(contentAlignment = Alignment.Center) {
                             RatioRing(wr / 100, Nb.green, 40)
-                            Text("${wr.roundToInt()}%", fontSize = 10.sp)
+                            Text("${wr.roundToInt()}%", fontSize = 11.sp)
                         }
                         Spacer(Modifier.width(4.dp))
                         Text(
@@ -221,7 +221,7 @@ internal fun TraderLead(
                                 (if (s.optInt("partial") == 1 || s.optBoolean("partial")) "+"
                                 else "") +
                                 " решённых",
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             lineHeight = 13.sp,
                             color = Nb.muted,
                         )

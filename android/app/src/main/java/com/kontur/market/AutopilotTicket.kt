@@ -86,7 +86,7 @@ internal fun OverviewBetRow(bet: JSONObject, now: Long, first: Boolean, open: (R
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp))
             .onGloballyPositioned { bounds = it.boundsInWindow() }.clickable { open(bounds) }.padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RemoteImage(bet.optString("image"), 34.dp, 9.dp)
+            RemoteImage(bet.optString("image"), 34.dp, 9.dp, label = bet.optString("title"))
             Column(Modifier.weight(1f)) {
                 Text(bet.optString("title"), color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
@@ -110,7 +110,7 @@ internal fun OverviewBetRow(bet: JSONObject, now: Long, first: Boolean, open: (R
 @Composable
 private fun PilotBetHeader(bet: JSONObject, full: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RemoteImage(bet.optString("image"), if (full) 44.dp else 34.dp, 8.dp)
+        RemoteImage(bet.optString("image"), if (full) 44.dp else 34.dp, 8.dp, label = bet.optString("title"))
         Column(Modifier.weight(1f)) {
             SiteEllipsisText(bet.optString("title"), color = Nb.text, fontSize = if (full) 17.sp else 14.sp, fontWeight = FontWeight.Bold,
                 maxLines = if (full) Int.MAX_VALUE else 2)
@@ -220,8 +220,7 @@ internal fun PilotBetDetailsBody(
     val until = pilotSettlement(bet.optLong("end"), now)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.weight(1f)) { PilotBetHeader(bet, true) }
-        Text("×", Modifier.semantics { contentDescription = "Закрыть" }.clickable(onClick = close).padding(horizontal = 8.dp),
-            color = Nb.muted, fontSize = 24.sp)
+        NbClose(close)
     }
     Gap(12)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
@@ -276,7 +275,7 @@ internal fun PilotBetDetailsBody(
             if (entry in lo..hi) {
                 val offset = 78f - ((entry - lo) / priceRange).toFloat() * 76f
                 Text("вход ${pilotPrice(entry)}", Modifier.align(Alignment.TopEnd).offset(y = offset.dp).padding(end = 3.dp),
-                    color = Nb.muted, fontSize = 10.sp)
+                    color = Nb.muted, fontSize = 11.sp)
             }
         }
     }

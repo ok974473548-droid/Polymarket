@@ -151,7 +151,7 @@ internal fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit
             )
             error?.let { Text(it, color = Nb.red, fontSize = 14.sp) }
             Gap(2)
-            BrandButton(if (busy) "Входим…" else "Войти", Modifier.fillMaxWidth(), enabled = !busy && user.isNotBlank() && pass.isNotEmpty()) { submit() }
+            BrandButton(if (busy) "Входим…" else "Войти", Modifier.fillMaxWidth(), enabled = user.isNotBlank() && pass.isNotEmpty(), busy = busy) { submit() }
             NbSoftKey("Войти по отпечатку (ключ доступа)", Modifier.fillMaxWidth(), enabled = !busy) {
                 if (!commands.sending.value) onPasskey()
             }
@@ -172,7 +172,7 @@ internal fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit
                 }
                 val failed = probed?.let { it.first == Prefs.normalize(server) && it.second is ServerProbe.Fail } == true
                 NbSoftKey(when { probing -> "Проверяем адрес…"; failed -> "Сохранить всё равно"; else -> "Проверить и сохранить" },
-                    Modifier.fillMaxWidth(), enabled = !probing, small = true) { checkServer() }
+                    Modifier.fillMaxWidth(), small = true, busy = probing) { checkServer() }
                 if (onCancel != null) TextButton({ onCancel() }, Modifier.fillMaxWidth(), enabled = !probing) {
                     Text("Оставить ${api.base.substringAfter("://")}", color = Nb.muted, fontSize = 13.sp)
                 }

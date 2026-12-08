@@ -351,4 +351,8 @@ class ScreensTest {
         val trades = JSONArray(text("copy_trades.json"))
         Frame { StableCopyProfileFixture(fixtureApi(), profiles, trades) }
     }
+
+    /** 3.15: the shared elements — badges by tone, «×» 48 dp, a sending key, an error that retries itself, stale data. */
+    @Test
+    fun commonElements() = paparazzi.snapshot { Frame { CommonElementsPreview() } }
 }

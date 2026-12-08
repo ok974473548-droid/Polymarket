@@ -123,7 +123,7 @@ fun WatchlistScreen(
                                 MarketCard(card, api, false, open, login, onSignedOut, onSessionChanged = reload)
                             } else NbCard {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    RemoteImage(saved.optString("image"), 36.dp, 8.dp)
+                                    RemoteImage(saved.optString("image"), 36.dp, 8.dp, label = name)
                                     Text(name, Modifier.weight(1f).clickable(role = Role.Button) { open(destination) }, color = Nb.text,
                                         fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                 }
@@ -201,7 +201,7 @@ private fun WatchTraderRow(saved: JSONObject, detail: JSONObject?, watch: Watch,
 @Composable
 private fun WatchMetric(label: String, value: String, modifier: Modifier, color: androidx.compose.ui.graphics.Color = Nb.text) {
     Column(modifier) {
-        Text(label, color = Nb.muted, fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(label, color = Nb.muted, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text(value, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

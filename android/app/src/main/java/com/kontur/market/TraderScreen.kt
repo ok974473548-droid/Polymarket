@@ -154,8 +154,8 @@ fun CopySheet(api: Api, t: JSONObject, onClose: () -> Unit, onSignedOut: () -> U
             }
             error?.let { Text(it, color = Nb.red, fontSize = 13.5.sp) }
             profiles.error?.let { ErrorCard(it, profiles::refresh) }
-            BrandButton(if (step < 3) "Далее" else if (sending) "Сохраняем…" else if (editing != null) "Сохранить" else "Начать копировать", Modifier.fillMaxWidth(), enabled = !sending && profiles.data != null) { if (step < 3) step++ else start() }
-            if (step > (if (editing == null) 1 else 2)) TextButton({ step-- }) { Text("Назад") }
+            BrandButton(if (step < 3) "Далее" else if (sending) "Сохраняем…" else if (editing != null) "Сохранить" else "Начать копировать", Modifier.fillMaxWidth(), enabled = profiles.data != null, busy = sending) { if (step < 3) step++ else start() }
+            if (step > (if (editing == null) 1 else 2)) NbSoftKey("Назад", Modifier.fillMaxWidth()) { step-- }
             TextButton(onClose, Modifier.align(Alignment.CenterHorizontally)) { Text("Отмена", color = Nb.muted) }
         }
     }

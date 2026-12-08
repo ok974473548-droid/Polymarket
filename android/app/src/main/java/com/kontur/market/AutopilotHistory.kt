@@ -4,7 +4,6 @@ package com.kontur.market
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
@@ -337,7 +336,7 @@ private fun HistoryMarket(r: JSONObject, bet: Boolean, description: String, open
             val color = if (won) Nb.green else Nb.red
             Text(if (won) "ВЫИГРАЛА" else "ПРОИГРАЛА", Modifier.rotate(-8f)
                 .border(2.dp, color, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
-                color = color, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = .6.sp)
+                color = color, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = .6.sp)
         }
     }
 }
@@ -561,6 +560,7 @@ private fun HistoryLine(label: String, value: String, note: String = "", color: 
 @Composable
 private fun HistoryLinks(market: String?, wallet: String, copy: Boolean, transaction: String, open: (String) -> Unit, trader: Boolean = false) {
     val context = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val page = LocalOpenPage.current ?: open
     Gap(10)
     Box(Modifier.fillMaxWidth().height(1.dp).background(Nb.line))
@@ -570,7 +570,7 @@ private fun HistoryLinks(market: String?, wallet: String, copy: Boolean, transac
         if (copy && transaction.isNotEmpty()) HistoryLink("Сделка в блокчейне", Ic.Next) {
             val uri = Uri.parse("https://polygonscan.com/tx/${Uri.encode(transaction)}")
             try { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: android.content.ActivityNotFoundException) {
-                Toast.makeText(context, "Не удалось открыть сделку в блокчейне", Toast.LENGTH_SHORT).show()
+                noticeBoard.tell(context, "Не удалось открыть сделку в блокчейне", error = true)
             }
         }
     }
@@ -1219,11 +1219,5 @@ private fun backtestTone(value: Double?, good: Double = .0001, bad: Double = 0.0
     else -> Nb.text2
 }
 internal fun historyAgo(timestamp: Double, now: Double): String {
-    val seconds = (now - timestamp).coerceAtLeast(0.0)
-    return when {
-        seconds < 60 -> "меньше минуты назад"
-        seconds < 3600 -> "${(seconds / 60).toInt()} мин назад"
-        seconds < 86400 -> "${(seconds / 3600).toInt()} ч назад"
-        else -> "${(seconds / 86400).toInt()} дн назад"
-    }
+    return Fmt.ago(timestamp.toLong(), now.coerceAtLeast(timestamp).toLong())
 }

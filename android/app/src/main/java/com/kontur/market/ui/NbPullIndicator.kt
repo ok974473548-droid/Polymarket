@@ -34,7 +34,7 @@ internal fun NbPullIndicator(fraction: Float, refreshing: Boolean, modifier: Mod
     val pull = if (refreshing) 66f else (fraction * 72).coerceIn(0f, 120f)
     if (pull <= 6f) return
     val ready = pull >= 72f
-    val rotation = if (refreshing && !LocalStill.current) {
+    val rotation = if (refreshing && !calmMotion) {
         val spinner = rememberInfiniteTransition(label = "refresh")
         val degrees by spinner.animateFloat(0f, 360f, infiniteRepeatable(tween(800, easing = LinearEasing)), label = "rotation")
         degrees

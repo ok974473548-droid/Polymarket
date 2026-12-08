@@ -35,10 +35,11 @@ internal fun yesPrice(c: JSONObject): Double = c.optJSONArray("outcomes")?.optJS
 
 @Composable
 internal fun OutcomeButton(text: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    androidx.compose.material3.Button(
-        onClick, modifier.padding(0.dp), shape = RoundedCornerShape(12.dp),
-        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = color.copy(alpha = .14f), contentColor = color),
-    ) { Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    val shape = RoundedCornerShape(12.dp)
+    Box(modifier.heightIn(min = 44.dp).clip(shape).background(color.copy(alpha = .14f)).clickable(role = Role.Button, onClick = onClick)
+        .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** 3.14 (Р11): «Да»/«Нет» on a tile opens the ticket over the list instead of the event page. */
@@ -112,7 +113,7 @@ internal fun MarketTile(event: JSONObject, open: (String) -> Unit, modifier: Mod
     }, contentPadding = PaddingValues(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
         onLongClick = peek?.let { { it(marketRoute(slug)) } }, longClickLabel = "Коротко о рынке") {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.padding(top = 2.dp).marketHero(slug)) { RemoteImage(image, 44.dp, 11.dp) }
+            Box(Modifier.padding(top = 2.dp).marketHero(slug)) { RemoteImage(image, 44.dp, 11.dp, label = title) }
             Text(title, Modifier.weight(1f).padding(top = 2.dp).heightIn(min = 42.dp), color = Nb.text, fontSize = 15.5.sp, lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
             BrowseStar(star)
@@ -157,18 +158,10 @@ private fun TileBadges(event: JSONObject, still: Boolean, explain: (String) -> U
     if (!live && deadline == null && thin == null) return
     Gap(6)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (live) TileBadge("● Идёт сейчас", Nb.red)
-        deadline?.let { TileBadge(it.text, if (it.soon) PilotGold else Nb.text2) }
-        thin?.let { label -> TileBadge(label, PilotGold) { marketThinReason(event)?.let(explain) } }
+        if (live) NbBadge("● Идёт сейчас", BadgeTone.ERROR)
+        deadline?.let { NbBadge(it.text, if (it.soon) BadgeTone.WARNING else BadgeTone.NEUTRAL) }
+        thin?.let { label -> NbBadge(label, BadgeTone.WARNING) { marketThinReason(event)?.let(explain) } }
     }
-}
-
-@Composable
-private fun TileBadge(text: String, color: Color, onClick: (() -> Unit)? = null) {
-    val shape = RoundedCornerShape(50)
-    Text(text, Modifier.clip(shape).background(color.copy(alpha = .12f))
-        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-        .padding(horizontal = 9.dp, vertical = 3.dp), color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
 }
 
 /** 3.14 (Р9): a price that moved since the last refresh flashes green or red for a moment. */
@@ -181,6 +174,7 @@ private fun rememberPriceFlash(key: String, price: Double?): Color {
         last = price
         if (up != null) { flash = up; delay(900); flash = null }
     }
+    if (calmMotion) return Color.Transparent
     val tone by animateColorAsState(when (flash) { true -> Nb.green.copy(alpha = .18f); false -> Nb.red.copy(alpha = .18f); null -> Color.Transparent },
         tween(if (flash == null) 600 else 150), label = "flash")
     return tone

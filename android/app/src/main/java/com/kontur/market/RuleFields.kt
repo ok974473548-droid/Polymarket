@@ -215,7 +215,7 @@ internal fun RuleFieldCard(
         .heightIn(min = 115.dp).padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(field.label, Modifier.weight(1f), color = Nb.text, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
-            if (dirty) Text("Изменено", color = rulesDirty, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            if (dirty) Text("Изменено", color = rulesDirty, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
         when (field.unit) {
             "bool" -> RuleSwitch(draft == "true", active) { change(it.toString()) }
@@ -250,7 +250,7 @@ internal fun RuleFieldCard(
             }
         }
         Text(field.hint, color = rulesMuted, fontSize = 11.sp, lineHeight = 16.sp)
-        if (field.legacyDiagnostic) Text("Применяется только в прежней политике удержания", color = Color(0xFF8D6C2B), fontSize = 10.sp)
+        if (field.legacyDiagnostic) Text("Применяется только в прежней политике удержания", color = Color(0xFF8D6C2B), fontSize = 11.sp)
         field.choices.firstOrNull { it.key == draft }?.let { Text(it.hint, color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 16.sp) }
         field.moneyHint(number, total, share)?.let {
             val masked = DisplayPrefs.masked
@@ -262,7 +262,7 @@ internal fun RuleFieldCard(
         field.range?.let { limits ->
             val suffix = when (field.unit) { "%" -> "%"; "$" -> " $"; "x" -> "×"; else -> "" }
             Text("Допустимо: ${ruleNumber(limits.start)}–${ruleNumber(limits.endInclusive)}$suffix",
-                Modifier.padding(top = 4.dp), color = Color(0xFF5F5676), fontSize = 10.sp)
+                Modifier.padding(top = 4.dp), color = Color(0xFF5F5676), fontSize = 11.sp)
         }
         if (dirty && problem != null) Text(problem, color = rulesError, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -297,10 +297,7 @@ internal fun RuleInput(
                     inner()
                 }
                 if (!numeric && enabled && value.isNotEmpty()) {
-                    Box(Modifier.size(20.dp).clickable(role = Role.Button) { change("") }
-                        .semantics { contentDescription = "Очистить поиск" }, contentAlignment = Alignment.Center) {
-                        Text("×", color = Nb.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    }
+                    NbClose({ change("") }, label = "Очистить", size = 40.dp, color = Nb.text)
                 }
                 suffix?.let { Text(it, color = rulesMuted, fontSize = 13.sp) }
             }

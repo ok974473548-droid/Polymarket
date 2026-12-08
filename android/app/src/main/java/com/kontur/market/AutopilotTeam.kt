@@ -3,7 +3,6 @@
 package com.kontur.market
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -1132,7 +1131,7 @@ private fun TablePlayer(player: JSONObject, diameter: Dp, open: (String) -> Unit
         TeamAvatar(player, diameter)
         Column {
             Cell(player.displayName(), Nb.text, bold = true)
-            if (sub != null) Text(sub, color = Nb.muted, fontSize = 10.5.sp)
+            if (sub != null) Text(sub, color = Nb.muted, fontSize = 11.sp)
         }
     }
 }

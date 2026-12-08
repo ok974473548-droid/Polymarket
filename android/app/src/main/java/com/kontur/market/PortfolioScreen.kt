@@ -33,7 +33,7 @@ internal fun PositionRow(p: JSONObject, onClick: () -> Unit) {
         SiteEllipsisText(p.optString("title"), color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2)
         Gap(6)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Pill(p.optString("outcome"), if (p.optString("outcome").equals("No", true)) Nb.red else Nb.green)
+            NbBadge(p.optString("outcome"), if (p.optString("outcome").equals("No", true)) BadgeTone.ERROR else BadgeTone.SUCCESS)
             Spacer(Modifier.width(8.dp))
             Text(
                 "${Fmt.shares(p.optDouble("shares", 0.0))} акций · ${Fmt.cents(p.optDouble("avg", 0.0))} → ${Fmt.cents(p.optDouble("price", 0.0))}",
@@ -60,12 +60,12 @@ internal fun OrderRow(o: JSONObject, cancel: () -> Unit, onClick: () -> Unit) {
         Gap(6)
         Row(verticalAlignment = Alignment.CenterVertically) {
             val buy = o.optString("side") == "buy"
-            Pill(if (buy) "покупка" else "продажа", if (buy) Nb.green else Nb.red)
+            NbBadge(if (buy) "покупка" else "продажа", if (buy) BadgeTone.SUCCESS else BadgeTone.ERROR)
             Spacer(Modifier.width(8.dp))
             Text("${Fmt.shares(o.optDouble("shares", 0.0))} акц. «${when (o.optString("outcome")) { "Yes" -> "Да"; "No" -> "Нет"; else -> o.optString("outcome") }}» по ${Fmt.cents(o.optDouble("price", 0.0))}" +
                 (if (o.optDouble("filled", 0.0) > 0) " · исполнено ${Fmt.shares(o.optDouble("filled"))}" else ""),
                 color = Nb.text2, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
-            androidx.compose.material3.TextButton(cancel) { Text("Отменить", color = Nb.red, fontSize = 13.sp) }
+            NbSoftKey("Отменить", small = true, ink = Nb.red, onClick = cancel)
         }
     }
 }

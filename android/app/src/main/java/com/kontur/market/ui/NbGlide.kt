@@ -32,7 +32,7 @@ internal fun glideBounds(from: GlideBounds, to: GlideBounds, progress: Float): G
 @Composable
 internal fun rememberGlide(left: Dp, width: Dp, animate: Boolean = true): Pair<Dp, Dp> {
     val target = GlideBounds(left.value, width.value)
-    val motion = animate && !LocalStill.current
+    val motion = animate && !calmMotion
     var start by remember { mutableStateOf(target) }
     var end by remember { mutableStateOf(target) }
     val progress = remember { Animatable(1f) }

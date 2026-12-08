@@ -456,8 +456,8 @@ internal fun EventNewsPanel(
                         Modifier.fillMaxWidth().padding(top = 21.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("7 дней назад", color = Nb.muted, fontSize = 10.sp)
-                        Text("сейчас", color = Nb.muted, fontSize = 10.sp)
+                        Text("7 дней назад", color = Nb.muted, fontSize = 11.sp)
+                        Text("сейчас", color = Nb.muted, fontSize = 11.sp)
                     }
                 }
             }

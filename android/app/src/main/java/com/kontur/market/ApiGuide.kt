@@ -243,7 +243,7 @@ private fun GuideRows(group: GuideGroup, widths: List<Int>, actionWidth: Dp, off
                     Text(
                         title,
                         Modifier.width(widths[i].dp).padding(horizontal = 8.dp, vertical = 9.dp),
-                        color = Nb.muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
+                        color = Nb.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
@@ -374,7 +374,7 @@ internal fun SiteFooter(open: (String) -> Unit, year: Int) {
                 Text(
                     "PREDICTION STUDIO",
                     color = Nb.muted,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     letterSpacing = 0.6.sp,
                     lineHeight = 11.sp,
                 )

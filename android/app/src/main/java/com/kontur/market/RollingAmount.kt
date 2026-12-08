@@ -23,7 +23,7 @@ internal fun RollingAmount(label: String, amount: String, detail: String, color:
         Text(label, color = Nb.muted)
         TextButton({ show = true }, contentPadding = PaddingValues(0.dp)) { Text("?", modifier = Modifier.clearAndSetSemantics { contentDescription = "Как считается: $label" }) }
     }
-    if (LocalStill.current || DisplayPrefs.hideMoney) Text(amount, Modifier.peekAmount(), color = color, style = style)
+    if (calmMotion || DisplayPrefs.hideMoney) Text(amount, Modifier.peekAmount(), color = color, style = style)
     else Row(Modifier.clearAndSetSemantics { contentDescription = amount }) {
         for ((i, c) in amount.withIndex()) key(amount.length - i) {
             if (c.isDigit()) AnimatedContent(c, modifier = Modifier.clipToBounds(), label = "digit",

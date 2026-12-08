@@ -165,7 +165,7 @@ internal fun HomeScreen(
         }
     }
     val list = rememberLazyListState()
-    val still = LocalStill.current
+    val still = calmMotion
     // 3.12 (Г6): «Главная» pressed again in the dock goes back to the top
     var handledTop by rememberSaveable { mutableIntStateOf(scrollToTopSignal) }
     LaunchedEffect(scrollToTopSignal) {
@@ -257,6 +257,7 @@ internal fun HomeBody(
                 }
             }
         }
+        if (overview.data != null && overview.error != null) item(key = "home-stale") { StaleNote(overview) }
         item(key = "home-money") { HomeMoney(accounts, guest, open, login) }
         if (!guest) item(key = "home-tiles") { HomeTiles(accounts, pilot, open) }
         if (alerts.isNotEmpty()) item(key = "home-attention") { HomeAttention(alerts, open) }
@@ -440,11 +441,11 @@ internal fun HomeMarketTile(event: JSONObject, open: (String) -> Unit, wide: Boo
     }, contentPadding = PaddingValues(12.dp),
         onLongClick = peek?.let { { it(marketRoute(slug)) } }, longClickLabel = "Коротко о рынке") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.marketHero(slug)) { RemoteImage(event.optString("image"), 28.dp, 8.dp) }
+            Box(Modifier.marketHero(slug)) { RemoteImage(event.optString("image"), 28.dp, 8.dp, label = event.optString("title")) }
             Text(event.optDouble("volume").takeIf(Double::isFinite)?.let(::eventCompact)?.plus(" объём") ?: "", color = Nb.muted, fontSize = 11.5.sp, maxLines = 1)
         }
         Gap(8)
-        Text(event.optString("title"), Modifier.height(38.dp), color = Nb.text, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
+        Text(event.optString("title"), Modifier.heightIn(min = 38.dp), color = Nb.text, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         Gap(6)
         if (!outcomes.single && leader != null) Text(leader.name, color = Nb.text2, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
@@ -602,10 +603,7 @@ private fun HomeFirstSteps(first: JSONObject, hide: () -> Unit, open: (String) -
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Первые шаги", Modifier.weight(1f), color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text("$done из ${steps.size}", color = Nb.muted, fontSize = 12.sp)
-            Box(Modifier.size(44.dp, 34.dp).clickable(role = Role.Button, onClick = hide)
-                .semantics { contentDescription = "Скрыть первые шаги" }, contentAlignment = Alignment.Center) {
-                Text("×", color = Nb.muted, fontSize = 20.sp)
-            }
+            NbClose(hide, label = "Скрыть первые шаги", size = 44.dp, glyph = 20.dp)
         }
         val ratio = done.toFloat() / steps.size
         Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Nb.line)

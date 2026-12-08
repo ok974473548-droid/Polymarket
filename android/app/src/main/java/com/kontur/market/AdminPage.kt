@@ -186,9 +186,9 @@ private fun AdminUserRow(u: JSONObject, now: Double, act: (AdminAction) -> Unit)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(u.optString("username"), color = if (blocked) Nb.muted else Nb.text, fontSize = 14.sp,
                 textDecoration = if (blocked) TextDecoration.LineThrough else null, fontWeight = FontWeight.Bold)
-            if (u.optBoolean("is_admin")) Pill("Админ", PilotGold, PilotGold.copy(alpha = .12f))
-            if (u.optBoolean("me")) Pill("Это вы")
-            if (blocked) Pill("Заблокирован", Nb.red, Nb.red.copy(alpha = .12f))
+            if (u.optBoolean("is_admin")) NbBadge("Админ", BadgeTone.WARNING)
+            if (u.optBoolean("me")) NbBadge("Это вы", BadgeTone.BRAND)
+            if (blocked) NbBadge("Заблокирован", BadgeTone.ERROR)
         }
         val whenLogin = if (u.optLong("last_login") > 0) "вход " + historyAgo(u.optDouble("last_login"), now) else "ещё не входил"
         AdminNote("с ${adminDate(u.opt("created"))} · $whenLogin · копий ${u.optInt("copies")} · автопилот " +

@@ -95,7 +95,7 @@ internal fun PilotSiteTop(
                     Icon(Ic.Bell, "Уведомления", Modifier.size(18.dp), Nb.muted)
                     if (unread > 0) Text(if (unread > 9) "9+" else unread.toString(),
                         Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp).background(Nb.brand, CircleShape).padding(horizontal = 4.dp),
-                        color = Color.White, fontSize = 10.sp)
+                        color = Color.White, fontSize = 11.sp)
                 }
                 avatar()
             }

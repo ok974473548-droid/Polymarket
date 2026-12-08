@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
@@ -81,6 +80,7 @@ internal fun AccountMoneyDialog(
     signedOut: () -> Unit,
 ) {
     val context = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val scope = rememberCoroutineScope()
     var amount by remember(action, accountId) { mutableStateOf(drafts.amount(action, accountId)) }
     var error by remember(action, accountId) { mutableStateOf<String?>(null) }
@@ -95,7 +95,7 @@ internal fun AccountMoneyDialog(
             try {
                 api.sendAccountMoney(action, accountId, value)
                 drafts.update(action, accountId, "")
-                Toast.makeText(context, action.success, Toast.LENGTH_SHORT).show()
+                noticeBoard.tell(context, action.success)
                 onDone()
                 close()
             } catch (e: CancellationException) {

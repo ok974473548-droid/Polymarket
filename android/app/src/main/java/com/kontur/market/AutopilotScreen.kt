@@ -71,7 +71,7 @@ internal fun AutopilotBody(
     switching: Boolean = false, onToggle: (Boolean) -> Unit = {}, onMoney: () -> Unit = {}, includeHeader: Boolean = true,
     initialPeriod: String = "all", api: Api? = null, signedOut: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(), initialFan: Boolean = false, initialDayFlipped: Boolean = false,
-    onPeriodChange: (String) -> Unit = {}, initialHint: String? = null,
+    onPeriodChange: (String) -> Unit = {}, initialHint: String? = null, loadedAt: Long = 0L,
 ) {
     var period by rememberSaveable(initialPeriod) { mutableStateOf(initialPeriod.takeIf { key -> periods.any { it.first == key } } ?: "all") }
     LaunchedEffect(period) { onPeriodChange(period) }
@@ -90,6 +90,7 @@ internal fun AutopilotBody(
                     item { if (error != null) PilotLoadError(error, if (includeHeader) refresh else null) else Placeholder(300) }
                     return@LazyColumn
                 }
+                if (error != null) item(key = "stale") { StaleNote(loadedAt, busy, retry = refresh) }
                 val sum = data.summary
                 if (includeHeader) item { PilotHeader(data.state, sum, switching, onToggle, onMoney, { open("/ap/rules") }) }
                 item { PilotTotals(sum, data.state, period) { period = it } }
@@ -234,7 +235,7 @@ private fun PeriodScrubber(period: String, select: (String) -> Unit) {
             Text(title, Modifier.onGloballyPositioned { buttonBounds[key] = it.boundsInRoot().translate(-scrubOrigin) }
                 .clip(CircleShape).background(if (active) Nb.brandSoft else Color.Transparent)
                 .clickable(role = Role.Tab) { select(key) }.semantics { selected = key == period }.padding(horizontal = 7.dp, vertical = 5.dp),
-                color = if (active) Nb.text else Nb.muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                color = if (active) Nb.text else Nb.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -300,8 +301,8 @@ private fun PilotDayTile(amount: Double, day: JSONObject, bets: List<JSONObject>
                 val route = marketRoute(b.optString("event_slug"))
                 Row(Modifier.fillMaxWidth().eventLinkPreview(route).clickable { open(route) },
                     horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    SiteEllipsisText(b.optString("title"), Modifier.weight(1f), color = Nb.text2, fontSize = 10.sp, maxLines = 1)
-                    Text(b.amount("pnl", Fmt::signedUsd), color = Nb.sign(b.optDouble("pnl")), fontSize = 10.sp)
+                    SiteEllipsisText(b.optString("title"), Modifier.weight(1f), color = Nb.text2, fontSize = 11.sp, maxLines = 1)
+                    Text(b.amount("pnl", Fmt::signedUsd), color = Nb.sign(b.optDouble("pnl")), fontSize = 11.sp)
                 }
             }
             Text("Весь журнал ›", Modifier.clickable { open("/autopilot?tab=journal") }, color = Nb.brand, fontSize = 11.sp)
@@ -333,7 +334,7 @@ private fun PilotAllocation(bets: List<JSONObject>) {
     displayed.chunked(3).forEachIndexed { group, items ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items.forEachIndexed { i, (name, value) ->
-                Text("● $name ${(value / total * 100).roundToInt()}%", color = colors[group * 3 + i], fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("● $name ${(value / total * 100).roundToInt()}%", color = colors[group * 3 + i], fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.kontur.market
 
+import androidx.compose.ui.unit.dp
 import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -54,7 +55,8 @@ internal fun EventBroadcast(event: JSONObject) {
                 }
             }, modifier = Modifier.fillMaxWidth().aspectRatio(16f/9), onRelease = { it.stopLoading(); it.destroy() })
         }
-        Row { if (source != null) TextButton({ shown = !shown }) { Text(if (shown) "Скрыть" else "Показать трансляцию") }
-            TextButton({ external.openUri(url.toString()) }) { Text("Открыть на $site") } }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (source != null) NbSoftKey(if (shown) "Скрыть" else "Показать трансляцию", small = true) { shown = !shown }
+            NbSoftKey("Открыть на $site", small = true) { external.openUri(url.toString()) } }
     }
 }

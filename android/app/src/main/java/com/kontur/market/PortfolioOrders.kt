@@ -1,7 +1,6 @@
 package com.kontur.market
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -129,7 +128,7 @@ private fun PortfolioOpenOrder(order: JSONObject, open: (String) -> Unit, cancel
         Row(Modifier.fillMaxWidth().nbTile(RoundedCornerShape(16.dp)).eventLinkPreview(route)
             .clickable(onClickLabel = "На рынок", onClick = toMarket).padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-            RemoteImage(order.optString("image"), 32.dp, 8.dp)
+            RemoteImage(order.optString("image"), 32.dp, 8.dp, label = order.optString("title"))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(order.optString("title"), color = Nb.text, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -213,7 +212,7 @@ private fun PortfolioHistoryOrder(order: JSONObject, open: (String) -> Unit) {
 private fun OrderMarket(order: JSONObject, imageSize: Int, route: String, open: () -> Unit) {
     Row(Modifier.fillMaxWidth().eventLinkPreview(route).clickable(enabled = order.optString("event_slug").isNotBlank(), onClick = open),
         verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RemoteImage(order.optString("image"), imageSize.dp, 8.dp)
+        RemoteImage(order.optString("image"), imageSize.dp, 8.dp, label = order.optString("title"))
         val outcome = when (val name = order.optString("outcome")) { "Yes", "yes" -> "Да"; "No", "no" -> "Нет"; else -> name }
         Text(order.optString("title") + " " + outcome, color = Nb.text2, fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
     }
@@ -223,7 +222,7 @@ private fun OrderMarket(order: JSONObject, imageSize: Int, route: String, open: 
 private fun OrderSide(order: JSONObject) {
     val buy = order.optString("side") == "buy"
     val color = if (buy) Nb.green else Nb.red
-    Pill(if (buy) "Покупка" else "Продажа", color, color.copy(alpha = .14f))
+    NbBadge(if (buy) "Покупка" else "Продажа", if (buy) BadgeTone.SUCCESS else BadgeTone.ERROR)
 }
 
 internal val portfolioLedgerFilters = listOf("main" to "Главное", "money" to "Пополнения и выводы", "trade" to "Сделки",
@@ -350,6 +349,7 @@ private fun PortfolioValue(name: String, value: String, color: Color = Nb.text, 
 internal fun PortfolioCancelOrder(api: Api, order: JSONObject, close: () -> Unit, onDone: () -> Unit, signedOut: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val id = order.optInt("id")
     var sending by remember(id) { mutableStateOf(false) }
     var failure by remember(id) { mutableStateOf<String?>(null) }
@@ -362,7 +362,7 @@ internal fun PortfolioCancelOrder(api: Api, order: JSONObject, close: () -> Unit
                 try {
                     api.post("/api/order/cancel", JSONObject().put("id", order.getInt("id")))
                     completed = true
-                    Toast.makeText(ctx, "Заявка отменена", Toast.LENGTH_SHORT).show()
+                    noticeBoard.tell(ctx, "Заявка отменена")
                     onDone()
                     close()
                 } catch (cancelled: CancellationException) {

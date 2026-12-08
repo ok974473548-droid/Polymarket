@@ -3,7 +3,6 @@ package com.kontur.market
 import androidx.compose.ui.text.rememberTextMeasurer
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
@@ -316,7 +315,7 @@ internal fun AutopilotScreen(
                         if (page == "overview") {
                             AutopilotBody(summary.data?.let { Pilot(it, data) }, summary.error, summary.busy,
                                 ::refresh, open, includeHeader = false, initialPeriod = initialPeriod, api = api, signedOut = onSignedOut,
-                                listState = overviewScroll, onPeriodChange = { period = it })
+                                listState = overviewScroll, onPeriodChange = { period = it }, loadedAt = summary.loadedAt)
                         } else otherSection(page, data, ::refresh) { money = it }
                       }
                     }
@@ -559,7 +558,7 @@ internal fun PilotRisk(state: JSONObject, reset: () -> Unit) {
                 trial.optDouble("used").takeIf { it.isFinite() && budget > 0 }?.div(budget))
         }
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("Максимум с поправкой на переводы", color = Color(0xFF5F5676), fontSize = 10.sp, lineHeight = 15.sp)
+            Text("Максимум с поправкой на переводы", color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 15.sp)
             Text(if (updated && risk.optBoolean("initialized", true)) risk.amount("high_water") else "—", color = Nb.text,
                 fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
         }

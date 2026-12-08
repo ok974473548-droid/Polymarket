@@ -58,6 +58,31 @@ object Fmt {
     fun cleanNames(text: String): String = defaultName.replace(text) { m -> m.value.take(6) + "…" + m.value.substring(38, 42) }
         .replace(Regex("\\(балл (\\d+)\\)"), "(оценка $1)")
 
+    private val shortMonths = listOf("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+
+    /**
+     * 3.15 (О15): one way to say when something happened — «только что», «5 мин назад», «3 ч назад» (today),
+     * «вчера в 14:05», «4 дн назад» within a week, then «12 дек» (and the year when it is not this one).
+     */
+    fun ago(epochSec: Long, nowSec: Long = System.currentTimeMillis() / 1000, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+        val seconds = nowSec - epochSec
+        val at = java.time.Instant.ofEpochSecond(epochSec).atZone(zone)
+        val today = java.time.Instant.ofEpochSecond(nowSec).atZone(zone).toLocalDate()
+        val days = java.time.temporal.ChronoUnit.DAYS.between(at.toLocalDate(), today)
+        return when {
+            seconds < 0 -> dayMonth(at, today)
+            seconds < 60 -> "только что"
+            seconds < 3600 -> "${seconds / 60} мин назад"
+            days == 0L -> "${seconds / 3600} ч назад"
+            days == 1L -> "вчера в %02d:%02d".format(at.hour, at.minute)
+            days < 7 -> "$days дн назад"
+            else -> dayMonth(at, today)
+        }
+    }
+
+    private fun dayMonth(at: java.time.ZonedDateTime, today: java.time.LocalDate): String =
+        "${at.dayOfMonth} ${shortMonths[at.monthValue - 1]}" + if (at.year != today.year) " ${at.year}" else ""
+
     /** «через 3 ч», «через 2 дн», «вчера» — how far a moment is from now. */
     fun until(ts: Double): String {
         val s = ts - System.currentTimeMillis() / 1000.0

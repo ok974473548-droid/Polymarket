@@ -15,6 +15,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -111,20 +115,32 @@ object Pictures {
     }
 }
 
-/** A small rounded picture; a soft square of the card colour while it loads or when there is none. */
+/** 3.15 (О11): the letter shown instead of a picture that is missing or did not load — the first letter or digit of the name. */
+internal fun pictureLetter(label: String?): String? =
+    label?.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString()
+
+/**
+ * A small rounded picture; a soft square of the card colour while it loads. When there is no picture or it did not
+ * load, the first letter of [label] (if given) on the brand's soft colour.
+ */
 @Composable
-fun RemoteImage(url: String?, size: Dp = 44.dp, radius: Dp = 12.dp) {
+fun RemoteImage(url: String?, size: Dp = 44.dp, radius: Dp = 12.dp, label: String? = null) {
     val ctx = LocalContext.current
     val base = remember(ctx) { Prefs.server(ctx) ?: Prefs.DEFAULT_SERVER }
     val src = remember(base, url) { Pictures.proxied(base, url) }
     var bmp by remember(src) { mutableStateOf(src?.let { Pictures.cached(it) }) }
+    var failed by remember(src) { mutableStateOf(false) }
     val px = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
     if (src != null && !LocalStill.current) LaunchedEffect(src, px) {
-        Pictures.load(src, px)?.let { bmp = it }
+        val loaded = Pictures.load(src, px)
+        if (loaded != null) bmp = loaded else if (bmp == null) failed = true
     }
     val shape = RoundedCornerShape(radius)
-    Box(Modifier.size(size).clip(shape).background(Nb.bg2)) {
+    val letter = pictureLetter(label).takeIf { bmp == null && (src == null || failed) }
+    Box(Modifier.size(size).clip(shape).background(if (letter != null) Nb.brandSoft else Nb.bg2), contentAlignment = Alignment.Center) {
         val image = remember(bmp) { bmp?.asImageBitmap() }
         image?.let { Image(it, null, Modifier.size(size), contentScale = ContentScale.Crop) }
+        if (letter != null) Text(letter, color = Nb.brandText, fontFamily = Display, fontWeight = FontWeight.Bold,
+            fontSize = (size.value * .42f).sp)
     }
 }

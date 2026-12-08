@@ -110,7 +110,7 @@ internal fun HomeFeatureChart(labels: List<String>, colors: List<Color>, history
             fun y(v: Double) = bottom - ((v - lo) / (hi - lo)).toFloat() * (bottom - top)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = homeAxisColor.toArgb()
-                textSize = 10.sp.toPx()
+                textSize = 11.sp.toPx()
             }
             val percentLabels = List(6) { i ->
                 val v = lo + (hi - lo) * i / 5

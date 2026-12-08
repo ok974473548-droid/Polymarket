@@ -346,8 +346,7 @@ private fun RatingSearch(value: String, change: (String) -> Unit, modifier: Modi
                 if (value.isEmpty()) Text("Имя или адрес", color = Nb.muted, fontSize = 14.sp, letterSpacing = 0.sp)
                 field()
             }
-            if (value.isNotEmpty()) Text("×", Modifier.clickable(role = Role.Button, onClickLabel = "Очистить поиск") { change("") }
-                .padding(horizontal = 3.dp), color = Nb.muted, fontSize = 18.sp)
+            if (value.isNotEmpty()) NbClose({ change("") }, label = "Очистить поиск", size = 44.dp, glyph = 18.dp)
         } })
 }
 
@@ -380,7 +379,7 @@ private fun TradersActiveFilters(query: TraderQuery, edit: (String) -> Unit, cle
         chips.forEach { chip ->
             Row(Modifier.clip(CircleShape).background(Nb.brandSoft).border(1.dp, Nb.line, CircleShape), verticalAlignment = Alignment.CenterVertically) {
                 Text(chip.label, Modifier.clickable(role = Role.Button) { edit(chip.edit) }.padding(vertical = 6.dp, horizontal = 8.dp), color = Nb.text2, fontSize = 12.sp)
-                Text("✕", Modifier.clickable(role = Role.Button, onClickLabel = "Убрать фильтр") { clear(chip.keys) }.padding(6.dp), color = Nb.muted, fontSize = 12.sp)
+                NbClose({ clear(chip.keys) }, label = "Убрать фильтр", size = 32.dp, glyph = 15.dp)
             }
         }
         Text("Сбросить всё", Modifier.clickable(role = Role.Button) { clear(chips.flatMap { it.keys }.toSet()) }.padding(6.dp), color = Nb.muted, fontSize = 12.sp)

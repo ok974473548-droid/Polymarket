@@ -21,7 +21,7 @@ internal val emptyOrbitTiming = tween<Float>(durationMillis = 14_000, easing = L
 
 @Composable
 internal fun EmptyNebula(modifier: Modifier = Modifier) {
-    val angle = if (LocalStill.current) null else rememberInfiniteTransition(label = "Орбита")
+    val angle = if (calmMotion) null else rememberInfiniteTransition(label = "Орбита")
         .animateFloat(0f, 360f, infiniteRepeatable(emptyOrbitTiming), label = "Звёзды")
     val star = Color(0xFF1C1726)
     Canvas(modifier) {

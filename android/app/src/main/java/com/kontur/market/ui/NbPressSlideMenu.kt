@@ -141,7 +141,7 @@ internal fun NbPressSlideMenu(
     close: () -> Unit,
     header: @Composable ColumnScope.() -> Unit,
 ) {
-    val still = LocalStill.current
+    val still = calmMotion
     val progress = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(still) { progress.animateTo(1f, tween(if (still) 0 else 340, easing = siteEnter)) }
     val dismiss by rememberUpdatedState<() -> Unit>({ state.cancel(); close() })

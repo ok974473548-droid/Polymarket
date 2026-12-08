@@ -84,7 +84,7 @@ internal fun PortfolioCapitalChart(
             NbScrubSegment(portfolioPeriods, period, onPeriod)
             Gap(14)
             Text("График показывает стоимость счёта, включая денежные переводы. Не является графиком торговой доходности.",
-                color = Nb.muted, fontSize = 10.5.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
+                color = Nb.muted, fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
             Gap(8)
             MoneyHistoryPlot(history, period, selectedPoint)
         }
@@ -191,7 +191,7 @@ internal fun MoneyHistoryPlot(
             val item = points[selected]
             Column(Modifier.offset(x = left, y = 8.dp).width(cardWidth).clip(RoundedCornerShape(10.dp)).background(Nb.bg2)
                 .border(1.dp, Nb.line, RoundedCornerShape(10.dp)).padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(pilotDate(item.first, "d MMM yyyy 'г.', HH:mm"), color = Nb.muted, fontSize = 10.sp)
+                Text(pilotDate(item.first, "d MMM yyyy 'г.', HH:mm"), color = Nb.muted, fontSize = 11.sp)
                 Text("●  $label   ${axisMoney(item.second)}", Modifier.peekAmount(), color = Nb.text2, fontSize = 11.sp)
             }
         }

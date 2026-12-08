@@ -180,6 +180,7 @@ fun EventScreen(
         }
     var request by remember(slug) { mutableStateOf<TicketRequest?>(null) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val noticeBoard = LocalUndo.current
     val specs = view?.optJSONArray("lines").list()
     val seriesKeys = specs.map { it.optString("token") }
     val history =
@@ -405,8 +406,7 @@ fun EventScreen(
                                         } catch (c: kotlinx.coroutines.CancellationException) {
                                             throw c
                                         } catch (x: Exception) {
-                                            android.widget.Toast.makeText(ctx, x.message ?: "Не удалось отменить заявку",
-                                                android.widget.Toast.LENGTH_LONG).show()
+                                            noticeBoard.tell(ctx, x.message ?: "Не удалось отменить заявку", error = true)
                                         }
                                         mine?.refresh()
                                     }
@@ -657,7 +657,7 @@ internal fun EventBody(
                     else {
                         if (heroPreview != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(Modifier.marketHero(heroPreview.slug)) { RemoteImage(heroPreview.image, 48.dp, 12.dp) }
+                                Box(Modifier.marketHero(heroPreview.slug)) { RemoteImage(heroPreview.image, 48.dp, 12.dp, label = heroPreview.title) }
                                 Text(heroPreview.title, color = Nb.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             }
                             Gap(12)

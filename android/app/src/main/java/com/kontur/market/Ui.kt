@@ -39,7 +39,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -147,6 +151,12 @@ private val siteTypography = Typography().let { base -> base.copy(
 @Composable
 fun NebulaTheme(content: @Composable () -> Unit) {
     if (!LocalStill.current) ResetMoneyPeekOnWindowBlur()
+    // read again each time the app comes back: the setting may have been changed meanwhile
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val state by lifecycle.currentStateFlow.collectAsState()
+    val reduce = remember(state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) { systemReducesMotion(ctx) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides (reduce || LocalReduceMotion.current)) {
     MaterialTheme(
         typography = siteTypography,
         colorScheme = androidx.compose.material3.lightColorScheme(
@@ -157,6 +167,7 @@ fun NebulaTheme(content: @Composable () -> Unit) {
         ),
         content = content,
     )
+    }
 }
 
 /** A tactile tile: white top-lit surface, a thin border, a darker bottom edge and a soft shadow; pressed, it sinks. */
@@ -262,13 +273,13 @@ fun Pill(text: String, color: Color = Nb.text2, bg: Color = Nb.brandSoft) {
 }
 
 @Composable
-fun BrandButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
-    NbKey(text, modifier.fillMaxWidth(), enabled = enabled, onClick = onClick)
+fun BrandButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) =
+    NbKey(text, modifier.fillMaxWidth(), enabled = enabled, busy = busy, onClick = onClick)
 
 /** A keycap: the accent (or [tone]) with a darker bottom edge; pressed, it sinks 4 dp onto the edge. */
 @Composable
 fun NbKey(text: String, modifier: Modifier = Modifier, tone: Color = Nb.brand, ink: Color = Color.White, enabled: Boolean = true,
-    small: Boolean = false, onClick: () -> Unit) {
+    small: Boolean = false, busy: Boolean = false, busyText: String? = null, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val sink by animateFloatAsState(if (pressed && enabled) 1f else 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1600f), label = "key")
@@ -287,11 +298,24 @@ fun NbKey(text: String, modifier: Modifier = Modifier, tone: Color = Nb.brand, i
             }
             .clip(shape)
             .background(Brush.verticalGradient(listOf(lerpColor(face, Color.White, .16f), face)))
-            .clickable(interactionSource = press, indication = null, enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .clickable(interactionSource = press, indication = null, enabled = enabled && !busy, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .keyBusy(busy)
             .padding(horizontal = if (small) 12.dp else 16.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = if (enabled) ink else Nb.muted, fontWeight = FontWeight.SemiBold, fontSize = if (small) 13.sp else 16.sp,
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    ) { KeyLabel(if (busy) busyText ?: text else text, if (enabled) ink else Nb.muted, small, busy) }
+}
+
+/** 3.15 (О14): a key that is sending says so — a spinner beside the words, read aloud as «выполняется». */
+private fun Modifier.keyBusy(busy: Boolean): Modifier =
+    if (busy) semantics { stateDescription = "выполняется" } else this
+
+@Composable
+private fun KeyLabel(text: String, ink: Color, small: Boolean, busy: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (busy) NbSpinner(if (small) 14.dp else 18.dp, ink)
+        Text(text, color = ink, fontWeight = FontWeight.SemiBold, fontSize = if (small) 13.sp else 16.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 internal fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
@@ -302,17 +326,74 @@ fun ErrorCard(message: String, onRetry: () -> Unit) = NbErrorRow(message, onRetr
 
 @Composable
 fun NbErrorRow(message: String, onRetry: (() -> Unit)?) {
+    // 3.15 (О9): a tap says «Повторяем…» until the answer comes (or 4 s pass); without a tap the row tries again by itself —
+    // in 15 s, then 30 s, then each minute — and only while the screen is in front and the phone has a network.
+    var retrying by remember(message) { mutableStateOf(false) }
+    var tries by remember { mutableIntStateOf(0) }
+    val wait = errorRetrySeconds(tries)
+    var left by remember(message, tries) { mutableIntStateOf(wait) }
+    val still = LocalStill.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val state by lifecycle.currentStateFlow.collectAsState()
+    val ticking = onRetry != null && !still && !retrying && NetworkWatch.online && state.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+    val retryNow by androidx.compose.runtime.rememberUpdatedState(onRetry)
+    if (ticking) LaunchedEffect(message, tries) {
+        while (left > 0) { kotlinx.coroutines.delay(1000); left-- }
+        retrying = true; tries++; retryNow?.invoke()
+    }
+    if (retrying) LaunchedEffect(message, tries) { kotlinx.coroutines.delay(4000); retrying = false }
     Row(Modifier.fillMaxWidth().nbTile(RoundedCornerShape(16.dp), edge = 2.dp).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(Nb.red))
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             Text("Не загрузилось", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(message, color = Nb.muted, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(message, color = Nb.muted, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            if (onRetry != null && !retrying) Text(if (NetworkWatch.online) "Повторим сами через $left с" else "Повторим, когда появится сеть",
+                color = Nb.muted, fontSize = 11.sp, lineHeight = 15.sp)
         }
         if (onRetry != null) Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onRetry).padding(horizontal = 12.dp),
+            .clickable(enabled = !retrying, role = androidx.compose.ui.semantics.Role.Button) { retrying = true; onRetry() }.padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center) {
-            Text("Повторить", color = Nb.brandText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (retrying) NbSpinner(14.dp, Nb.brandText)
+                Text(if (retrying) "Повторяем…" else "Повторить", color = Nb.brandText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** A small spinner; with motion reduced (and in screenshots) a still part of a ring says the same. */
+@Composable
+internal fun NbSpinner(size: androidx.compose.ui.unit.Dp, color: Color) {
+    if (calmMotion) androidx.compose.material3.CircularProgressIndicator({ .7f }, Modifier.size(size), color = color, strokeWidth = 2.dp,
+        trackColor = color.copy(alpha = .2f))
+    else androidx.compose.material3.CircularProgressIndicator(Modifier.size(size), color = color, strokeWidth = 2.dp)
+}
+
+/** 3.15 (О9): the pause before the row tries again by itself — 15 s, 30 s, then a minute. */
+internal fun errorRetrySeconds(tries: Int): Int = when (tries) { 0 -> 15; 1 -> 30; else -> 60 }
+
+/** 3.15 (О8): what a screen says when a refresh failed but older data is still shown. */
+internal fun staleText(loadedAt: Long, now: Long = System.currentTimeMillis(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
+    if (loadedAt <= 0) "Не обновилось — показаны прошлые данные"
+    else Fmt.ago(loadedAt / 1000, now / 1000, zone).let { "Не обновилось · данные " + (if (it.first().isDigit() && "назад" !in it) "от $it" else it) }
+
+/** 3.15 (О8): a thin line over data that could not be refreshed — when it is from and «Повторить». */
+@Composable
+internal fun StaleNote(loaded: Loaded<*>, modifier: Modifier = Modifier) {
+    val error = loaded.error
+    if (loaded.data == null || error == null) return
+    StaleNote(loaded.loadedAt, loaded.busy, modifier, loaded::refresh)
+}
+
+@Composable
+internal fun StaleNote(loadedAt: Long, busy: Boolean, modifier: Modifier = Modifier, retry: () -> Unit) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PilotGold.copy(alpha = .12f))
+        .padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(staleText(loadedAt), Modifier.weight(1f).padding(vertical = 8.dp), color = Nb.text2, fontSize = 12.5.sp, lineHeight = 16.sp)
+        Box(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = !busy, role = androidx.compose.ui.semantics.Role.Button, onClick = retry)
+            .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+            Text(if (busy) "Обновляем…" else "Повторить", color = Nb.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -326,7 +407,7 @@ fun Placeholder(height: Int) {
 /** The well look with a slow shimmer — for skeleton blocks of any shape. */
 @Composable
 fun Modifier.shimmerWell(shape: androidx.compose.ui.graphics.Shape): Modifier {
-    val still = LocalStill.current
+    val still = calmMotion
     val phase = if (still) 0f else {
         val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
         t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
@@ -346,7 +427,7 @@ fun Modifier.shimmerWell(shape: androidx.compose.ui.graphics.Shape): Modifier {
  */
 @Composable
 fun NbSoftKey(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, small: Boolean = false,
-    ink: Color = Nb.text, onClick: () -> Unit) {
+    ink: Color = Nb.text, busy: Boolean = false, busyText: String? = null, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val sink by animateFloatAsState(if (pressed && enabled) 1f else 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1600f), label = "soft key")
@@ -356,11 +437,11 @@ fun NbSoftKey(text: String, modifier: Modifier = Modifier, enabled: Boolean = tr
             .heightIn(min = if (small) 36.dp else 50.dp)
             .alpha(if (enabled) 1f else .55f)
             .nbTile(shape, sink, edge = if (small) 3.dp else 4.dp)
-            .clickable(interactionSource = press, indication = null, enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .clickable(interactionSource = press, indication = null, enabled = enabled && !busy, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .keyBusy(busy)
             .padding(horizontal = if (small) 12.dp else 16.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = ink, fontWeight = FontWeight.SemiBold, fontSize = if (small) 13.sp else 16.sp,
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    ) { KeyLabel(if (busy) busyText ?: text else text, ink, small, busy) }
 }
 
 @Composable
@@ -392,6 +473,16 @@ private fun Modifier.dashedEmptyBorder() = drawBehind {
 
 /** Screens drawn still, without entrance animations (screenshot tests). */
 val LocalStill = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** 3.15 (О6): the phone's «Убрать анимации» is on (the animator duration scale is 0). */
+val LocalReduceMotion = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Movement is off: in screenshots and when the phone asks for no animations. Data still loads as usual. */
+val calmMotion: Boolean @Composable get() = LocalStill.current || LocalReduceMotion.current
+
+internal fun systemReducesMotion(ctx: android.content.Context): Boolean = runCatching {
+    android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+}.getOrDefault(false)
 
 val Big = TextStyle(fontFamily = Display, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
 

@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -25,6 +24,7 @@ internal fun eventAlertPayload(title: String, up: Boolean, cents: Int) =
 @Composable
 internal fun PriceAlertSheet(api: Api, t: TicketFor, close: () -> Unit, signedOut: () -> Unit) {
     val ctx = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -37,7 +37,7 @@ internal fun PriceAlertSheet(api: Api, t: TicketFor, close: () -> Unit, signedOu
                         "/api/search/saved",
                         eventAlertPayload(t.event.optString("title"), up, cents),
                     )
-                    Toast.makeText(ctx, "Оповещение создано", Toast.LENGTH_SHORT).show()
+                    noticeBoard.tell(ctx, "Оповещение создано")
                     close()
                 } catch (e: CancellationException) {
                     throw e

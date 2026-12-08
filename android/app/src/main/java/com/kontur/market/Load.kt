@@ -21,6 +21,8 @@ class Loaded<T> {
     var data by mutableStateOf<T?>(null)
     var error by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
+    /** 3.15 (О8): when the data shown was read, in ms — for «данные от HH:MM» after a failed refresh. */
+    var loadedAt by mutableStateOf(0L)
     internal var nonce by mutableIntStateOf(0)
     private var generation = 0
     fun refresh() { nonce++ }
@@ -35,6 +37,7 @@ class Loaded<T> {
             if (generation == request) {
                 data = result
                 error = null
+                loadedAt = System.currentTimeMillis()
             }
         } catch (e: CancellationException) {
             throw e
@@ -65,7 +68,8 @@ fun <T> rememberLoad(vararg keys: Any?, everySec: Int = 30, onSignedOut: () -> U
     val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     val read by rememberUpdatedState(load)
     val signedOut by rememberUpdatedState(onSignedOut)
-    LaunchedEffect(st, st.nonce, page, page?.revision, lifecycle, started) {
+    val back = NetworkWatch.returns
+    LaunchedEffect(st, st.nonce, page, page?.revision, lifecycle, started, back) {
         if (!started) return@LaunchedEffect
         while (true) {
             if (!st.read({ signedOut() }) { page.trackRead(read) }) return@LaunchedEffect

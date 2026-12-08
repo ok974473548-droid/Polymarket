@@ -1,7 +1,6 @@
 package com.kontur.market
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -181,6 +180,7 @@ internal suspend fun loadCopyRanking(get: suspend (String) -> Any): List<JSONObj
 @Composable
 private fun CopyWizard(api: Api, source: CopyWizardSource, initial: CopyDraft, editId: Int?, signedOut: () -> Unit, open: (String) -> Unit) {
     val context = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable { mutableStateOf(initial) }
     var step by rememberSaveable { mutableIntStateOf(copyInitialStep(editId, source.leader != null, initial.account)) }
@@ -241,7 +241,7 @@ private fun CopyWizard(api: Api, source: CopyWizardSource, initial: CopyDraft, e
             try {
                 submission.run {
                     api.post(copyTradeMutation(editId), payload)
-                    Toast.makeText(context, if (editId == null) "Копирование запущено. Новые сделки трейдера будут повторяться." else "Настройки копии сохранены", Toast.LENGTH_SHORT).show()
+                    noticeBoard.tell(context, if (editId == null) "Копирование запущено. Новые сделки трейдера будут повторяться." else "Настройки копии сохранены")
                     open(copyProfileRoute(payload.getInt("account")))
                 }
             } catch (e: CancellationException) {

@@ -136,7 +136,7 @@ internal fun BrowseMarketsScreen(
         }
     }
     val shelves = slug == null && query.category.isEmpty() && query.order == "oi" && siteQuery(route)["view"] != "list"
-    val still = LocalStill.current
+    val still = calmMotion
     // 3.14 (Р17): «Рынки» pressed again in the dock goes back to the top
     var handledTop by rememberSaveable { mutableIntStateOf(scrollToTopSignal) }
     LaunchedEffect(scrollToTopSignal) {
@@ -602,14 +602,8 @@ internal fun BrowseField(
                         softWrap = false, overflow = TextOverflow.Clip, maxLines = 1)
                     content()
                 }
-                if (value.isNotEmpty() && onClear == null) Text("×", Modifier.clickable { change("") }
-                    .semantics { contentDescription = "Очистить" }.padding(horizontal = 4.dp), color = Nb.muted, fontSize = 18.sp)
-                if (value.isNotEmpty() && onClear != null) {
-                    Box(Modifier.size(28.dp).clip(CircleShape).background(Nb.brandSoft).clickable(role = Role.Button, onClick = onClear)
-                        .semantics { contentDescription = "Очистить" }, contentAlignment = Alignment.Center) {
-                        Text("×", color = Nb.text, fontSize = 18.sp)
-                    }
-                }
+                if (value.isNotEmpty()) NbClose(onClear ?: { change("") }, label = "Очистить", size = 44.dp, glyph = 18.dp,
+                    color = if (onClear != null) Nb.text else Nb.muted, soft = onClear != null)
             }
         })
 }
@@ -622,8 +616,7 @@ internal fun BrowseChip(caption: String, open: (() -> Unit)? = null, removeLabel
         .padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(caption, openModifier.then(if (open != null) Modifier.clickable(onClick = open) else Modifier).padding(vertical = 4.dp), color = Nb.text2, fontSize = 12.sp)
-        if (remove != null) Text("×", Modifier.clickable(onClick = remove).semantics { contentDescription = removeLabel }
-            .padding(horizontal = 4.dp), color = Nb.text, fontSize = 15.sp)
+        if (remove != null) NbClose(remove, label = removeLabel, size = 30.dp, glyph = 15.dp, color = Nb.text)
     }
 }
 

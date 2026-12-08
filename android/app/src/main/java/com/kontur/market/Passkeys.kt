@@ -110,10 +110,10 @@ internal fun PasskeySettings(activity: Activity, api: Api, signedOut: () -> Unit
         else keys.forEach { key ->
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(key.optString("name").ifBlank { "Ключ доступа" }, Modifier.weight(1f))
-                TextButton({ deleting = key }, enabled = !pending) { Text("Удалить", color = Nb.red) }
+                NbSoftKey("Удалить", small = true, ink = Nb.red, enabled = !pending) { deleting = key }
             }
         }
-        TextButton({ action { registerAndroidPasskey(activity, api) } }, enabled = !pending) { Text("Добавить ключ доступа") }
+        NbSoftKey("Добавить ключ доступа", Modifier.padding(top = 8.dp), small = true, busy = pending) { action { registerAndroidPasskey(activity, api) } }
         error?.let { Text(it, color = Nb.red) }
     }
     deleting?.let { key -> AlertDialog({ deleting = null }, title = { Text("Удалить ключ доступа?") },

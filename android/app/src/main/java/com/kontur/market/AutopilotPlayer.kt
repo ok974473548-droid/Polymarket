@@ -1,7 +1,6 @@
 package com.kontur.market
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -249,7 +248,7 @@ private fun PlayerResult(label: String, value: String, hint: String, tone: Doubl
         .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = Color(0xFF5F5676), fontSize = 11.sp)
         Text(value, Modifier.peekAmount(), color = playerTone(tone, 0.0), fontFamily = Display, fontSize = 21.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp)
-        Text(hint, color = Color(0xFF5F5676), fontSize = 10.sp, lineHeight = 14.sp)
+        Text(hint, color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 14.sp)
     }
 }
 
@@ -277,7 +276,7 @@ private fun PlayerRisk(risk: JSONObject, availability: CopyStatus, onRiskReset: 
             PlayerMetric("Защита прибыли", policy, small = true)
         }
         Text("Максимум сохраняется по наблюдаемым оценкам; прошлый пик не восстанавливается из сегодняшних цен. Пауза покупок сохраняет сопровождение открытых позиций.",
-            color = Color(0xFF5F5676), fontSize = 10.5.sp, lineHeight = 17.sp)
+            color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 17.sp)
         if (risk.optBoolean("pause_latched") && !risk.optBoolean("data_paused")) {
             PilotButton("Пересмотреть базу риска игрока", onClick = onRiskReset)
         }
@@ -335,7 +334,7 @@ private fun PlayerCheck(check: JSONObject) {
                 Text(icon.first, Modifier.width(16.dp), color = icon.second, fontSize = 15.sp)
                 Column(Modifier.weight(1f)) {
                     Text(check.str("label"), color = Nb.text, fontSize = 13.sp, lineHeight = 18.sp)
-                    if (roleLabel.isNotEmpty()) Text(roleLabel, color = playerMuted, fontSize = 10.sp, lineHeight = 14.sp)
+                    if (roleLabel.isNotEmpty()) Text(roleLabel, color = playerMuted, fontSize = 11.sp, lineHeight = 14.sp)
                 }
                 Text(value, color = Nb.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(if (key == "type") "" else check.str("need").replaceFirst('.', ','), Modifier.widthIn(min = 62.dp),
@@ -411,7 +410,7 @@ private fun PlayerTable(headers: List<String>, widths: List<Int>, numeric: Set<I
             Row(Modifier.background(Nb.bg2)) {
                 headers.forEachIndexed { index, label ->
                     Text(label.uppercase(pilotLocale), Modifier.width(widths[index].dp).padding(horizontal = 8.dp, vertical = 10.dp),
-                        color = Nb.muted, fontSize = 10.5.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold,
+                        color = Nb.muted, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = if (index in numeric) TextAlign.End else TextAlign.Start, maxLines = 1, softWrap = false)
                 }
             }
@@ -470,7 +469,7 @@ private data class PlayerStat(val title: String, val value: String, val note: St
 @Composable
 private fun PlayerMetric(label: String, value: String, modifier: Modifier = Modifier, note: String = "", tint: Color = Nb.text, small: Boolean = false) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (small) 4.dp else 2.dp)) {
-        Text(label, color = if (small) playerMuted else Nb.muted, fontSize = if (small) 10.sp else 11.5.sp, lineHeight = 15.sp)
+        Text(label, color = if (small) playerMuted else Nb.muted, fontSize = if (small) 11.sp else 11.5.sp, lineHeight = 15.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.Center) {
             Text(value, color = tint, fontSize = if (small) 12.sp else 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
             if (note.isNotEmpty()) Text(note, color = Nb.muted, fontSize = 11.5.sp, lineHeight = 18.sp)
@@ -558,8 +557,8 @@ private fun PlayerDecisions(decisions: JSONArray?) {
         rows.forEach { item ->
             Column(Modifier.padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(playerDate(item.optLong("at")), color = playerMuted, fontSize = 10.sp)
-                    Text("Политика ${playerNum(item.number("policy_version"))}", color = playerMuted, fontSize = 10.sp)
+                    Text(playerDate(item.optLong("at")), color = playerMuted, fontSize = 11.sp)
+                    Text("Политика ${playerNum(item.number("policy_version"))}", color = playerMuted, fontSize = 11.sp)
                 }
                 Text(item.str("reason"), color = Nb.text, fontSize = 12.sp, lineHeight = 19.sp)
             }
@@ -628,11 +627,5 @@ private fun playerDate(seconds: Long, minute: Boolean = false) =
 
 private fun playerAgo(seconds: Long, now: Long): String {
     if (seconds <= 0) return ""
-    val remaining = (now - seconds).coerceAtLeast(0)
-    return when {
-        remaining < 60 -> "меньше минуты назад"
-        remaining < 3600 -> "${remaining / 60} мин назад"
-        remaining < 86400 -> "${remaining / 3600} ч назад"
-        else -> "${remaining / 86400} дн назад"
-    }
+    return Fmt.ago(seconds, now.coerceAtLeast(seconds))
 }

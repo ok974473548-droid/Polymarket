@@ -1,7 +1,6 @@
 package com.kontur.market
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
@@ -161,7 +160,7 @@ internal fun MarketCardHost(api: Api?, guest: Boolean, onSignedOut: () -> Unit, 
                         } catch (_: SignedOut) {
                             onSignedOut()
                         } catch (error: ApiError) {
-                            Toast.makeText(context, error.message, Toast.LENGTH_LONG).show()
+                            undoBoard.tell(context, error.message, error = true)
                         } finally {
                             watch.pending.remove(id)
                             version.intValue++
@@ -237,6 +236,7 @@ internal fun MarketCard(
     var hoverSide by remember(slug) { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val star = marketWatch("event", slug, title, image, onLogin, onSessionChanged)
     val pressHost = LocalMarketPressHost.current
     val tooltip = LocalNbTooltip.current
@@ -293,7 +293,7 @@ internal fun MarketCard(
                 val status = result.optString("status")
                 val caption = if (status == "filled") "Куплено: ${Fmt.shares(result.optDouble("filled", 0.0))} акц. «${eventOutcome(outcome.optString("name"))}» по ${marketCents(result.optDouble("avg"))}"
                     else "Заявка: $status"
-                Toast.makeText(context, caption, Toast.LENGTH_SHORT).show()
+                noticeBoard.tell(context, caption)
                 ticket = ticket.copy(sending = false, done = true)
                 onSessionChanged()
                 delay(1100)
@@ -305,7 +305,7 @@ internal fun MarketCard(
                 onSignedOut()
             } catch (error: ApiError) {
                 ticket = ticket.copy(sending = false)
-                Toast.makeText(context, error.message, Toast.LENGTH_LONG).show()
+                noticeBoard.tell(context, error.message, error = true)
             }
         }
     }
@@ -374,7 +374,7 @@ private fun MarketSurface(
 private fun MarketCardHead(event: JSONObject, modifier: Modifier, go: () -> Unit) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.marketHero(event.optString("slug")).clickable(role = Role.Button, onClick = go)) {
-            RemoteImage(event.optString("image"), 36.dp, 9.dp)
+            RemoteImage(event.optString("image"), 36.dp, 9.dp, label = event.optString("title"))
         }
         SiteEllipsisText(event.optString("title"), Modifier.weight(1f).clickable(role = Role.Button, onClick = go), color = Nb.text, fontSize = 14.sp,
             lineHeight = 19.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 2)
@@ -414,7 +414,7 @@ private fun MarketCountdown(slug: String, end: String) {
                 drawArc(Color(0x1F1C1726), -90f, 360f, false, pad, bounds, style = s)
                 drawArc(if (deadline.secondsLeft < 86400) PilotGold else Nb.brand, -90f, deadline.share * 360, false, pad, bounds, style = s)
             }
-            Text(if (deadline.live) marketUntil(seconds) else deadline.initialText, color = Nb.muted, fontSize = 10.5.sp, letterSpacing = 0.sp)
+            Text(if (deadline.live) marketUntil(seconds) else deadline.initialText, color = Nb.muted, fontSize = 11.sp, letterSpacing = 0.sp)
         }
     }
 }

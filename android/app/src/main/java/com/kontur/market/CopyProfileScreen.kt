@@ -1,7 +1,6 @@
 package com.kontur.market
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -88,6 +87,7 @@ internal fun ProfileName(
     mainCash: Double = 0.0,
 ) {
     val ctx = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf(account?.optString("name").orEmpty()) }
     var amount by rememberSaveable { mutableStateOf("") }
@@ -106,7 +106,7 @@ internal fun ProfileName(
                     api.post(write.path, write.body)
                 } else {
                     val id = createFundedCopyProfile(name, fund, created, { created = it }, api::post)
-                    Toast.makeText(ctx, "Профиль создан", Toast.LENGTH_SHORT).show()
+                    noticeBoard.tell(ctx, "Профиль создан")
                     onCreated(id)
                 }
                 done()
@@ -129,7 +129,8 @@ internal fun ProfileName(
                 if (busy) "Сохраняем…" else if (account != null) "Сохранить" else
                     if (created == null) "Создать профиль" else "Продолжить с созданным профилем",
                 Modifier.fillMaxWidth(),
-                enabled = !busy && name.isNotBlank() && fund != null,
+                enabled = name.isNotBlank() && fund != null,
+                busy = busy,
                 onClick = ::saveProfile,
             )
         }
@@ -188,6 +189,7 @@ internal fun CopyProfileBody(
     onAccountChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val privacy = remember(context) { context.getSharedPreferences("copy_display", 0) }
     var hidden by remember { mutableStateOf(privacy.getBoolean("hideCopy", false)) }
     var dialog by rememberSaveable(id) { mutableStateOf("") }
@@ -211,7 +213,7 @@ internal fun CopyProfileBody(
         scope.launch {
             try {
                 api.post(write.path, write.body)
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                noticeBoard.tell(context, message)
                 done()
             } catch (e: CancellationException) {
                 throw e
@@ -219,7 +221,7 @@ internal fun CopyProfileBody(
                 signedOut()
             } catch (e: Exception) {
                 error = e.message
-                Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                noticeBoard.tell(context, error, error = true)
             } finally {
                 sending = false
             }
@@ -391,17 +393,17 @@ private fun CopyBalance(profile: JSONObject, hidden: Boolean, busy: Boolean, tog
     NbCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Капитал профиля", color = Nb.muted)
-            Pill(if (paused) "Пауза" else "Активен", if (paused) Nb.red else Nb.green)
+            NbBadge(if (paused) "Пауза" else "Активен", if (paused) BadgeTone.WARNING else BadgeTone.SUCCESS)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (hidden) "••••••" else portfolioMoney(profile.portfolioValue("total")), Modifier.weight(1f),
                 color = Nb.text, fontSize = 29.sp, fontWeight = FontWeight.Bold)
             TextButton(toggle) { Text(if (hidden) "Показать баланс" else "Скрыть баланс") }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            TextButton({ money("in") }) { Text("Пополнить") }
-            TextButton({ money("transfer") }) { Text("Перевести с основного") }
-            TextButton({ money("out") }) { Text("Вывести") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            NbSoftKey("Пополнить", small = true) { money("in") }
+            NbSoftKey("Перевести с основного", small = true) { money("transfer") }
+            NbSoftKey("Вывести", small = true) { money("out") }
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("Доступно" to "cash", "Вложено" to "invested", "Стоимость позиций" to "positions",
@@ -418,6 +420,7 @@ private fun CopyBalance(profile: JSONObject, hidden: Boolean, busy: Boolean, tog
 @Composable
 private fun CopyTransfer(api: Api, profile: JSONObject, cash: Double, close: () -> Unit, done: () -> Unit, signedOut: () -> Unit) {
     val context = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val scope = rememberCoroutineScope()
     var amount by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -430,7 +433,7 @@ private fun CopyTransfer(api: Api, profile: JSONObject, cash: Double, close: () 
         scope.launch {
             try {
                 api.transferCopyCash(profile.getInt("id"), value)
-                Toast.makeText(context, "Средства переведены", Toast.LENGTH_SHORT).show()
+                noticeBoard.tell(context, "Средства переведены")
                 done()
                 close()
             } catch (e: CancellationException) {
@@ -470,12 +473,12 @@ private fun CopyProfileSettings(profile: JSONObject, busy: Boolean, rename: (Str
         NbCard {
             SectionTitle("Вывести средства")
             Text("Свободные средства профиля (${portfolioMoney(profile.portfolioValue("cash"))}) вернутся на основной счёт.", color = Nb.muted)
-            TextButton(withdraw) { Text("Вывести на основной счёт") }
+            Gap(8); NbSoftKey("Вывести на основной счёт", small = true, onClick = withdraw)
         }
         NbCard {
             SectionTitle("Удалить профиль")
             Text("Все копии профиля будут остановлены, остаток вернётся на основной счёт. Сначала продайте открытые позиции.", color = Nb.muted)
-            TextButton(delete, enabled = !busy) { Text("Удалить профиль", color = Nb.red) }
+            Gap(8); NbSoftKey("Удалить профиль", small = true, ink = Nb.red, busy = busy, onClick = delete)
         }
     }
 }
@@ -497,7 +500,7 @@ private fun CopyTradeCard(row: JSONObject, busy: Boolean, open: (String) -> Unit
                     Text(Fmt.nameOf("", wallet), color = Nb.muted, fontSize = 12.sp)
                 }
             }
-            Pill(if (inactive) "Пауза" else "Активна", if (inactive) Nb.red else Nb.green)
+            NbBadge(if (inactive) "Пауза" else "Активна", if (inactive) BadgeTone.WARNING else BadgeTone.SUCCESS)
         }
         val minimum = row.portfolioValue("price_min")
         val maximum = row.portfolioValue("price_max")
@@ -516,10 +519,10 @@ private fun CopyTradeCard(row: JSONObject, busy: Boolean, open: (String) -> Unit
             CopyFigure("Проверка", row.portfolioValue("last_check")?.takeIf { it > 0 }?.let(::copyDate) ?: "ожидает")
         }
         row.optString("last_error").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, color = Nb.red, fontSize = 12.sp) }
-        FlowRow {
-            TextButton({ open("/copy-trading/new?edit=${row.optInt("id")}") }, enabled = !busy) { Text("Изменить") }
-            TextButton({ pause(!inactive) }, enabled = !busy) { Text(if (inactive) "Возобновить" else "Пауза") }
-            TextButton(delete, enabled = !busy) { Text("Удалить", color = Nb.red) }
+        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            NbSoftKey("Изменить", small = true, enabled = !busy) { open("/copy-trading/new?edit=${row.optInt("id")}") }
+            NbSoftKey(if (inactive) "Возобновить" else "Пауза", small = true, enabled = !busy) { pause(!inactive) }
+            NbSoftKey("Удалить", small = true, ink = Nb.red, enabled = !busy, onClick = delete)
         }
     }
 }

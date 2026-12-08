@@ -28,6 +28,39 @@ class SignedOut : Exception("Войдите заново")
 /** The server refused with its own message ({"error": "…"}) or there is no connection. */
 class ApiError(message: String) : Exception(message)
 
+/** 3.15 (О2): why a request did not reach the server. */
+internal enum class NetworkFailure { TIMEOUT, UNREACHABLE, BROKEN }
+
+internal fun networkFailureOf(e: Exception): NetworkFailure = when (e) {
+    is java.net.SocketTimeoutException -> NetworkFailure.TIMEOUT
+    is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException -> NetworkFailure.UNREACHABLE
+    else -> NetworkFailure.BROKEN
+}
+
+/** «Проверьте интернет» only when the phone really is offline; otherwise say what the server did. */
+internal fun networkErrorText(failure: NetworkFailure, online: Boolean): String = when {
+    !online -> "Нет интернета. Проверьте Wi-Fi или мобильную сеть."
+    failure == NetworkFailure.TIMEOUT -> "Сервер не ответил вовремя. Попробуйте ещё раз."
+    failure == NetworkFailure.UNREACHABLE -> "Не удаётся связаться с сервером. Он может быть выключен или перезапускаться."
+    else -> "Связь с сервером прервалась. Попробуйте ещё раз."
+}
+
+/** An error status without the server's own words. */
+internal fun serverErrorText(code: Int): String = when (code) {
+    502, 503, 504 -> "Сервер перезапускается или перегружен — попробуйте через минуту ($code)"
+    in 500..599 -> "Сбой на сервере ($code)"
+    404 -> "Не найдено на сервере (404)"
+    429 -> "Слишком много запросов — подождите немного (429)"
+    else -> "Ошибка сервера ($code)"
+}
+
+/** Whether the phone has a network with internet now (true when it cannot be told). */
+internal fun phoneOnline(ctx: Context): Boolean = runCatching {
+    val manager = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+    val caps = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}.getOrDefault(true)
+
 /**
  * JSON client for the native screens.
  * The session cookie is shared by authenticated requests and periodic notifications.
@@ -130,7 +163,7 @@ open class Api(private val ctx: Context) {
         } catch (e: ApiError) {
             throw e
         } catch (e: Exception) {
-            throw ApiError(if (showErrorBody) "TypeError: Failed to fetch" else "Нет связи с сервером. Проверьте интернет.")
+            throw ApiError(if (showErrorBody) "TypeError: Failed to fetch" else networkErrorText(networkFailureOf(e), phoneOnline(ctx)))
         } finally {
             // A fully read and closed response leaves its socket in the pool for the next request (no new TCP + TLS
             // handshake, 0.1–0.4 s each); only a broken exchange drops the connection.
@@ -162,7 +195,7 @@ open class Api(private val ctx: Context) {
         }
         if (code == 401 && !showErrorBody) throw SignedOut()
         if (code >= 400 && !showErrorBody) {
-            val msg = (parsed as? JSONObject)?.optString("error")?.takeIf { it.isNotBlank() } ?: "Ошибка сервера ($code)"
+            val msg = (parsed as? JSONObject)?.optString("error")?.takeIf { it.isNotBlank() } ?: serverErrorText(code)
             throw ApiError(msg)
         }
         return parsed

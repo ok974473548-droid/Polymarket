@@ -1,6 +1,6 @@
 package com.kontur.market
 
-import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,6 +42,7 @@ internal class CopyProfile(val account: JSONObject, val trades: List<JSONObject>
 @Composable
 fun CopyScreen(api: Api, onSignedOut: () -> Unit, openTrader: (String) -> Unit, openProfile: (String) -> Unit) {
     val ctx = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val scope = rememberCoroutineScope()
     val st = rememberLoad("copy", everySec = 60, onSignedOut = onSignedOut) {
         val accs = api.arr("/api/copy/profiles").list()
@@ -50,8 +51,8 @@ fun CopyScreen(api: Api, onSignedOut: () -> Unit, openTrader: (String) -> Unit, 
     var stopping by remember { mutableStateOf<JSONObject?>(null) }
     fun act(path: String, body: JSONObject, done: String) = scope.launch {
         try {
-            api.post(path, body); Toast.makeText(ctx, done, Toast.LENGTH_SHORT).show(); st.refresh()
-        } catch (e: SignedOut) { onSignedOut() } catch (e: Exception) { Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show() }
+            api.post(path, body); noticeBoard.tell(ctx, done); st.refresh()
+        } catch (e: SignedOut) { onSignedOut() } catch (e: Exception) { noticeBoard.tell(ctx, e.message, error = true) }
     }
     stopping?.let { c ->
         AlertDialog(
@@ -80,7 +81,7 @@ internal fun CopyBody(
 ) {
     SitePullBox(isRefreshing = busy && data != null, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
-            item { SectionTitle("Копирование"); TextButton(create) { Text("Создать профиль") } }
+            item { SectionTitle("Копирование"); Gap(8); NbSoftKey("Создать профиль", small = true, onClick = create) }
             if (data == null) {
                 item { if (error != null) ErrorCard(error, refresh) else Placeholder(140) }
                 return@LazyColumn
@@ -93,7 +94,7 @@ internal fun CopyBody(
                     NbCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(a.optString("name"), color = Nb.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            if (a.optBoolean("paused")) Pill("пауза", Nb.muted)
+                            if (a.optBoolean("paused")) NbBadge("пауза", BadgeTone.WARNING)
                         }
                         Gap(8)
                         Row(Modifier.fillMaxWidth()) {
@@ -101,7 +102,7 @@ internal fun CopyBody(
                             Figure("Свободно", Fmt.usd(a.optDouble("cash", 0.0)), Modifier.weight(1f))
                             Figure("Прибыль", Fmt.signedUsd(pr), Modifier.weight(1f), Nb.sign(pr))
                         }
-                        TextButton({ openProfile("/copy-trading?profile=" + a.optInt("id")) }) { Text("Управление профилем") }
+                        Gap(10); NbSoftKey("Управление профилем", small = true) { openProfile("/copy-trading?profile=" + a.optInt("id")) }
                     }
                 }
                 if (p.trades.isEmpty()) item(key = "e" + a.optInt("id")) { Empty("Этот профиль пока никого не копирует.") }
@@ -130,11 +131,14 @@ private fun CopyRow(c: JSONObject, open: () -> Unit, pause: (JSONObject, Boolean
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Switch(!paused, { on -> pause(c, !on) }, colors = SwitchDefaults.colors(checkedTrackColor = Nb.brand))
-                Text(if (paused) "пауза" else "копирует", color = Nb.muted, fontSize = 10.5.sp)
+                Text(if (paused) "пауза" else "копирует", color = Nb.muted, fontSize = 11.sp)
             }
         }
         c.optString("last_error").takeIf { it.isNotBlank() }?.let { Gap(6); Text(it, color = Nb.brand2, fontSize = 12.5.sp) }
-        TextButton({ edit(c) }) { Text("Изменить условия") }
-        TextButton({ stop(c) }) { Text("Перестать копировать", color = Nb.red, fontSize = 13.sp) }
+        Gap(10)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NbSoftKey("Изменить условия", small = true) { edit(c) }
+            NbSoftKey("Перестать копировать", small = true, ink = Nb.red) { stop(c) }
+        }
     }
 }

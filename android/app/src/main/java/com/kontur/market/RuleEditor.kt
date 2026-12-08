@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -371,7 +370,7 @@ private fun RuleHeading(
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!compact && !phone) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("NEBULA / ВИРТУАЛЬНАЯ СТРАТЕГИЯ", color = Color(0xFF1E8B9A), fontSize = 9.sp,
+                Text("NEBULA / ВИРТУАЛЬНАЯ СТРАТЕГИЯ", color = Color(0xFF1E8B9A), fontSize = 11.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.26.sp, lineHeight = 11.sp)
                 Text("Управление правилами", color = Nb.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 22.sp)
                 Text("Параметры влияют на новые копии и пересмотр состава. Существующие позиции не продаются автоматически из-за изменения настроек.",
@@ -382,7 +381,7 @@ private fun RuleHeading(
             Text(if (changed > 0) "$changed не сохранено" else "Все изменения сохранены",
                 Modifier.background(if (changed > 0) Color(0x14CD8E1D) else Color.Transparent, RoundedCornerShape(100))
                     .border(1.dp, if (changed > 0) Color(0x52CD8E1D) else Color(0x221C1726), RoundedCornerShape(100))
-                    .padding(horizontal = 7.dp, vertical = 5.dp), color = changeColor, fontSize = 10.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+                    .padding(horizontal = 7.dp, vertical = 5.dp), color = changeColor, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
         }
         if (!compact || phone) {
             val shape = RoundedCornerShape(12.dp)
@@ -424,10 +423,10 @@ private fun ImpactDivider() {
 @Composable
 private fun RuleImpact(label: String, value: String, note: String, phone: Boolean, modifier: Modifier) {
     Column(modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, color = Color(0xFF5F5676), fontSize = 9.sp, lineHeight = 11.sp)
+        Text(label, color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 14.sp)
         Text(value, color = Color(0xFF1C1726), fontSize = if (phone) 15.sp else 23.sp,
             lineHeight = if (phone) 18.sp else 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        if (!phone) Text(note, color = Color(0xFF5F5676), fontSize = 9.sp, lineHeight = 13.sp)
+        if (!phone) Text(note, color = Color(0xFF5F5676), fontSize = 11.sp, lineHeight = 13.sp)
     }
 }
 

@@ -48,7 +48,7 @@ internal fun TraderVerdict(
             Spacer(Modifier.width(12.dp))
             Column {
                 SectionTitle("Оценка Nebula")
-                label?.let { Pill(it, Nb.green) }
+                label?.let { NbBadge(it, BadgeTone.SUCCESS) }
                 if (v != null)
                     Pill(
                         if (passed) "проходит отбор" else "не проходит",

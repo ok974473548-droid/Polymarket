@@ -219,4 +219,35 @@ class NarrowScreensTest {
         val trades = JSONArray(text("copy_trades.json"))
         Frame { StableCopyProfileFixture(fixtureApi(), profiles, trades) }
     }
+
+    /** 3.15: the shared elements — badges by tone, «×» 48 dp, a sending key, an error that retries itself, stale data. */
+    @Test
+    fun commonElements() = paparazzi.snapshot { Frame { CommonElementsPreview() } }
+
+    @Test
+    fun marketShelves() = paparazzi.snapshot {
+        val rows = JSONArray(text("markets.json")).list()
+        Frame { BrowseShelves(fixtureApi(), rows, null, {}, "/markets", {}, {}, {}) }
+    }
+
+    @Test
+    fun ticketResult() = paparazzi.snapshot {
+        val e = JSONObject(text("event.json"))
+        val c = e.getJSONArray("contracts").getJSONObject(0)
+        Frame {
+            TicketBody(TicketFor(e, c, 0), 0, {}, "buy", {}, "", {}, JSONObject(text("quote.json")), null, false, {},
+                done = true, sheetClose = {}, expanded = true,
+                result = ticketResult(JSONObject().put("status", "filled").put("filled", 41.2).put("avg", .485).put("fees", .21), true),
+                accounts = listOf(TicketAccount(1, "Основной счёт", 412.3, 0.0)))
+        }
+    }
+
+    @Test
+    fun eventMine() = paparazzi.snapshot {
+        val e = JSONObject(text("event.json"))
+        val accounts = JSONObject(text("accounts.json")).getJSONArray("accounts").list()
+        val mine = eventMine(e.getString("slug"), listOf(MineAccount(accounts.first(), JSONArray(text("positions.json")),
+            JSONArray(text("orders.json")), null, null)))
+        Frame { androidx.compose.foundation.layout.Column(Modifier.padding(14.dp)) { EventMineCard(e, mine, {}, {}, {}) } }
+    }
 }

@@ -124,7 +124,7 @@ internal fun rememberMarketHeroPreview(slug: String): MarketHeroPreview? {
 @Composable
 internal fun Modifier.marketHero(slug: String): Modifier {
     val owner = LocalMarketHero.current
-    if (owner == null || slug.isBlank() || LocalStill.current) return this
+    if (owner == null || slug.isBlank() || calmMotion) return this
     return with(owner.shared) {
         sharedElement(rememberSharedContentState("market-thumbnail:$slug"), owner.visible)
     }

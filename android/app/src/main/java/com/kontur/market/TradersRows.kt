@@ -139,7 +139,7 @@ internal fun TraderRow(
                     Box(Modifier.width(72.dp).height(4.dp).clip(CircleShape).background(Nb.line)) {
                         if (figure.value != null) Box(Modifier.fillMaxWidth(ratingPnlFraction(amount, topProfit)).fillMaxHeight().background(barTone))
                     }
-                    if (figure.caption.isNotEmpty()) Text(figure.caption, color = Nb.muted, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
+                    if (figure.caption.isNotEmpty()) Text(figure.caption, color = Nb.muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(start = 34.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -164,15 +164,7 @@ private fun RatingMetric(label: String, value: String, modifier: Modifier, color
     }
 }
 
-internal fun ratingAge(last: Long, now: Long): String {
-    val seconds = (now - last).coerceAtLeast(0)
-    return when {
-        seconds < 60 -> "меньше минуты назад"
-        seconds < 3600 -> "${seconds / 60} мин назад"
-        seconds < 86400 -> "${seconds / 3600} ч назад"
-        else -> "${seconds / 86400} дн назад"
-    }
-}
+internal fun ratingAge(last: Long, now: Long): String = Fmt.ago(last, now.coerceAtLeast(last))
 
 @Composable
 internal fun RatingAvatar(row: JSONObject, size: Dp) {
@@ -190,7 +182,7 @@ internal fun RatingAvatar(row: JSONObject, size: Dp) {
 @Composable
 private fun RatingTag(title: String) {
     SiteEllipsisText(title, Modifier.clip(CircleShape).background(Nb.brand.copy(alpha = .15f)).padding(horizontal = 5.dp, vertical = 2.dp),
-        color = Nb.text2, fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, maxLines = 1)
+        color = Nb.text2, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.sp, maxLines = 1)
 }
 
 internal data class TraderPulse(val week: List<JSONObject>, val ranked: List<JSONObject>, val whales: List<JSONObject>)
@@ -319,7 +311,7 @@ private fun TraderPassport(row: JSONObject, rank: Int, flipped: Boolean, change:
                     else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(contentAlignment = Alignment.Center) {
                             RatioRing(wins / 100, if (wins >= 60) Nb.green else if (wins >= 45) medalColors[0] else Nb.red, 40)
-                            Text("${wins.roundToInt()}%", color = Nb.text, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("${wins.roundToInt()}%", color = Nb.text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Text("побед", color = Nb.muted, fontSize = 11.sp)
                     }
@@ -359,7 +351,7 @@ private fun PassportSurface(): Modifier {
 @Composable
 private fun PassportStat(label: String, value: String, modifier: Modifier, color: Color = Nb.text) {
     Column(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x34FFFFFF)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, color = Nb.muted, fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.sp)
+        Text(label, color = Nb.muted, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.sp)
         Text(value, color = color, fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
     }
 }

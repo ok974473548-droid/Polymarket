@@ -2,7 +2,6 @@ package com.kontur.market
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -52,6 +51,7 @@ fun TagsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
     }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val pending = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = rowGap) {
         item { Eyebrow("Теги"); Gap(6) }
@@ -73,7 +73,7 @@ fun TagsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
                         scope.launch { try {
                             api.post("/api/watchlist", JSONObject().put("kind", "tag").put("key", slug).put("label", t.getString("label")).put("on", !on))
                             stars.data = if (on) stars.data.orEmpty() - slug else stars.data.orEmpty() + slug
-                        } catch (_: SignedOut) { onSignedOut() } catch (e: Exception) { Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show() } finally { pending.remove(slug) } }
+                        } catch (_: SignedOut) { onSignedOut() } catch (e: Exception) { noticeBoard.tell(ctx, e.message, error = true) } finally { pending.remove(slug) } }
                     }, enabled = stars.data != null && pending[slug] != true) { Text(if (on) "★" else "☆", modifier = Modifier.semantics { contentDescription = if (on) "Убрать из избранного" else "В избранное" }) }
                 }
             }
@@ -89,6 +89,7 @@ fun TagsScreen(api: Api, onSignedOut: () -> Unit, open: (String) -> Unit) {
 @Composable
 fun SettingsScreen(activity: android.app.Activity, api: Api, onSignedOut: () -> Unit, device: @Composable () -> Unit = {}) {
     val ctx = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val scope = rememberCoroutineScope()
     var current by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
@@ -106,14 +107,14 @@ fun SettingsScreen(activity: android.app.Activity, api: Api, onSignedOut: () -> 
                 supportingText = { Text("Другие устройства выйдут из аккаунта") })
             error?.let { Text(it, color = Nb.red, fontSize = 13.5.sp) }
             Gap(8)
-            BrandButton(if (busy) "Меняем…" else "Сменить пароль", Modifier.fillMaxWidth(), enabled = !busy && current.isNotEmpty() && next.isNotEmpty()) {
+            BrandButton(if (busy) "Меняем…" else "Сменить пароль", Modifier.fillMaxWidth(), enabled = current.isNotEmpty() && next.isNotEmpty(), busy = busy) {
                 busy = true
                 error = null
                 scope.launch {
                     try {
                         api.post("/api/auth/password", JSONObject().put("current", current).put("password", next))
                         current = ""; next = ""
-                        Toast.makeText(ctx, "Пароль изменён", Toast.LENGTH_SHORT).show()
+                        noticeBoard.tell(ctx, "Пароль изменён")
                     } catch (e: SignedOut) { onSignedOut() } catch (e: Exception) { error = e.message } finally { busy = false }
                 }
             }

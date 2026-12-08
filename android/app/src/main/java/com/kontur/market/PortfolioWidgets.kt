@@ -14,7 +14,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
@@ -266,6 +265,7 @@ private data class PortfolioShare(val title: String, val profit: Double?, val to
 @Composable
 internal fun rememberPortfolioShare(label: String, profit: Double?, total: Double?): () -> Unit {
     val context = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val scope = rememberCoroutineScope()
     val current = PortfolioShare(label, profit, total)
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
@@ -284,11 +284,11 @@ internal fun rememberPortfolioShare(label: String, profit: Double?, total: Doubl
                         bitmap.recycle()
                     }
                 }
-                Toast.makeText(context, "Карточка сохранена", Toast.LENGTH_SHORT).show()
+                noticeBoard.tell(context, "Карточка сохранена")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                Toast.makeText(context, "Не удалось сохранить карточку", Toast.LENGTH_SHORT).show()
+                noticeBoard.tell(context, "Не удалось сохранить карточку", error = true)
             } finally {
                 saving = false
             }

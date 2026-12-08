@@ -141,7 +141,7 @@ internal fun PortfolioScreen(
         inspect = { row -> id?.let { sale.open(it, row) } }, open = open, actionError = cancelError, cancel = ::cancelOrder,
         extras = PortfolioBodyExtras(api, signedOut, query, { query = it }, sort, { sort = it },
             if (reuse) rows.data else allocation.data, onHeaderAmount, cancelled.toSet()),
-        list = list, hotStrip = { SiteHotStrip(api, open) },
+        list = list, hotStrip = { SiteHotStrip(api, open) }, loadedAt = accounts.loadedAt,
     )
     money?.let { action ->
         AccountMoneyDialog(api, action, accountId = null, drafts = drafts, close = { money = null }, onDone = ::refresh, signedOut = signedOut)
@@ -186,6 +186,7 @@ internal fun PortfolioAccountBody(
     extras: PortfolioBodyExtras = PortfolioBodyExtras(),
     list: LazyListState = rememberLazyListState(),
     hotStrip: (@Composable () -> Unit)? = null,
+    loadedAt: Long = 0L,
 ) {
     val accountId = account?.optInt("id")
     val moreOpen by rememberListOpen(PORTFOLIO_MORE, false)
@@ -225,6 +226,7 @@ internal fun PortfolioAccountBody(
                 }
                 // Ф2: the total on a dark hero tile, then the accounts as a stack — the chosen one lies on top, whole.
                 item { PortfolioNextHeader(open, heading.title) }
+                if (error != null) item(key = "stale") { StaleNote(loadedAt, false, retry = retry) }
                 item { PortfolioTotalHero(accounts) }
                 item { PortfolioStack(accounts, account, pilotId, select) { PortfolioCapitalCard(account, pilotId, pts, money, open, period, setPeriod,
                     pilotTotal = accounts.firstOrNull { it.optInt("id") == pilotId }?.portfolioValue("total")) } }

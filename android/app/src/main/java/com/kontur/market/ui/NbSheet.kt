@@ -150,7 +150,7 @@ internal fun NbSheet(
     footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val still = LocalStill.current
+    val still = calmMotion
     val dismiss = remember { SheetDismiss() }
     val layer: @Composable () -> Unit = {
         SheetLayer(title, onClose, tall, fullScreen, scrollBody, canDismiss, hideHeader, startExpanded,
@@ -244,7 +244,7 @@ private fun SheetLayer(
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val still = LocalStill.current
+    val still = calmMotion
     val latestClose by rememberUpdatedState(onClose)
     val latestCanDismiss by rememberUpdatedState(canDismiss)
     val latestDismissRequest by rememberUpdatedState(onDismissRequest)

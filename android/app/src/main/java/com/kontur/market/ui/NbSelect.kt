@@ -117,7 +117,7 @@ internal fun NbSelect(
                     stillLayer.value = popup
                     onDispose { if (stillLayer.value === popup) stillLayer.value = null }
                 }
-            } else if (LocalStill.current) {
+            } else if (calmMotion) {
                 // Layoutlib renders child layouts in the frame. Keep the same menu and its field-relative position.
                 Layout(modifier = Modifier.matchParentSize(), content = menu) { children, constraints ->
                     val placeable = children.single().measure(Constraints(maxWidth = constraints.maxWidth, maxHeight = 260.dp.roundToPx()))
@@ -140,7 +140,7 @@ private fun NbSelectRows(options: List<Pair<String, String>>, selected: String, 
     val scroll = rememberScrollState()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val still = LocalStill.current
+    val still = calmMotion
     val query = search.trim()
     val visible = remember(options, query, searchable) { if (searchable) selectMatches(options, query) else options }
     LaunchedEffect(query) { scroll.scrollTo(0) }

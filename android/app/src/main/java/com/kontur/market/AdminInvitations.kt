@@ -215,7 +215,7 @@ internal fun JoinBody(
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             Image(painterResource(R.drawable.nebula_mark), null, Modifier.size(34.dp))
-                            Column { Text("PREDICTION STUDIO",color=Nb.muted,fontSize=9.sp); Text("Nebula",color=Nb.text,fontWeight=FontWeight.Bold) }
+                            Column { Text("PREDICTION STUDIO",color=Nb.muted,fontSize=11.sp); Text("Nebula",color=Nb.text,fontWeight=FontWeight.Bold) }
                         }
                         Gap(12)
                         Text(if (setup) "Создайте учётную запись" else "Регистрация по приглашению", color = Nb.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)

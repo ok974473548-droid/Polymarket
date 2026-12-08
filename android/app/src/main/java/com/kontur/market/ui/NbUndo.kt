@@ -23,6 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 
 /** И2: one reversible action at a time. [commit] runs when the offer lapses or a newer one replaces it. */
 internal class UndoNotice(val id: Long, val text: String, val undo: (() -> Unit)?, val commit: (() -> Unit)?, val error: Boolean = false)
@@ -74,11 +77,33 @@ internal fun UndoBoard?.offerOrCommit(text: String, undo: () -> Unit, commit: ((
     if (this == null) commit?.invoke() else offer(text, undo, commit)
 }
 
+/**
+ * 3.15 (О5): how long the strip stays — longer for a long text or with «Вернуть», twice as long with TalkBack on;
+ * never less than the old five seconds.
+ */
+internal fun undoMillis(text: String, undo: Boolean, screenReader: Boolean): Long {
+    val base = (UNDO_MILLIS + (text.length - 40).coerceAtLeast(0) * 40L + if (undo) 1000L else 0L).coerceAtMost(9000L)
+    return if (screenReader) base * 2 else base
+}
+
 @Composable
 internal fun UndoStrip(board: UndoBoard, modifier: Modifier = Modifier) {
     val notice = board.notice
-    val still = LocalStill.current
-    notice?.let { current -> LaunchedEffect(current.id) { delay(UNDO_MILLIS); board.lapse(current.id) } }
+    val still = calmMotion
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val screenReader = remember(notice?.id) {
+        context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+    }
+    val left = remember { androidx.compose.animation.core.Animatable(1f) }
+    notice?.let { current ->
+        LaunchedEffect(current.id) {
+            val millis = undoMillis(current.text, current.undo != null, screenReader)
+            left.snapTo(1f)
+            if (still) delay(millis) else left.animateTo(0f, androidx.compose.animation.core.tween(millis.toInt(),
+                easing = androidx.compose.animation.core.LinearEasing))
+            board.lapse(current.id)
+        }
+    }
     AnimatedVisibility(notice != null, modifier,
         enter = if (still) fadeIn(androidx.compose.animation.core.snap()) else slideInVertically { it / 2 } + fadeIn(),
         exit = if (still) fadeOut(androidx.compose.animation.core.snap()) else slideOutVertically { it / 2 } + fadeOut()) {
@@ -86,14 +111,31 @@ internal fun UndoStrip(board: UndoBoard, modifier: Modifier = Modifier) {
         if (notice != null) shown.value = notice
         val current = shown.value ?: return@AnimatedVisibility
         val shape = RoundedCornerShape(16.dp)
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).widthIn(max = 460.dp).fillMaxWidth()
-            .clip(shape).background(Nb.cardTop).border(1.dp, Nb.line, shape)
-            .semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(current.text, Modifier.weight(1f).padding(vertical = if (current.undo == null) 12.dp else 0.dp),
-                color = if (current.error) Nb.red else Nb.text2, fontSize = 13.5.sp, maxLines = 3)
-            if (current.undo != null) Text("Вернуть", Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { board.undo(current.id) }
-                .padding(horizontal = 12.dp, vertical = 12.dp), color = Nb.brand3, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+        // swiped sideways, the strip goes away at once (an offered «Вернуть» is then given up)
+        var drag by remember(current.id) { mutableFloatStateOf(0f) }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).widthIn(max = 460.dp).fillMaxWidth()
+            .graphicsLayer { translationX = drag; alpha = 1f - (kotlin.math.abs(drag) / 600f).coerceIn(0f, .7f) }
+            .pointerInput(current.id) {
+                detectHorizontalDragGestures(onDragEnd = {
+                    if (kotlin.math.abs(drag) > 120.dp.toPx()) board.lapse(current.id) else drag = 0f
+                }, onDragCancel = { drag = 0f }) { _, amount -> drag += amount }
+            }
+            .clip(shape).background(Nb.cardTop).border(1.dp, if (current.error) Nb.red.copy(alpha = .45f) else Nb.line, shape)
+            .semantics { liveRegion = if (current.error) LiveRegionMode.Assertive else LiveRegionMode.Polite }) {
+            Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (current.error) Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Nb.red),
+                    contentAlignment = Alignment.Center) {
+                    Text("!", color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(current.text, Modifier.weight(1f).padding(vertical = if (current.undo == null) 12.dp else 0.dp),
+                    color = if (current.error) Nb.red else Nb.text2, fontSize = 13.5.sp, maxLines = 3)
+                if (current.undo != null) Text("Вернуть", Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { board.undo(current.id) }
+                    .padding(horizontal = 12.dp, vertical = 12.dp), color = Nb.brand3, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+            }
+            // what is left of its time
+            if (!still) Box(Modifier.fillMaxWidth(left.value).height(2.dp)
+                .background(if (current.error) Nb.red.copy(alpha = .5f) else Nb.brand.copy(alpha = .35f)))
         }
     }
 }

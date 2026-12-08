@@ -309,8 +309,7 @@ private fun PortfolioSearch(query: String, change: (String) -> Unit, focusReques
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     field()
                 }
-                if (focused && query.isNotEmpty()) Text("×", Modifier.clickable(role = Role.Button) { change("") }
-                    .semantics { contentDescription = "Очистить поиск" }.padding(horizontal = 5.dp), color = Nb.text, fontSize = 19.sp)
+                if (focused && query.isNotEmpty()) NbClose({ change("") }, label = "Очистить поиск", size = 44.dp, glyph = 19.dp, color = Nb.text)
             }
         },
     )
@@ -435,7 +434,7 @@ private fun PortfolioMarketHeading(row: JSONObject, route: String, open: () -> U
                 .background(Color(0x207048E0)), contentAlignment = Alignment.Center) {
                 Icon(Ic.Chart, null, Modifier.size(15.dp), tint = Nb.muted)
             }
-        } else RemoteImage(row.optString("image"), if (accountTotal == null) 28.dp else 32.dp, 8.dp)
+        } else RemoteImage(row.optString("image"), if (accountTotal == null) 28.dp else 32.dp, 8.dp, label = row.optString("title"))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (accountTotal == null) {
                 androidx.compose.material3.Text(

@@ -59,7 +59,7 @@ internal fun NbSlider(
     var pressed by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val thumbScale by animateFloatAsState(if (pressed) 1.15f else 1f,
-        tween(if (LocalStill.current) 0 else 210, easing = siteEnter), label = "slider thumb")
+        tween(if (calmMotion) 0 else 210, easing = siteEnter), label = "slider thumb")
     val gesture = if (enabled && span > 0f) {
         Modifier.pointerInput(limits) {
             awaitEachGesture {

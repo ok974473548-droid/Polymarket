@@ -34,6 +34,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge(androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        NetworkWatch.start(this)
         // 3.6: work that does not draw anything — the notification channel, WorkManager's database, the picture
         // disk cache — leaves the main thread, so the first frame is not waiting for it
         val appContext = applicationContext

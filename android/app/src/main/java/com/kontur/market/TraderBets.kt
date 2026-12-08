@@ -139,7 +139,7 @@ private fun TraderCell(
             letterSpacing = 0.sp,
         )
         if (detail.isNotEmpty())
-            Text(detail, color = Nb.muted, fontSize = 10.sp, lineHeight = 13.sp)
+            Text(detail, color = Nb.muted, fontSize = 11.sp, lineHeight = 13.sp)
     }
 }
 

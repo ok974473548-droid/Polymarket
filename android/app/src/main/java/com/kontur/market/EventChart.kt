@@ -239,7 +239,7 @@ internal fun EventChart(lines: List<Line>, shares: Boolean, onCursor: ((Double?)
             val muted = Nb.heroMuted.toArgb()
             drawContext.canvas.nativeCanvas.drawText(SimpleDateFormat("d MMM", Locale("ru")).format(Date(target.t0 * 1000)), 0f,
                 size.height - 2.dp.toPx(), android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = muted; textSize = 10.sp.toPx()
+                    color = muted; textSize = 11.sp.toPx()
                 })
             val tags = mutableListOf<Triple<String, Color, Pair<Float, Double>>>()
             if (showShares) {
@@ -329,7 +329,7 @@ internal fun smoothPath(pts: List<Offset>): Path = Path().apply {
 private fun DrawScope.chartGrid(lo: Double, hi: Double, w: Float, h: Float, y: (Double) -> Float) {
     val dash = PathEffect.dashPathEffect(floatArrayOf(4f, 8f))
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = Nb.heroMuted.toArgb(); textSize = 10.sp.toPx()
+        color = Nb.heroMuted.toArgb(); textSize = 11.sp.toPx()
     }
     val step = if (hi - lo > 0.5) 0.2 else 0.1
     var g = lo
@@ -343,11 +343,11 @@ private fun DrawScope.chartGrid(lo: Double, hi: Double, w: Float, h: Float, y: (
 /** Names and chances beside the line ends (at most four), pushed apart so they never sit on each other. */
 private fun DrawScope.chartTags(tags: List<Triple<String, Color, Pair<Float, Double>>>, w: Float, h: Float) {
     if (tags.isEmpty()) return
-    val name = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.sp.toPx() }
+    val name = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 11.sp.toPx() }
     val value = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 14.sp.toPx(); isFakeBoldText = true }
-    val tagHeight = 10.sp.toPx() + 14.sp.toPx() + 4.dp.toPx()
-    val top = 10.sp.toPx() + 2.dp.toPx()
-    val bottom = h - tagHeight + 10.sp.toPx()
+    val tagHeight = 11.sp.toPx() + 14.sp.toPx() + 4.dp.toPx()
+    val top = 11.sp.toPx() + 2.dp.toPx()
+    val bottom = h - tagHeight + 11.sp.toPx()
     val fits = ((bottom - top) / tagHeight).toInt() + 1
     val items = tags.sortedByDescending { it.third.second }.take(minOf(fits, 4)).sortedBy { it.third.first }
         .map { it to (it.third.first - 4.sp.toPx()).coerceIn(top, bottom) }.toMutableList()

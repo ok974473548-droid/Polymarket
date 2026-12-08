@@ -92,14 +92,13 @@ internal fun PeekHost(
 @Composable
 private fun PeekHead(image: String?, title: String, sub: String, close: () -> Unit, avatar: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (avatar != null) avatar() else RemoteImage(image, 44.dp, 10.dp)
+        if (avatar != null) avatar() else RemoteImage(image, 44.dp, 10.dp, label = title)
         Column(Modifier.weight(1f)) {
             Text(title, color = Nb.text, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (sub.isNotBlank()) Text(sub, color = Nb.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text("×", Modifier.semantics { contentDescription = "Закрыть" }.clip(RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button, onClick = close).padding(horizontal = 10.dp), color = Nb.muted, fontSize = 24.sp)
+        NbClose(close)
     }
 }
 

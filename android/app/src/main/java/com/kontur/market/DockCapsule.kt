@@ -5,7 +5,6 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -142,6 +141,7 @@ internal fun daySumText(sum: DaySum): String =
 @Composable
 internal fun rememberDaySumFeel(api: Api, signedOut: () -> Unit): () -> Unit {
     val ctx = LocalContext.current
+    val noticeBoard = LocalUndo.current
     val scope = rememberCoroutineScope()
     return remember(api.base) {
         {
@@ -151,7 +151,7 @@ internal fun rememberDaySumFeel(api: Api, signedOut: () -> Unit): () -> Unit {
                 } catch (e: CancellationException) { throw e }
                 catch (_: SignedOut) { signedOut(); return@launch }
                 catch (_: Exception) { return@launch }
-                Toast.makeText(ctx, daySumText(sum), Toast.LENGTH_SHORT).show()
+                noticeBoard.tell(ctx, daySumText(sum))
                 if (DisplayPrefs.vibration) ctx.vibrateWave(daySumPattern(sum))
             }
             Unit

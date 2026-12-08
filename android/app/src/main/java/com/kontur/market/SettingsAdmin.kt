@@ -34,13 +34,7 @@ private val settingsLocales = Locale("ru", "RU")
 
 internal fun settingsAgo(epoch: Double?, now: Double = System.currentTimeMillis() / 1000.0): String {
     if (epoch == null || epoch <= 0) return "—"
-    val seconds = (now - epoch).coerceAtLeast(0.0)
-    return when {
-        seconds < 60 -> "меньше минуты назад"
-        seconds < 3600 -> "${(seconds / 60).toInt()} мин назад"
-        seconds < 86400 -> "${(seconds / 3600).toInt()} ч назад"
-        else -> "${(seconds / 86400).toInt()} дн назад"
-    }
+    return Fmt.ago(epoch.toLong(), now.coerceAtLeast(epoch).toLong())
 }
 
 internal fun settingsDuration(seconds: Double?): String = when {
@@ -197,7 +191,7 @@ private fun SettingsJobs(jobs: List<JSONObject>, failures: List<JSONObject>, now
                 Column(Modifier.width(widths.first()).siteDataTip("settings-job-$index", doc.orEmpty())
                     .padding(horizontal = 8.dp, vertical = if (SettingsDensity.enabled) 5.dp else 8.dp)) {
                     Text(job.optString("job"), color = Nb.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    if (overdue) Pill("отстаёт", Nb.red)
+                    if (overdue) NbBadge("отстаёт", BadgeTone.ERROR)
                     if (doc != null) Text(doc, color = Nb.muted, fontSize = 11.sp)
                     if (failing != null) {
                         val fails = job.optInt("fails")
