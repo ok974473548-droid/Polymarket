@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun AutopilotGuest(
-    api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, onOtherRoute: () -> Unit, startLogin: Boolean = false,
+    api: Api, onSignedIn: () -> Unit, onOtherRoute: () -> Unit, startLogin: Boolean = false,
     section: Tab = Tab.AUTOPILOT, navigate: ((String) -> Unit)? = null,
     openMenu: () -> Unit = onOtherRoute, openPalette: () -> Unit = onOtherRoute,
 ) {
@@ -79,17 +79,20 @@ internal fun AutopilotGuest(
             }
         }
     }
-    if (show) PilotLoginSheet(api, { show = false }, onSignedIn, onPasskey)
+    if (show) PilotLoginSheet(api, { show = false }, onSignedIn)
 }
 
 @Composable
-internal fun PilotLoginSheet(api: Api, onClose: () -> Unit, onSignedIn: () -> Unit, onPasskey: () -> Unit) {
+internal fun PilotLoginSheet(api: Api, onClose: () -> Unit, onSignedIn: () -> Unit) {
     var login by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val commands = remember(api) { SiteSessionCommands(api) }
     val sending by commands.sending.collectAsState()
     val scope = rememberCoroutineScope()
+    val finger = rememberFingerLogin(api, commands, onSignedIn) { error = it }
+    // 3.19: вход по отпечатку сохранён — палец спрашивается сразу, пароль остаётся запасным
+    LaunchedEffect(finger) { if (finger.savedUser != null) finger.signIn() }
 
     fun submit() {
         if (commands.sending.value || login.isBlank() || password.isEmpty()) return
@@ -98,7 +101,7 @@ internal fun PilotLoginSheet(api: Api, onClose: () -> Unit, onSignedIn: () -> Un
         error = null
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                if (commands.login(username, pass)) onSignedIn()
+                if (commands.login(username, pass)) finger.afterPassword(username, pass)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -117,12 +120,15 @@ internal fun PilotLoginSheet(api: Api, onClose: () -> Unit, onSignedIn: () -> Un
         PilotLoginField("Пароль", password, { password = it }, true, !sending, ::submit)
         error?.let { Gap(); Text(it, color = Nb.red, fontSize = 13.sp) }
         Gap()
-        NbSheetButton("Войти по отпечатку или лицу", Modifier.fillMaxWidth(), enabled = !sending, primary = false) {
-            if (!commands.sending.value) onPasskey()
+        finger.savedUser?.let { saved ->
+            NbSheetButton("Войти по отпечатку · $saved", Modifier.fillMaxWidth(), enabled = !sending && !finger.asking, primary = false, icon = Ic.Shield) {
+                finger.signIn()
+            }
+            Gap()
         }
-        Gap()
         Text("Нет аккаунта? Попросите у администратора ссылку-приглашение.", color = Nb.muted, fontSize = 13.sp)
     }
+    FingerLoginOffer(finger)
 }
 
 @Composable

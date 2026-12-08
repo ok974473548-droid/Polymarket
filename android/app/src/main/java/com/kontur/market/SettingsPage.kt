@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -34,7 +35,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
-import androidx.credentials.exceptions.CreateCredentialCancellationException
 import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -106,18 +106,15 @@ internal fun NativeSettingsScreen(
     val board = LocalUndo.current
     var password by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalPanelInset.current).padding(16.dp), verticalArrangement = rowGap) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Icon(Ic.Sliders, null, Modifier.size(20.dp), tint = Nb.brand)
-            Text("Настройки", color = Nb.text, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        }
-        Text("Вход, приложение на этом устройстве${if (admin) " и состояние сервиса" else ""}.", color = Nb.muted)
+        Text("Настройки", color = Nb.text, fontFamily = Display, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
+        Text("Вход, приложение на этом телефоне${if (admin) " и состояние сервиса" else ""}.", color = Nb.muted, fontSize = 14.sp)
         NbCard {
             SettingsSection(Ic.Shield, "Вход")
-            SettingsPasskeys(activity, api, signedOut)
+            SettingsSignIn(activity, api)
             SettingsAction(Ic.Shield, "Сменить пароль", action = { password = true })
         }
         NbCard {
-            SettingsSection(Ic.Sliders, "Приложение на этом устройстве")
+            SettingsSection(Ic.Sliders, "На этом телефоне")
             SettingsNotifications(activity)
             DevicePreference("Скрыть суммы", Ic.EyeOff, DisplayPrefs.hideMoney) {
                 DisplayPrefs.hideMoney = it
@@ -150,25 +147,24 @@ internal fun NativeSettingsScreen(
     if (password) SettingsPassword(api, { password = false }, signedOut)
 }
 
+/** 3.19: подпись группы внутри карточки — заглавными, тихо (как группы меню). */
 @Composable
 internal fun SettingsSection(icon: ImageVector, title: String) {
-    Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, null, Modifier.size(17.dp), tint = Nb.brand)
-        Text(title, color = Nb.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-    }
+    Text(title.uppercase(), Modifier.padding(start = 6.dp, top = 2.dp, bottom = 4.dp), color = Nb.muted, fontSize = 11.sp,
+        fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
 }
 
 @Composable
 private fun SettingsAction(icon: ImageVector, title: String, state: String? = null, action: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).semantics {
+    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).semantics {
         if (state != null) stateDescription = state
-    }.clickable(role = Role.Button, onClick = action).padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    }.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = action).padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, null, Modifier.size(16.dp), tint = Nb.muted)
-        Text(title, Modifier.weight(1f), color = Nb.text, fontSize = 14.sp)
-        if (state == null) Icon(Ic.Next, null, Modifier.size(13.dp), tint = Nb.muted)
-        else Text(state, color = Nb.muted, fontSize = 13.sp)
+        SettingsIcon(icon)
+        Text(title, Modifier.weight(1f), color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        if (state != null) Text(state, color = Nb.muted, fontSize = 13.sp)
+        Icon(Ic.Next, null, Modifier.size(14.dp), tint = Nb.muted)
     }
 }
 
@@ -219,147 +215,100 @@ private fun SettingsNotifications(activity: FragmentActivity) {
     }
 }
 
+/**
+ * 3.19: вход — отпечаток вместо ключей доступа. Два переключателя: «Вход по отпечатку» (сохранённый на телефоне вход,
+ * FingerLogin) и «Отпечаток при открытии» (замок приложения, Lock); оба проверяют палец на самом телефоне.
+ */
 @Composable
-private fun SettingsPasskeys(activity: FragmentActivity, api: Api, signedOut: () -> Unit) {
-    val device = remember(activity, api) {
-        SettingsPasskeyDevice(
-            locked = Prefs.lockOn(activity),
-            setLock = { Prefs.setLock(activity, it) },
-            lockAvailable = { Lock.unavailable(activity) == null },
-            requestLock = { ok, fail -> Lock.request(activity, "Включить замок", ok, fail) },
-            register = { Lock.skipNextStop = true; registerAndroidPasskey(activity, api) },
-            lockAfter = Prefs.lockAfterMinutes(activity),
-            setLockAfter = { Prefs.setLockAfterMinutes(activity, it) },
-        )
+private fun SettingsSignIn(activity: FragmentActivity, api: Api) {
+    val board = LocalUndo.current
+    val say: (String) -> Unit = { board.tell(activity, it) }
+    var saved by remember(api.base) { mutableStateOf(FingerLogin.savedUser(activity, api.base)) }
+    var asking by remember { mutableStateOf(false) }
+    var lock by remember { mutableStateOf(Prefs.lockOn(activity)) }
+    var lockAfter by remember { mutableStateOf(Prefs.lockAfterMinutes(activity)) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val fingerMissing = remember { FingerLogin.unavailable(activity) }
+    val lockMissing = remember { Lock.unavailable(activity) }
+
+    DevicePreference("Вход по отпечатку", Ic.Shield, saved != null) { on ->
+        error = null
+        if (!on) {
+            FingerLogin.forget(activity)
+            saved = null
+            say("Вход по отпечатку выключен — дальше входите паролем")
+        } else if (fingerMissing != null) error = fingerMissing
+        else asking = true
     }
-    SettingsPasskeys(api, device, signedOut)
+    Text(when {
+        saved != null -> "Входите как $saved прикосновением пальца. Пароль хранится зашифрованным на этом телефоне."
+        fingerMissing != null -> fingerMissing
+        else -> "Войти без пароля: имя и пароль сохранятся на телефоне под защитой отпечатка."
+    }, color = Nb.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
+    if (lockMissing == null || lock) {
+        DevicePreference("Отпечаток при открытии приложения", Ic.Shield, lock) { select ->
+            error = null
+            if (!select) {
+                Prefs.setLock(activity, false); lock = false
+                say("Приложение открывается без отпечатка")
+            } else Lock.request(activity, "Включить замок", {
+                Prefs.setLock(activity, true); lock = true
+                say("Теперь приложение открывается по отпечатку")
+            }, { error = it })
+        }
+        if (lock) NbSelect(Prefs.LOCK_DELAYS.map { it.toString() to lockDelayLabel(it) }, lockAfter.toString(), {
+            lockAfter = it.toInt(); Prefs.setLockAfterMinutes(activity, lockAfter)
+        }, label = "Снова просить отпечаток")
+        Text(if (lock) lockDelayNote(lockAfter) else "Приложение открывается сразу. Замок проверяет отпечаток на самом телефоне — на сервер ничего не уходит.",
+            color = Nb.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
+    }
+    error?.let { Text(it, color = Nb.red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
+    if (asking) SettingsFingerEnable(activity, api, { asking = false }) { user ->
+        asking = false
+        saved = user
+        say("Готово: теперь входите по отпечатку")
+    }
 }
 
-internal class SettingsPasskeyDevice(
-    val locked: Boolean,
-    val setLock: (Boolean) -> Unit,
-    val lockAvailable: () -> Boolean,
-    val requestLock: (success: () -> Unit, failure: (String) -> Unit) -> Unit,
-    val register: suspend () -> JSONObject,
-    val lockAfter: Int = 5,
-    val setLockAfter: (Int) -> Unit = {},
-)
-
+/** Включить вход по отпечатку: подтвердить пароль (он и сохраняется), затем приложить палец. */
 @Composable
-internal fun SettingsPasskeys(api: Api, device: SettingsPasskeyDevice, signedOut: () -> Unit) {
-    val context = LocalContext.current
-    val board = LocalUndo.current
+private fun SettingsFingerEnable(activity: FragmentActivity, api: Api, close: () -> Unit, done: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    val data = rememberSettingsRead(api, "/api/passkeys", signedOut) { api.arr("/api/passkeys").list() }
-    var pending by remember { mutableStateOf(false) }
-    var lock by remember(device) { mutableStateOf(device.locked) }
-    var lockAfter by remember(device) { mutableStateOf(device.lockAfter) }
+    var user by remember { mutableStateOf(Prefs.lastUser(activity).orEmpty()) }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    // 3.12 (Н1): a deleted key disappears at once and is removed on the server only when «Вернуть» lapses
-    var hidden by remember { mutableStateOf(emptySet<String>()) }
-    val lockAvailable = remember(device) { device.lockAvailable() }
-    val say: (String) -> Unit = { board.tell(context, it) }
-
-    fun setLock(value: Boolean) {
-        device.setLock(value)
-        lock = value
-    }
-
-    fun perform(task: suspend () -> Unit) {
-        if (pending) return
-        pending = true
-        error = null
+    fun go() {
+        if (busy || user.isBlank() || password.isEmpty()) return
+        busy = true; error = null
         scope.launch {
             try {
-                task()
+                // проверяем пароль тем же входом: сохранять неверный нет смысла
+                api.post("/api/auth/login", JSONObject().put("username", user.trim()).put("password", password))
+                Lock.skipNextStop = true
+                FingerLogin.enable(activity, api.base, user.trim(), password, { busy = false; done(user.trim()) }, { busy = false; error = it })
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: CreateCredentialCancellationException) {
-                say("Отменено")
-            } catch (_: SignedOut) {
-                signedOut()
             } catch (e: Exception) {
-                error = e.localizedMessage ?: "Не получилось"
-            } finally {
-                pending = false
+                busy = false
+                error = e.message
             }
         }
     }
-
-    fun delete(key: JSONObject) {
-        val id = key.getString("id")
-        hidden = hidden + id
-        val commitScope = board?.scope ?: scope
-        board.offerOrCommit("Ключ «${key.optString("name").ifBlank { "Ключ доступа" }}» удалён", { hidden = hidden - id }) {
-            commitScope.launch {
-                try {
-                    data.data = deleteAndroidPasskey(id, api::post)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: SignedOut) {
-                    signedOut()
-                } catch (e: Exception) {
-                    board.tell(context, e.localizedMessage ?: "Ключ не удалён", error = true)
-                } finally {
-                    hidden = hidden - id
-                }
-            }
+    NbSheet("Вход по отпечатку", close, canDismiss = { !busy }, footer = {
+        SheetActionFooter {
+            BrandButton(if (busy) "Ждём отпечаток…" else "Приложить палец", Modifier.fillMaxWidth(),
+                enabled = !busy && user.isNotBlank() && password.isNotEmpty(), busy = busy, onClick = ::go)
         }
-    }
-
-    // 3.12 (З1): the lock is the phone's own check, so it does not wait for a passkey on the server
-    if (lockAvailable || lock) {
-        DevicePreference("Отпечаток при открытии приложения", Ic.Shield, lock) { select ->
-            if (!select) {
-                setLock(false)
-                say("Приложение открывается без отпечатка")
-            } else {
-                device.requestLock({
-                    setLock(true)
-                    say("Теперь приложение открывается по отпечатку")
-                }, { error = it })
-            }
-        }
-        if (lock) {
-            NbSelect(Prefs.LOCK_DELAYS.map { it.toString() to lockDelayLabel(it) }, lockAfter.toString(), {
-                val minutes = it.toInt()
-                device.setLockAfter(minutes)
-                lockAfter = minutes
-            }, label = "Снова просить отпечаток")
-        }
-        Text(if (lock) lockDelayNote(lockAfter) else "Приложение открывается сразу. Замок проверяет отпечаток на самом телефоне — на сервер ничего не уходит.",
-            color = Nb.muted, fontSize = 12.sp)
-    }
-    val keys = data.data?.filterNot { it.optString("id") in hidden }
-    if (keys == null) {
-        SettingsLoadFeedback(data.error, 48)
-        return
-    }
-    Text("Ключ доступа — вход отпечатком пальца, лицом или PIN-кодом устройства без пароля. Пароль продолжает работать.",
-        color = Nb.muted, fontSize = 13.sp)
-    keys.forEach { key ->
-        val name = key.optString("name").ifBlank { "Ключ доступа" }
-        Row(Modifier.fillMaxWidth().padding(vertical = if (SettingsDensity.enabled) 2.dp else 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(name, color = Nb.text, fontWeight = FontWeight.Medium)
-                val used = key.portfolioValue("used")?.takeIf { it > 0 }
-                Text("добавлен ${settingsAgo(key.portfolioValue("created"))}" + (used?.let { " · вход ${settingsAgo(it)}" }.orEmpty()),
-                    color = Nb.muted, fontSize = 12.sp)
-            }
-            TextButton({ delete(key) }, enabled = !pending, modifier = Modifier.semantics { contentDescription = "Удалить ключ $name" }) {
-                Icon(Ic.Trash, null, Modifier.size(15.dp), tint = Nb.red)
-            }
-        }
-    }
-    error?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
-    val caption = if (keys.isEmpty()) "Включить вход по отпечатку" else "Добавить ещё одно устройство"
-    NbSheetButton(caption, Modifier.fillMaxWidth(), primary = keys.isEmpty(), enabled = !pending) {
-        perform {
-            data.data = device.register().getJSONArray("keys").list()
-            val turnOn = !lock && device.lockAvailable()
-            if (turnOn) setLock(true)
-            say(if (turnOn) "Готово: теперь приложение открывается по отпечатку" else "Ключ доступа добавлен")
-        }
+    }) {
+        Text("Подтвердите пароль — он сохранится на этом телефоне в зашифрованном виде и откроется только вашим отпечатком.",
+            color = Nb.text2, fontSize = 14.sp)
+        Gap()
+        OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Имя") }, singleLine = true,
+            colors = nbFieldColors(), shape = RoundedCornerShape(14.dp))
+        Gap()
+        SettingsPasswordField("Пароль", password, { password = it }, !busy)
+        error?.let { Gap(); Text(it, color = Nb.red, fontSize = 13.sp) }
     }
 }
 
@@ -415,7 +364,10 @@ private fun SettingsPassword(api: Api, close: () -> Unit, signedOut: () -> Unit)
         scope.launch {
             try {
                 api.post("/api/auth/password", body)
-                board.tell(context, "Пароль изменён. Другие сеансы завершены.")
+                // 3.19: сохранённый для отпечатка пароль устарел
+                val finger = FingerLogin.savedUser(context, api.base) != null
+                if (finger) FingerLogin.forget(context)
+                board.tell(context, "Пароль изменён. Другие сеансы завершены." + if (finger) " Вход по отпечатку включите заново." else "")
                 close()
             } catch (e: CancellationException) {
                 throw e

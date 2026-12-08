@@ -126,7 +126,6 @@ fun SettingsScreen(activity: android.app.Activity, api: Api, onSignedOut: () -> 
                 DisplayPrefs.save(ctx)
                 ctx.siteHaptic(20)
             })
-        PasskeySettings(activity, api, onSignedOut)
         device()
         SectionTitle("Приложение")
         NbCard {

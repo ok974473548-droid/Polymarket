@@ -95,8 +95,8 @@ class AutopilotOverviewTest {
         org.junit.Assert.assertEquals(11, nextDrumPosition(9.3f, 1))
     }
 
-    @Test fun guest() = paparazzi.snapshot { Frame { AutopilotGuest(Api(paparazzi.context), {}, {}, {}) } }
-    @Test fun login() = paparazzi.snapshot { Frame { AutopilotGuest(Api(paparazzi.context), {}, {}, {}, startLogin = true) } }
+    @Test fun guest() = paparazzi.snapshot { Frame { AutopilotGuest(Api(paparazzi.context), {}, {}) } }
+    @Test fun login() = paparazzi.snapshot { Frame { AutopilotGuest(Api(paparazzi.context), {}, {}, startLogin = true) } }
 
     @Test fun overviewCapsule() = paparazzi.snapshot {
         Frame {

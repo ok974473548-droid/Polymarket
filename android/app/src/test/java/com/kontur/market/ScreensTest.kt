@@ -39,12 +39,20 @@ class ScreensTest {
             "1w", {}, Loaded<JSONArray>().apply { data = JSONArray() }, section, {}, "open", {}, rows, {}, {}, {}, {}, null, {})
     }
 
+    // 3.19: новое меню — карточка «кто вошёл», группы «Разделы» и «Аккаунт», выход удержанием
+    @Test fun menu() = paparazzi.snapshot { Frame { SiteMenu(true, {}, {}, unread = 3, username = "gleb") {} } }
+    @Test fun settingsRows() = paparazzi.snapshot { Frame { Column(Modifier.padding(16.dp)) { NbCard {
+        SettingsSection(Ic.Shield, "Вход")
+        DevicePreference("Вход по отпечатку", Ic.Shield, true) {}
+        DevicePreference("Отпечаток при открытии приложения", Ic.Shield, false) {}
+    } } } }
+    @Test fun menuGuest() = paparazzi.snapshot { Frame { SiteMenu(false, {}, {}, guest = true) {} } }
     @Test fun portfolio() = paparazzi.snapshot { Frame { AccountPreview() } }
     @Test fun portfolioLoading() = paparazzi.snapshot { Frame { AccountPreview(loaded = false) } }
     @Test fun portfolioError() = paparazzi.snapshot { Frame { AccountPreview(loaded = false, error = "Нет связи с сервером. Проверьте интернет.") } }
 
     @Test
-    fun login() = paparazzi.snapshot { Frame { LoginScreen(Api(paparazzi.context), {}, {}) } }
+    fun login() = paparazzi.snapshot { Frame { LoginScreen(Api(paparazzi.context), {}) } }
 
     @Test
     fun autopilot() = paparazzi.snapshot {

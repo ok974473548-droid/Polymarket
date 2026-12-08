@@ -135,26 +135,3 @@ internal fun SiteDock(tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifi
         }
     }
 }
-
-private val siteMenuIcons = mapOf(
-    "/notify" to Ic.Bell, "/copy-trading" to Ic.Swap, "/search" to Ic.Search, "/watchlist" to Ic.Star,
-    "/tags" to Ic.Grid, "/api" to Ic.More, "/admin" to Ic.People, "/settings" to Ic.Sliders,
-)
-
-/** 3.12: the menu holds what the dock does not (М2); leaving takes a hold, so a stray touch does not sign out (М1). */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun SiteMenu(admin: Boolean, close: () -> Unit, open: (String) -> Unit, guest: Boolean = false, unread: Int = 0,
-                      logout: () -> Unit) {
-    NbSheet("Меню", close, bodySpacing = 6.dp) {
-        for ((label, path) in siteMenuLinks(admin, guest)) {
-            val count = if (path == "/notify" && unread > 0) " · ${if (unread > 99) "99+" else unread}" else ""
-            PilotButton(label + count, icon = siteMenuIcons[path] ?: Ic.More) { close(); open(path) }
-        }
-        if (guest) NbSheetButton("Войти", Modifier.fillMaxWidth()) { close(); logout() }
-        else HoldButton("Удерживайте, чтобы выйти", Modifier.fillMaxWidth(), danger = true) { close(); logout() }
-        Text("Nebula ${MainActivity.VERSION} для Android", Modifier.fillMaxWidth().padding(top = 4.dp),
-            color = Nb.muted, fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
-}

@@ -91,7 +91,7 @@ class SiteDockParityTest {
         ui.interact({
             CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides back) {
                 Box(Modifier.fillMaxSize()) {
-                    if (guest) GuestRoutes(api, state, {}, {})
+                    if (guest) GuestRoutes(api, state, {})
                     else SignedInRoutes(api, state, remember { SiteSessionCommands(api) }, {}) {}
                 }
             }

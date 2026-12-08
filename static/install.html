@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Установить Nebula</title>
+<meta name="description" content="Nebula на телефон: iPhone — через Safari на экран «Домой», Android — приложение или установка из Chrome">
+<meta name="theme-color" content="#ECE8F3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nebula">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icons/apple-180.png">
+<link rel="stylesheet" href="/static/app/css/app.css?v={{VERSION}}">
+<style>
+  .inst { max-width: 560px; margin: 0 auto; padding: calc(28px + var(--safe-t)) var(--gutter) calc(40px + var(--safe-b)); display: flex; flex-direction: column; gap: 14px; }
+  .inst .hero-top { display: flex; align-items: center; gap: 14px; }
+  .inst .hero-top img { width: 64px; height: 64px; border-radius: 18px; box-shadow: 0 10px 24px -12px rgba(60, 35, 110, .6); }
+  .inst h1 { margin: 0; font: 700 30px/1.1 var(--display); }
+  .inst .lead { margin: 0; color: var(--text2); font-size: 16px; line-height: 1.5; }
+  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; counter-reset: s; }
+  .steps li { display: flex; gap: 14px; align-items: flex-start; counter-increment: s; }
+  .steps li::before { content: counter(s); flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-text); font-weight: 700; }
+  .steps b { display: block; font-weight: 600; margin-bottom: 2px; }
+  .steps span { color: var(--text2); font-size: 14.5px; line-height: 1.45; }
+  .ios-ic { display: inline-flex; vertical-align: -5px; padding: 2px 5px; border-radius: 7px; background: #fff; border: 1px solid var(--tile-line); color: #0A84FF; }
+  .tabs-pl { display: flex; gap: 6px; }
+  .note { color: var(--muted); font-size: 13.5px; line-height: 1.45; margin: 0; }
+  .addr { display: flex; align-items: center; gap: 8px; }
+  .addr code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 12px 14px; }
+  .done { display: flex; gap: 12px; align-items: center; }
+  .done .ico { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(8, 125, 77, .12); color: var(--green); flex: none; }
+  .arrow-hint { position: fixed; left: 50%; bottom: calc(8px + var(--safe-b)); transform: translateX(-50%); z-index: 5; padding: 10px 14px; border-radius: 14px; background: #2F2840; color: #F3F0F8; font-size: 14px; box-shadow: 0 12px 28px -14px rgba(20, 10, 40, .7); display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+  .arrow-hint::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: #2F2840; }
+  @media (min-width: 760px) { .arrow-hint { display: none; } }
+</style>
+</head>
+<body>
+<div class="sky" aria-hidden="true"><i class="v"></i><i class="p"></i><i class="t"></i></div>
+<main class="inst" id="inst">
+  <div class="hero-top"><img src="/static/app/mark.png" alt="" width="64" height="64"><div><span class="eyebrow">Nebula · Polymarket</span><h1>Установить Nebula</h1></div></div>
+  <p class="lead">Аналитика Polymarket, ставки виртуальными деньгами, копирование трейдеров и автопилот — тем же видом, что в приложении для Android.</p>
+  <div class="tabs-pl seg" role="tablist" aria-label="Устройство">
+    <button type="button" role="tab" data-pl="ios" aria-selected="false">iPhone и iPad</button>
+    <button type="button" role="tab" data-pl="android" aria-selected="false">Android</button>
+    <button type="button" role="tab" data-pl="desktop" aria-selected="false">Компьютер</button>
+  </div>
+  <div id="pane"></div>
+  <a class="key white wide" href="/app/">Открыть в браузере</a>
+  <p class="note" style="text-align:center">Все сделки виртуальные: по живым ценам Polymarket, без настоящих денег и ключей кошелька.</p>
+</main>
+<script type="module" src="/static/install.js?v={{VERSION}}"></script>
+</body>
+</html>

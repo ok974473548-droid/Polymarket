@@ -299,6 +299,22 @@ def _(c):
     return {"ok": True, "version": VERSION}
 
 
+def apk_file():
+    """1.50: файл Android-приложения для страницы-установщика — путь в KONTUR_APK (например, на томе сервера)."""
+    raw = os.environ.get("KONTUR_APK", "").strip()
+    if not raw:
+        return None
+    file = Path(raw)
+    return file if file.is_file() and file.suffix == ".apk" else None
+
+
+@api("GET", "/api/app-info", doc="Для установщика: версия сервера и есть ли файл Android-приложения")
+def _(c):
+    apk = apk_file()
+    return {"version": VERSION, "apk": bool(apk), "apk_size": apk.stat().st_size if apk else 0,
+            "apk_version": os.environ.get("KONTUR_APK_VERSION", "")}
+
+
 @api("GET", "/api/routes", doc="Список маршрутов API: метод, адрес, кому доступен")
 def _(c):
     return {"version": VERSION, "routes": route_list()}
@@ -1136,6 +1152,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(200, passkeys.asset_links())
         if path == "/manifest.webmanifest":
             return self.static(STATIC / "manifest.webmanifest", "max-age=3600")
+        # 1.50: Nebula в браузере — тот же вид, что у Android-приложения; страница-установщик
+        if path == "/app" or path.startswith("/app/"):
+            return self.static(STATIC / "app" / "index.html", "no-cache", lambda b: b.replace(b"{{VERSION}}", VERSION.encode()))
+        if path == "/download/nebula.apk":
+            apk = apk_file()
+            if not apk:
+                return self.json(404, {"error": "Файла приложения на сервере нет"})
+            return self.download(apk)
+        if path == "/install":
+            return self.static(STATIC / "install.html", "no-cache", lambda b: b.replace(b"{{VERSION}}", VERSION.encode()))
         if path == "/sw.js":
             return self.static(STATIC / "sw.js", "no-cache", lambda b: b.replace(b"{{VERSION}}", VERSION.encode()))
         return self.static(STATIC / "index.html", "no-cache", index_page)
@@ -1173,6 +1199,12 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return None
         return self.send(200, body, ctype, extra, packed=packed)
+
+    def download(self, file):
+        """1.50: файл приложения целиком (APK уже сжат — без gzip)."""
+        body = file.read_bytes()
+        return self.send(200, body, "application/vnd.android.package-archive",
+                         [("Cache-Control", "no-cache"), ("Content-Disposition", 'attachment; filename="Nebula.apk"')])
 
     def csp_report(self):
         """1.38: a browser reports what the Content Security Policy blocked (or would block). No sign-in: the browser

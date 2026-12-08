@@ -49,11 +49,11 @@ import kotlinx.coroutines.launch
 
 /**
  * Sign in with the name and password of the site. The server address is shown under the form and can be changed
- * (a computer at home or the cloud server). Sign-in with a fingerprint key (passkey) stays on the web «Вход» page,
- * reachable by «Войти по отпечатку».
+ * (a computer at home or the cloud server). 3.19: «Войти по отпечатку» — сохранённый на телефоне вход (FingerLogin),
+ * ключей доступа больше нет.
  */
 @Composable
-internal fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAddress: Boolean = false, onCancel: (() -> Unit)? = null,
+internal fun LoginScreen(api: Api, onSignedIn: () -> Unit, editAddress: Boolean = false, onCancel: (() -> Unit)? = null,
                 probe: suspend (String) -> ServerProbe = ::probeServer) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -65,6 +65,7 @@ internal fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit
     var editServer by remember { mutableStateOf(editAddress) }
     var server by remember { mutableStateOf(api.base) }
     var showPassword by remember { mutableStateOf(false) }
+    val finger = rememberFingerLogin(api, commands, onSignedIn) { error = it }
     // 3.12 (О2): the new address is asked before it is saved; a server that does not answer can still be saved on purpose
     var probing by remember { mutableStateOf(false) }
     var probed by remember { mutableStateOf<Pair<String, ServerProbe>?>(null) }
@@ -100,7 +101,7 @@ internal fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit
         error = null
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                if (commands.login(username, password)) onSignedIn()
+                if (commands.login(username, password)) finger.afterPassword(username, password)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -109,6 +110,7 @@ internal fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit
         }
     }
 
+    FingerLoginOffer(finger)
     // Lab 11 «16в»: a dark cover with the nebula mark, the form on a white tile pulled up over its edge
     Column(Modifier.fillMaxSize().background(Nb.bg).imePadding().verticalScroll(rememberScrollState())) {
         Column(
@@ -153,8 +155,8 @@ internal fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit
             error?.let { Text(it, color = Nb.red, fontSize = 14.sp) }
             Gap(2)
             BrandButton(if (busy) "Входим…" else "Войти", Modifier.fillMaxWidth(), enabled = user.isNotBlank() && pass.isNotEmpty(), busy = busy) { submit() }
-            NbSoftKey("Войти по отпечатку (ключ доступа)", Modifier.fillMaxWidth(), enabled = !busy) {
-                if (!commands.sending.value) onPasskey()
+            finger.savedUser?.let { saved ->
+                NbSoftKey("Войти по отпечатку · $saved", Modifier.fillMaxWidth(), enabled = !busy, busy = finger.asking) { finger.signIn() }
             }
         }
         Column(Modifier.fillMaxWidth().offset(y = (-28).dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

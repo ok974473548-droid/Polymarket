@@ -310,7 +310,7 @@ class AuthTests(unittest.TestCase):
         first = auth.preview_user(self.db)
         second = auth.preview_user(self.db)
         self.assertEqual(first, second)
-        self.assertEqual((first["username"], first["is_admin"]), ("figma_preview", 1))
+        self.assertEqual((first["username"], first["is_admin"]), ("figma_preview", True))
         self.assertAlmostEqual(trading.main_account(self.db, first["id"])["balance"], auth.START_BALANCE)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1)
 

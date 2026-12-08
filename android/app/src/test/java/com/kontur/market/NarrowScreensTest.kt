@@ -43,7 +43,7 @@ class NarrowScreensTest {
     @Test fun portfolioError() = paparazzi.snapshot { Frame { AccountPreview(loaded = false, error = "Нет связи с сервером. Проверьте интернет.") } }
 
     @Test
-    fun login() = paparazzi.snapshot { Frame { LoginScreen(Api(paparazzi.context), {}, {}) } }
+    fun login() = paparazzi.snapshot { Frame { LoginScreen(Api(paparazzi.context), {}) } }
 
     @Test
     fun autopilot() = paparazzi.snapshot {

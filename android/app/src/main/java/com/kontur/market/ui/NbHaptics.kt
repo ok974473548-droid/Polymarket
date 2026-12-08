@@ -5,7 +5,9 @@ import android.media.AudioAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -73,14 +75,27 @@ internal fun rememberFeel(): (Feel) -> Unit {
     return androidx.compose.runtime.remember(view) { { f: Feel -> view.feel(f) } }
 }
 
+/** 3.19: строка настройки — значок в цветном квадрате, название и переключатель (раньше — «вкл/выкл» текстом). */
 @Composable
 internal fun DevicePreference(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, toggle: (Boolean) -> Unit) {
     val state = if (enabled) "вкл" else "выкл"
     Row(Modifier.fillMaxWidth().semantics { stateDescription = state }
-        .clickable(role = Role.Button) { toggle(!enabled) }.heightIn(min = 46.dp).padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(icon, null, Modifier.size(16.dp), tint = Nb.muted)
-        Text(label, Modifier.weight(1f), color = Nb.text, fontSize = 14.sp)
-        Text(state, color = Nb.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        .clickable(role = Role.Switch) { toggle(!enabled) }.heightIn(min = 54.dp).padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsIcon(icon)
+        Text(label, Modifier.weight(1f), color = Nb.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        androidx.compose.material3.Switch(enabled, null, colors = androidx.compose.material3.SwitchDefaults.colors(
+            checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedTrackColor = androidx.compose.ui.graphics.Color(0xFF3FD68C),
+            checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+            uncheckedThumbColor = androidx.compose.ui.graphics.Color.White, uncheckedTrackColor = Nb.bg2, uncheckedBorderColor = Nb.wellLine))
+    }
+}
+
+/** Значок настройки в мягком фирменном квадрате (как в меню). */
+@Composable
+internal fun SettingsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    androidx.compose.foundation.layout.Box(Modifier.size(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(Nb.brandSoft),
+        contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(18.dp), tint = Nb.brandText)
     }
 }

@@ -73,12 +73,12 @@ class PortfolioChartHistoryTest {
 
     @Test fun guest() = paparazzi.snapshot {
         CompositionLocalProvider(LocalStill provides true) {
-            NebulaTheme { Box(Modifier.fillMaxSize().background(Nb.bg)) { AutopilotGuest(Api(paparazzi.context), {}, {}, {}, section = Tab.PORTFOLIO) } }
+            NebulaTheme { Box(Modifier.fillMaxSize().background(Nb.bg)) { AutopilotGuest(Api(paparazzi.context), {}, {}, section = Tab.PORTFOLIO) } }
         }
     }
     @Test fun login() = paparazzi.snapshot {
         CompositionLocalProvider(LocalStill provides true) {
-            NebulaTheme { AutopilotGuest(Api(paparazzi.context), {}, {}, {}, startLogin = true, section = Tab.PORTFOLIO) }
+            NebulaTheme { AutopilotGuest(Api(paparazzi.context), {}, {}, startLogin = true, section = Tab.PORTFOLIO) }
         }
     }
 

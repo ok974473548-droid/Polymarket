@@ -59,7 +59,7 @@ class AdminPageParityTest {
                         }
                         val issued = data.getJSONObject("issued")
                         when {
-                            name == "login" -> PilotLoginSheet(Api(paparazzi.context), {}, {}, {})
+                            name == "login" -> PilotLoginSheet(Api(paparazzi.context), {}, {})
                             name.startsWith("invite") || name == "copied" -> AdminInviteSheet(
                                 if (name in setOf("invite","invite-options")) "" else "Для команды", {},
                                 if (name in setOf("invite","invite-options")) "7" else "3", {},

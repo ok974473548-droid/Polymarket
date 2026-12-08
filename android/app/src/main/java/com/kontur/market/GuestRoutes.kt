@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun GuestRoutes(api: Api, st: AppState, signedIn: () -> Unit, passkey: () -> Unit) {
+internal fun GuestRoutes(api: Api, st: AppState, signedIn: () -> Unit) {
     val route = st.overlay ?: "/"
     val path = route.substringBefore('?')
     var trail by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -32,7 +32,7 @@ internal fun GuestRoutes(api: Api, st: AppState, signedIn: () -> Unit, passkey: 
         trail = ArrayList(trail.dropLast(1))
     }
     if (path == "/autopilot" || path == "/portfolio") {
-        AutopilotGuest(api, signedIn, passkey, { open("/") }, section = if (path == "/autopilot") Tab.AUTOPILOT else Tab.PORTFOLIO, navigate = open,
+        AutopilotGuest(api, signedIn, { open("/") }, section = if (path == "/autopilot") Tab.AUTOPILOT else Tab.PORTFOLIO, navigate = open,
             openMenu = { menu = true }, openPalette = { palette = true })
     } else {
         SiteDockHost(dockSection, { open(it.path) }, { menu = true }) {
@@ -81,5 +81,5 @@ internal fun GuestRoutes(api: Api, st: AppState, signedIn: () -> Unit, passkey: 
     }
     if (menu) SiteMenu(false, { menu = false }, open, guest = true) { menu = false; login = true }
     if (palette) SearchPalette(api, "", true, searchSession, { palette = false }, open, { palette = false; login = true }, {})
-    if (login) PilotLoginSheet(api, { login = false }, { login = false; signedIn() }, passkey)
+    if (login) PilotLoginSheet(api, { login = false }, { login = false; signedIn() })
 }

@@ -57,7 +57,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
-enum class Stage { CHECKING, OFFLINE, LOGIN, SERVER, PASSKEY, MAIN }
+enum class Stage { CHECKING, OFFLINE, LOGIN, SERVER, MAIN }
 
 /** Everything the app frame keeps: who is signed in, the lock, the open tab and a site page opened over the tabs. */
 class AppState {
@@ -112,10 +112,14 @@ internal suspend fun checkStartupSession(st: AppState, lastUser: String? = null,
         st.stage = Stage.LOGIN
     } else {
         st.user = user.optString("username")
-        st.admin = user.optBoolean("is_admin")
+        st.admin = sessionAdmin(user)
         st.stage = Stage.MAIN
     }
 }
+
+/** 3.19: the server sent «is_admin» as 1 before 1.50 — optBoolean(1) is false, so the admin lost «Пользователи». */
+internal fun sessionAdmin(user: JSONObject): Boolean =
+    user.optBoolean("is_admin") || user.optInt("is_admin", 0) == 1
 
 /** Native navigation, session and device lock. */
 @Composable
@@ -167,11 +171,8 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                             st.overlay = null
                             check()
                         }
-                        st.stage == Stage.LOGIN -> GuestRoutes(api, st, signedIn = check,
-                            passkey = { st.stage = Stage.PASSKEY })
-                        st.stage == Stage.SERVER -> LoginScreen(api, onSignedIn = check,
-                            onPasskey = { st.stage = Stage.PASSKEY }, editAddress = true, onCancel = check)
-                        st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = check)
+                        st.stage == Stage.LOGIN -> GuestRoutes(api, st, signedIn = check)
+                        st.stage == Stage.SERVER -> LoginScreen(api, onSignedIn = check, editAddress = true, onCancel = check)
                         else -> {
                             val undoScope = rememberCoroutineScope()
                             val undoBoard = remember(api.base) { UndoBoard(undoScope) }
@@ -472,7 +473,7 @@ internal fun SignedInRoutes(
                 open = open, onClose = ::back, state = pilotSnapshot, onDone = { pilotRevision++ })
         }
     }
-    if (menu) SiteMenu(st.admin, { menu = false }, open, logout = ::logout, unread = st.unread)
+    if (menu) SiteMenu(st.admin, { menu = false }, open, logout = ::logout, unread = st.unread, username = st.user)
     if (accountMenu) SiteAccountMenu(api, st.user, st.admin, { accountMenu = false }, open, ::logout, signedOut)
     if (bell) SiteHeaderMenu("Уведомления", wide = true, close = { bell = false }) {
         NotificationsScreen(api, signedOut, { bell = false; open(it) }, feed = siteFeed) { st.unread = 0 }

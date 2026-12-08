@@ -114,7 +114,14 @@ def user_for(db, token):
     row = db.execute("""SELECT u.id, u.username, u.is_admin FROM sessions s JOIN users u ON u.id=s.user_id
                         WHERE s.token_hash=? AND s.expires > ? AND u.blocked=0""",
                      (hashlib.sha256(token.encode()).hexdigest(), time.time())).fetchone()
-    return dict(row) if row else None
+    return _person(row) if row else None
+
+
+def _person(row):
+    """1.50: is_admin — true/false, not 1/0: the Android app reads it as a boolean (optBoolean(1) is false)."""
+    person = dict(row)
+    person["is_admin"] = bool(person["is_admin"])
+    return person
 
 
 def preview_user(db):
@@ -123,7 +130,7 @@ def preview_user(db):
     if not row:
         uid = create_user(db, PREVIEW_USER, secrets.token_urlsafe(32), admin=True)
         row = db.execute("SELECT id, username, is_admin FROM users WHERE id=?", (uid,)).fetchone()
-    return dict(row)
+    return _person(row)
 
 
 def logout(db, token):
