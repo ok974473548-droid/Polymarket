@@ -45,6 +45,11 @@ import kotlinx.coroutines.launch
  * lock code as a fallback. Nothing leaves the phone — this guards opening the app; the server session stays as it is.
  */
 object Lock {
+    /** The phone's own prompt (or its screen-lock code) is open: stopping for it is not leaving the app. */
+    @Volatile var prompting = false
+
+    /** 3.12: the app itself opened something outside (share, a passkey, system settings) — the next stop does not count. */
+    @Volatile var skipNextStop = false
     private val authenticators: Int
         get() = if (Build.VERSION.SDK_INT >= 30) BIOMETRIC_STRONG or DEVICE_CREDENTIAL else BIOMETRIC_WEAK
 
@@ -58,8 +63,8 @@ object Lock {
 
     fun ask(a: FragmentActivity, title: String, ok: () -> Unit, fail: (String) -> Unit) {
         val prompt = BiometricPrompt(a, ContextCompat.getMainExecutor(a), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = ok()
-            override fun onAuthenticationError(code: Int, text: CharSequence) = fail(text.toString())
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { prompting = false; ok() }
+            override fun onAuthenticationError(code: Int, text: CharSequence) { prompting = false; fail(lockErrorText(code, text.toString())) }
         })
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
@@ -67,6 +72,7 @@ object Lock {
             .setAllowedAuthenticators(authenticators)
             .apply { if (Build.VERSION.SDK_INT < 30) setNegativeButtonText("Отмена") }
             .build()
+        prompting = true
         prompt.authenticate(info)
     }
 
@@ -114,8 +120,8 @@ internal fun LockedSessionScreen(
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(84.dp).clip(CircleShape).background(Nb.grad))
-            Text("Nebula", color = Nb.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.nebula_mark), null, Modifier.size(84.dp))
+            Text("Nebula", color = Nb.text, fontFamily = Display, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("Приложите палец или посмотрите в камеру, чтобы открыть приложение.", color = Nb.text2, fontSize = 15.sp, textAlign = TextAlign.Center)
             note?.let { Text(it, color = Nb.muted, fontSize = 13.sp, textAlign = TextAlign.Center) }
             BrandButton("Открыть по отпечатку", Modifier.fillMaxWidth(), enabled = !requesting && !signingOut) {

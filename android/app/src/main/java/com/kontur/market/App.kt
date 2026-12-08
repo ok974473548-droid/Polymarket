@@ -2,7 +2,6 @@ package com.kontur.market
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import android.widget.Toast
 import org.json.JSONObject
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -139,20 +138,9 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                         )
                         st.stage == Stage.CHECKING -> {
                             LaunchedEffect(api, st) { checkStartupSession(st) { api.obj("/api/session") } }
-                            Column(Modifier.fillMaxSize().padding(16.dp),
-                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Проверяем сессию…", color = Nb.text, fontSize = 18.sp)
-                                androidx.compose.material3.TextButton({ st.stage = Stage.SERVER }) {
-                                    Text("Сменить сервер", color = Nb.text2)
-                                }
-                            }
+                            CheckingScreen { st.stage = Stage.SERVER }
                         }
-                        st.stage == Stage.OFFLINE -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-                            ErrorCard(st.offline, check)
-                            Gap()
-                            androidx.compose.material3.TextButton({ st.stage = Stage.SERVER }) { Text("Сменить сервер", color = Nb.text2) }
-                        }
+                        st.stage == Stage.OFFLINE -> OfflineScreen(st.offline, check, changeServer = { st.stage = Stage.SERVER })
                         st.stage == Stage.LOGIN && st.setup -> InitialAccountScreen(api) {
                             st.overlay = null
                             check()
@@ -160,14 +148,15 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                         st.stage == Stage.LOGIN -> GuestRoutes(api, st, signedIn = check,
                             passkey = { st.stage = Stage.PASSKEY })
                         st.stage == Stage.SERVER -> LoginScreen(api, onSignedIn = check,
-                            onPasskey = { st.stage = Stage.PASSKEY }, editAddress = true)
+                            onPasskey = { st.stage = Stage.PASSKEY }, editAddress = true, onCancel = check)
                         st.stage == Stage.PASSKEY -> PasskeyLogin(activity, api, onBack = { st.stage = Stage.LOGIN }, onDone = check)
                         else -> {
                             val undoScope = rememberCoroutineScope()
                             val undoBoard = remember(api.base) { UndoBoard(undoScope) }
                             CompositionLocalProvider(LocalUndo provides undoBoard) { HowCountedHost {
                                 SignedInRoutes(api, st, sessionCommands, signedOut) { open ->
-                                    NativeSettingsScreen(activity, api, signedOut, st.admin, open)
+                                    NativeSettingsScreen(activity, api, signedOut, st.admin, open,
+                                        changeServer = { st.overlay = null; st.stage = Stage.SERVER })
                                 } }
                             }
                         }
@@ -227,6 +216,7 @@ internal fun SignedInRoutes(
     val pulse = if (onAutopilot) null else siteFeed.copy?.let(::siteCopyMessage)
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    val board = LocalUndo.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(api, st.user, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -271,7 +261,7 @@ internal fun SignedInRoutes(
             }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: SignedOut) { signedOut() }
-            catch (e: Exception) { Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show() }
+            catch (e: Exception) { board.tell(ctx, e.message ?: "Не удалось выйти", error = true) }
         }
     }
     LaunchedEffect(st.overlay) {
@@ -434,7 +424,7 @@ internal fun SignedInRoutes(
                 open = open, onClose = ::back, state = pilotSnapshot, onDone = { pilotRevision++ })
         }
     }
-    if (menu) SiteMenu(st.admin, { menu = false }, open, logout = ::logout)
+    if (menu) SiteMenu(st.admin, { menu = false }, open, logout = ::logout, unread = st.unread)
     if (accountMenu) SiteAccountMenu(api, st.user, st.admin, { accountMenu = false }, open, ::logout, signedOut)
     if (bell) SiteHeaderMenu("Уведомления", wide = true, close = { bell = false }) {
         NotificationsScreen(api, signedOut, { bell = false; open(it) }, feed = siteFeed) { st.unread = 0 }

@@ -48,7 +48,8 @@ internal fun SiteAccountMenu(api: Api, username: String, admin: Boolean, close: 
         AccountLink("Автопилот", Ic.Pilot) { visit("/autopilot") }
         if (admin) AccountLink("Пользователи", Ic.People) { visit("/admin") }
         AccountLink("Настройки", Ic.Sliders) { visit("/settings") }
-        AccountLink("Выйти", Ic.Back, danger = true) { close(); logout() }
+        // 3.12 (М1): leaving takes a hold, like «На скамейку»
+        HoldButton("Удерживайте, чтобы выйти", Modifier.fillMaxWidth().padding(top = 4.dp), danger = true) { close(); logout() }
     }
 }
 

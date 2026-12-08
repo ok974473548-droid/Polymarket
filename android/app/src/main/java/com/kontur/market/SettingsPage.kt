@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -101,8 +100,10 @@ internal fun NativeSettingsScreen(
     signedOut: () -> Unit,
     admin: Boolean,
     open: (String) -> Unit,
+    changeServer: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val board = LocalUndo.current
     var password by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalPanelInset.current).padding(16.dp), verticalArrangement = rowGap) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -121,9 +122,7 @@ internal fun NativeSettingsScreen(
             DevicePreference("Скрыть суммы", Ic.EyeOff, DisplayPrefs.hideMoney) {
                 DisplayPrefs.hideMoney = it
                 DisplayPrefs.save(context)
-                Toast.makeText(context,
-                    if (it) "Суммы скрыты: удерживайте сумму, чтобы увидеть" else "Суммы снова видны",
-                    Toast.LENGTH_SHORT).show()
+                board.tell(context, if (it) "Суммы скрыты: удерживайте сумму, чтобы увидеть" else "Суммы снова видны")
             }
             DevicePreference("Вибрация", Ic.Wave, DisplayPrefs.vibration) {
                 DisplayPrefs.vibration = it
@@ -137,6 +136,7 @@ internal fun NativeSettingsScreen(
             SettingsRum(api, signedOut)
             NbCard { SettingsAction(Ic.People, "Пользователи и приглашения", action = { open("/admin") }) }
         }
+        SettingsAbout(api, changeServer)
         Gap(8)
     }
     if (password) SettingsPassword(api, { password = false }, signedOut)
@@ -203,8 +203,10 @@ private fun SettingsNotifications(activity: FragmentActivity) {
                 preferences.edit().putBoolean("notificationsRequested", true).apply()
                 permission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            SettingsNotificationAction.OpenSettings ->
+            SettingsNotificationAction.OpenSettings -> {
+                Lock.skipNextStop = true
                 settings.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
+            }
         }
     }
 }
@@ -217,7 +219,9 @@ private fun SettingsPasskeys(activity: FragmentActivity, api: Api, signedOut: ()
             setLock = { Prefs.setLock(activity, it) },
             lockAvailable = { Lock.unavailable(activity) == null },
             requestLock = { ok, fail -> Lock.request(activity, "Включить замок", ok, fail) },
-            register = { registerAndroidPasskey(activity, api) },
+            register = { Lock.skipNextStop = true; registerAndroidPasskey(activity, api) },
+            lockAfter = Prefs.lockAfterMinutes(activity),
+            setLockAfter = { Prefs.setLockAfterMinutes(activity, it) },
         )
     }
     SettingsPasskeys(api, device, signedOut)
@@ -229,17 +233,24 @@ internal class SettingsPasskeyDevice(
     val lockAvailable: () -> Boolean,
     val requestLock: (success: () -> Unit, failure: (String) -> Unit) -> Unit,
     val register: suspend () -> JSONObject,
+    val lockAfter: Int = 5,
+    val setLockAfter: (Int) -> Unit = {},
 )
 
 @Composable
 internal fun SettingsPasskeys(api: Api, device: SettingsPasskeyDevice, signedOut: () -> Unit) {
     val context = LocalContext.current
+    val board = LocalUndo.current
     val scope = rememberCoroutineScope()
     val data = rememberSettingsRead(api, "/api/passkeys", signedOut) { api.arr("/api/passkeys").list() }
     var pending by remember { mutableStateOf(false) }
     var lock by remember(device) { mutableStateOf(device.locked) }
+    var lockAfter by remember(device) { mutableStateOf(device.lockAfter) }
     var error by remember { mutableStateOf<String?>(null) }
-    val localToast: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    // 3.12 (Н1): a deleted key disappears at once and is removed on the server only when «Вернуть» lapses
+    var hidden by remember { mutableStateOf(emptySet<String>()) }
+    val lockAvailable = remember(device) { device.lockAvailable() }
+    val say: (String) -> Unit = { board.tell(context, it) }
 
     fun setLock(value: Boolean) {
         device.setLock(value)
@@ -256,7 +267,7 @@ internal fun SettingsPasskeys(api: Api, device: SettingsPasskeyDevice, signedOut
             } catch (e: CancellationException) {
                 throw e
             } catch (_: CreateCredentialCancellationException) {
-                localToast("Отменено")
+                say("Отменено")
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: Exception) {
@@ -267,12 +278,56 @@ internal fun SettingsPasskeys(api: Api, device: SettingsPasskeyDevice, signedOut
         }
     }
 
-    val keys = data.data
+    fun delete(key: JSONObject) {
+        val id = key.getString("id")
+        hidden = hidden + id
+        val commitScope = board?.scope ?: scope
+        board.offerOrCommit("Ключ «${key.optString("name").ifBlank { "Ключ доступа" }}» удалён", { hidden = hidden - id }) {
+            commitScope.launch {
+                try {
+                    data.data = deleteAndroidPasskey(id, api::post)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: SignedOut) {
+                    signedOut()
+                } catch (e: Exception) {
+                    board.tell(context, e.localizedMessage ?: "Ключ не удалён", error = true)
+                } finally {
+                    hidden = hidden - id
+                }
+            }
+        }
+    }
+
+    // 3.12 (З1): the lock is the phone's own check, so it does not wait for a passkey on the server
+    if (lockAvailable || lock) {
+        DevicePreference("Отпечаток при открытии приложения", Ic.Shield, lock) { select ->
+            if (!select) {
+                setLock(false)
+                say("Приложение открывается без отпечатка")
+            } else {
+                device.requestLock({
+                    setLock(true)
+                    say("Теперь приложение открывается по отпечатку")
+                }, { error = it })
+            }
+        }
+        if (lock) {
+            NbSelect(Prefs.LOCK_DELAYS.map { it.toString() to lockDelayLabel(it) }, lockAfter.toString(), {
+                val minutes = it.toInt()
+                device.setLockAfter(minutes)
+                lockAfter = minutes
+            }, label = "Снова просить отпечаток")
+        }
+        Text(if (lock) lockDelayNote(lockAfter) else "Приложение открывается сразу. Замок проверяет отпечаток на самом телефоне — на сервер ничего не уходит.",
+            color = Nb.muted, fontSize = 12.sp)
+    }
+    val keys = data.data?.filterNot { it.optString("id") in hidden }
     if (keys == null) {
         SettingsLoadFeedback(data.error, 48)
         return
     }
-    Text("Вход отпечатком пальца, лицом или PIN-кодом устройства — без пароля. Пароль продолжает работать.",
+    Text("Ключ доступа — вход отпечатком пальца, лицом или PIN-кодом устройства без пароля. Пароль продолжает работать.",
         color = Nb.muted, fontSize = 13.sp)
     keys.forEach { key ->
         val name = key.optString("name").ifBlank { "Ключ доступа" }
@@ -283,42 +338,47 @@ internal fun SettingsPasskeys(api: Api, device: SettingsPasskeyDevice, signedOut
                 Text("добавлен ${settingsAgo(key.portfolioValue("created"))}" + (used?.let { " · вход ${settingsAgo(it)}" }.orEmpty()),
                     color = Nb.muted, fontSize = 12.sp)
             }
-            TextButton({
-                perform {
-                    val remaining = deleteAndroidPasskey(key.getString("id"), api::post)
-                    if (remaining.isEmpty()) setLock(false)
-                    data.data = remaining
-                    localToast("Ключ удалён")
-                }
-            }, enabled = !pending, modifier = Modifier.semantics { contentDescription = "Удалить ключ $name" }) {
+            TextButton({ delete(key) }, enabled = !pending, modifier = Modifier.semantics { contentDescription = "Удалить ключ $name" }) {
                 Icon(Ic.Trash, null, Modifier.size(15.dp), tint = Nb.red)
             }
         }
-    }
-    if (keys.isNotEmpty()) {
-        DevicePreference("Отпечаток при открытии приложения", Ic.Shield, lock) { select ->
-            if (!select) {
-                setLock(false)
-                localToast("Приложение открывается без отпечатка")
-            } else {
-                device.requestLock({
-                    setLock(true)
-                    localToast("Теперь приложение открывается по отпечатку")
-                }, { error = it })
-            }
-        }
-        Text(if (lock) "Приложение открывается только после отпечатка и снова просит его, если было свёрнуто дольше 5 минут."
-            else "Приложение открывается сразу; отпечаток — только для входа вместо пароля.", color = Nb.muted, fontSize = 12.sp)
     }
     error?.let { Text(it, color = Nb.red, fontSize = 13.sp) }
     val caption = if (keys.isEmpty()) "Включить вход по отпечатку" else "Добавить ещё одно устройство"
     NbSheetButton(caption, Modifier.fillMaxWidth(), primary = keys.isEmpty(), enabled = !pending) {
         perform {
             data.data = device.register().getJSONArray("keys").list()
-            val lockAvailable = device.lockAvailable()
-            if (lockAvailable) setLock(true)
-            localToast(if (lockAvailable) "Готово: теперь приложение открывается по отпечатку" else "Ключ доступа добавлен")
+            val turnOn = !lock && device.lockAvailable()
+            if (turnOn) setLock(true)
+            say(if (turnOn) "Готово: теперь приложение открывается по отпечатку" else "Ключ доступа добавлен")
         }
+    }
+}
+
+/** 3.12 (Н2): which app and which server this is, and the way to another server. */
+@Composable
+private fun SettingsAbout(api: Api, changeServer: () -> Unit) {
+    var server by remember(api.base) { mutableStateOf<ServerProbe?>(null) }
+    LaunchedEffect(api.base) { server = probeServer(api.base) }
+    NbCard {
+        SettingsSection(Ic.More, "О приложении")
+        SettingsAboutRow("Приложение", "Nebula ${MainActivity.VERSION}")
+        SettingsAboutRow("Сервер", api.base.substringAfter("://"))
+        SettingsAboutRow("Версия сервера", when (val probe = server) {
+            null -> "проверяем…"
+            is ServerProbe.Ok -> probe.version.ifBlank { "—" }
+            is ServerProbe.Fail -> "не отвечает"
+        })
+        SettingsAction(Ic.Swap, "Сменить сервер", action = changeServer)
+    }
+}
+
+@Composable
+private fun SettingsAboutRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = Nb.text2, fontSize = 14.sp)
+        Text(value, color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -332,6 +392,7 @@ internal fun settingsPasswordBody(current: String, password: String, repeated: S
 @Composable
 private fun SettingsPassword(api: Api, close: () -> Unit, signedOut: () -> Unit) {
     val context = LocalContext.current
+    val board = LocalUndo.current
     val scope = rememberCoroutineScope()
     var current by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
@@ -346,7 +407,7 @@ private fun SettingsPassword(api: Api, close: () -> Unit, signedOut: () -> Unit)
         scope.launch {
             try {
                 api.post("/api/auth/password", body)
-                Toast.makeText(context, "Пароль изменён. Другие сеансы завершены.", Toast.LENGTH_SHORT).show()
+                board.tell(context, "Пароль изменён. Другие сеансы завершены.")
                 close()
             } catch (e: CancellationException) {
                 throw e
@@ -376,7 +437,10 @@ private fun SettingsPassword(api: Api, close: () -> Unit, signedOut: () -> Unit)
 
 @Composable
 private fun SettingsPasswordField(label: String, value: String, update: (String) -> Unit, enabled: Boolean) {
+    var shown by remember { mutableStateOf(false) }
     OutlinedTextField(value, update, Modifier.fillMaxWidth(), enabled = enabled, label = { Text(label) }, singleLine = true, colors = nbFieldColors(),
-        shape = RoundedCornerShape(14.dp), visualTransformation = PasswordVisualTransformation(),
+        shape = RoundedCornerShape(14.dp),
+        visualTransformation = if (shown) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = { PasswordEye(shown) { shown = !shown } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
 }

@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,6 +103,7 @@ private fun JSONObject.settingsMessage(key: String) = optString(key).takeUnless 
 internal fun SettingsService(api: Api, signedOut: () -> Unit) {
     val health = rememberSettingsRead(api, settingsHealthPath, signedOut) { api.obj(settingsHealthPath) }
     val context = LocalContext.current
+    val board = LocalUndo.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var cash by remember { mutableStateOf<JSONObject?>(null) }
@@ -119,7 +119,7 @@ internal fun SettingsService(api: Api, signedOut: () -> Unit) {
                 cash = result
                 val message = if (result.optBoolean("ok")) "Деньги сходятся: ${result.optInt("accounts")} счетов, ${result.optInt("ledger")} записей журнала"
                     else "Расхождений: ${result.optInt("errors")}"
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                board.tell(context, message, error = !result.optBoolean("ok"))
                 health.refresh()
             } catch (e: CancellationException) {
                 throw e

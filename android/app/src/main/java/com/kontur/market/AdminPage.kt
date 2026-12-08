@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -55,6 +54,7 @@ internal fun AdminScreen(api: Api, signedOut: () -> Unit, user: String = "", ope
     val invites = rememberLoad(api.base, "invites", everySec = 120, onSignedOut = signedOut) { api.arr("/api/admin/invites").list() }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    val board = LocalUndo.current
     var action by remember { mutableStateOf<AdminAction?>(null) }
     var inviting by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -66,10 +66,10 @@ internal fun AdminScreen(api: Api, signedOut: () -> Unit, user: String = "", ope
             try {
                 api.post("/api/admin/" + a.path, a.body())
                 if (a.path == "invite/revoke") invites.refresh() else users.refresh()
-                Toast.makeText(ctx, a.toast, Toast.LENGTH_SHORT).show()
+                board.tell(ctx, a.toast)
             } catch (e: CancellationException) { throw e }
             catch (_: SignedOut) { signedOut() }
-            catch (e: Exception) { Toast.makeText(ctx, e.message, Toast.LENGTH_LONG).show() }
+            catch (e: Exception) { board.tell(ctx, e.message, error = true) }
             finally { busy = false }
         }
     }
@@ -93,6 +93,7 @@ internal fun AdminBody(
     list: LazyListState = rememberLazyListState(), now: Double = System.currentTimeMillis() / 1000.0,
 ) {
     val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
     val compact by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 100 } }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nb.cardTop, Nb.bg, Nb.bg)))) {
         SitePageBar(user, if (compact) "Пользователи" else null, open, menu) { scope.launch { list.animateScrollToItem(0) } }
@@ -122,13 +123,20 @@ internal fun AdminBody(
             }
             item {
                 NbCard {
-                    Text("Все пользователи", color = Nb.text, fontWeight = FontWeight.Bold)
+                    Text("Все пользователи" + (users?.let { " · ${it.size}" } ?: ""), color = Nb.text, fontWeight = FontWeight.Bold)
                     Gap(10)
+                    // 3.12 (Б1): a long list filters by name
+                    if (users != null && users.size > ADMIN_SEARCH_FROM) {
+                        PilotLoginField("Найти по имени", query, { query = it.take(40) }, false, true, {}, hint = "начало или часть имени")
+                        Gap(8)
+                    }
+                    val shown = users?.let { adminUserFilter(it, query) }
                     when {
                         userError != null && users == null -> PilotLoadError(userError)
-                        users == null -> SiteLoadingBlock(320)
+                        users == null || shown == null -> SiteLoadingBlock(320)
                         users.isEmpty() -> Empty("Пользователей нет", "")
-                        else -> users.forEachIndexed { index, u ->
+                        shown.isEmpty() -> AdminNote("Никого с «${query.trim()}» в имени.")
+                        else -> shown.forEachIndexed { index, u ->
                             if (index > 0) HorizontalDivider(color = Nb.line)
                             AdminUserRow(u, now, act)
                         }

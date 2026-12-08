@@ -44,6 +44,7 @@ class MainActivity : FragmentActivity() {
         }, "nebula-startup").start()
         // a cold start with the lock on: nothing of the app is drawn until the phone confirms the person
         app.locked = Prefs.lockOn(this)
+        Prefs.hideFromRecents(this, app.locked)
         route(intent)
         setContent {
             val floatingDock = (app.stage == Stage.LOGIN && !app.setup) || (app.stage == Stage.MAIN && !app.locked)
@@ -83,13 +84,16 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         // back after more than 5 minutes away — the lock again (the same rule as the site's 1.46 lock)
-        if (hiddenAt > 0 && System.currentTimeMillis() - hiddenAt > LOCK_AFTER_MS && Prefs.lockOn(this)) app.locked = true
+        // 3.12 (З2): the delay is chosen in the settings — at once, 1, 5 or 15 minutes
+        if (hiddenAt > 0 && Prefs.lockOn(this) && lockDue(System.currentTimeMillis() - hiddenAt, Prefs.lockAfterMinutes(this))) app.locked = true
         hiddenAt = 0
     }
 
     override fun onResume() {
         super.onResume()
         foreground = true
+        // back in the app with nothing stopped (a share menu closed): the skip must not cover a later real exit
+        Lock.skipNextStop = false
     }
 
     override fun onPause() {
@@ -98,14 +102,16 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
-        hiddenAt = System.currentTimeMillis()
+        // the lock's own prompt, a share menu or a passkey picker the app opened is not leaving the app
+        val own = Lock.prompting || Lock.skipNextStop
+        Lock.skipNextStop = false
+        hiddenAt = if (own || app.locked) 0 else System.currentTimeMillis()
         super.onStop()
     }
 
     companion object {
         const val EXTRA_LINK = "link"
         const val ACTION_CHANGE_SERVER = "com.kontur.market.CHANGE_SERVER"
-        const val LOCK_AFTER_MS = 5 * 60 * 1000L
         val VERSION: String = BuildConfig.VERSION_NAME
 
         @Volatile

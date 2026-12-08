@@ -53,7 +53,8 @@ import kotlinx.coroutines.launch
  * reachable by «Войти по отпечатку».
  */
 @Composable
-fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAddress: Boolean = false) {
+internal fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAddress: Boolean = false, onCancel: (() -> Unit)? = null,
+                probe: suspend (String) -> ServerProbe = ::probeServer) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf("") }
@@ -63,6 +64,33 @@ fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAdd
     var error by remember { mutableStateOf<String?>(null) }
     var editServer by remember { mutableStateOf(editAddress) }
     var server by remember { mutableStateOf(api.base) }
+    var showPassword by remember { mutableStateOf(false) }
+    // 3.12 (О2): the new address is asked before it is saved; a server that does not answer can still be saved on purpose
+    var probing by remember { mutableStateOf(false) }
+    var probed by remember { mutableStateOf<Pair<String, ServerProbe>?>(null) }
+    androidx.activity.compose.BackHandler(onCancel != null) { onCancel?.invoke() }
+
+    fun saveServer(url: String) {
+        Prefs.setServer(ctx, url); server = url; editServer = false; error = null; probed = null
+        onCancel?.invoke()
+    }
+
+    fun checkServer() {
+        if (probing) return
+        val url = Prefs.normalize(server)
+        if (url == null) { error = "Введите адрес, например https://….up.railway.app или http://192.168.1.10:8787"; return }
+        val last = probed
+        if (last != null && last.first == url && last.second is ServerProbe.Fail) { saveServer(url); return }
+        error = null
+        probing = true
+        scope.launch {
+            try {
+                val result = probe(url)
+                probed = url to result
+                if (result is ServerProbe.Ok) saveServer(url)
+            } finally { probing = false }
+        }
+    }
 
     fun submit() {
         if (commands.sending.value || user.isBlank() || pass.isEmpty()) return
@@ -115,7 +143,9 @@ fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAdd
             )
             OutlinedTextField(
                 pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Пароль") }, singleLine = true, colors = nbFieldColors(),
-                shape = RoundedCornerShape(14.dp), visualTransformation = PasswordVisualTransformation(),
+                shape = RoundedCornerShape(14.dp),
+                visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = { PasswordEye(showPassword) { showPassword = !showPassword } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
             )
@@ -133,13 +163,18 @@ fun LoginScreen(api: Api, onSignedIn: () -> Unit, onPasskey: () -> Unit, editAdd
                 }
             } else {
                 OutlinedTextField(
-                    server, { server = it }, Modifier.fillMaxWidth(), label = { Text("Адрес сервера") }, singleLine = true, colors = nbFieldColors(),
-                    shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    server, { server = it; probed = null }, Modifier.fillMaxWidth(), label = { Text("Адрес сервера") }, singleLine = true, colors = nbFieldColors(),
+                    shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { checkServer() }),
                 )
-                NbSoftKey("Сохранить адрес", Modifier.fillMaxWidth(), small = true) {
-                    val url = Prefs.normalize(server)
-                    if (url == null) error = "Введите адрес, например https://….up.railway.app или http://192.168.1.10:8787"
-                    else { Prefs.setServer(ctx, url); server = url; editServer = false; error = null }
+                probed?.second?.let { result ->
+                    Text(serverProbeText(result), color = if (result is ServerProbe.Ok) Nb.green else Nb.red, fontSize = 13.sp)
+                }
+                val failed = probed?.let { it.first == Prefs.normalize(server) && it.second is ServerProbe.Fail } == true
+                NbSoftKey(when { probing -> "Проверяем адрес…"; failed -> "Сохранить всё равно"; else -> "Проверить и сохранить" },
+                    Modifier.fillMaxWidth(), enabled = !probing, small = true) { checkServer() }
+                if (onCancel != null) TextButton({ onCancel() }, Modifier.fillMaxWidth(), enabled = !probing) {
+                    Text("Оставить ${api.base.substringAfter("://")}", color = Nb.muted, fontSize = 13.sp)
                 }
             }
         }

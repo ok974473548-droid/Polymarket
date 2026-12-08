@@ -39,6 +39,22 @@ object Prefs {
 
     fun setLock(ctx: Context, on: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("lock", on).apply()
+        hideFromRecents(ctx, on)
+    }
+
+    /** 3.12 (З2): how long the app may stay in the background before the lock asks again; 5 minutes by default. */
+    fun lockAfterMinutes(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt("lockAfter", 5).takeIf { it in LOCK_DELAYS } ?: 5
+
+    fun setLockAfterMinutes(ctx: Context, minutes: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt("lockAfter", minutes).apply()
+    }
+
+    val LOCK_DELAYS = listOf(0, 1, 5, 15)
+
+    /** 3.12 (З3): with the lock on, the recent-apps list shows a blank card instead of balances (Android 13+). */
+    fun hideFromRecents(ctx: Context, on: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) (ctx as? android.app.Activity)?.setRecentsScreenshotEnabled(!on)
     }
 
     fun seen(ctx: Context): MutableList<String> =

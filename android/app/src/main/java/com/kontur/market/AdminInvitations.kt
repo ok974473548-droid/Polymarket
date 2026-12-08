@@ -1,6 +1,5 @@
 package com.kontur.market
 
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -68,11 +67,16 @@ internal fun AdminInvite(api: Api, close: () -> Unit, refresh: () -> Unit, signe
     val link = issued?.let { api.base.trimEnd('/') + "/join?invite=" + android.net.Uri.encode(it.getString("token")) }
     val clipboard = LocalClipboardManager.current
     val ctx = LocalContext.current
+    val board = LocalUndo.current
     AdminInviteSheet(note, { note = it.take(80) }, days, { days = it }, link, issued?.opt("expires"), error, busy, close, ::issue, {
         if (link != null) {
             clipboard.setText(AnnotatedString(link))
-            Toast.makeText(ctx, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+            board.tell(ctx, "Ссылка скопирована")
         }
+    }, share = {
+        // 3.12 (Б1): the phone's own «Поделиться» — Telegram, mail and so on
+        if (link != null) runCatching { shareText(ctx, "Приглашение в Nebula: $link", "Отправить приглашение") }
+            .onFailure { board.tell(ctx, "Не нашлось приложения, чтобы поделиться", error = true) }
     })
 }
 
@@ -80,6 +84,7 @@ internal fun AdminInvite(api: Api, close: () -> Unit, refresh: () -> Unit, signe
 internal fun AdminInviteSheet(
     note: String, onNote: (String) -> Unit, days: String, onDays: (String) -> Unit, link: String?, expires: Any?,
     error: String?, busy: Boolean, close: () -> Unit, submit: () -> Unit, copy: () -> Unit, selectOpen: Boolean = false, initialCopied: Boolean = false,
+    share: (() -> Unit)? = null,
 ) {
     val url = link.orEmpty()
     var value by remember(link, initialCopied) {
@@ -89,9 +94,12 @@ internal fun AdminInviteSheet(
     NbSheet("Пригласить человека", close, bodySpacing = 0.dp, footer = {
         SheetActionFooter {
             if (link == null) NbSheetButton("Создать ссылку", Modifier.fillMaxWidth(), enabled = !busy, onClick = submit)
-            else NbSheetButton("Скопировать", Modifier.fillMaxWidth()) {
-                copy()
-                value = value.copy(selection = TextRange.Zero)
+            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NbSheetButton("Скопировать", Modifier.weight(1f), primary = share == null) {
+                    copy()
+                    value = value.copy(selection = TextRange.Zero)
+                }
+                if (share != null) NbSheetButton("Поделиться", Modifier.weight(1f), icon = Ic.Share, onClick = share)
             }
         }
     }) {
@@ -148,6 +156,7 @@ internal fun JoinScreen(api: Api, token: String, open: (String) -> Unit, login: 
     var busy by remember(token) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    val board = LocalUndo.current
     LaunchedEffect(api, token) {
         try { api.get("/api/auth/invite?token=" + android.net.Uri.encode(token)) }
         catch (e: CancellationException) { throw e }
@@ -162,7 +171,7 @@ internal fun JoinScreen(api: Api, token: String, open: (String) -> Unit, login: 
                 scope.launch {
                     try {
                         api.post("/api/auth/register", JSONObject().put("invite",token).put("username",username).put("password",password))
-                        Toast.makeText(ctx, "Аккаунт создан. Добро пожаловать!", Toast.LENGTH_SHORT).show()
+                        board.tell(ctx, "Аккаунт создан. Добро пожаловать!")
                         registered()
                     } catch (e: CancellationException) { throw e }
                     catch (e: Exception) { error = e.message ?: "Не удалось создать аккаунт" }
@@ -237,13 +246,14 @@ internal fun InitialAccountScreen(api: Api, created: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    val board = LocalUndo.current
     JoinBody(false, null, error, busy, {}, {}, setup = true) { name, password ->
         if (!commands.sending.value) {
             error = null
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     if (commands.setup(name, password)) {
-                        Toast.makeText(ctx, "Учётная запись создана", Toast.LENGTH_SHORT).show()
+                        board.tell(ctx, "Учётная запись создана")
                         created()
                     }
                 } catch (e: CancellationException) {

@@ -131,15 +131,23 @@ internal fun PilotLoginField(label: String, value: String, change: (String) -> U
     Text(label, color = Nb.text2, fontSize = 13.sp)
     Gap(6)
     val shape = RoundedCornerShape(12.dp)
+    // 3.12 (О1): a password can be shown to check it for typos
+    var shown by remember { mutableStateOf(false) }
     BasicTextField(value, change, Modifier.fillMaxWidth().semantics { contentDescription = label }.clip(shape).background(Nb.well)
-        .border(1.dp, Nb.wellLine, shape).padding(12.dp), enabled = enabled, singleLine = true,
+        .border(1.dp, Nb.wellLine, shape).padding(start = 12.dp, top = if (password) 0.dp else 12.dp,
+            bottom = if (password) 0.dp else 12.dp, end = if (password) 0.dp else 12.dp), enabled = enabled, singleLine = true,
         textStyle = TextStyle(color = Nb.text, fontSize = 16.sp), cursorBrush = SolidColor(Nb.brand),
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text,
             imeAction = ime),
         keyboardActions = KeyboardActions(onDone = { submit() }),
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        decorationBox = { field -> Box {
-            if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = Nb.muted, fontSize = 15.sp)
-            field()
-        } })
+        visualTransformation = if (password && !shown) PasswordVisualTransformation() else VisualTransformation.None,
+        decorationBox = { field ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = Nb.muted, fontSize = 15.sp)
+                    field()
+                }
+                if (password) PasswordEye(shown) { shown = !shown }
+            }
+        })
 }

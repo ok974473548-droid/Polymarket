@@ -200,7 +200,8 @@ class PasskeyUiTest {
         assertEquals(listOf("/api/passkeys"), api.reads)
         assertEquals(listOf("/api/passkey/register/options", "/api/passkey/register", "/api/passkey/delete"), api.paths)
         assertEquals("demo-key", api.writes.last().second.getString("id"))
-        assertEquals(listOf(true, false), lockStates)
+        // 3.12 (З1): the lock no longer depends on a server key, so removing the last key leaves it on
+        assertEquals(listOf(true), lockStates)
     }
 
     private inner class FixtureApi : Api(paparazzi.context) {

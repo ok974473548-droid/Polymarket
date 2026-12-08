@@ -135,21 +135,25 @@ internal fun SiteDock(tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifi
     }
 }
 
+private val siteMenuIcons = mapOf(
+    "/notify" to Ic.Bell, "/copy-trading" to Ic.Swap, "/search" to Ic.Search, "/watchlist" to Ic.Star,
+    "/tags" to Ic.Grid, "/api" to Ic.More, "/admin" to Ic.People, "/settings" to Ic.Sliders,
+)
+
+/** 3.12: the menu holds what the dock does not (М2); leaving takes a hold, so a stray touch does not sign out (М1). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SiteMenu(admin: Boolean, close: () -> Unit, open: (String) -> Unit, guest: Boolean = false, logout: () -> Unit) {
-    val links = listOf(
-        Triple("Рынки", "/markets", Ic.Chart), Triple("Трейдеры", "/traders", Ic.People),
-        Triple("Копирование", "/copy-trading", Ic.Swap), Triple("Автопилот", "/autopilot", Ic.Pilot),
-        Triple("Портфель", "/portfolio", Ic.Wallet), Triple("Поиск", "/search", Ic.Search),
-        Triple("Избранное", "/watchlist", Ic.Star), Triple("Теги", "/tags", Ic.Grid),
-        Triple("API", "/api", Ic.More),
-    ) + (if (admin) listOf(Triple("Пользователи", "/admin", Ic.People)) else emptyList()) +
-        (if (guest) emptyList() else listOf(Triple("Настройки", "/settings", Ic.Sliders)))
+internal fun SiteMenu(admin: Boolean, close: () -> Unit, open: (String) -> Unit, guest: Boolean = false, unread: Int = 0,
+                      logout: () -> Unit) {
     NbSheet("Меню", close, bodySpacing = 6.dp) {
-        for ((label, path, icon) in links) {
-            PilotButton(label, icon = icon) { close(); open(path) }
+        for ((label, path) in siteMenuLinks(admin, guest)) {
+            val count = if (path == "/notify" && unread > 0) " · ${if (unread > 99) "99+" else unread}" else ""
+            PilotButton(label + count, icon = siteMenuIcons[path] ?: Ic.More) { close(); open(path) }
         }
-        NbSheetButton(if (guest) "Войти" else "Выйти", Modifier.fillMaxWidth(), danger = !guest) { close(); logout() }
+        if (guest) NbSheetButton("Войти", Modifier.fillMaxWidth()) { close(); logout() }
+        else HoldButton("Удерживайте, чтобы выйти", Modifier.fillMaxWidth(), danger = true) { close(); logout() }
+        Text("Nebula ${MainActivity.VERSION} для Android", Modifier.fillMaxWidth().padding(top = 4.dp),
+            color = Nb.muted, fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }

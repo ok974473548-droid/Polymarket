@@ -15,6 +15,8 @@ object Ic {
         .build()
 
     val EyeOff = line("eye-off", "M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M10.5 5.2a11.8 11.8 0 0 1 1.5-.1c6 0 10 7 10 7a17.8 17.8 0 0 1-3.2 3.8M6.3 6.3C3.6 8.1 2 12 2 12s4 7 10 7c1.9 0 3.5-.6 4.9-1.4", 1.8f)
+    val Eye = line("eye", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z", 1.8f)
+    val Share = line("share", "M18 3a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM6 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM18 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4", 1.8f)
     val Wave = line("wave", "M2 12h4l3-8 6 16 3-8h4", 1.8f)
     val Bell = line("bell", "M5 17c2-2 2-4 2-8a5 5 0 0 1 10 0c0 4 0 6 2 8zM10 20a2 2 0 0 0 4 0")
     val Sliders = line("sliders", "M3 6h7M14 6h7M3 12h11M18 12h3M3 18h3M10 18h11M10 4v4M14 10v4M6 16v4")
