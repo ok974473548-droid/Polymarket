@@ -472,6 +472,34 @@ class AutopilotTests(Base):
         self.assertAlmostEqual(6800 / reporting.period_base(start, moves), 6800 / 57000)   # стало
         self.assertEqual(reporting.period_base(start, []), 1000.0)      # nothing put in: the same as before
 
+    def test_all_time_percent_counts_all_money_put_in(self):
+        """1.51.1: было → стало. «За всё время» делилось на внесённое минус выведенное: $500 внесено, $100 выведено,
+        +$50 результата — было 50 / 400 = +12,5%, стало 50 / 500 = +10% (как у остальных периодов: вывод базу не уменьшает)."""
+        from kontur.autopilot import reporting
+        trading.withdraw(self.db, self.uid, self.aid, 100)
+        self.db.execute("UPDATE accounts SET balance=balance+50 WHERE id=?", (self.aid,))
+        with patch.object(pm, "markets_by_condition", return_value={}):
+            s = autopilot.summary(self.db, self.uid)
+        self.assertAlmostEqual(s["periods"]["all"]["total"], 50, places=6)
+        self.assertAlmostEqual(50 / 400, 0.125)                                   # было
+        self.assertAlmostEqual(s["periods"]["all"]["pct"], 50 / 500, places=6)    # стало
+        self.assertEqual(reporting.put_in([(1, 500.0), (2, -100.0), (3, 20.0)]), 520.0)
+
+    def test_manual_buy_on_autopilot_account_is_refused(self):
+        """1.51.1: свои ставки не тратят деньги автопилота — иначе они смешиваются с его итогом, защитой прибыли и
+        пределами риска. Продажа того, что лежит на счёте, и копии автопилота по-прежнему проходят дальше."""
+        body = {"condition": "0x" + "ab" * 32, "token": "111", "side": "buy", "type": "market", "amount": 5, "account": self.aid}
+        with self.assertRaises(ValueError) as e:
+            trading.place(self.db, self.uid, body)
+        self.assertEqual(str(e.exception), trading.AUTOPILOT_BUY)
+        closed = {"closed": True, "accepting": False}
+        with patch.object(trading, "market_info", return_value=closed):
+            for b, src in (({**body, "side": "sell", "shares": 1}, "manual"), (body, "copy"),
+                           ({**body, "account": trading.main_account(self.db, self.uid)["id"]}, "manual")):
+                with self.assertRaises(ValueError) as e:
+                    trading.place(self.db, self.uid, b, source=src)
+                self.assertEqual(str(e.exception), "Рынок закрыт для торговли")
+
     def test_pause_for_hours_switches_itself_back_on(self):
         """1.44 (У4): held switch — a pause for a while; the autopilot job switches it back on at that time."""
         autopilot.enable(self.db, self.uid, False, hours=2)
