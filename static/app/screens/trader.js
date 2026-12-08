@@ -1,7 +1,7 @@
 // Профиль трейдера (TraderScreen.kt): сумма, прибыль по периодам, кривая, ставки и сделки, избранное, копирование.
 import { api, errorText } from "../lib/api.js";
 import { esc, usd, signedUsd, compact, cents, shares, ago, nameOf, signClass, pctPlain } from "../lib/fmt.js";
-import { pic, sk, seg, errorRow, empty, on, tell, sheet, busy, haptic } from "../lib/ui.js";
+import { pic, sk, seg, errorRow, empty, on, tell, sheet, busy, haptic, hint } from "../lib/ui.js";
 import { icon } from "../lib/icons.js";
 import { probChart } from "../lib/market.js";
 import { state, emit } from "../lib/state.js";
@@ -32,9 +32,15 @@ export default async function trader(ctx) {
     <div class="tile"><div class="kv">${[["Ставок решено", (st.positions || 0).toLocaleString("ru-RU")], ["Доля побед", st.win_rate != null ? pctPlain(st.win_rate / 100) : "—"],
       ["Крупнейший выигрыш", compact(t?.profile?.biggest_win)], ["Объём", compact(t?.overall?.volume)], ["Наибольший спад", compact(t?.history?.max_dd)],
       ["Месяцев в плюсе", t?.history?.months ? `${t.history.months_up} из ${t.history.months}` : "—"]].map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("")}</div></div>
+    <section class="tile stack" data-beh><div class="section" style="margin:0"><h2>Как торгует</h2>${hint("Профиль по последним 500 позициям и 300 сделкам кошелька: на что тратит деньги, по каким ценам покупает, как часто и когда торгует. Ярлыки — пороги на этих цифрах, без догадок.")}</div>${sk(150)}</section>
+    <section class="tile stack" data-links><div class="section" style="margin:0"><h2>Связанные кошельки</h2>${hint("Кто торгует вместе с этим кошельком: покупает те же исходы в пределах 10 минут на нескольких рынках или раз за разом оказывается на другой стороне его сделок. Это признаки — не доказательство: на шумных рынках вместе торгуют и роботы.")}</div>
+      <p class="muted small" style="margin:0">Проверим 10 рынков, где у кошелька больше всего денег, и всех, кто торговал там рядом по времени.</p>
+      <button type="button" class="key white wide" data-findlinks>${icon("people", 18)}Найти связанные кошельки</button></section>
     <div class="tabs fit" role="tablist" data-tabs>${[["open", "Открытые"], ["closed", "Закрытые"], ["trades", "Сделки"]].map(([v, l]) => `<button type="button" class="tab" role="tab" data-tab="${v}" aria-selected="${v === tab}">${l}</button>`).join("")}</div>
     <div class="tile" data-list>${sk(260)}</div>`;
   const $ = (q) => el.querySelector(q);
+  behaviourBlock(ctx, wallet, $("[data-beh]"));
+  on(el, "click", "[data-findlinks]", (e, b) => linksBlock(ctx, wallet, $("[data-links]"), b));
 
   function figs() {
     const p = t?.pstats?.[period] || {};
@@ -136,4 +142,55 @@ export async function copySheet(wallet, name, ctx) {
       ctx?.go?.("/copy-trading");
     } catch (x) { restore(); err.textContent = errorText(x); err.hidden = false; }
   };
+}
+
+const money = (v) => v == null ? "—" : v >= 1000 ? compact(v) : "$" + (v < 1 ? v.toFixed(2) : Math.round(v)).toString().replace(".", ",");
+
+/** «Как торгует»: стиль, темы, цены входа, размер, темп, часы активности (по местному времени). */
+async function behaviourBlock(ctx, wallet, host) {
+  const head = host.querySelector(".section").outerHTML;
+  try {
+    const r = (await api(`/api/trader/behaviour?wallet=${encodeURIComponent(wallet)}`))?.data;
+    if (!ctx.active()) return;
+    if (!r || !r.positions) { host.innerHTML = head + `<span class="muted small">Мало данных: у кошелька нет позиций.</span>`; return; }
+    const mix = r.price?.mix;
+    const off = -new Date().getTimezoneOffset() / 60;
+    const local = Array.from({ length: 24 }, (_, h) => r.hours[((h - off) % 24 + 24) % 24] || 0);
+    const peak = Math.max(1, ...local);
+    const pace = r.pace || {};
+    host.innerHTML = head + `
+      ${r.style?.length ? `<div class="chips wrap">${r.style.map((x) => `<span class="chip style-chip" data-hint="${esc(x.why)}">${esc(x.label)}</span>`).join("")}</div>` : ""}
+      ${r.topics?.length ? `<div><small class="muted">Темы по деньгам</small><div class="bars">${r.topics.filter((x) => x.share >= 0.01).map((x) => `<div class="bar-row"><span>${esc(x.label)}</span><i style="--w:${Math.max(2, x.share * 100)}%"></i><b>${Math.round(x.share * 100)}%</b></div>`).join("")}</div></div>` : ""}
+      ${mix ? `<div><small class="muted">Цена входа</small><div class="mixbar"><i class="ls" style="flex:${mix.longshot}"></i><i class="md" style="flex:${mix.middle}"></i><i class="fv" style="flex:${mix.favourite}"></i></div>
+        <div class="row tiny muted" style="justify-content:space-between"><span>дешевле 25¢ · ${Math.round(mix.longshot * 100)}%</span><span>${Math.round(mix.middle * 100)}%</span><span>дороже 75¢ · ${Math.round(mix.favourite * 100)}%</span></div></div>` : ""}
+      <div class="kv">${[["Обычная ставка", money(r.bet?.median)], ["Крупные (верхние 10%)", "от " + money(r.bet?.p90)], ["Средняя цена входа", r.price?.avg_entry != null ? cents(r.price.avg_entry) : "—"],
+        ["Сделок в день", pace.per_day != null ? (pace.per_day >= 10 ? Math.round(pace.per_day) : pace.per_day.toFixed(1).replace(".", ",")) : "—"], ["Держит ставку", holdText(r.hold_days)],
+        ["Продажи до развязки", r.sell_share != null ? Math.round(r.sell_share * 100) + "% сделок" : "—"], ["Открыто ставок", r.open?.count ? `${r.open.count} на ${money(r.open.value)}` : "нет"],
+        ["Последняя сделка", pace.last ? ago(pace.last) : "—"]].map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("")}</div>
+      <div><small class="muted">Когда торгует (ваше время)</small><div class="hours" aria-label="Сделки по часам">${local.map((n, h) => `<i style="--h:${Math.round(n / peak * 100)}%" title="${h}:00 — ${n}"></i>`).join("")}</div>
+        <div class="row tiny muted" style="justify-content:space-between"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div></div>`;
+  } catch (e) { if (ctx.active()) errorRow(host, e, () => { host.innerHTML = head + sk(150); behaviourBlock(ctx, wallet, host); }); }
+}
+const holdText = (d) => d == null ? "—" : d < 1 / 24 ? "меньше часа" : d < 1 ? `${Math.round(d * 24)} ч` : `${Math.round(d)} дн.`;
+
+const LEVEL = { strong: ["сильная связь", "red"], medium: ["возможная связь", "gold"], weak: ["совпадение?", ""] };
+async function linksBlock(ctx, wallet, host, btn) {
+  const restore = busy(btn, "Ищем… это до 10 секунд");
+  try {
+    const r = (await api(`/api/trader/links?wallet=${encodeURIComponent(wallet)}`))?.data;
+    if (!ctx.active()) return;
+    restore(); btn.remove();
+    host.querySelector("p")?.remove();
+    const rows = r?.rows || [];
+    host.insertAdjacentHTML("beforeend", rows.length ? `<div class="list">${rows.slice(0, 12).map((x) => {
+      const [lab, tone] = LEVEL[x.level] || LEVEL.weak;
+      const why = [x.markets ? `${x.markets} общих рынков` : "", x.same ? `${x.same} сделок рядом по времени` : "", x.counter ? `${x.counter} раз — напротив его сделок` : "",
+        x.funder?.length ? "общий источник денег" : ""].filter(Boolean).join(" · ");
+      return `<a class="li" href="${BASE}/traders/${esc(x.wallet)}">${pic(x.image, nameOf(x.name, x.wallet), "round")}
+        <span class="main"><b>${esc(nameOf(x.name, x.wallet))}</b><small style="white-space:normal">${why}</small>${x.titles?.length ? `<small class="clamp1">${esc(x.titles.slice(0, 2).join(" · "))}</small>` : ""}</span>
+        <span class="pill ${tone}">${lab}</span></a>`;
+    }).join("")}</div>` : `<span class="muted small">Связанных кошельков не нашли: на ${r?.checked || 0} рынках никто не торговал вместе с ним больше одного раза.</span>`);
+    host.insertAdjacentHTML("beforeend", `<span class="tiny muted">Проверено рынков: ${r?.checked || 0}, сделок кошелька: ${r?.trades || 0}. ${r?.funding ? "Источники денег сверены по сети Polygon." : "Общий источник денег проверяется, если на сервере задан ключ Etherscan."}</span>`
+      + (r?.funders?.length ? `<div><small class="muted">Откуда приходили деньги</small><div class="list">${r.funders.map((f) => `<a class="li" href="${BASE}/traders/${f.address}"><span class="main"><b class="mono">${f.address.slice(0, 8)}…${f.address.slice(-6)}</b></span><span class="side"><b>${usd(f.usd)}</b></span></a>`).join("")}</div></div>` : ""));
+  } catch (e) { restore(); tell(errorText(e)); }
 }

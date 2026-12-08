@@ -2,7 +2,7 @@
 // со всех счетов, правила, держатели, последние сделки. Раунд «вверх или вниз» — цель, цена и кнопки.
 import { api } from "../lib/api.js";
 import { esc, usd, signedUsd, cents, chance, compact, shares, nameOf, ago, signClass } from "../lib/fmt.js";
-import { pic, sk, seg, errorRow, on, tell, haptic, staleNote } from "../lib/ui.js";
+import { pic, sk, seg, errorRow, on, tell, haptic, staleNote, hint } from "../lib/ui.js";
 import { icon } from "../lib/icons.js";
 import { remember, leaders, outcomeName, yesPrice, probChart, openTicket, deadline } from "../lib/market.js";
 import { state } from "../lib/state.js";
@@ -44,6 +44,11 @@ export default async function event(ctx) {
     <div class="tile" data-outs></div>
     ${ev.rules ? `<div class="tile"><b>Правила</b><div class="rules clamp-rules" data-rules style="margin-top:8px;max-height:7.5em;overflow:hidden">${esc(ev.rules)}</div>
       <button type="button" class="link small" data-more-rules style="margin-top:6px">Показать полностью</button>${ev.resolution ? `<div class="tiny muted" style="margin-top:8px">Источник: ${esc(ev.resolution)}</div>` : ""}</div>` : ""}
+    <section class="shelf" data-analytics><div class="section"><h2>Аналитика</h2></div><div class="tile stack">
+      <div class="grid3">${[["Объём за 24 ч", compact(ev.volume24h)], ["Ликвидность", compact(ev.liquidity)], ["Открытый интерес", compact(ev.oi)]].map(([k, v]) => `<div class="fig"><small>${k}</small><b>${v}</b></div>`).join("")}</div>
+      <div data-flow>${sk(110)}</div></div></section>
+    <section class="shelf" data-venues hidden><div class="section"><h2>На других площадках</h2>${hint("Тот же вопрос на Kalshi (и у букмекеров, если подключён ключ). Сопоставление по словам: прежде чем верить расхождению, сверьте правила обеих площадок.")}</div><div class="tile" data-venue-rows></div></section>
+    <section class="shelf"><div class="section"><h2>Новости</h2></div><div class="tile" data-news>${sk(120)}</div></section>
     <section class="shelf"><div class="section"><h2>Крупные держатели</h2></div><div class="tile" data-holders>${sk(120)}</div></section>
     <section class="shelf"><div class="section"><h2>Последние сделки</h2></div><div class="tile" data-trades>${sk(160)}</div></section>
     ${(ev.tags || []).length ? `<div class="chips">${ev.tags.slice(0, 8).map((t) => `<a class="chip" href="${BASE}/tags/${esc(t.slug)}?l=${encodeURIComponent(t.label)}">${esc(t.label)}</a>`).join("")}</div>` : ""}`;
@@ -176,7 +181,45 @@ export default async function event(ctx) {
   const m = ctx.query.get("m");
   if (m && state.user) { const c = ev.contracts.find((x) => x.condition === m); if (c) openTicket({ event: ev, contract: c, outcome: +(ctx.query.get("side") || 0), onDone: mine }); }
 
-  chart(); mine(); holders(); trades();
+  async function flow() {
+    const host = $("[data-flow]");
+    try {
+      const f = (await api(`/api/event-flow?event_id=${encodeURIComponent(ev.id)}`))?.data;
+      if (!ctx.active()) return;
+      const rows = (f?.rows || []).filter((x) => x.bought + x.sold > 0).slice(0, 6);
+      if (!rows.length) { host.innerHTML = `<span class="muted small">За сутки сделок не было</span>`; return; }
+      const peak = Math.max(...rows.map((x) => Math.max(x.bought, x.sold)));
+      const span = f.partial ? `за последние ${String(f.hours).replace(".", ",")} ч (${f.trades} сделок)` : "за 24 часа";
+      host.innerHTML = `<div class="row" style="justify-content:space-between"><small class="muted">Куда шли деньги ${span}</small>${hint("Сделки по инициатору: «купили» — кто брал исход по цене продавца, «продали» — кто отдавал по цене покупателя. Чистый поток — разница.")}</div>
+        <div class="flow">${rows.map((x) => `<div class="flow-row"><span class="clamp1">${esc(ev.contracts.length > 1 ? ((c) => c ? outcomeName(c) : (x.title || x.outcome))(ev.contracts.find((c) => c.condition === x.condition)) : yn(x.outcome))}${ev.contracts.length > 1 ? ` · ${esc(yn(x.outcome))}` : ""}</span>
+          <div class="flow-bars"><i class="buy" style="--w:${(x.bought / peak * 100).toFixed(1)}%"></i><i class="sell" style="--w:${(x.sold / peak * 100).toFixed(1)}%"></i></div>
+          <b class="${x.net >= 0 ? "up" : "down"}">${x.net >= 0 ? "+" : "−"}${compact(Math.abs(x.net))}</b></div>`).join("")}</div>
+        <div class="row tiny muted"><span><i class="dot buy"></i> купили</span><span><i class="dot sell"></i> продали</span><span style="margin-left:auto">всего ${compact(f.total)}</span></div>`;
+    } catch { host.innerHTML = `<span class="muted small">Поток денег сейчас недоступен</span>`; }
+  }
+  async function venues() {
+    try {
+      const a = await api(`/api/arbitrage?slug=${encodeURIComponent(slug)}`);
+      const rows = a?.rows || [];
+      if (!ctx.active() || !rows.length) return;
+      const box = $("[data-venues]");
+      box.hidden = false;
+      box.querySelector("[data-venue-rows]").innerHTML = `<div class="list">${rows.slice(0, 6).map((x) => pairRow(x)).join("")}</div>`;
+    } catch { /* нет снимка — блок не показываем */ }
+  }
+  async function newsBlock() {
+    const host = $("[data-news]");
+    try {
+      const n = (await api(`/api/news?title=${encodeURIComponent(ev.title)}`))?.data;
+      if (!ctx.active()) return;
+      const items = (n?.items || []).slice(0, 5);
+      host.innerHTML = items.length ? `<div class="list">${items.map((x) => `<a class="li" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">
+        <span class="main"><b style="white-space:normal">${esc(x.title)}</b><small>${esc(x.source || x.provider || "")}${x.at ? " · " + ago(x.at) : ""}</small></span>${icon("next", 14)}</a>`).join("")}</div>`
+        : `<span class="muted small">Свежих новостей не нашли</span>`;
+    } catch { host.closest("section")?.remove(); }
+  }
+
+  chart(); mine(); holders(); trades(); flow(); venues(); newsBlock();
   ctx.live(["fill", "account", "copy"], () => mine());
   ctx.every(30, async () => {
     try {
@@ -187,6 +230,16 @@ export default async function event(ctx) {
     } catch { /* следующий раз */ }
   });
   void leaders;
+}
+
+/** Строка пары «Polymarket ↔ другая площадка» (вилки, страница события). */
+export function pairRow(x) {
+  const venue = { kalshi: "Kalshi", bookmaker: x.other.book || "Букмекер" }[x.other.venue] || x.other.venue;
+  const arb = x.arb ? `<span class="pill green">вилка +${(x.arb.pct * 100).toFixed(1).replace(".", ",")}%</span>` : "";
+  return `<div class="li pair-row"><span class="main"><b style="white-space:normal">${esc(x.other.title)}${x.other.label ? ` · ${esc(x.other.label)}` : ""}</b>
+    <small>${esc(venue)}: «Да» ${cents(x.other.yes_ask)} · здесь ${cents(x.pm.yes_ask)} · совпадение ${Math.round(x.match * 100)}%</small></span>
+    <span class="side"><b class="${Math.abs(x.gap) >= 0.05 ? (x.gap > 0 ? "up" : "down") : ""}">${x.gap > 0 ? "+" : x.gap < 0 ? "−" : ""}${Math.abs(Math.round(x.gap * 100))} п.</b>${arb}
+    ${x.other.url ? `<a class="link small" href="${esc(x.other.url)}" target="_blank" rel="noopener noreferrer">${esc(venue)}</a>` : ""}</span></div>`;
 }
 
 // ── раунд «вверх или вниз» (RoundScreen): цель, цена Chainlink, кнопки, раз в 2 с ──

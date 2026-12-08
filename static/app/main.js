@@ -25,6 +25,10 @@ const SCREENS = {
   notify: () => import("./screens/notify.js"),
   settings: () => import("./screens/settings.js"),
   admin: () => import("./screens/admin.js"),
+  analytics: () => import("./screens/analytics.js"),
+  calendar: () => import("./screens/calendar.js"),
+  arbitrage: () => import("./screens/arbitrage.js"),
+  wallets: () => import("./screens/wallets.js"),
 };
 const TABS = [
   ["home", "Главная", "/", "home"],
@@ -51,6 +55,10 @@ export function resolve(path) {
     case "notify": return ["notify"];
     case "settings": return ["settings"];
     case "admin": return ["admin"];
+    case "analytics": return ["analytics"];
+    case "calendar": return ["calendar"];
+    case "arbitrage": return ["arbitrage"];
+    case "wallets": return ["wallets"];
     default: return null;
   }
 }
@@ -118,7 +126,9 @@ function markDock() {
 // ── меню (SiteMenu, 3.19): кто вошёл, группы «Разделы» и «Аккаунт», выход удержанием ──
 const MENU_NOTES = { "/notify": "Копии, сделки, автопилот", "/copy-trading": "Повторять сделки трейдеров", "/search": "Рынки, трейдеры, теги",
   "/watchlist": "Отмеченные рынки и люди", "/tags": "Все темы рынков", "/admin": "Приглашения и доступ", "/settings": "Вход, уведомления, устройство",
-  "/install": "На экран «Домой» или APK" };
+  "/install": "На экран «Домой» или APK",
+  "/analytics": "Страх и жадность, развязки, расхождения", "/calendar": "Что решится в ближайшие дни", "/arbitrage": "Polymarket против Kalshi",
+  "/wallets": "Polymarket и Limitless по адресу" };
 function siteMenu() {
   const u = state.user, admin = !!u?.is_admin;
   const row = ([label, path, ic, count]) => `<a class="mrow" href="${path.startsWith("/install") ? path : BASE + path}">
@@ -129,6 +139,7 @@ function siteMenu() {
       <span class="grow"><b>${esc(u?.username || "")}</b><small>${admin ? "Администратор" : "Виртуальные счета"}</small></span>${admin ? `<span class="pill gold">Админ</span>` : ""}</div>
     ${group("Разделы", [["Уведомления", "/notify", "bell", state.unread], ["Копирование", "/copy-trading", "swap"], ["Поиск", "/search", "search"],
       ["Избранное", "/watchlist", "star"], ["Теги", "/tags", "grid"]])}
+    ${group("Аналитика", [["Обзор", "/analytics", "trend"], ["Календарь", "/calendar", "clock"], ["Вилки", "/arbitrage", "bolt"], ["Мои кошельки", "/wallets", "bank"]])}
     ${group("Аккаунт", [...(admin ? [["Пользователи", "/admin", "people"]] : []), ["Настройки", "/settings", "sliders"], ["Установить приложение", "/install", "download"]])}
     <button type="button" class="tile leave" data-out>${icon("logout", 18)}<span class="grow">Выйти</span><small>удерживайте</small></button>
     <p class="muted small" style="text-align:center;margin:0">Nebula ${esc(VERSION)} в браузере</p>`);

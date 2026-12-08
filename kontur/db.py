@@ -180,6 +180,23 @@ CREATE TABLE IF NOT EXISTS outcomes(
   image TEXT NOT NULL DEFAULT ''
 );
 
+-- 1.51: snapshots of other venues (price gaps with Kalshi and bookmakers); rebuilt by the "arb" job.
+CREATE TABLE IF NOT EXISTS xvenue(
+  key TEXT PRIMARY KEY,
+  at REAL NOT NULL,
+  body TEXT NOT NULL
+);
+-- 1.51: portfolios on other venues, read-only by a public address (no keys are stored).
+CREATE TABLE IF NOT EXISTS ext_wallets(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  venue TEXT NOT NULL CHECK(venue IN ('polymarket','limitless')),
+  address TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  created REAL NOT NULL,
+  UNIQUE(user_id, venue, address)
+);
+
 -- Personal lists and messages.
 CREATE TABLE IF NOT EXISTS watchlist(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -601,7 +618,7 @@ INDEXES = [
 # wait, and the two side files can be deleted: they are made again and refilled. Queries do not change: the side
 # files are ATTACHed, and SQLite finds a table by its name in any of them.
 MARKET_TABLES = ("cache", "board", "wallets", "event_tags", "series", "census", "scout_wallets", "wallet_closed",
-                 "scout_packs", "book_tape", "wallet_categories", "wallet_category_requests")
+                 "scout_packs", "book_tape", "wallet_categories", "wallet_category_requests", "xvenue")
 SEARCH_TABLES = ("search_items", "search_fts", "search_vocab")
 SIDE = {"market": MARKET_TABLES, "search": SEARCH_TABLES}
 
