@@ -102,7 +102,8 @@ class ProfitPolicyTests(Base):
             mock.start()
         autopilot.update_settings(self.db, self.uid, {"active_count": 5, "bench_size": 0, "rotation": False,
                                                       "history_window": "180", "min_recent": 0,
-                                                      "copy_mode": "market", "event_cap_pct": 50})
+                                                      "copy_mode": "market", "event_cap_pct": 50,
+                                                      "size_by_leader": False, "max_bet_pct": 10})
         autopilot.enable(self.db, self.uid, True, budget=500)
         self.aid = autopilot.account_id(self.db, self.uid)
         self.w = wallet(9001)

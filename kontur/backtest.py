@@ -83,11 +83,11 @@ def outcome(bets, start, end):
         if b["state"] == "open":
             if b["mark"] is None:
                 continue
-            r, _ = scout.copy_result(b["entry"], b["mark"], SLIP, False)
+            r, _ = scout.copy_result(b["entry"], b["mark"], SLIP, False, scout.bet_fee_rate(b))
             out.append({"r": r, "decided": False})
         else:
             x, paid = scout.decided_exit(b)
-            r, _ = scout.copy_result(b["entry"], x, SLIP, paid)
+            r, _ = scout.copy_result(b["entry"], x, SLIP, paid, scout.bet_fee_rate(b))
             if abs(r) >= scout.PUSH:
                 out.append({"r": r, "decided": True})
     return out

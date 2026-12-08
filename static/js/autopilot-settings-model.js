@@ -1,11 +1,11 @@
 // Pure helpers for the autopilot settings editor. Backend limits in kontur/autopilot.py remain authoritative.
 export const SETTING_RANGES = Object.freeze({
-  active_count: [3, 20], bench_size: [0, 12], copy_pct: [2, 50], event_cap_pct: [2, 50],
+  active_count: [3, 20], bench_size: [0, 12], copy_pct: [2, 50], event_cap_pct: [2, 50], max_bet_pct: [0.2, 10],
   min_bets: [15, 300], min_wr: [50, 95], min_lb: [40, 90], min_roi: [-10, 50],
   min_edge: [0, 0.2], max_top_share: [10, 100], min_recent: [0, 30], max_slip: [0.005, 0.1],
   price_min: [0.01, 0.5], min_leader_trade: [1, 1000], min_payout: [1.1, 10],
   max_days_to_end: [0, 730], copy_slip: [0.005, 0.2], limit_wait_min: [1, 30],
-  copy_slip_pct: [0.5, 50], min_skill_edge: [0, 30], cat_min_events: [5, 60],
+  copy_slip_pct: [0.5, 50], min_trade_edge: [0, 20], min_skill_edge: [0, 30], cat_min_events: [5, 60],
   probation_days: [3, 60], probation_min_bets: [1, 50], early_days: [1, 60],
   loss_streak: [3, 20], recent_min_wr: [20, 90], max_drawdown_pct: [5, 90],
   inactive_days: [3, 90], rotation_margin: [5, 50], min_tenure_days: [3, 120],
@@ -25,9 +25,9 @@ export const INTEGER_SETTINGS = new Set([
   'history_min_events', 'preferred_horizon_days',
 ]);
 export const PRIMARY_SETTINGS = new Set([
-  'active_count', 'bench_size', 'copy_pct', 'event_cap_pct',
+  'active_count', 'bench_size', 'copy_pct', 'event_cap_pct', 'max_bet_pct', 'size_by_leader',
   'selection', 'min_skill_edge', 'min_recent', 'max_slip', 'cat_mode',
-  'copy_mode', 'limit_wait_min', 'copy_slip_pct', 'copy_slip', 'min_payout', 'min_leader_trade', 'max_days_to_end',
+  'copy_mode', 'min_trade_edge', 'limit_wait_min', 'copy_slip_pct', 'copy_slip', 'min_payout', 'min_leader_trade', 'max_days_to_end',
   'probation_days', 'probation_min_bets', 'allow_early', 'early_days', 'bootstrap',
   'max_drawdown_pct', 'inactive_days', 'rotation', 'max_swaps_per_day',
   'history_window', 'history_min_events', 'max_portfolio_drawdown_pct', 'profit_giveback_pct',
@@ -38,6 +38,9 @@ export const SETTING_GUIDES = Object.freeze({
   bench_size: 'Резерв игроков на испытании. До включения в состав реальные виртуальные копии не открываются.',
   copy_pct: 'Доля средств, выделенных игроку, для одной новой копии. Не процент от общего баланса.',
   event_cap_pct: 'Общий предел себестоимости открытых копий одного события, даже если его торгуют разные игроки.',
+  min_trade_edge: 'Перед каждой копией: насколько исходы игрока выигрывают чаще цены, минус комиссия этого рынка и проскальзывание по этой цене. Не окупается рыночной покупкой — ставится лимитная по цене игрока; не окупается и так — копия пропускается.',
+  max_bet_pct: 'Сколько капитала может стоять на одном исходе. Одна неудачная ставка не съедает заметную часть счёта.',
+  size_by_leader: 'Копия растёт или уменьшается вместе с тем, сколько игрок вложил по сравнению со своей обычной ставкой (до ×2). Пробная мелкая ставка игрока — маленькая копия.',
   selection: 'Выбирает метод исторического отбора. Высокий процент выигрышей сам по себе не доказывает преимущество.',
   min_skill_edge: 'Минимальная модельная доходность копии с поправкой на объём истории. Историческая оценка не гарантирует будущий результат.',
   min_wr: 'Минимальная историческая доля выигравших копий в режиме отбора по выигрышам.',

@@ -179,7 +179,9 @@ class AutopilotTests(Base):
         store_candidate(self.db, wallet(99), kind="market_maker")
         # roster mechanics are checked with the win-rate selection and market copies (skill and limit copies: below)
         autopilot.update_settings(self.db, self.uid, {"active_count": 5, "bench_size": 3, "selection": "winrate",
-                                                      "copy_mode": "market", "retention_mode": "legacy", "history_window": "180"})
+                                                      "copy_mode": "market", "retention_mode": "legacy", "history_window": "180",
+                                                      # copy size by the player's bet and the per-bet cap: test_release_1_49
+                                                      "size_by_leader": False, "max_bet_pct": 10})
         autopilot.enable(self.db, self.uid, True, budget=500)
         self.aid = autopilot.account_id(self.db, self.uid)
 
@@ -344,7 +346,7 @@ class AutopilotTests(Base):
         loser = self.players("active")[0]
         bench_before = set(self.players("bench"))
         self.now += 8 * DAY  # bench players are eligible for early entry
-        self.lose(loser, 5)
+        self.lose(loser, 15)  # 1.49: judged after 15 closed copies (was 5)
         autopilot.review(self.db, self.uid)
         self.assertNotIn(loser, self.players("active"))
         self.assertIn(loser, self.players("retired"))
@@ -355,7 +357,7 @@ class AutopilotTests(Base):
         kinds = [r[0] for r in self.db.execute("SELECT kind FROM ap_log WHERE user_id=?", (self.uid,))]
         self.assertIn("replace", kinds)
         reason = self.db.execute("SELECT reason FROM ap_players WHERE wallet=?", (loser,)).fetchone()[0]
-        self.assertIn("Серия из 5", reason)
+        self.assertIn("Серия из 15", reason)
 
     def test_pinned_player_is_kept(self):
         autopilot.review(self.db, self.uid)
@@ -369,7 +371,7 @@ class AutopilotTests(Base):
         autopilot.update_settings(self.db, self.uid, {"allow_early": False})
         autopilot.review(self.db, self.uid)
         loser = self.players("active")[0]
-        self.lose(loser, 5)
+        self.lose(loser, 15)
         autopilot.review(self.db, self.uid)
         self.assertEqual(len(self.players("active")), 4)  # nobody ready yet: the place waits
 
@@ -377,8 +379,8 @@ class AutopilotTests(Base):
         autopilot.update_settings(self.db, self.uid, {"max_swaps_per_day": 1})
         autopilot.review(self.db, self.uid)
         a, b = self.players("active")[:2]
-        self.lose(a, 5)
-        self.lose(b, 5)
+        self.lose(a, 15)
+        self.lose(b, 15)
         autopilot.review(self.db, self.uid)
         self.assertEqual(len({a, b} & set(self.players("retired"))), 1)
 

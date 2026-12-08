@@ -63,6 +63,22 @@ def copy_buy(db, uid, ct, trade, info):
     skip_cat = _category_skip(db, ct, trade, info, s)
     if skip_cat:
         return skip(skip_cat, "Категория рынка", "не подходит")
+    # 1.49: what this copy is expected to earn after the fee and the slippage at this price, not on the player's average
+    gate = trade_edge(db, ct, trade, info, price, s)
+    mode = s["copy_mode"]
+    if gate:
+        need = s["min_trade_edge"] / 100
+        label = f"Ожидаемая доходность от {s['min_trade_edge']:g}%".replace(".", ",")
+        shown = lambda e: f"{e * 100:+.1f}%".replace(".", ",")  # noqa: E731
+        if mode == "market" and gate["market"] < need <= gate["limit"]:
+            mode = "limit"
+            ok(label, f"рыночной {shown(gate['market'])}, по цене игрока {shown(gate['limit'])}: лимитная заявка")
+        elif (gate["market"] if mode == "market" else gate["limit"]) < need:
+            got = gate["market"] if mode == "market" else gate["limit"]
+            return skip(f"Копия не окупает затраты: ожидается {shown(got)} при пороге {s['min_trade_edge']:g}%".replace(".", ","),
+                        label, shown(got))
+        else:
+            ok(label, shown(gate["market"] if mode == "market" else gate["limit"]))
     if scout.SHORT_TERM.search(str(trade.get("title") or "")):
         return skip("Краткосрочный крипторынок: задержка копии слишком велика", "Не краткосрочный крипторынок", "краткосрочный")
     end = scout._date_ts(info.get("end"))
@@ -79,6 +95,28 @@ def copy_buy(db, uid, ct, trade, info):
     amount *= pr.get("multiplier", 1.0)
     if end and end - time.time() > s["preferred_horizon_days"] * _config.DAY:
         amount *= 0.5
+    # 1.49: the copy follows the player's conviction — what they have put into this outcome against their usual bet —
+    # and tops up the position instead of adding a full copy for every fill; one outcome holds at most max_bet_pct
+    token = info.get("token") or trade.get("token_id") or ""
+    mine = _risk._open_cost(db, uid, wallet=ct["leader"], token=token) if token else 0.0
+    if s["size_by_leader"] and token:
+        typical = leader_typical(db, ct["leader"])
+        if typical:
+            put = _leader_put(db, ct, token) + price * size
+            conv = min(_config.CONVICTION_MAX, put / typical)
+            ok("Уверенность игрока", (f"${put:,.0f} при обычной ставке ${typical:,.0f}: ×{conv:.2f}").replace(",", " ").replace(".", ","))
+            want = amount * conv - mine
+            if want < copytrade.MIN_COPY:
+                return skip("Копия уже соответствует ставке игрока: докупим, если он добавит",
+                            "Копия меньше ставки игрока", f"уже ${mine:,.0f}".replace(",", " "))
+            amount = want
+    bet_cap = eq["total"] * s["max_bet_pct"] / 100
+    in_outcome = _risk._open_cost(db, uid, token=token) if token else 0.0
+    if bet_cap - in_outcome < copytrade.MIN_COPY:
+        return skip("Ставка на этот исход уже на пределе", f"Одна ставка до {s['max_bet_pct']:g}% капитала".replace(".", ","),
+                    f"${in_outcome:,.0f} из ${bet_cap:,.0f}".replace(",", " "))
+    ok(f"Одна ставка до {s['max_bet_pct']:g}% капитала".replace(".", ","), f"${in_outcome:,.0f} из ${bet_cap:,.0f}".replace(",", " "))
+    amount = min(amount, bet_cap - in_outcome)
     if pr.get("trial"):
         trial = _risk._trial_budget(db, uid, aid, eq["total"], s)
         if trial["remaining"] < copytrade.MIN_COPY:
@@ -106,7 +144,7 @@ def copy_buy(db, uid, ct, trade, info):
     if amount < copytrade.MIN_COPY:
         return skip("Недостаточно свободных денег в автопилоте" if cash < copytrade.MIN_COPY else "Размер копии меньше $1",
                     "Свободные деньги", f"${cash:,.2f}".replace(",", " "))
-    if s["copy_mode"] == "limit":
+    if mode == "limit":
         ok("Вход", f"по цене игрока {price * 100:.0f}¢, ждём {s['limit_wait_min']} мин")
         status, reason, extra = _limit_buy(db, uid, ct, trade, info, s, amount, cash)
         extra["checks"] = checks
@@ -126,6 +164,67 @@ def copy_buy(db, uid, ct, trade, info):
     _record_buy(db, uid, aid, ct, info, trade, order["filled"], spent)
     return "filled", "", {"amount": round(spent, 6), "shares": order["filled"], "price": order["avg"], "order_id": order["id"],
                           "checks": checks}
+
+
+def trade_edge(db, ct, trade, info, price, s=None):
+    """Expected return per $1 of this copy (1.49), or None without a skill estimate of the player.
+
+    The player's measured excess says their outcomes win `excess` more often than the price they paid plus the usual
+    slippage. A market copy pays that slippage and the taker fee of this market at this price; a limit copy at the
+    player's own price saves the slippage but is credited with only half of it (it fills mostly when the price comes
+    back, which is a little bad news about the outcome)."""
+    cand = scout.candidate(db, ct["leader"])
+    raw = (cand or {}).get("metrics") or {}
+    if not raw or not scout.current(raw):
+        return None
+    m = scout.metric_view(raw, s) if hasattr(scout, "metric_view") else raw
+    excess = (m.get("skill") or {}).get("excess")
+    if excess is None:
+        return None
+    slip = max(scout.DEFAULT_SLIP, float(m.get("slip") or 0.0))
+    rate = info.get("fee_rate")
+    exponent = info.get("fee_exponent") or 1.0
+    if rate is None:
+        slug = info.get("event_slug") or trade.get("event_slug") or ""
+        title = info.get("event_title") or trade.get("title") or ""
+        rate = scout.fee_rate_of(categories.of_event(db, slug, title), title)
+    cost = min(0.995, price + slip)
+    market = (cost + excess) / (cost + trading.fee_per_share(cost, rate, exponent)) - 1
+    limit = (price + slip / 2 + excess) / (price + trading.fee_per_share(price, rate, exponent)) - 1
+    return {"market": market, "limit": limit, "excess": excess, "slip": slip, "rate": rate}
+
+
+_TYPICAL = {}
+
+
+def leader_typical(db, wallet, now=None):
+    """The player's usual bet: the median money of their positions of the last 180 days (None with fewer than 10)."""
+    now = now or time.time()
+    hit = _TYPICAL.get(wallet)
+    if hit and now - hit[0] < _config.TYPICAL_TTL:
+        return hit[1]
+    try:
+        bets = scout.stored_bets(db, wallet)
+    except Exception:  # noqa: BLE001 — sizing falls back to the base copy
+        bets = []
+    sizes = sorted(b["entry"] * b["size"] for b in bets
+                   if b.get("opened", 0) >= now - 180 * _config.DAY and b["entry"] * b["size"] >= scout.MIN_COST)
+    value = None
+    if len(sizes) >= 10:
+        mid = len(sizes) // 2
+        value = sizes[mid] if len(sizes) % 2 else (sizes[mid - 1] + sizes[mid]) / 2
+    if len(_TYPICAL) > 2000:
+        _TYPICAL.clear()
+    _TYPICAL[wallet] = (now, value)
+    return value
+
+
+def _leader_put(db, ct, token, days=30):
+    """Money the player has already put into this outcome in the buys we saw (copied or not)."""
+    row = db.execute("""SELECT COALESCE(SUM(e.leader_price*e.leader_size),0) FROM copy_events e JOIN outcomes o ON o.id=e.outcome_id
+                        WHERE e.copy_trade_id=? AND o.token=? AND e.side='buy' AND e.at>=?""",
+                     (ct["id"], token, time.time() - days * _config.DAY)).fetchone()
+    return float(row[0] or 0.0)
 
 
 def _category_skip(db, ct, trade, info, s):

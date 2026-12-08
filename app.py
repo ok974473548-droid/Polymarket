@@ -850,6 +850,12 @@ def _(c):
     return rows
 
 
+@api("GET", "/api/autopilot/luck", "user", "Насколько итог автопилота не везение (days): только API, без панели")
+def _(c):
+    days = c.q("days")
+    return autopilot.luck_check(c.db, c.uid, int(days) if days.isdigit() and int(days) > 0 else None)
+
+
 @api("GET", "/api/autopilot/events", "user", "Журнал копий автопилота")
 def _(c):
     aid = autopilot.account_id(c.db, c.uid)

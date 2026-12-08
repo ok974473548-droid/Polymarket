@@ -241,3 +241,62 @@ def day_start():
 
 # the other parts, imported last: they import this one too
 from . import views as _views  # noqa: E402
+
+
+# ---------------------------------------------------------------- how much of the result is luck (1.49, API only)
+
+def luck_check(db, uid, days=None, draws=2000, now=None):
+    """Plain figures on whether the autopilot's result is more than luck. Only in the API and research/luck_check.py:
+    no panel shows them (the owner's decision). Closed copies only; open ones have no final result yet.
+
+    - result without the best 1, 3 and 5 copies (a profit that vanishes without them rests on a few wins);
+    - bootstrap by event: events are drawn with replacement `draws` times (copies of one event move together), the
+      share of draws that end at a loss and the 5–95% range of the total;
+    - the share of the profit brought by the two best players;
+    - wins against the win rate the prices promised (the average price paid per share);
+    - the entry cost of a copy: price over the player's price and the fee, per $1 bought."""
+    import random
+    now = now or time.time()
+    since = now - days * _config.DAY if days else 0
+    rows = store.rows(db.execute("""SELECT wallet, event_slug, condition_id, token_id, cost, bought, pnl, closed FROM ap_bets
+                                    WHERE user_id=? AND status='closed' AND closed>=?""", (uid, since)))
+    total = sum(r["pnl"] or 0 for r in rows)
+    pnls = sorted((r["pnl"] or 0 for r in rows), reverse=True)
+    out = {"days": days, "copies": len(rows), "result": round(total, 2),
+           "without_best": {str(k): round(total - sum(pnls[:k]), 2) for k in (1, 3, 5)}}
+    events = {}
+    for r in rows:
+        events.setdefault(r["event_slug"] or r["condition_id"] or r["token_id"], []).append(r["pnl"] or 0)
+    sums = list(map(sum, events.values()))
+    out["events"] = len(sums)
+    if len(sums) >= 5:
+        rnd = random.Random(1)
+        draws_out = sorted(sum(rnd.choice(sums) for _ in sums) for _ in range(draws))
+        out["bootstrap"] = {"draws": draws, "loss_share": round(sum(1 for x in draws_out if x <= 0) / draws, 4),
+                            "p5": round(draws_out[int(0.05 * draws)], 2), "p95": round(draws_out[int(0.95 * draws) - 1], 2)}
+    else:
+        out["bootstrap"] = None
+    by_player = {}
+    for r in rows:
+        by_player[r["wallet"]] = by_player.get(r["wallet"], 0.0) + (r["pnl"] or 0)
+    top = sorted(by_player.items(), key=lambda x: -x[1])
+    profit = sum(v for _, v in top if v > 0)
+    out["top_players"] = [{"wallet": w, "name": _config._who(db, w), "result": round(v, 2)} for w, v in top[:2]]
+    out["top2_share"] = round(sum(max(0.0, v) for _, v in top[:2]) / profit, 4) if profit > 0 else None
+    decided = [r for r in rows if r["bought"] and abs(r["pnl"] or 0) > 0.002 * max(r["cost"], 1)]
+    if decided:
+        out["win_rate"] = round(sum(1 for r in decided if r["pnl"] > 0) / len(decided), 4)
+        out["price_promised"] = round(sum(r["cost"] / r["bought"] for r in decided) / len(decided), 4)
+    else:
+        out["win_rate"] = out["price_promised"] = None
+    aid = _config.account_id(db, uid)
+    cost = db.execute("""SELECT COUNT(*), COALESCE(SUM(o.filled_cost),0), COALESCE(SUM(o.fees),0),
+                         COALESCE(SUM((e.price - e.leader_price) * o.filled_shares),0)
+                         FROM copy_events e JOIN orders o ON o.id=e.order_id
+                         WHERE e.account_id=? AND e.status='filled' AND e.side='buy' AND e.leader_price>0 AND e.price>0
+                         AND e.at>=?""", (aid or -1, since)).fetchone()
+    n, spent, fees, over = cost
+    out["entry_cost"] = {"copies": n, "fee_per_dollar": round(fees / spent, 4) if spent else None,
+                         "over_player_per_dollar": round(over / spent, 4) if spent else None,
+                         "total_per_dollar": round((fees + over) / spent, 4) if spent else None}
+    return out

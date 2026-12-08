@@ -67,7 +67,7 @@ DEFAULTS = {
 CAT_MODES = {"off": "Без учёта категорий", "soft": "Мягко: кроме слабых категорий", "strict": "Строго: только сильные категории"}
 K_CAT = 10                # events of a category for half weight against the player's overall edge
 SELECTIONS = {"skill": "Умение против цены", "winrate": "Доля выигрышей"}
-METRICS_VERSION = 5       # 5: precomputed history windows and return-based selection
+METRICS_VERSION = 6       # 5: precomputed history windows and return-based selection; 6: fee by market topic, same-day events as one cluster (1.49)
 SKILL_MIN_BETS, SKILL_MIN_EVENTS = 20, 15
 K_SHRINK = 40             # events of evidence for half weight
 BH_Q = 0.10               # false discovery rate across all candidates (Benjamini–Hochberg)
@@ -88,15 +88,41 @@ TYPES = {
 FEE_RATE = 0.05     # Historical model only: market-specific fees/old order books are not stored in the position pack.
 # (until 1.10.0 the estimate used 0.02, two and a half times less than the copies actually paid)
 
+# 1.49: Polymarket's taker fee rate by topic (docs.polymarket.com/trading/fees, December 2026); until 1.49 the model
+# charged 0.05 everywhere — five times too much on politics outside elections, economics, culture, weather and most
+# crypto, and a fee where geopolitics has none.
+FEE_BY_CAT = {"sports": 0.05, "esports": 0.05, "tech": 0.05, "other": 0.05, "crypto": 0.01, "weather": 0.01,
+              "culture": 0.01, "geopolitics": 0.0}
+ELECTION = re.compile(r"election|elected|win the|seats|vote|ballot|primary|nominee|mayor|president|prime minister|"
+                      r"governor|senate|parliament|referendum|chancellor|coalition", re.I)
+ECONOMY = re.compile(r"\bfed\b|interest rate|rate (cut|hike)|cpi|inflation|gdp|unemployment|jobs report|payrolls|"
+                     r"recession|central bank|bank of |ecb|boj|tariff", re.I)
 
-def fee_est(price):
+
+def fee_rate_of(cat, title=""):
+    """Taker fee rate of a market by its topic (the category and, for politics and finance, the question)."""
+    if cat == "politics":
+        return 0.05 if ELECTION.search(title or "") else 0.01
+    if cat == "finance":
+        return 0.01 if ECONOMY.search(title or "") else 0.05
+    return FEE_BY_CAT.get(cat, FEE_RATE)
+
+
+def bet_fee_rate(b, cats=None):
+    """Fee rate of a stored bet's market: short crypto rounds 0.05, the rest by topic."""
+    if b.get("short"):
+        return 0.05
+    return fee_rate_of(_cat_of(b, cats), b.get("title") or "")
+
+
+def fee_est(price, rate=FEE_RATE):
     """Estimated per-share fee used by the historical copy model."""
-    return FEE_RATE * price * (1 - price)
+    return rate * price * (1 - price)
 
 
-def payout(price):
+def payout(price, rate=FEE_RATE):
     """What a winning copy pays back per dollar spent: $1 a share over the price with the fee (×2 at $0.488)."""
-    return 1.0 / (price + fee_est(price)) if price > 0 else float("inf")
+    return 1.0 / (price + fee_est(price, rate)) if price > 0 else float("inf")
 
 
 CALIB_KEY = "calibration"
@@ -171,11 +197,11 @@ def wilson_lb(wins, n, z=1.96):
     return max(0.0, (centre - spread) / (1 + z2 / n))
 
 
-def copy_result(entry, exit_price, slip, resolved):
+def copy_result(entry, exit_price, slip, resolved, rate=FEE_RATE):
     """Return per $1 and per-share edge of a copy that entered `slip` dollars worse than the leader."""
     e = min(0.995, max(0.001, entry + slip))
-    fb = fee_est(e)
-    fs = 0.0 if resolved else fee_est(exit_price)
+    fb = fee_est(e, rate)
+    fs = 0.0 if resolved else fee_est(exit_price, rate)
     gain = exit_price - fs - e - fb
     return gain / (e + fb), gain
 
@@ -345,7 +371,7 @@ def _decided(bets, slip, start, end, cats=None):
         if not PRICE_MIN <= b["entry"] <= PRICE_MAX or b["entry"] * b["size"] < MIN_COST or b["short"]:
             continue
         x, paid = decided_exit(b)
-        r, edge = copy_result(b["entry"], x, slip, paid)
+        r, edge = copy_result(b["entry"], x, slip, paid, bet_fee_rate(b, cats))
         if abs(r) < PUSH:
             continue
         out.append({"closed": b["closed"], "opened": b["opened"], "r": r, "edge": edge, "entry": b["entry"],
@@ -448,21 +474,28 @@ def skill_stats(d, slip, min_bets=SKILL_MIN_BETS, min_events=SKILL_MIN_EVENTS):
         return None
     by = {}
     for x in d:
-        e = by.setdefault(x["ev"], [0.0, 0.0, 0])
+        e = by.setdefault(x["ev"], [0.0, 0.0, 0, x.get("cat") or "", 0.0])
         e[0] += (1.0 if x["win"] else 0.0) - min(0.995, x["entry"] + slip)
         e[1] += x["r"]
         e[2] += 1
+        e[4] = max(e[4], x.get("closed") or 0.0)
     n_ev = len(by)
     if n_ev < min_events:
         return None
     rets = [e[1] / e[2] for e in by.values()]
     mean = statistics.mean(rets)
-    sd = statistics.pstdev(rets) or 1e-9
-    t = mean / (sd / math.sqrt(n_ev))
+    # 1.49: events of one category decided on the same day (an election night, a slate of games) move together, so
+    # the spread of the mean is counted over these clusters (cluster-robust); one event a cluster gives the old value
+    clusters = {}
+    for e, r in zip(by.values(), rets):
+        key = (e[3], int(e[4] // DAY))
+        clusters[key] = clusters.get(key, 0.0) + (r - mean)
+    se = math.sqrt(sum(v * v for v in clusters.values())) / n_ev or 1e-9
+    t = mean / se
     k = n_ev / (n_ev + K_SHRINK)
     excess = sum(e[0] for e in by.values()) / sum(e[2] for e in by.values())
     return {"t": t, "p": 0.5 * math.erfc(t / math.sqrt(2)), "edge": mean * k, "excess": excess * k,
-            "n_ev": n_ev, "n": len(d), "mean": mean}
+            "n_ev": n_ev, "n": len(d), "mean": mean, "n_cl": len(clusters)}
 
 
 def bh_cut(pvalues, q=BH_Q):
@@ -515,7 +548,7 @@ def metrics(bets, *, slip=DEFAULT_SLIP, now=None, as_of=None, lookback=LOOKBACK_
     live = [b for b in bets if b["opened"] <= end and PRICE_MIN <= b["entry"] <= PRICE_MAX
             and b["entry"] * b["size"] >= MIN_COST and not b["short"]]
     open_now = [b for b in live if b["state"] == "open" and as_of is None and b["opened"] >= start]
-    open_r = [copy_result(b["entry"], b["mark"], slip, False)[0] for b in open_now
+    open_r = [copy_result(b["entry"], b["mark"], slip, False, bet_fee_rate(b))[0] for b in open_now
               if b["mark"] is not None and PRICE_MIN <= b["entry"] <= PRICE_MAX and not b["short"]]
     resolved = [x for x in d if x["resolved_outcome"] is not None]
     event_returns = {}
@@ -649,7 +682,7 @@ def metric_view(m, settings=None):
                                      "sample_start": stamp - selected * DAY if stamp is not None else None,
                                      "sample_end": stamp},
                         "windows": overview,
-                        "model_costs": {"approximate": True, "fee_rate": FEE_RATE,
+                        "model_costs": {"approximate": True, "fee_rate": "by_topic",
                                         "label": "Историческая модель: оценочные комиссии и исполнение"}}
     return view
 
@@ -661,8 +694,15 @@ def _entries(d):
     return bins
 
 
-def behaviour(bets, trades, m, now=None):
-    """Classify how the wallet trades (only directional wallets are worth copying)."""
+HFT_PER_DAY = 200     # 1.49: fills a day of a bot (was 300); research: wallets with 200+ fills a day are bots
+MM_BOTH_SIDES = 0.20  # share of markets where both outcomes were bought (was 0.25)
+MM_MAKER_SHARE = 0.80 # share of fills from resting orders: the edge is the spread, which a copy pays instead
+
+
+def behaviour(bets, trades, m, now=None, taker=None):
+    """Classify how the wallet trades (only directional wallets are worth copying).
+
+    `taker`: the wallet's taker-only fills of the same period (1.49), to tell how much it trades by resting orders."""
     now = now or time.time()
     total = len(bets)
     short = sum(b["short"] for b in bets) / total if total else 0.0
@@ -677,14 +717,19 @@ def behaviour(bets, trades, m, now=None):
         span = max(1.0, (max(stamps) - min(stamps)) / DAY) if len(stamps) > 1 else 1.0
         per_day = len(trades) / span if len(trades) >= 20 else len(trades) / max(span, 7)
         sells = sum(1 for t in trades if (t.get("side") or "").upper() == "SELL") / len(trades)
+    maker = None
+    if trades and taker is not None and len(trades) >= 30:
+        first = min(int(t.get("timestamp") or 0) for t in trades)
+        took = sum(1 for t in taker if int(t.get("timestamp") or 0) >= first)
+        maker = max(0.0, 1 - took / len(trades))
     facts = {"short_share": short, "both_sides": both, "sniper_share": sniper, "trades_day": per_day,
-             "sell_share": sells, "bets_total": total}
+             "sell_share": sells, "bets_total": total, "maker_share": maker}
     age_days = (now - m["first_seen"]) / DAY if m.get("first_seen") else 0
     if short >= 0.4:
         kind = "short_crypto"
-    elif per_day >= 300:
+    elif per_day >= HFT_PER_DAY:
         kind = "hft"
-    elif both >= 0.25 or (per_day >= 150 and sells >= 0.4):
+    elif both >= MM_BOTH_SIDES or (per_day >= 150 and sells >= 0.4) or (maker is not None and maker >= MM_MAKER_SHARE):
         kind = "market_maker"
     elif sniper >= 0.5:
         kind = "sniper"
@@ -971,9 +1016,11 @@ def profile_wallet(db, wallet, now=None):
     else:
         bets, partial = crawl(wallet, since, now)
     trades = pm.trades_page(user=wallet, limit=100, taker_only=False, gap=GAP)["rows"]
+    # 1.49: the same page of taker fills only tells how much of the trading is resting orders (one more request)
+    taker = pm.trades_page(user=wallet, limit=100, taker_only=True, gap=GAP)["rows"] if len(trades) >= 30 else None
     cats = categories.of_events(db, event_titles(bets, now))       # tags already known; the rest by slug and title
     m = profile_metrics(bets, now=now, cats=cats, partial=partial)
-    kind, facts = behaviour(bets, trades, m, now)
+    kind, facts = behaviour(bets, trades, m, now, taker)
     in_roster = db.execute("SELECT 1 FROM ap_players WHERE wallet=? AND state IN ('active','bench')", (wallet,)).fetchone()
     # worth a closer look: wins often, or wins more often than its prices promised (a buyer of cheap outcomes
     # with 40% wins can be the better player; until 1.10.0 only wr >= 55% was kept)

@@ -51,7 +51,7 @@ def copy_stats(db, uid, wallet, since=None, copy_trade_id=None):
         else:
             break
     last = closed[-20:]
-    open_cost = open_value = partial = 0.0
+    open_cost = open_value = partial = stale_value = 0.0
     unvalued = stale = 0
     now = time.time()
     for b in bets:
@@ -64,7 +64,9 @@ def copy_stats(db, uid, wallet, since=None, copy_trade_id=None):
         price = db.execute("SELECT last_price, COALESCE(price_at,updated,0) FROM positions WHERE account_id=? AND token_id=?", (aid, b["token_id"])).fetchone()
         if price and price[0] is not None:
             open_value += b["shares"] * price[0]
-            stale += int(price[1] < now - _config.RISK_QUOTE_TTL)
+            if price[1] < now - _config.RISK_QUOTE_TTL:
+                stale += 1
+                stale_value += b["shares"] * price[0]
         else:
             # Unknown marks are not a 100% loss. Keep cost basis and expose incomplete valuation.
             open_value += b["cost"] * held
@@ -75,14 +77,22 @@ def copy_stats(db, uid, wallet, since=None, copy_trade_id=None):
         key = b["event_slug"] or b["condition_id"] or b["token_id"]
         events.setdefault(key, []).append(b)
     completed = sum(1 for rows in events.values() if all(b["status"] == "closed" for b in rows))
+    # 1.49: how much of the copies' result came from the single best finished event
+    done = [sum(b["pnl"] or 0 for b in rows) for rows in events.values() if all(b["status"] == "closed" for b in rows)]
     observed_since = float(apstate.ap_get(db, uid, "policy_started", 0) or 0)
     legacy = any(not b["copy_trade_id"] or not observed_since or b["opened"] < observed_since for b in bets)
     return {"closed": len(closed), "wins": wins, "losses": len(closed) - wins, "wr": wins / len(closed) if closed else None,
             "streak": streak, "recent_n": len(last), "recent_wr": (sum(1 for b in last if b["pnl"] > 0) / len(last)) if last else None,
+            # 1.49: the win rate the prices of those copies promised (their average cost per share)
+            "recent_entry": (sum(b["cost"] / b["bought"] for b in last if b["bought"]) / len(last)) if last else None,
             "open": sum(1 for b in bets if b["status"] == "open"), "open_cost": open_cost, "open_value": open_value,
             "realized": realized, "pnl": realized + open_value - open_cost,
             "last_copy": max((b["opened"] for b in bets), default=None),
-            "completed_events": completed, "events": len(events), "valuation_complete": unvalued == 0 and stale == 0,
+            "completed_events": completed, "events": len(events),
+            "done_pnl": sum(done), "best_event_pnl": max(done, default=0.0),
+            # 1.49: a few cents of a player's copies without a fresh quote no longer pause the player's buys
+            "valuation_complete": unvalued == 0 and stale_value <= open_value * _config.STALE_SHARE_MAX + _config.EPS,
+            "fully_valued": unvalued == 0 and stale == 0,
             "unvalued_positions": unvalued, "stale_positions": stale,
             "history_quality": "legacy_aggregate" if legacy else "observed_episodes"}
 
@@ -108,10 +118,10 @@ def shadow_stats(db, wallet, since, settings=None):
         events.setdefault(b.get("event_slug") or b.get("condition") or b["token"], []).append(b["state"] != "open")
         if b["state"] == "open":
             if b["mark"] is not None:
-                open_r.append(scout.copy_result(b["entry"], b["mark"], slip or scout.DEFAULT_SLIP, False)[0])
+                open_r.append(scout.copy_result(b["entry"], b["mark"], slip or scout.DEFAULT_SLIP, False, scout.bet_fee_rate(b))[0])
         else:
             x, paid = scout.decided_exit(b)
-            r, _ = scout.copy_result(b["entry"], x, slip or scout.DEFAULT_SLIP, paid)
+            r, _ = scout.copy_result(b["entry"], x, slip or scout.DEFAULT_SLIP, paid, scout.bet_fee_rate(b))
             if abs(r) >= scout.PUSH:
                 decided.append(r)
     wins = sum(1 for r in decided if r > 0)
@@ -199,11 +209,16 @@ def _active_problem(db, uid, player, s, share, now):
         risk = policy.load(db, _risk._player_key(uid, player["wallet"])) or {}
         return None, {**st, "risk": risk}
     st = copy_stats(db, uid, player["wallet"], player["active_since"])
-    if st["closed"] >= 5:
+    # 1.49: a streak or a low win rate is judged after CHURN_MIN_CLOSED copies (was 5), and a low win rate only when it
+    # is also below what the prices promised: a buyer of 35¢ outcomes winning 45% is beating the price, not losing
+    if st["closed"] >= _config.CHURN_MIN_CLOSED:
         if st["streak"] <= -s["loss_streak"]:
             return f"Серия из {-st['streak']} проигрышей подряд", st
-        if st["recent_n"] >= 10 and st["recent_wr"] * 100 < s["recent_min_wr"]:
-            return f"Выиграно {st['recent_wr'] * 100:.0f}% из последних {st['recent_n']} копий", st
+        if st["recent_n"] >= _config.CHURN_MIN_CLOSED and st["recent_wr"] * 100 < s["recent_min_wr"] \
+                and st["recent_wr"] < (st.get("recent_entry") or 1.0):
+            return (f"Выиграно {st['recent_wr'] * 100:.0f}% из последних {st['recent_n']} копий "
+                    f"при средней цене {st['recent_entry'] * 100:.0f}¢"), st
+    if st["closed"] >= 5:
         if share > 0 and st["pnl"] <= -share * s["max_drawdown_pct"] / 100:
             return f"Убыток копий ${-st['pnl']:,.2f} — {(-st['pnl'] / share) * 100:.0f}% доли игрока", st
     cand = scout.candidate(db, player["wallet"])

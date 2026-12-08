@@ -34,8 +34,8 @@ def price_allowance(price, s):
     return min(s["copy_slip"], max(0.01, price * s["copy_slip_pct"] / 100))
 
 
-def _open_cost(db, uid, *, wallet=None, event_slug=None):
-    """Money in a player's (or an event's) open copies, plus what their waiting limit orders hold."""
+def _open_cost(db, uid, *, wallet=None, event_slug=None, token=None):
+    """Money in a player's (or an event's, or an outcome's) open copies, plus what their waiting limit orders hold."""
     sql = "SELECT COALESCE(SUM(CASE WHEN bought>0 THEN cost*shares/bought ELSE 0 END),0) FROM ap_bets WHERE user_id=? AND status='open'"
     params = [uid]
     if wallet:
@@ -44,6 +44,9 @@ def _open_cost(db, uid, *, wallet=None, event_slug=None):
     if event_slug:
         sql += " AND event_slug=?"
         params.append(event_slug)
+    if token:
+        sql += " AND token_id=?"
+        params.append(token)
     held = db.execute(sql, params).fetchone()[0]
     aid = _config.account_id(db, uid)
     if not aid:
@@ -57,6 +60,9 @@ def _open_cost(db, uid, *, wallet=None, event_slug=None):
     if event_slug:
         sql += " AND o.event_slug=?"
         params.append(event_slug)
+    if token:
+        sql += " AND o.token_id=?"
+        params.append(token)
     return held + db.execute(sql, params).fetchone()[0]
 
 
@@ -88,10 +94,28 @@ def _net_flows(db, aid):
                          AND kind IN ('deposit','withdraw','transfer_in','transfer_out')""", (aid,)).fetchone()[0]
 
 
-def _valuation_complete(db, aid, now):
-    return not db.execute("""SELECT 1 FROM positions WHERE account_id=? AND status='open' AND shares>?
-                             AND (last_price IS NULL OR COALESCE(price_at,updated,0)<?) LIMIT 1""",
+def _valuation_gap(db, aid, now):
+    """Open positions without a fresh price: (how many, their money at the last price or at cost)."""
+    n, money = db.execute("""SELECT COUNT(*), COALESCE(SUM(CASE WHEN last_price IS NULL THEN cost ELSE shares*last_price END),0)
+                             FROM positions WHERE account_id=? AND status='open' AND shares>?
+                             AND (last_price IS NULL OR COALESCE(price_at,updated,0)<?)""",
                           (aid, _config.EPS, now - _config.RISK_QUOTE_TTL)).fetchone()
+    return n, money
+
+
+def _valuation_complete(db, aid, now):
+    """Every open position has a fresh price."""
+    return _valuation_gap(db, aid, now)[0] == 0
+
+
+def _valuation_enough(db, aid, now, total=None):
+    """1.49: enough money has a fresh price to judge the drawdown — the positions without one hold at most
+    STALE_SHARE_MAX of the account (until 1.49 one small position without a quote paused every buy)."""
+    n, money = _valuation_gap(db, aid, now)
+    if n == 0:
+        return True
+    total = _equity(db, aid)["total"] if total is None else total
+    return total > _config.EPS and money <= total * _config.STALE_SHARE_MAX
 
 
 def _trial_budget(db, uid, aid, total, s):
@@ -145,6 +169,9 @@ def _player_risk(db, uid, p, s, total, now, reset=False):
     m = scout.metric_view(raw, s) if raw and hasattr(scout, "metric_view") else raw
     top_share = m.get("event_top_share") if m.get("event_top_share") is not None else m.get("top_share")
     concentration = top_share is not None and top_share * 100 > s["max_top_share"]
+    # 1.49: our own copies count too — a profit that disappears without its best event is luck until proven otherwise
+    done, best = lifetime.get("done_pnl", 0.0), lifetime.get("best_event_pnl", 0.0)
+    concentration = concentration or (lifetime.get("completed_events", 0) >= 3 and done > 0 and done - best <= 0)
     problem = ""
     verdict = None
     if cand and scout.current(raw):
@@ -189,7 +216,8 @@ def check_risk(db, uid, now=None):
         old = policy.load(db, _portfolio_key(uid))
         state = policy.portfolio(old, equity=eq["total"], net_flows=_net_flows(db, aid),
                                  limit_pct=s["max_portfolio_drawdown_pct"], now=now,
-                                 valuation_complete=_valuation_complete(db, aid, now))
+                                 valuation_complete=_valuation_enough(db, aid, now, eq["total"]),
+                                 fully_valued=_valuation_complete(db, aid, now))
         visible_change = _risk_display_state(old) != _risk_display_state(state)
         if not old or old.get("evidence") != state["evidence"]:
             policy.save(db, _portfolio_key(uid), state)
@@ -200,7 +228,7 @@ def check_risk(db, uid, now=None):
             _cancel_risk_buys(db, aid, reason=state["reason"])
         for p in _roster._players(db, uid, "active"):
             before = _risk_display_state(policy.load(db, _player_key(uid, p["wallet"])))
-            baseline_total = eq["total"] if state["valuation_complete"] else 0.0
+            baseline_total = eq["total"] if state.get("fully_valued", state["valuation_complete"]) else 0.0
             pr = _player_risk(db, uid, p, s, baseline_total, now)
             visible_change |= before != _risk_display_state(pr)
             # A pin and legacy comparison mode never bypass mandatory financial protection.
@@ -268,6 +296,7 @@ def reset_risk(db, uid, wallet=None):
     lock = trading.account_lock(aid) if hasattr(trading, "account_lock") else nullcontext()
     with lock, (nullcontext() if db.in_transaction else store.tx(db)):
         total = _equity(db, aid)["total"]
+        # A reset starts a new baseline: that needs every position freshly priced.
         if not _valuation_complete(db, aid, now):
             raise ValueError("Дождитесь свежих котировок всех открытых позиций перед возобновлением покупок")
         if wallet:
@@ -279,7 +308,7 @@ def reset_risk(db, uid, wallet=None):
         else:
             state = policy.portfolio(None, equity=total, net_flows=_net_flows(db, aid),
                                      limit_pct=s["max_portfolio_drawdown_pct"], now=now, reset=True,
-                                     valuation_complete=_valuation_complete(db, aid, now))
+                                     valuation_complete=True)
             policy.save(db, _portfolio_key(uid), state)
             policy.record_decision(db, uid, "portfolio_reset", "Наблюдение за просадкой начато заново по запросу пользователя", state, now=now)
     check_risk(db, uid, now)

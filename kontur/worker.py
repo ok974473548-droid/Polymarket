@@ -31,12 +31,23 @@ def _today():
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+ROSTER_POLL_S = 15  # 1.49: autopilot players whose buys are copied
+
+
 def job_copy(db):
-    """Data API polling: the fallback for fills the live stream missed (the API itself lags by minutes)."""
+    """Data API polling: the fallback for fills the live stream missed (the API itself lags by minutes).
+
+    1.49: on live data a third of the autopilot's copies came from here, 3 minutes late, because players polled every
+    2 minutes while the stream ran: the stream does not carry every fill (a player's resting orders filled by others
+    do not show). The players whose buys the autopilot copies are now polled every 15 s, the rest as before.
+    """
     every = 120 if stream.connected() else 30
+    now = time.time()
     due = store.rows(db.execute("""SELECT c.* FROM copy_trades c JOIN accounts a ON a.id=c.account_id JOIN users u ON u.id=a.user_id
-                                   WHERE c.paused=0 AND a.paused=0 AND u.blocked=0 AND (c.last_check IS NULL OR c.last_check < ?)
-                                   ORDER BY c.last_check LIMIT 20""", (time.time() - every,)))
+                                   WHERE c.paused=0 AND a.paused=0 AND u.blocked=0 AND (c.last_check IS NULL OR c.last_check <
+                                     CASE WHEN EXISTS(SELECT 1 FROM ap_players p WHERE p.copy_trade_id=c.id AND p.state='active'
+                                                      AND p.frozen=0) THEN ? ELSE ? END)
+                                   ORDER BY c.last_check LIMIT 25""", (now - min(every, ROSTER_POLL_S), now - every)))
     for ct in due:
         try:
             copytrade.poll(db, ct)
@@ -134,6 +145,12 @@ def job_marks(db):
         missing = [t for t in rest if t not in mids]
         for tok, bk in _books(missing[:40]).items():
             marks[tok] = _mid(bk)
+    # 1.49: an outcome whose market stopped trading (ended, awaiting resolution) has no book and no mid; until 1.49 its
+    # mark aged past RISK_QUOTE_TTL and one such position paused every autopilot buy for hours. Gamma still states the
+    # market's price for it, open or closed.
+    unpriced = [t for t in tokens if marks.get(t) is None]
+    if unpriced:
+        marks.update(_gamma_marks(db, unpriced))
     trading.mark_prices(db, marks)
     # The money limit is independent of the ten-minute roster review.
     for uid in autopilot.users(db):
@@ -142,6 +159,31 @@ def job_marks(db):
             with trading.account_lock(aid):
                 autopilot.sync_bets(db, uid)
                 autopilot.check_risk(db, uid)
+
+
+def _gamma_marks(db, tokens, limit=40):
+    """Prices of outcomes without a book, from Gamma's outcomePrices (open markets first, then closed ones)."""
+    want = set(tokens)
+    conds = [r[0] for r in db.execute(
+        f"SELECT DISTINCT condition_id FROM positions WHERE status='open' AND token_id IN ({','.join('?' * len(want))})",
+        list(want)) if r[0]][:limit]
+    out, seen = {}, set()
+    for closed in (False, True):  # Gamma lists a closed market only when asked for closed ones
+        todo = [c for c in conds if c.lower() not in seen]
+        for i in range(0, len(todo), 20):
+            try:
+                markets = pm.markets_by_condition(todo[i:i + 20], closed=closed)
+            except (pm.UpstreamError, ValueError):
+                continue
+            for cond, raw in markets.items():
+                c = pm.contract(raw)
+                if not c:
+                    continue
+                seen.add(cond)
+                for o in c["outcomes"]:
+                    if o["token"] in want and o["price"] is not None:
+                        out[o["token"]] = o["price"]
+    return out
 
 
 def job_settle(db):
@@ -477,7 +519,7 @@ MONEY_CHECK_EVERY = 6 * 3600
 
 # 1.38: declared jobs (kontur/jobs.py): name, function, every N seconds, budget of one run, thread group
 FAST = [
-    jobs.declare("copy", job_copy, 10, budget=20, doc="Запасное копирование через Data API"),
+    jobs.declare("copy", job_copy, 5, budget=20, doc="Запасное копирование через Data API"),
     jobs.declare("watch", job_watch, 15, doc="Новые сделки отслеживаемых трейдеров"),
     jobs.declare("orders", job_orders, 2, budget=10, doc="Исполнение стоящих лимитных заявок"),
     jobs.declare("marks", job_marks, 15, doc="Переоценка открытых позиций"),

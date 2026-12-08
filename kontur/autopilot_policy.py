@@ -37,22 +37,29 @@ def record_decision(db, uid, kind, reason, snapshot, *, wallet="", copy_trade_id
                 json.dumps(snapshot, separators=(",", ":"), allow_nan=False)))
 
 
-def portfolio(previous, *, equity, net_flows, limit_pct, now, reset=False, valuation_complete=True):
+def portfolio(previous, *, equity, net_flows, limit_pct, now, reset=False, valuation_complete=True, fully_valued=None):
     """Drawdown of dollars adjusted for deposits/withdrawals since monitoring began.
 
     A deposit changes equity and net_flows equally, so it neither hides a loss nor releases a
     latched pause. The denominator is the observed adjusted high-water mark, not today's balance.
+
+    1.49: `valuation_complete` means «enough of the money has a fresh price to judge» (a few small positions without
+    a quote no longer pause every buy); `fully_valued` — every position has one. The first baseline and a new peak
+    still need a full fresh valuation, so a stale mark never invents a high-water mark.
     """
+    full = valuation_complete if fully_valued is None else (fully_valued and valuation_complete)
     old = None if reset else previous
     if not old or not old.get("initialized", True) or (
-        old.get("baseline_equity", 0) <= EPS and equity > EPS and not old.get("drawdown_latched") and valuation_complete
+        old.get("baseline_equity", 0) <= EPS and equity > EPS and not old.get("drawdown_latched") and full
     ):
-        observed = equity if valuation_complete else 0.0
+        observed = equity if full else 0.0
         old = {"baseline_equity": observed, "initial_net_flows": net_flows, "high_water": observed,
-               "started": now if valuation_complete else None, "state": "normal", "buy_paused": False,
-               "initialized": valuation_complete}
+               "started": now if full else None, "state": "normal", "buy_paused": False,
+               "initialized": full}
+    if not old.get("initialized", True):
+        valuation_complete = False  # no baseline yet: nothing to measure a drawdown against
     adjusted = equity - (net_flows - old["initial_net_flows"])
-    peak = max(old["high_water"], adjusted) if valuation_complete else old["high_water"]
+    peak = max(old["high_water"], adjusted) if full else old["high_water"]
     drawdown = max(0.0, (peak - adjusted) / peak * 100) if peak > EPS else 0.0
     if not valuation_complete:
         drawdown = old.get("drawdown_pct", 0.0)
@@ -62,12 +69,12 @@ def portfolio(previous, *, equity, net_flows, limit_pct, now, reset=False, valua
     reason = (old.get("reason") if old.get("drawdown_latched") else None) or (
         f"Просадка автопилота {drawdown:.1f}% достигла лимита {limit_pct:g}%: новые покупки остановлены"
         if latched else "Нет свежей оценки всех открытых позиций: новые покупки ждут котировки" if not valuation_complete else "")
-    evidence = fingerprint([round(equity, 6), round(net_flows, 6), limit_pct, paused, valuation_complete])
+    evidence = fingerprint([round(equity, 6), round(net_flows, 6), limit_pct, paused, valuation_complete, full])
     return {**old, "version": VERSION, "state": "paused" if paused else "normal", "buy_paused": paused,
             "reason": reason, "equity": equity, "adjusted_equity": adjusted, "high_water": peak,
             "definition": "Просадка от наблюдаемого максимума капитала за вычетом чистых пополнений после начала наблюдения",
             "net_flows": net_flows, "drawdown_pct": round(drawdown, 4), "limit_pct": limit_pct,
-            "drawdown_latched": latched, "data_paused": not valuation_complete, "valuation_complete": valuation_complete,
+            "drawdown_latched": latched, "data_paused": not valuation_complete, "valuation_complete": valuation_complete, "fully_valued": full,
             "evidence": evidence, "updated": old.get("updated", now) if old.get("evidence") == evidence else now}
 
 
@@ -85,7 +92,8 @@ def player(previous, *, lifetime, episode, baseline, copy_trade_id, settings, no
     anchor = lifetime_pnl if reset else float((old or {}).get("pnl_anchor") or 0.0)
     pnl = lifetime_pnl - anchor
     valued = lifetime.get("valuation_complete", True)
-    peak = max(float((old or {}).get("profit_peak") or 0.0), pnl if valued else 0.0, 0.0)
+    full = valued and lifetime.get("fully_valued", True)
+    peak = max(float((old or {}).get("profit_peak") or 0.0), pnl if full else 0.0, 0.0)
     activation = max(settings["profit_floor_usd"], base * settings["profit_activation_pct"] / 100)
     protected = peak >= activation and peak > EPS
     giveback = max(0.0, (peak - pnl) / peak * 100) if peak > EPS else 0.0

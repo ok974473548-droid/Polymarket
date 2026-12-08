@@ -448,10 +448,17 @@ def poll(db, ct):
     if not acc or acc["paused"] or ct["paused"]:
         return 0
     uid = acc["user_id"]
-    page = pm.trades_page(user=ct["leader"], limit=50, taker_only=False, gap=0.2)
     seen = set(json.loads(ct["cursor_keys"] or "[]"))
-    fresh = [r for r in page["rows"] if int(r["timestamp"] or 0) > ct["cursor_ts"]
-             or (int(r["timestamp"] or 0) == ct["cursor_ts"] and _key(r) not in seen)]
+
+    def new_rows(limit):
+        page = pm.trades_page(user=ct["leader"], limit=limit, taker_only=False, gap=0.2)
+        return page["rows"], [r for r in page["rows"] if int(r["timestamp"] or 0) > ct["cursor_ts"]
+                              or (int(r["timestamp"] or 0) == ct["cursor_ts"] and _key(r) not in seen)]
+
+    # 1.49: players are polled often now — ask for the last 10 fills, and for 50 only when all 10 are new
+    rows, fresh = new_rows(10)
+    if len(rows) == 10 and len(fresh) == 10:
+        rows, fresh = new_rows(50)
     fresh.sort(key=lambda r: int(r["timestamp"] or 0))
     infos, done = {}, 0
     for trade in fresh:

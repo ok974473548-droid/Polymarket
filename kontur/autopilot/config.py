@@ -27,13 +27,19 @@ SHARE_MAX_X = 2.0           # the budget is shared among players actually copied
 EXPECTED_CAP = 0.25         # the most one player adds to the expected return of a copy (1.12.1)
 MANUAL_REMOVE_DAYS = 7      # at least this long a player taken off the bench by hand stays off
 RISK_QUOTE_TTL = 180        # stale marks pause new buys; they never become zero-value positions
+CONVICTION_MAX = 2.0        # 1.49: a copy grows to at most twice the base when the player bets twice their usual
+CHURN_MIN_CLOSED = 15      # 1.49: closed copies before a losing streak or a low win rate can retire a player (was 5)
+TYPICAL_TTL = 3600          # how long the player's usual bet size is kept in memory
+STALE_SHARE_MAX = 0.05      # 1.49: positions without a fresh price may hold up to 5% of the account before buys pause
 
 SETTINGS = {
     "policy_version": 2, "retention_mode": "profit", "history_window": "auto", "history_min_events": 15,
     "max_portfolio_drawdown_pct": 10, "profit_giveback_pct": 30, "profit_activation_pct": 5,
     "profit_floor_usd": 5, "trial_budget_pct": 10, "preferred_horizon_days": 30, "reduction_pct": 50,
     # roster and money
-    "active_count": 8, "bench_size": 4, "copy_pct": 10, "event_cap_pct": 10,
+    "active_count": 8, "bench_size": 6, "copy_pct": 10, "event_cap_pct": 10,
+    # 1.49: a copy follows how much the player puts in compared with their usual bet, never above max_bet_pct of capital
+    "size_by_leader": True, "max_bet_pct": 1.0,
     # selection (same keys as scout.DEFAULTS)
     **scout.DEFAULTS,
     # what is copied and how
@@ -41,8 +47,10 @@ SETTINGS = {
     # "limit": a limit order at the player's price that waits a few minutes for the price to come back;
     # "market": buy at once within the allowed price move (until 1.10.0 the only way)
     "copy_mode": "limit", "limit_wait_min": 2, "copy_slip_pct": 3,
+    # 1.49: a copy whose expected return after fee and slippage is below this is bought by a limit order or skipped
+    "min_trade_edge": 1.0,
     # probation
-    "probation_days": 14, "probation_min_bets": 5, "allow_early": True, "early_days": 7, "bootstrap": True,
+    "probation_days": 14, "probation_min_bets": 15, "allow_early": True, "early_days": 7, "bootstrap": True,
     # replacement
     "loss_streak": 5, "recent_min_wr": 55, "max_drawdown_pct": 30, "inactive_days": 14,
     "rotation": True, "rotation_margin": 15, "min_tenure_days": 21, "max_swaps_per_day": 3, "cooldown_days": 30,
@@ -54,12 +62,14 @@ LIMITS = {
     "profit_floor_usd": (float, 0, 10000), "trial_budget_pct": (float, 0, 50),
     "preferred_horizon_days": (int, 1, 365), "reduction_pct": (float, 10, 90),
     "active_count": (int, 3, 20), "bench_size": (int, 0, 12), "copy_pct": (float, 2, 50), "event_cap_pct": (float, 2, 50),
+    "size_by_leader": (bool,), "max_bet_pct": (float, 0.2, 10),
     "min_bets": (int, 15, 300), "min_wr": (float, 50, 95), "min_lb": (float, 40, 90), "min_roi": (float, -10, 50),
     "min_edge": (float, 0, 0.2), "max_top_share": (float, 10, 100), "min_recent": (int, 0, 30), "max_slip": (float, 0.005, 0.1),
     "price_min": (float, 0.01, 0.5), "min_leader_trade": (float, 1, 1000),
     "min_payout": (float, 1.1, 10),
     "max_days_to_end": (int, 0, 730), "copy_slip": (float, 0.005, 0.2),
     "copy_mode": (str, ("limit", "market")), "limit_wait_min": (int, 1, 30), "copy_slip_pct": (float, 0.5, 50),
+    "min_trade_edge": (float, 0, 20),
     "selection": (str, tuple(scout.SELECTIONS)), "min_skill_edge": (float, 0, 30),
     "cat_mode": (str, tuple(scout.CAT_MODES)), "cat_min_events": (int, 5, 60),
     "probation_days": (int, 3, 60), "probation_min_bets": (int, 1, 50), "allow_early": (bool,), "early_days": (int, 1, 60),
@@ -79,6 +89,8 @@ NAMES = {  # as in the settings dialog, for error messages
     "bench_size": "Мест на скамейке",
     "copy_pct": "Копия ставки, % доли игрока",
     "event_cap_pct": "Лимит на одно событие, % бюджета",
+    "size_by_leader": "Размер копии по уверенности игрока",
+    "max_bet_pct": "Одна ставка, % капитала, не больше",
     "min_wr": "Доля выигрышей копий, от",
     "min_lb": "Надёжная граница (Уилсон), от",
     "min_bets": "Решённых позиций в выбранном окне, от",
@@ -95,6 +107,7 @@ NAMES = {  # as in the settings dialog, for error messages
     "copy_mode": "Как покупать копию",
     "limit_wait_min": "Ждать цену игрока, минут",
     "copy_slip_pct": "Цена копии хуже цены игрока, % цены, не больше",
+    "min_trade_edge": "Ожидаемая доходность копии после затрат, от",
     "selection": "Как отбирать игроков",
     "cat_mode": "Категории",
     "cat_min_events": "Событий в категории для оценки, от",
