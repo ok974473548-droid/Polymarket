@@ -10,6 +10,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import org.json.JSONArray
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +40,47 @@ import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
 import kotlin.math.abs
 
-private val topics = listOf("Обзор", "Политика", "Экономика", "Крипто", "Спорт", "Технологии", "Все темы")
+/** 3.12 (Г8): the topic chips open Polymarket's own tag pages, not a word search. */
+internal val homeTopics = listOf("Политика" to "politics", "Экономика" to "economy", "Крипто" to "crypto",
+    "Спорт" to "sports", "Технологии" to "tech", "Все темы" to "")
+
+internal fun homeTopicRoute(label: String, slug: String): String =
+    if (slug.isEmpty()) "/tags" else "/tags/$slug?l=" + java.net.URLEncoder.encode(label, "UTF-8")
+
+/** 3.12 (Г3): what needs attention on the home page — the autopilot's pause first, then players who left. */
+internal class HomeAlert(val key: String, val text: String, val action: String, val route: String)
+
+internal fun homeAlerts(accounts: JSONObject?, pilot: JSONObject?): List<HomeAlert> {
+    val alerts = mutableListOf<HomeAlert>()
+    val pilotId = accounts?.optInt("autopilot_account_id", 0) ?: 0
+    if (pilotId != 0 && accounts?.optJSONArray("accounts").list().any { it.optInt("id") == pilotId && it.optBoolean("paused") })
+        alerts += HomeAlert("pause", "Автопилот на паузе — новые копии не покупаются", "Открыть", "/autopilot")
+    pilot?.optJSONArray("attention").list().filter { it.optString("kind") == "leader_out" }.forEach { row ->
+        alerts += HomeAlert("out:" + row.optString("wallet") + row.optString("event_slug"),
+            Fmt.nameOf(row.optString("player"), row.optString("wallet")) + " вышел из «" + row.optString("title") + "»",
+            "Смотреть", marketRoute(row.optString("event_slug")))
+    }
+    return alerts
+}
+
+/** 3.12 (Г11): today's change with its share of the money at the start of the day. */
+internal fun homeDayText(total: Double, today: Double): String {
+    val start = total - today
+    val pct = if (start > 0.005) today / start * 100 else null
+    val format = java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag("ru-RU")).apply { maximumFractionDigits = 1 }
+    return (if (today >= 0) "▲ " else "▼ ") + Fmt.usd(abs(today)) +
+        (pct?.let { " · " + format.format(abs(it)) + "%" } ?: "") + " сегодня"
+}
+
+/** 3.12 (Г2): the autopilot's own reply — null while it loads, [HOME_NO_PILOT] when the person has no autopilot. */
+internal const val HOME_NO_PILOT = "no_pilot"
+
+/** 3.12 (Г5): which live events change the money on the home page. */
+internal fun homeLiveRefresh(kind: String): Boolean = kind in setOf("account", "copy", "fill", "autopilot")
+
+/** 3.12 (Г1): the index of the traders' shelf, for a /?show=traders link. */
+internal fun homeTradersIndex(guest: Boolean, alerts: Boolean, steps: Boolean, watched: Boolean): Int =
+    4 + (if (guest) 0 else 1) + (if (alerts) 1 else 0) + (if (steps) 1 else 0) + (if (watched) 1 else 0)
 private class FirstStep(val key: String, val title: String, val detail: String, val path: String)
 private val steps = listOf(
     FirstStep("bet", "Сделать первую ставку", "Откройте рынок и купите исход — деньги виртуальные", "/markets"),
@@ -49,8 +92,9 @@ private val steps = listOf(
 @Composable
 internal fun HomeScreen(
     api: Api, signedOut: () -> Unit, open: (String) -> Unit, traders: Boolean, selectTraders: (Boolean) -> Unit,
-    guest: Boolean = false, onLogin: () -> Unit = {}, onSessionChanged: () -> Unit = {},
+    guest: Boolean = false, onLogin: () -> Unit = {}, onSessionChanged: () -> Unit = {}, scrollToTopSignal: Int = 0,
 ) {
+    val board = LocalUndo.current
     val prefs = LocalContext.current.getSharedPreferences("kontur", 0)
     val hideKey = "hidden-first-steps:" + api.base
     var hidden by remember(hideKey) { mutableStateOf(prefs.getBoolean(hideKey, false)) }
@@ -64,12 +108,20 @@ internal fun HomeScreen(
         if (guest || hidden) JSONObject() else api.obj("/api/first-steps")
     }
     val popular = rememberMarketLoad("home-popular", api.base, everySec = 120, onSignedOut = signedOut) { api.arr("/api/hot").list() }
-    var marketRows by rememberMarketSource("home-market-order", api.base to traders) { mutableStateOf(emptyList<JSONObject>()) }
-    val catalog = rememberMarketLoad("home-market-list", api.base, traders, everySec = 60, onSignedOut = signedOut) {
-        if (traders) api.obj("/api/traders?size=10").optJSONArray("rows").list()
-        else {
-            val incoming = api.obj("/api/markets?order=oi&tag=&offset=0").optJSONArray("data").list()
-            homeTeaser(incoming, marketRows).also { marketRows = it }
+    // 3.12 (Г1): the shelf always holds markets; a /?show=traders link scrolls to the traders' shelf instead
+    var marketRows by rememberMarketSource("home-market-order", api.base) { mutableStateOf(emptyList<JSONObject>()) }
+    val catalog = rememberMarketLoad("home-market-list", api.base, everySec = 60, onSignedOut = signedOut) {
+        val incoming = api.obj("/api/markets?order=oi&tag=&offset=0").optJSONArray("data").list()
+        homeTeaser(incoming, marketRows).also { marketRows = it }
+    }
+    // 3.12 (Г10): starred markets as a shelf
+    val watchCache = remember(api) { mutableMapOf<Pair<String, String>, JSONObject>() }
+    val watched = rememberMarketLoad("home-watched", api.base, guest, everySec = 120, onSignedOut = signedOut) {
+        if (guest) emptyList() else {
+            val keys = (api.get("/api/watchlist") as? JSONArray).list().filter { it.optString("kind") == "event" }
+                .map { it.optString("key") }.take(6)
+            val details = watchDetails("event", keys, watchCache, api::get)
+            keys.mapNotNull { details[it] }
         }
     }
     val events = featuredRows.orEmpty()
@@ -97,14 +149,48 @@ internal fun HomeScreen(
         if (guest) null else api.obj("/api/accounts/summary")
     }
     val pilot = rememberMarketLoad("home-pilot", api.base, guest, everySec = 120, onSignedOut = signedOut) {
-        if (guest) null else api.get("/api/autopilot/summary") as? JSONObject
+        if (guest) null else api.get("/api/autopilot/summary") as? JSONObject ?: JSONObject().put(HOME_NO_PILOT, true)
     }
+    // 3.12 (Г5): money, the tiles and «needs attention» follow the live channel instead of waiting a minute
+    val feed = LocalSiteLiveFeed.current
+    LaunchedEffect(feed, guest) {
+        if (feed == null || guest) return@LaunchedEffect
+        var last = 0L
+        feed.events.collect { event ->
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (homeLiveRefresh(event.kind) && now - last > 2000) {
+                last = now
+                accounts.refresh(); pilot.refresh()
+            }
+        }
+    }
+    val list = rememberLazyListState()
+    val still = LocalStill.current
+    // 3.12 (Г6): «Главная» pressed again in the dock goes back to the top
+    var handledTop by rememberSaveable { mutableIntStateOf(scrollToTopSignal) }
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal == handledTop) return@LaunchedEffect
+        handledTop = scrollToTopSignal
+        if (still) list.scrollToItem(0) else list.animateScrollToItem(0)
+    }
+    val refreshAll = {
+        overview.refresh(); feature.refresh(); popular.refresh(); catalog.refresh(); watched.refresh()
+        accounts.refresh(); pilot.refresh(); first.refresh(); lines.refresh()
+    }
+    val refreshing = overview.busy || accounts.busy || catalog.busy || popular.busy
     MarketCardHost(api, guest, signedOut) {
-        HomeBody(overview, feature, lines.data, popular.data.orEmpty(), first.data?.takeUnless { hidden || guest },
-            hideSteps = { hidden = true; prefs.edit().putBoolean(hideKey, true).apply() }, count = events.size,
-            index = index, move = { slide += it }, traders = traders, selectTraders = selectTraders, catalog = catalog,
-            api = api, guest = guest, open = open, login = onLogin, signedOut = signedOut,
-            onChanged = { first.refresh(); onSessionChanged() }, accounts = accounts.data, pilot = pilot.data)
+        SitePullBox(refreshing, refreshAll) {
+            HomeBody(overview, feature, lines.data, popular.data.orEmpty(), first.data?.takeUnless { hidden || guest },
+                hideSteps = {
+                    // 3.12 (Г9): hidden at once, remembered when «Вернуть» lapses
+                    hidden = true
+                    board.offerOrCommit("Первые шаги скрыты", { hidden = false }) { prefs.edit().putBoolean(hideKey, true).apply() }
+                }, count = events.size,
+                index = index, move = { slide += it }, traders = traders, selectTraders = selectTraders, catalog = catalog,
+                api = api, guest = guest, open = open, login = onLogin, signedOut = signedOut,
+                onChanged = { first.refresh(); onSessionChanged() }, accounts = accounts.data, pilot = pilot.data,
+                list = list, watched = watched.data.orEmpty())
+        }
     }
 }
 
@@ -152,25 +238,29 @@ internal fun HomeBody(
     traders: Boolean, selectTraders: (Boolean) -> Unit, catalog: Loaded<List<JSONObject>>, api: Api?, guest: Boolean,
     open: (String) -> Unit, login: () -> Unit, signedOut: () -> Unit, onChanged: () -> Unit,
     accounts: JSONObject? = null, pilot: JSONObject? = null, list: LazyListState = rememberLazyListState(),
+    watched: List<JSONObject> = emptyList(),
 ) {
+    val alerts = homeAlerts(accounts, pilot)
+    val showSteps = first != null && homeStepCount(first) < steps.size
+    // 3.12 (Г1): /?show=traders scrolls once to the traders' shelf, then the flag is cleared
+    LaunchedEffect(traders, hot.isNotEmpty()) {
+        if (!traders || hot.isEmpty()) return@LaunchedEffect
+        list.animateScrollToItem(homeTradersIndex(guest, alerts.isNotEmpty(), showSteps, watched.isNotEmpty()))
+        selectTraders(false)
+    }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(14.dp).withPanelInset(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "home-title") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Главная", color = Nb.text, fontFamily = Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(topics.drop(1)) { label ->
-                        HomeChip(label) {
-                            if (label == "Все темы") open("/tags") else open("/search?q=" + marketEncode(label.lowercase()))
-                        }
-                    }
+                    items(homeTopics) { (label, slug) -> HomeChip(label) { open(homeTopicRoute(label, slug)) } }
                 }
             }
         }
         item(key = "home-money") { HomeMoney(accounts, guest, open, login) }
         if (!guest) item(key = "home-tiles") { HomeTiles(accounts, pilot, open) }
-        val attention = pilot?.optJSONArray("attention").list().filter { it.optString("kind") == "leader_out" }
-        if (attention.isNotEmpty()) item(key = "home-attention") { HomeAttention(attention, open) }
-        if (first != null && homeStepCount(first) < steps.size) item(key = "home-first-steps") { HomeFirstSteps(first, hideSteps, open) }
+        if (alerts.isNotEmpty()) item(key = "home-attention") { HomeAttention(alerts, open) }
+        if (showSteps && first != null) item(key = "home-first-steps") { HomeFirstSteps(first, hideSteps, open) }
         item(key = "home-feature") {
             val event = feature.data
             when {
@@ -180,6 +270,14 @@ internal fun HomeBody(
                 event == null && feature.error != null -> ErrorCard(feature.error!!, feature::refresh)
                 event == null -> Placeholder(380)
                 else -> HomeFeatured(event, homeCandidates(event), index, count, move, history, open, api)
+            }
+        }
+        if (watched.isNotEmpty()) item(key = "home-watched") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeShelfTitle("Избранное", "все →") { open("/watchlist?tab=markets") }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 6.dp)) {
+                    items(watched, key = { "watch:" + it.optString("slug") }) { event -> HomeMarketTile(event, open) }
+                }
             }
         }
         item(key = "home-more-markets") {
@@ -246,11 +344,13 @@ private fun HomeMoney(accounts: JSONObject?, guest: Boolean, open: (String) -> U
         val total = rows?.sumOf { it.total }
         val today = list.sumOf { it.optDouble("day_change", 0.0).takeIf(Double::isFinite) ?: 0.0 }
         Text("Всего на счетах", color = Nb.heroMuted, fontSize = 13.sp)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(total?.let(Fmt::usd) ?: "—", Modifier.weight(1f, fill = false).peekAmount(), color = Nb.heroText, fontFamily = Display,
+        // 3.13: the day's pill sits under the sum, so the sum is never cut to «$979,…»
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(total?.let(Fmt::usd) ?: "—", Modifier.peekAmount()
+                .clickable(role = Role.Button, onClickLabel = "Открыть портфель") { open("/portfolio") }, color = Nb.heroText, fontFamily = Display,
                 fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp, maxLines = 1, softWrap = false,
                 overflow = TextOverflow.Ellipsis)
-            if (total != null) HomeHeroPill((if (today >= 0) "▲ " else "▼ ") + Fmt.usd(abs(today)) + " сегодня", today >= -0.004)
+            if (total != null) HomeHeroPill(homeDayText(total, today), today >= -0.004)
         }
         if (!rows.isNullOrEmpty()) {
             Gap(12)
@@ -282,13 +382,14 @@ private fun HomeTiles(accounts: JSONObject?, pilot: JSONObject?, open: (String) 
     val inPlay = list.sumOf { it.optDouble("positions", 0.0) }
     val unrealized = list.sumOf { it.optDouble("unrealized", 0.0) }
     val week = pilot?.optJSONObject("periods")?.optJSONObject("7d")?.optDouble("total")?.takeIf(Double::isFinite)
+    val none = pilot?.optBoolean(HOME_NO_PILOT) == true
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         NbCard(Modifier.weight(1f).fillMaxHeight(), onClick = { open("/autopilot") }, contentPadding = PaddingValues(13.dp)) {
             Text("Автопилот", color = Nb.muted, fontSize = 12.5.sp)
-            Text(if (pilot == null) "выключен" else week?.let(Fmt::signedUsd) ?: "—", Modifier.peekAmount(),
+            Text(if (none) "выключен" else week?.let(Fmt::signedUsd) ?: "—", Modifier.peekAmount(),
                 color = if (week == null) Nb.text else Nb.sign(week), fontFamily = Display,
-                fontSize = if (pilot == null) 16.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-            Text(if (pilot == null) "подберёт игроков сам" else "за неделю", color = Nb.muted, fontSize = 12.sp)
+                fontSize = if (none) 16.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            Text(when { none -> "подберёт игроков сам"; pilot == null -> " "; else -> "за неделю" }, color = Nb.muted, fontSize = 12.sp)
         }
         NbCard(Modifier.weight(1f).fillMaxHeight(), onClick = { open("/portfolio") }, contentPadding = PaddingValues(13.dp)) {
             Text("В ставках", color = Nb.muted, fontSize = 12.5.sp)
@@ -300,17 +401,15 @@ private fun HomeTiles(accounts: JSONObject?, pilot: JSONObject?, open: (String) 
     }
 }
 
-/** Г1: «needs attention» — a player left a market where our copy is still open. */
+/** Г1 / 3.12 (Г3): «needs attention» — the autopilot stopped buying, or a player left a market our copy still holds. */
 @Composable
-private fun HomeAttention(rows: List<JSONObject>, open: (String) -> Unit) {
+private fun HomeAttention(rows: List<HomeAlert>, open: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().nbWell(RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Требует внимания", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         rows.forEach { row ->
-            val route = marketRoute(row.optString("event_slug"))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(Fmt.nameOf(row.optString("player"), row.optString("wallet")) + " вышел из «" + row.optString("title") + "»",
-                    Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                NbKey("Смотреть", tone = Nb.card, ink = Nb.text, small = true) { open(route) }
+                Text(row.text, Modifier.weight(1f), color = Nb.text2, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                NbKey(row.action, tone = Nb.card, ink = Nb.text, small = true) { open(row.route) }
             }
         }
     }
@@ -411,6 +510,16 @@ private fun HomeFeatured(
     // Ж1: a tap on the card turns it over to why it is here; a hold opens the short sheet, like the shelf tiles
     var flipped by rememberSaveable(slug) { mutableStateOf(false) }
     val peek = LocalPeek.current
+    val swipe = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+    val feel = rememberFeel()
+    // 3.12 (Г7): a swipe across the card changes the event; the chart's own drag (its cursor) is not a swipe
+    Box(Modifier.pointerInput(count) {
+        if (count < 2) return@pointerInput
+        var travel = 0f
+        detectHorizontalDragGestures(onDragStart = { travel = 0f }, onDragEnd = {
+            if (abs(travel) > swipe) { feel(Feel.Tick); move(if (travel < 0) 1 else -1) }
+        }) { change, dx -> change.consume(); travel += dx }
+    }) {
     FlipCard(flipped, { flipped = it }, front = { toggle ->
     NbCard(contentPadding = PaddingValues(14.dp), onClick = toggle,
         onLongClick = peek?.let { { it(marketRoute(slug)) } }, longClickLabel = "Коротко о рынке") {
@@ -473,6 +582,7 @@ private fun HomeFeatured(
         }
     }
     }, back = { toggle -> HomeFeaturedBack(api, event, candidates.firstOrNull(), index, count, toggle, open) })
+    }
 }
 
 @Composable
@@ -553,15 +663,6 @@ private fun HomeDelta(value: Double, digits: Int) {
     val text = (if (value >= 0) "▲ " else "▼ ") + format.format(abs(value)) + "%"
     Text(text, color = if (value >= 0) Nb.green else Nb.red, fontSize = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)
 }
-
-@Composable
-private fun HomeTraderError(message: String) {
-    NbCard {
-        Text("Не удалось загрузить данные", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text(message, color = Nb.text2, fontSize = 13.sp)
-    }
-}
-
 
 /**
  * 2.6.3: chips in a single row, like the site: as many as fit, then «+N» for the rest (they wrapped into three rows
