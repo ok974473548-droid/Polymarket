@@ -9,6 +9,7 @@ of $0. Resolved OPEN positions are therefore counted together with CLOSED ones; 
 rate would be heavily inflated.
 """
 
+import collections
 import json
 import functools
 import math
@@ -1138,11 +1139,36 @@ def candidate(db, wallet):
     return row
 
 
+_cand_memo = collections.OrderedDict()  # (settings, cuts) -> {wallet: (fingerprint, row)}; 1.56
+
+
 def candidates(db, settings):
-    """All profiled wallets with the user's verdict, best first."""
+    """All profiled wallets with the user's verdict, best first.
+
+    1.56: the verdict is a pure function of the stored metrics, the kind, the settings and the BH cuts, so a row is
+    recomputed only when its metrics text changed (most wallets keep theirs between scout passes)."""
     out = []
     cut, ccut = skill_cut(db, settings=settings), cat_cut(db, settings=settings)
+    key = (jsonx.dumps_str(settings or {}, sort_keys=True), repr(cut), repr(ccut),
+           db.execute("PRAGMA database_list").fetchone()[2])
+    memo = _cand_memo.get(key)
+    if memo is None:
+        memo = _cand_memo[key] = {}
+        while len(_cand_memo) > 8:
+            _cand_memo.popitem(last=False)
+    else:
+        _cand_memo.move_to_end(key)
+    seen = set()
     for row in store.rows(db.execute("SELECT * FROM scout_wallets WHERE metrics IS NOT NULL")):
+        seen.add(row["wallet"])
+        mark = (row["kind"], hash(row["metrics"]), len(row["metrics"]))
+        hit = memo.get(row["wallet"])
+        if hit and hit[0] == mark:
+            item = dict(hit[1])
+            item.update(name=row["name"], image=row["image"], sources=jsonx.loads(row["sources"] or "[]"),
+                        profiled=row["profiled"])
+            out.append(item)
+            continue
         raw = jsonx.loads(row["metrics"])
         m = metric_view(raw, settings)
         verdict = judge(m, row["kind"], settings, cut, ccut)
@@ -1157,6 +1183,10 @@ def candidates(db, settings):
                     "analysis": {k: verdict["analysis"][k] for k in
                                  ("requested", "selected_days", "reason", "events", "sufficient", "pending", "partial", "as_of")},
                     "pending": verdict["pending"], "score_penalty": verdict["score_penalty"]})
+        memo[row["wallet"]] = (mark, out[-1])
+        out[-1] = dict(out[-1])
+    for gone in memo.keys() - seen:
+        del memo[gone]
     out.sort(key=lambda r: (not r["passed"], -r["score"]))
     return out
 

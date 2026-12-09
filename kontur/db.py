@@ -616,6 +616,7 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS copy_events_hash ON copy_events(copy_trade_id, key_hash)",
     "CREATE INDEX IF NOT EXISTS copy_events_account ON copy_events(account_id, id)",
     "CREATE INDEX IF NOT EXISTS copy_events_at ON copy_events(at)",
+    "CREATE INDEX IF NOT EXISTS copy_events_out ON copy_events(account_id, leader, title, outcome, side, at)",
     "CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, id)",
     "CREATE INDEX IF NOT EXISTS positions_account ON positions(account_id, status)",
     "CREATE INDEX IF NOT EXISTS positions_token_open ON positions(token_id) WHERE status='open'",

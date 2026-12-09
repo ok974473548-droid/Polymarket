@@ -85,20 +85,35 @@ def _value_at(series, t):
     return best
 
 
-def _market_ends(db, conditions):
-    """End time of each open market, from Gamma, cached for half an hour (a missing date stays None)."""
-    out = {}
+_ENDS = {}  # database -> condition -> (end ts or None, fetched at); 1.56: per market, not per chunk of the current set
+ENDS_TTL, ENDS_MISS_TTL = 6 * 3600, 1800
+
+
+def _market_ends(db, conditions, now=None):
+    """End time of each open market, from Gamma (a missing date stays None).
+
+    Before 1.56 the cache key was a chunk of 20 sorted conditions, so one new or closed bet shifted every chunk and
+    the overview waited for Gamma again. Now each market is remembered on its own for 6 hours (a missing date for
+    half an hour) and only the unknown ones are asked for, in chunks of 20."""
+    now = now or time.time()
+    base = db.execute("PRAGMA database_list").fetchone()[2]
+    cache = _ENDS.setdefault(base, {})
     todo = sorted({c for c in conditions if c})
-    for k in range(0, len(todo), 20):
-        chunk = todo[k:k + 20]
+    want = [c for c in todo if c not in cache
+            or now - cache[c][1] > (ENDS_TTL if cache[c][0] is not None else ENDS_MISS_TTL)]
+    for k in range(0, len(want), 20):
+        chunk = want[k:k + 20]
         try:
-            raw = pm.cached(db, "ends:" + ",".join(chunk), 1800, lambda chunk=chunk: {
-                c: (m.get("endDate") or m.get("end_date_iso")) for c, m in pm.markets_by_condition(chunk).items()})["data"] or {}
+            raw = {c.lower(): (m.get("endDate") or m.get("end_date_iso"))
+                   for c, m in pm.markets_by_condition(chunk).items()}
         except Exception:  # an outage leaves the dates empty, the rest of the overview still works
-            raw = {}
+            continue
         for c in chunk:
-            out[c] = pm.iso_to_ts(raw.get(c.lower()))
-    return out
+            cache[c] = (pm.iso_to_ts(raw.get(c.lower())), now)
+    if len(cache) > 20000:
+        for c in [c for c, (_, at) in cache.items() if now - at > ENDS_TTL]:
+            del cache[c]
+    return {c: (cache.get(c) or (None, 0))[0] for c in todo}
 
 
 def _leader_out(db, aid, bet):
