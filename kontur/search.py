@@ -3,13 +3,16 @@ and what the user cares about; filters from kontur.query; the user's own data; t
 with alerts; recent queries and opened items.
 """
 
-import difflib
 import json
 import math
 import re
 import time
 from datetime import datetime
 
+from rapidfuzz import fuzz
+from rapidfuzz import process as rf_process
+
+from . import jsonx
 from . import categories
 from . import db as store
 from . import state as svc
@@ -88,7 +91,7 @@ def index_event(db, e, keep_body=False):
         data["details_incomplete"] = True
         old = db.execute("SELECT id, data FROM search_items WHERE kind='event' AND key=?", (e["slug"],)).fetchone()
         if old:
-            previous = json.loads(old["data"])
+            previous = jsonx.loads(old["data"])
             for key in ("top", "prices", "count"):
                 data[key] = previous.get(key, data[key])
             previous_body = db.execute("SELECT body FROM search_fts WHERE rowid=?", (old["id"],)).fetchone()
@@ -113,7 +116,7 @@ def note_events(db, events):
 def index_events_page(db, gap=0.35, now=None):
     """One bounded crawl batch, with an exact cursor and backoff instead of retrying a huge page forever."""
     now = time.time() if now is None else now
-    state = json.loads(svc.get(db, "search:crawl", "{}") or "{}")
+    state = jsonx.loads(svc.get(db, "search:crawl", "{}") or "{}")
     if now < state.get("retry_at", 0):
         return 0
     legacy_page = state.get("page", 0)
@@ -220,7 +223,7 @@ def index_people(db):
         p = people.setdefault(s["wallet"], {"wallet": s["wallet"], "name": "", "image": "", "boards": set()})
         p["name"] = p["name"] or s["name"]
         p["image"] = p["image"] or s["image"]
-        m = json.loads(s["metrics"])
+        m = jsonx.loads(s["metrics"])
         p["copy_wr"], p["copy_n"], p["copy_roi"], p["behaviour"], p["ap_score"] = m.get("wr"), m.get("n"), m.get("roi"), s["kind"], s["score"]
     with store.tx(db):
         seen = set()
@@ -237,7 +240,7 @@ def index_people(db):
             if key not in seen:
                 db.execute("DELETE FROM search_fts WHERE rowid=?", (rid,))
                 db.execute("DELETE FROM search_items WHERE id=?", (rid,))
-        tags = json.loads(svc.get(db, "tags", "{}") or "{}").get("rows") or []
+        tags = jsonx.loads(svc.get(db, "tags", "{}") or "{}").get("rows") or []
         for t in tags:
             if t.get("slug") and t.get("label"):
                 _upsert(db, "tag", t["slug"], t["label"], t["slug"].replace("-", " "), "", t.get("count") or 0,
@@ -249,7 +252,7 @@ def index_people(db):
 
 def status(db):
     counts = dict(db.execute("SELECT kind, COUNT(*) FROM search_items GROUP BY kind").fetchall())
-    crawl = json.loads(svc.get(db, "search:crawl", "{}") or "{}")
+    crawl = jsonx.loads(svc.get(db, "search:crawl", "{}") or "{}")
     return {"events": counts.get("event", 0), "traders": counts.get("trader", 0), "tags": counts.get("tag", 0),
             "cycle": crawl.get("cycle"),
             "crawl": {key: crawl.get(key) for key in ("order", "offset", "batch_size", "updated", "error", "retry_at", "failures")},
@@ -265,7 +268,7 @@ def vocab(db):
         for t in terms:
             if len(t) >= 4 and t.isalpha():
                 by_first.setdefault(t[:1], []).append(t)
-        _vocab.update(at=time.time(), terms=terms, by_first=by_first)
+        _vocab.update(at=time.time(), terms=terms, by_first=by_first, long=[t for ts in by_first.values() for t in ts])
     return _vocab
 
 
@@ -274,10 +277,16 @@ def _known(v, term):
 
 
 def _fuzzy(v, word):
+    """Closest known word (1.54: rapidfuzz, the same similarity as difflib's ratio, in C++).
+
+    Words with the same first letter first, at 78% similarity as before; then any word at 85% — a typo in the
+    first letter («bitcoim» is found either way, «vitcoin» only now)."""
     if len(word) < 4 or not word.isalpha():
         return None
-    hits = difflib.get_close_matches(word, v["by_first"].get(word[:1], []), n=1, cutoff=0.78)
-    return hits[0] if hits else None
+    hit = rf_process.extractOne(word, v["by_first"].get(word[:1], []), scorer=fuzz.ratio, score_cutoff=78)
+    if not hit and len(word) >= 5:
+        hit = rf_process.extractOne(word, v.get("long") or [], scorer=fuzz.ratio, score_cutoff=85)
+    return hit[0] if hit else None
 
 
 def terms(db, parsed):
@@ -354,7 +363,7 @@ def _personal(db, uid):
 
 
 def _item(r, mine):
-    data = json.loads(r["data"]) if isinstance(r.get("data"), str) else r.get("data") or {}
+    data = jsonx.loads(r["data"]) if isinstance(r.get("data"), str) else r.get("data") or {}
     kind = r["kind"]
     url = {"event": f"/event/{r['key']}", "trader": f"/traders/{r['key']}", "tag": f"/tags/{r['key']}"}[kind]
     wkind = {"event": "event", "trader": "trader", "tag": "tag"}[kind]
@@ -539,11 +548,11 @@ def find_trades(db, parsed, filters, limit=80):
         rows = _match(db, groups, ["event"], limit=40)
     else:
         rows = store.rows(db.execute("SELECT * FROM search_items WHERE kind='event' ORDER BY pop DESC LIMIT 200"))
-    events = [r for r in rows if not filters.get("category") or filters["category"] in json.loads(r["data"]).get("tags", [])][:6]
+    events = [r for r in rows if not filters.get("category") or filters["category"] in jsonx.loads(r["data"]).get("tags", [])][:6]
     since = time.time() - filters["period_h"] * 3600 if filters.get("period_h") else 0
     out, scanned = [], []
     for ev in events:
-        data = json.loads(ev["data"])
+        data = jsonx.loads(ev["data"])
         if not data.get("id"):
             continue
         scanned.append({"slug": ev["key"], "title": ev["title"]})
@@ -751,7 +760,7 @@ SAVED_KINDS = {"all", "events", "traders", "trades", "tags", "mine"}
 def saved(db, uid):
     rows = store.rows(db.execute("SELECT * FROM saved_searches WHERE user_id=? ORDER BY pinned DESC, id DESC", (uid,)))
     for r in rows:
-        r["params"] = json.loads(r["params"] or "{}")
+        r["params"] = jsonx.loads(r["params"] or "{}")
         r.pop("seen", None)
     return rows
 
@@ -799,7 +808,7 @@ def delete_saved(db, uid, rid):
 
 def _keys(db, row):
     res = full(db, row["user_id"], row["query"], row["kind"] if row["kind"] != "all" else None,
-               json.loads(row["params"] or "{}"), limit=60)
+               jsonx.loads(row["params"] or "{}"), limit=60)
     if "groups" in res:
         items = [it for g in res["groups"].values() for it in g["rows"]]
     else:
@@ -828,7 +837,7 @@ def check_alerts(db, now=None, limit=10):
         except (pm.UpstreamError, LookupError, ValueError):
             db.execute("UPDATE saved_searches SET checked=? WHERE id=?", (now, row["id"]))
             continue
-        seen = set(json.loads(row["seen"] or "[]"))
+        seen = set(jsonx.loads(row["seen"] or "[]"))
         fresh = [(k, t) for k, t in found if k not in seen]
         if row["checked"] is not None and fresh:
             titles = "; ".join(t for _, t in fresh[:3]) + (f" и ещё {len(fresh) - 3}" if len(fresh) > 3 else "")

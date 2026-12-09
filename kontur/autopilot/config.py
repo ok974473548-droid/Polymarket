@@ -6,6 +6,7 @@ import time
 from contextlib import nullcontext
 from datetime import datetime, timezone
 
+from .. import jsonx
 from .. import autopilot_policy as policy
 from .. import autopilot_accounting
 from .. import bus
@@ -134,7 +135,7 @@ LOG_KINDS = {"enable", "disable", "bench", "promote", "bootstrap", "pass", "fail
 # ---------------------------------------------------------------- settings and account
 
 def settings(db, uid):
-    raw = json.loads(apstate.ap_get(db, uid, "settings", "{}") or "{}")
+    raw = jsonx.loads(apstate.ap_get(db, uid, "settings", "{}") or "{}")
     out = {**SETTINGS, **{k: v for k, v in raw.items() if k in SETTINGS}}
     out["enabled"] = bool(raw.get("enabled"))
     return out

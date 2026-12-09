@@ -13,6 +13,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from . import jsonx
 from . import books
 from . import copytrade
 from . import db as store
@@ -168,7 +169,7 @@ class TradeStream(threading.Thread):
                 if not self.leaders or '"proxyWallet"' not in msg:
                     continue
                 try:
-                    payload = json.loads(msg).get("payload") or {}
+                    payload = jsonx.loads(msg).get("payload") or {}
                 except ValueError:
                     continue
                 wallet = str(payload.get("proxyWallet") or "").lower()

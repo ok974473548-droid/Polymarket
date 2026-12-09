@@ -6,6 +6,7 @@ import time
 from contextlib import nullcontext
 from datetime import datetime, timezone
 
+from .. import jsonx
 from .. import autopilot_policy as policy
 from .. import autopilot_accounting
 from .. import bus
@@ -164,7 +165,7 @@ def review(db, uid, now=None):
         if pr["fail"] and not p["pinned"]:
             _retire(db, uid, p, "fail", pr["fail"], s)
             probation.pop(p["wallet"])
-        elif pr["ready"] and not json.loads(p["shadow"] or "{}").get("ready"):
+        elif pr["ready"] and not jsonx.loads(p["shadow"] or "{}").get("ready"):
             _config.log(db, uid, "pass", p["wallet"], f"{_config._who(db, p['wallet'])} прошёл испытание и готов войти в состав")
 
     def bench_by_score(only_ready):

@@ -5,7 +5,6 @@ import argparse
 import gzip
 import hashlib
 import hmac
-import json
 import logging
 import mimetypes
 import os
@@ -19,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from kontur import jsonx
 from kontur import VERSION, accounts, assets, audit, compress, jobs, passkeys, procs, auth, autopilot, books, bus, copytrade, crypto, metrics, net, news, notify, push, rum, scout, search, security, stream, traders, trading, watchlist
 from kontur import db as store
 from kontur.learn import mm
@@ -160,7 +160,7 @@ def trader_view(db, wallet):
         pass
     pstats = w.pop("pstats", None) if w else None
     return {"wallet": wallet, "stats": w, "overall": overall, "profile": stats, "networth": value,
-            "scout": traders.scout_brief(db, wallet), "pstats": json.loads(pstats) if pstats else None, "history": history}
+            "scout": traders.scout_brief(db, wallet), "pstats": jsonx.loads(pstats) if pstats else None, "history": history}
 
 
 def trader_positions(db, query):
@@ -546,7 +546,7 @@ def _(c):
 @api("GET", "/api/tags", doc="Теги с числом событий (q — поиск)")
 def _(c):
     db = c.db
-    data = json.loads(svc.get(db, "tags", '{"rows": [], "events": 0, "at": null}'))
+    data = jsonx.loads(svc.get(db, "tags", '{"rows": [], "events": 0, "at": null}'))
     phrase = c.q("q").strip().lower()
     rows = [r for r in data["rows"] if not phrase or phrase in r["label"].lower() or phrase in r["slug"]]
     if phrase and len(rows) < 5:
@@ -868,7 +868,7 @@ def _(c):
         params.append(pm.address(wallet))
     rows = store.rows(c.db.execute(sql + " ORDER BY id DESC LIMIT ?", (*params, limit)))
     for row in rows:
-        row["snapshot"] = json.loads(row["snapshot"])
+        row["snapshot"] = jsonx.loads(row["snapshot"])
     return rows
 
 
@@ -1101,7 +1101,7 @@ class Handler(BaseHTTPRequestHandler):
             extra.append(("Allow", self.allow))
         if getattr(self, "request_started", None) is not None:
             extra.append(("Server-Timing", f"app;dur={(time.perf_counter() - self.request_started) * 1000:.1f}"))
-        self.send(status, json.dumps(obj, ensure_ascii=False, allow_nan=False, default=str).encode(),
+        self.send(status, jsonx.dumps(obj),
                   "application/json; charset=utf-8", extra)
 
     def do_GET(self):
@@ -1306,7 +1306,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.headers.get_content_type() != "application/json":
                     raise HttpError(415, "Нужен JSON")
                 try:
-                    body = json.loads(raw or b"{}")
+                    body = jsonx.loads(raw or b"{}")
                 except ValueError:
                     raise HttpError(400, "Запрос не читается: ожидается JSON") from None
                 if not isinstance(body, dict):
@@ -1369,7 +1369,7 @@ class Handler(BaseHTTPRequestHandler):
             return data
 
         def write(kind, data, seq):
-            self.wfile.write(f"id: {bus.event_id(seq)}\nevent: {kind}\ndata: {json.dumps(data)}\n\n".encode())
+            self.wfile.write(f"id: {bus.event_id(seq)}\nevent: {kind}\ndata: {jsonx.dumps_str(data)}\n\n".encode())
 
         try:
             self.send_response(200)
@@ -1453,7 +1453,7 @@ class Handler(BaseHTTPRequestHandler):
         trade_second = [0, 0]
 
         def push(kind, data):
-            self.wfile.write(f"event: {kind}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n".encode())
+            self.wfile.write(f"event: {kind}\ndata: {jsonx.dumps_str(data)}\n\n".encode())
 
         def refresh():  # the current price of every outcome, when it changed since it was last sent
             for t in toks:

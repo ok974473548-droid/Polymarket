@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
+from . import jsonx
 from . import audit
 from . import autopilot
 from . import books
@@ -275,7 +276,7 @@ def job_census(db):
 
 def job_tags(db):
     """Count tags over the top 2,000 active events by 24h volume (one page of 100 per run, daily)."""
-    state = json.loads(svc.get(db, "tagscan", "{}"))
+    state = jsonx.loads(svc.get(db, "tagscan", "{}"))
     if not state.get("running"):
         if state.get("finished") and time.time() - state["finished"] < 86400:
             return

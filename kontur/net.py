@@ -1,30 +1,34 @@
-"""Shared HTTPS client on the standard library: persistent connections, gzip, proxies.
+"""Shared HTTPS client (1.54: urllib3): persistent connections, gzip, proxies, byte accounting.
 
-Every call to Polymarket used to open a new TCP + TLS connection (urllib). Here idle connections are
-kept per host and reused (HTTP/1.1 keep-alive), answers are requested gzip-compressed, and the
+Connection pools per host, keep-alive, TLS and the HTTPS proxy tunnel are urllib3's (until 1.53 they were
+hand-written on http.client). This module keeps what is ours: answers are asked gzip-compressed and inflated here
+under a hard size budget (wire and plain separately), bytes are counted per route for the admin panel, and the
 system proxy settings (HTTPS_PROXY / NO_PROXY or the OS settings, as urllib reads them) still apply.
 """
 
 import base64
-import http.client
-import json
 import re
-import socket
 import ssl
 import threading
-import time
 import zlib
 from urllib.parse import unquote, urlsplit
 from urllib.request import getproxies, proxy_bypass
 
+import urllib3
+from urllib3.exceptions import HTTPError as Urllib3Error
+
+from . import jsonx
+
 IDLE_PER_HOST = 16          # idle connections kept per host
-IDLE_SECONDS = 50           # servers drop idle keep-alive connections after about a minute
 _ctx = ssl.create_default_context()
 _lock = threading.Lock()
-_idle = {}                  # host -> [(connection, last_used)]
+_managers = {}              # proxy url or "" -> PoolManager / ProxyManager
 STATS = {"requests": 0, "reused": 0, "opened": 0, "bytes": 0, "bytes_plain": 0}
 ROUTES = {}                 # "host/route" -> [requests, bytes on the wire, bytes after decompression]
 _ID = re.compile(r"/(0x[0-9a-fA-F]{8,}|[0-9]{6,}|[^/]*-[^/]*-[^/]*|[^/]{40,})")
+# one retry for a connection that broke before an answer (a reused keep-alive the server had closed);
+# redirects are not followed and HTTP statuses are returned as they are
+RETRY = urllib3.Retry(total=1, redirect=False, status=0, raise_on_redirect=False, raise_on_status=False)
 
 
 def top_routes(n=12):
@@ -69,50 +73,31 @@ def proxy_for(host):
     return p.hostname, p.port or 80, auth
 
 
-def _open(host, port, timeout):
+def _manager(host):
     proxy = proxy_for(host)
-    if proxy:
-        conn = http.client.HTTPSConnection(proxy[0], proxy[1], context=_ctx, timeout=timeout)
-        conn.set_tunnel(host, port, headers={"Proxy-Authorization": proxy[2]} if proxy[2] else None)
-    else:
-        conn = http.client.HTTPSConnection(host, port, context=_ctx, timeout=timeout)
-    conn.connect()
-    try:
-        conn.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-    except OSError:
-        pass
+    key = f"{proxy[0]}:{proxy[1]}" if proxy else ""
     with _lock:
-        STATS["opened"] += 1
-    return conn
+        m = _managers.get(key)
+        if m is None:
+            if proxy:
+                m = urllib3.ProxyManager(f"http://{key}", proxy_headers={"Proxy-Authorization": proxy[2]} if proxy[2] else None,
+                                         maxsize=IDLE_PER_HOST, ssl_context=_ctx)
+            else:
+                m = urllib3.PoolManager(maxsize=IDLE_PER_HOST, ssl_context=_ctx)
+            _managers[key] = m
+    return m
 
 
-def _take(key):
-    now = time.monotonic()
-    with _lock:
-        pool = _idle.get(key) or []
-        while pool:
-            conn, used = pool.pop()
-            if now - used < IDLE_SECONDS:
-                return conn
-            conn.close()
-    return None
-
-
-def _give(key, conn):
-    with _lock:
-        pool = _idle.setdefault(key, [])
-        if len(pool) < IDLE_PER_HOST:
-            pool.append((conn, time.monotonic()))
-            return
-    conn.close()
+def _pool(url):
+    """The connection pool of url's host (through the proxy when one applies)."""
+    return _manager(urlsplit(url).hostname).connection_from_url(url)
 
 
 def close_all():
     with _lock:
-        for pool in _idle.values():
-            for conn, _ in pool:
-                conn.close()
-        _idle.clear()
+        for m in _managers.values():
+            m.clear()
+        _managers.clear()
 
 
 def _inflate(body, encoding, limit):
@@ -132,14 +117,14 @@ def _inflate(body, encoding, limit):
 def get(url, *, headers=None, timeout=15, limit=16 * 1024 * 1024):
     """GET over a pooled HTTPS connection. Returns (status, headers, body) with the body decompressed.
 
-    A reused connection that the server has already closed is retried once on a fresh one.
+    A connection that broke before the answer is retried once (urllib3 Retry).
     """
     return request("GET", url, headers=headers, timeout=timeout, limit=limit)
 
 
 def post_json(url, payload, *, headers=None, timeout=15, limit=16 * 1024 * 1024):
     """POST a JSON body (read-only queries such as batch prices) over the same pooled connections."""
-    body = json.dumps(payload, separators=(",", ":")).encode()
+    body = jsonx.dumps(payload)
     return request("POST", url, body=body, headers={"Content-Type": "application/json", **(headers or {})},
                    timeout=timeout, limit=limit)
 
@@ -148,57 +133,43 @@ def request(method, url, *, body=None, headers=None, timeout=15, limit=16 * 1024
     u = urlsplit(url)
     if u.scheme != "https":
         raise ValueError("Поддерживается только https")
-    host, port = u.hostname, u.port or 443
-    key = (host, port)
     path = (u.path or "/") + ("?" + u.query if u.query else "")
-    hdrs = {"Accept-Encoding": "gzip", "Connection": "keep-alive", **(headers or {})}
-    for attempt in range(2):
-        conn = _take(key)
-        reused = conn is not None
-        try:
-            if conn is None:
-                conn = _open(host, port, timeout)
-            elif conn.sock is not None:
-                conn.sock.settimeout(timeout)
-            conn.request(method, path, body=body, headers=hdrs)
-            resp = conn.getresponse()
-            declared = resp.getheader("Content-Length")
-            if declared and declared.isdigit() and int(declared) > limit:
-                conn.close()
-                raise ResponseTooLarge()
-            # A chunked response needs the same hard cap as one with Content-Length.
-            body = resp.read(limit + 1)
-            if len(body) > limit:
-                conn.close()
-                raise ResponseTooLarge()
-        except ResponseTooLarge:
-            raise
-        except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError, http.client.BadStatusLine) as exc:
-            if conn is not None:
-                conn.close()
-            if reused and attempt == 0:
-                continue
-            raise NetError(str(exc) or "Соединение оборвалось") from exc
-        except (OSError, http.client.HTTPException) as exc:
-            if conn is not None:
-                conn.close()
-            raise NetError(str(exc) or "Источник недоступен") from exc
-        if resp.will_close:
-            conn.close()
-        else:
-            _give(key, conn)
-        raw_len = len(body)
-        body = _inflate(body, resp.getheader("Content-Encoding"), limit)
-        with _lock:
-            STATS["requests"] += 1
-            STATS["reused"] += int(reused)
-            STATS["bytes"] += raw_len
-            STATS["bytes_plain"] += len(body)
-            r = ROUTES.setdefault(route_of(host, u.path or "/"), [0, 0, 0])
-            r[0] += 1
-            r[1] += raw_len
-            r[2] += len(body)
-        if len(body) > limit:
+    hdrs = {"Accept-Encoding": "gzip", **(headers or {})}
+    pool = _pool(url)
+    opened = getattr(pool, "num_connections", 0)
+    resp = None
+    try:
+        resp = pool.urlopen(method, path, body=body, headers=hdrs, retries=RETRY, redirect=False,
+                            timeout=urllib3.Timeout(connect=timeout, read=timeout), preload_content=False,
+                            decode_content=False, assert_same_host=False)
+        declared = resp.headers.get("Content-Length")
+        if declared and declared.isdigit() and int(declared) > limit:
+            resp.close()
             raise ResponseTooLarge()
-        return resp.status, resp.headers, body
-    raise NetError("Соединение оборвалось")
+        # A chunked response needs the same hard cap as one with Content-Length.
+        raw = resp.read(limit + 1, decode_content=False)
+        if len(raw) > limit:
+            resp.close()
+            raise ResponseTooLarge()
+        resp.release_conn()
+    except ResponseTooLarge:
+        raise
+    except (Urllib3Error, OSError) as exc:
+        if resp is not None:
+            resp.close()
+        raise NetError(str(exc) or "Источник недоступен") from exc
+    new = max(0, getattr(pool, "num_connections", 0) - opened) if isinstance(getattr(pool, "num_connections", None), int) else 0
+    plain = _inflate(raw, resp.headers.get("Content-Encoding"), limit)
+    with _lock:
+        STATS["requests"] += 1
+        STATS["opened"] += new
+        STATS["reused"] += int(not new)
+        STATS["bytes"] += len(raw)
+        STATS["bytes_plain"] += len(plain)
+        r = ROUTES.setdefault(route_of(u.hostname, u.path or "/"), [0, 0, 0])
+        r[0] += 1
+        r[1] += len(raw)
+        r[2] += len(plain)
+    if len(plain) > limit:
+        raise ResponseTooLarge()
+    return resp.status, resp.headers, plain

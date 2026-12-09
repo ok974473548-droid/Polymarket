@@ -20,6 +20,7 @@ from collections import deque
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
+from . import jsonx
 from . import bus, views
 from . import polymarket as pm
 from .ws import WebSocket, WsError
@@ -146,7 +147,7 @@ class PriceStream(threading.Thread):
                 if not msg or msg[0] != "{":
                     continue
                 try:
-                    d = json.loads(msg)
+                    d = jsonx.loads(msg)
                 except ValueError:
                     continue
                 if not isinstance(d, dict):

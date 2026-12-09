@@ -88,6 +88,10 @@ class IndexTests(Base):
         self.assertIn("Bitcoin above $150k by June?", self.titles(search.full(self.db, self.uid, "bitcon", "events")))
         self.assertIn("Fed decision in December", self.titles(search.full(self.db, self.uid, "аув", "events")))  # "fed", wrong layout
 
+    def test_typo_in_first_letter(self):
+        # 1.54 (rapidfuzz): a wrong first letter is also forgiven, at a stricter similarity
+        self.assertIn("Bitcoin above $150k by June?", self.titles(search.full(self.db, self.uid, "vitcoin", "events")))
+
     def test_contract_labels_are_searchable(self):
         self.assertEqual(self.titles(search.full(self.db, self.uid, "bardella", "events")), ["Next French prime minister"])
 

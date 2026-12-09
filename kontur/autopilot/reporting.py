@@ -6,6 +6,7 @@ import time
 from contextlib import nullcontext
 from datetime import datetime, timezone
 
+from .. import jsonx
 from .. import autopilot_policy as policy
 from .. import autopilot_accounting
 from .. import bus
@@ -214,7 +215,7 @@ def log_rows(db, uid, limit=300):
 
 def backtest_result(db, uid):
     raw = apstate.ap_get(db, uid, "backtest")
-    return json.loads(raw) if raw else None
+    return jsonx.loads(raw) if raw else None
 
 
 def run_backtest(db, uid):

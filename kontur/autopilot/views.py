@@ -1,11 +1,11 @@
 """What the autopilot page shows: overview, player cards, bets."""
 
-import json
 import math
 import time
 from contextlib import nullcontext
 from datetime import datetime, timezone
 
+from .. import jsonx
 from .. import autopilot_policy as policy
 from .. import autopilot_accounting
 from .. import bus
@@ -55,7 +55,7 @@ def _card(db, uid, p, s, share, now):
             warn.append(p["reason"] + (" — игрок закреплён" if p["pinned"] else ""))
         card["warnings"] = warn
     if p["state"] == "bench":
-        card["probation"] = json.loads(p["shadow"]) if p["shadow"] else None
+        card["probation"] = jsonx.loads(p["shadow"]) if p["shadow"] else None
     return card
 
 

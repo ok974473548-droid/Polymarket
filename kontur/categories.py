@@ -10,6 +10,8 @@ On 2 000 random events of the research base the slug and title rules agree with 
 """
 import re
 
+from . import jsonx
+
 CATS = {
     "politics": "Политика",
     "geopolitics": "Геополитика",
@@ -121,8 +123,7 @@ def of_events(db, titles, fetch=False):
             part = slugs[i:i + 500]
             q = ",".join("?" * len(part))
             for s, t in db.execute(f"SELECT event_slug, tags FROM event_tags WHERE event_slug IN ({q})", part):
-                import json
-                tags[s] = json.loads(t or "[]")
+                tags[s] = jsonx.loads(t or "[]")
     out = {}
     for s in slugs:
         out[s] = of_tags(tags.get(s)) or of_text(s, titles.get(s) or "")

@@ -7,8 +7,8 @@ a wallet is faster than the row-by-row select it replaces. The unpacked list is 
 table returned: same fields, same number types, one bet per outcome token, ordered by token.
 """
 
-import json
 import math
+from . import jsonx
 from . import compress
 
 COLS = ("token", "condition", "oidx", "outcome", "title", "event_slug", "entry", "size", "opened", "closed", "exit",
@@ -38,13 +38,13 @@ def pack(bets):
     order = sorted(by_token)
     cols = {c: [_norm(c, by_token[t].get(c)) for t in order] for c in COLS}
     cols["token"] = order
-    raw = json.dumps({"v": VERSION, "cols": cols}, separators=(",", ":"), allow_nan=False).encode()
+    raw = jsonx.dumps({"v": VERSION, "cols": cols})
     latest = max((cols["opened"][i] for i in range(len(order)) if cols["opened"][i] is not None), default=None)
     return compress.pack(raw), len(order), latest
 
 
 def unpack(blob):
-    data = json.loads(compress.unpack(blob))
+    data = jsonx.loads(compress.unpack(blob))
     if data.get("v") != VERSION:
         raise ValueError("Неизвестный формат сохранённых ставок")
     cols = data["cols"]

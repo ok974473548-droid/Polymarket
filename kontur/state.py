@@ -16,6 +16,8 @@ The numbered migration 2 in db.py moves the old kv rows here once; the kv table 
 import json
 import time
 
+from . import jsonx
+
 AP_FIELDS = {"account_id", "settings", "policy_started", "reviewed", "review_now", "bootstrapped", "backtest",
              "backtest_req", "risk", "resume_at"}
 SERVICE = {
@@ -71,7 +73,7 @@ def risk_load(db, key):
     else:
         row = db.execute("SELECT state FROM ap_player_risk WHERE user_id=? AND wallet=?", (key[1], key[2])).fetchone()
         raw = row[0] if row else None
-    return json.loads(raw) if raw else None
+    return jsonx.loads(raw) if raw else None
 
 
 def risk_save(db, key, value):
@@ -111,7 +113,7 @@ def put_new(db, name, value):
 def get_json(db, name, default=None):
     raw = get(db, name)
     try:
-        return json.loads(raw) if raw else default
+        return jsonx.loads(raw) if raw else default
     except ValueError:
         return default
 
@@ -163,7 +165,7 @@ def from_kv(db):
             elif key in SERVICE:
                 db.execute("INSERT OR REPLACE INTO service_state(name, value, updated) VALUES(?,?,?)", (key, value, time.time()))
             elif key.startswith("cats:"):
-                detail = json.loads(value) if value else {}
+                detail = jsonx.loads(value) if value else {}
                 db.execute("INSERT OR REPLACE INTO wallet_categories(wallet, detail, at) VALUES(?,?,?)",
                            (key[5:], value, float(detail.get("_at") or 0)))
             elif key.startswith("catreq:"):

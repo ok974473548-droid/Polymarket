@@ -4,7 +4,6 @@ import gzip
 import http.client
 import json
 import socket
-import struct
 import tempfile
 import threading
 import time
@@ -24,112 +23,92 @@ LEADER = "0x" + "ab" * 20
 
 
 # ---------------------------------------------------------------- WebSocket frames
-class FakeSock:
-    """Feeds bytes in the chunks given; raises TimeoutError between them, like a socket with a timeout."""
+class LocalServer:
+    """A real WebSocket server on 127.0.0.1 (the `websockets` package) that sends the given messages."""
 
-    def __init__(self, chunks):
-        self.chunks = list(chunks)
-        self.sent = b""
+    def __init__(self, messages, close=False, compression="deflate"):
+        from websockets.sync.server import serve
+        self.got = []
 
-    def recv(self, n):
-        if not self.chunks:
-            return b""
-        c = self.chunks.pop(0)
-        if c is None:
-            raise TimeoutError
-        return c
+        def handler(conn):
+            for m in messages:
+                conn.send(m)
+            try:
+                self.got.append(conn.recv(timeout=2))
+            except Exception:  # noqa: BLE001
+                pass
+            if close:
+                conn.close()
+                return
+            time.sleep(0.5)
 
-    def sendall(self, b):
-        self.sent += b
+        self.server = serve(handler, "127.0.0.1", 0, compression=compression)
+        self.url = f"ws://127.0.0.1:{self.server.socket.getsockname()[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def close(self):
-        pass
-
-
-def frame(opcode, payload, fin=True):
-    n = len(payload)
-    head = bytes([(0x80 if fin else 0) | opcode])
-    if n < 126:
-        head += bytes([n])
-    elif n < 65536:
-        head += bytes([126]) + struct.pack("!H", n)
-    else:
-        head += bytes([127]) + struct.pack("!Q", n)
-    return head + payload
+    def stop(self):
+        self.server.shutdown()
+        self.server.socket.close()
 
 
-def client(chunks, deflate=None):
-    w = ws.WebSocket.__new__(ws.WebSocket)
-    w._init_state(deflate)
-    w.sock = FakeSock(chunks)
-    return w
+class WebSocketClient(unittest.TestCase):
+    """1.54: the protocol is the `websockets` package; our wrapper keeps the old interface and counters."""
+
+    def test_messages_compression_and_counters(self):
+        msgs = ['{"topic":"activity","payload":{"proxyWallet":"0x%d","price":0.5,"name":"same words again"}}' % i
+                for i in range(30)]
+        srv = LocalServer(msgs)
+        try:
+            w = ws.WebSocket(srv.url)
+            w.settimeout(2)
+            self.assertEqual([w.recv() for _ in msgs], msgs)
+            self.assertEqual(w.deflate, "permessage-deflate")
+            self.assertEqual(w.rx_plain, sum(len(m) for m in msgs))
+            self.assertLess(w.rx_wire, w.rx_plain / 2)  # shared context: later messages reuse earlier words
+            w.send("PING")
+            w.close()
+        finally:
+            srv.stop()
+        self.assertEqual(srv.got, ["PING"])
+
+    def test_timeout_then_close_is_an_error(self):
+        srv = LocalServer(["привет"], close=True)
+        try:
+            w = ws.WebSocket(srv.url)
+            w.settimeout(0.2)
+            self.assertEqual(w.recv(), "привет")
+            w.send("x")
+            with self.assertRaises(ws.WsError):
+                w.recv()
+                w.recv()
+        finally:
+            srv.stop()
+
+    def test_timeout_keeps_stream(self):
+        srv = LocalServer([])
+        try:
+            w = ws.WebSocket(srv.url)
+            w.settimeout(0.1)
+            with self.assertRaises(TimeoutError):
+                w.recv()
+            w.close()
+        finally:
+            srv.stop()
+
+    def test_refused_upgrade_and_bad_scheme(self):
+        with self.assertRaises(ValueError):
+            ws.WebSocket("https://example.com")
+        http_srv = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler) if hasattr(app, "Handler") else None
+        if http_srv is None:
+            return
+        threading.Thread(target=http_srv.serve_forever, daemon=True).start()
+        try:
+            with self.assertRaises((ws.WsError, OSError)):
+                ws.WebSocket(f"ws://127.0.0.1:{http_srv.server_address[1]}/nope", timeout=3)
+        finally:
+            http_srv.shutdown()
 
 
-class WebSocketFrames(unittest.TestCase):
-    def test_timeout_mid_frame_keeps_data(self):
-        data = frame(ws.OP_TEXT, "привет".encode())
-        w = client([data[:3], None, data[3:]])
-        with self.assertRaises(TimeoutError):
-            w.recv()
-        self.assertEqual(w.recv(), "привет")
-
-    def test_fragments_ping_and_long_payload(self):
-        long = b"x" * 70000
-        w = client([frame(ws.OP_TEXT, b"ab", fin=False) + frame(ws.OP_PING, b"p") + frame(ws.OP_CONT, b"cd"),
-                    frame(ws.OP_TEXT, long)])
-        self.assertEqual(w.recv(), "abcd")
-        self.assertEqual(w.recv(), long.decode())
-        sent = w.sock.sent  # the ping was answered with a masked pong
-        self.assertEqual(sent[0], 0x80 | ws.OP_PONG)
-        self.assertEqual(ws._mask(ws._mask(sent[6:], sent[2:6]), sent[2:6]), sent[6:])
-        self.assertEqual(ws._mask(sent[6:], sent[2:6]), b"p")
-
-    def test_permessage_deflate_with_shared_context(self):
-        comp = zlib.compressobj(6, zlib.DEFLATED, -zlib.MAX_WBITS)
-
-        def packed(text):
-            data = comp.compress(text.encode()) + comp.flush(zlib.Z_SYNC_FLUSH)
-            return data[:-4]  # RFC 7692: the 00 00 ff ff tail is removed
-
-        msgs = ['{"topic":"activity","payload":{"proxyWallet":"0x1","price":0.5}}',
-                '{"topic":"activity","payload":{"proxyWallet":"0x2","price":0.6}}']
-        first, second = packed(msgs[0]), packed(msgs[1])
-        self.assertLess(len(second), len(msgs[1]) / 2)  # the second message reuses the first one's words
-        rsv1 = 0x40
-        w = client([bytes([0x80 | rsv1 | ws.OP_TEXT, len(first)]) + first,
-                    bytes([rsv1 | ws.OP_TEXT, 3]) + second[:3] + bytes([0x80 | ws.OP_CONT, len(second) - 3]) + second[3:]],
-                   deflate={"reset": False})
-        self.assertEqual(w.recv(), msgs[0])
-        self.assertEqual(w.recv(), msgs[1])
-        self.assertEqual(w.rx_plain, len(msgs[0]) + len(msgs[1]))
-        self.assertLess(w.rx_wire, w.rx_plain)
-
-    def test_deflate_without_context_takeover_and_plain_frames(self):
-        def packed(text):
-            c = zlib.compressobj(6, zlib.DEFLATED, -zlib.MAX_WBITS)
-            return (c.compress(text.encode()) + c.flush(zlib.Z_SYNC_FLUSH))[:-4]
-        a, b = packed("один"), packed("два")
-        w = client([bytes([0xC1, len(a)]) + a + frame(ws.OP_TEXT, b"plain") + bytes([0xC1, len(b)]) + b], deflate={"reset": True})
-        self.assertEqual([w.recv(), w.recv(), w.recv()], ["один", "plain", "два"])
-
-    def test_compressed_frame_without_agreement_is_an_error(self):
-        w = client([bytes([0xC1, 2]) + b"ab"])
-        with self.assertRaises(ws.WsError):
-            w.recv()
-
-    def test_handshake_reply_parsing(self):
-        self.assertEqual(ws._deflate_params("HTTP/1.1 101 OK\r\nsec-websocket-extensions: permessage-deflate\r\n"), {"reset": False})
-        self.assertEqual(ws._deflate_params("HTTP/1.1 101 OK\r\nSec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover"),
-                         {"reset": True})
-        self.assertIsNone(ws._deflate_params("HTTP/1.1 101 OK\r\nUpgrade: websocket"))
-
-    def test_close_raises(self):
-        w = client([frame(ws.OP_CLOSE, b"")])
-        with self.assertRaises(ws.WsError):
-            w.recv()
-
-
-# ---------------------------------------------------------------- live books
 class LiveBooks(unittest.TestCase):
     def test_snapshot_and_changes(self):
         s = books.BookStream()

@@ -11,6 +11,7 @@ import json
 import os
 import time
 
+from . import jsonx
 from . import compress
 from . import db as store
 from . import polymarket as pm
@@ -128,7 +129,7 @@ def _closed_load(db, wallet):
     row = db.execute("SELECT synced, capped, data FROM wallet_closed WHERE wallet=?", (wallet,)).fetchone()
     if not row:
         return None
-    d = json.loads(compress.unpack(row[2]))
+    d = jsonx.loads(compress.unpack(row[2]))
     if "c" not in d:
         return None
     return row[0], bool(row[1]), {h: (p, e, c, f, a) for h, p, e, c, f, a in zip(d["h"], d["p"], d["e"], d["c"], d["f"], d["a"])}
@@ -327,7 +328,7 @@ PERIODS = ("day", "week", "month", "all")
 
 def period_figures(pstats, period):
     """The figures of one period for the list: ROI, wins, settled bets; for all time ROI also counts open positions."""
-    ps = json.loads(pstats) if isinstance(pstats, str) and pstats else (pstats or {})
+    ps = jsonx.loads(pstats) if isinstance(pstats, str) and pstats else (pstats or {})
     p = ps.get(period) or {}
     roi = ps.get("roi_all") if period == "all" else (p["pnl"] / p["cost"] if p.get("cost") else None)
     return {"roi": roi, "settled": p.get("n"), "pwins": p.get("wins"), "pwin": (p["wins"] / p["n"] * 100) if p.get("n") else None,
@@ -409,7 +410,7 @@ def scout_brief(db, wallet):
     row = db.execute("SELECT kind, score, profiled, metrics FROM scout_wallets WHERE wallet=?", (wallet,)).fetchone()
     if not row or row[2] is None:
         return None
-    m = json.loads(row[3] or "{}")
+    m = jsonx.loads(row[3] or "{}")
     return {"kind": row[0], "kind_label": scout.TYPES.get(row[0], row[0]), "score": row[1], "profiled": row[2],
             "n": m.get("n") or 0, "wins": m.get("wins") or 0, "wr": m.get("wr"), "roi": m.get("roi"),
             "recent_n": m.get("recent_n") or 0, "hold_days": m.get("hold_days")}
@@ -422,7 +423,7 @@ def brief(db, wallet):
                                   FROM wallets WHERE wallet=?""", (w,)))
     if not row:
         return {"wallet": w, "known": False}
-    ps = json.loads(row.pop("pstats") or "null") or {}
+    ps = jsonx.loads(row.pop("pstats") or "null") or {}
     whole = ps.get("all") or {}
     out = {**row, "known": True, "roi": ps.get("roi_all"), "settled": whole.get("n"), "wins": whole.get("wins"),
            "per_week": ps.get("per_week"), "last": ps.get("last")}
@@ -459,7 +460,7 @@ def categories(db, wallet):
         if row and (row.get("volume") or 0) > 0:
             out.append({"category": cat, **row})
     cached = db.execute("SELECT detail FROM wallet_categories WHERE wallet=?", (wallet,)).fetchone()
-    detail = json.loads(cached[0]) if cached else {}
+    detail = jsonx.loads(cached[0]) if cached else {}
     for r in out:
         r.update(detail.get(r["category"], {}))
     out.sort(key=lambda r: -(r.get("pnl") or 0))

@@ -1,11 +1,11 @@
 """Money at risk: shares of the budget, portfolio and player risk states, the buy guard."""
 
-import json
 import math
 import time
 from contextlib import nullcontext
 from datetime import datetime, timezone
 
+from .. import jsonx
 from .. import autopilot_policy as policy
 from .. import autopilot_accounting
 from .. import bus
@@ -207,7 +207,7 @@ def check_risk(db, uid, now=None):
     lock = trading.account_lock(aid) if hasattr(trading, "account_lock") else nullcontext()
     visible_change = False
     with lock, (nullcontext() if db.in_transaction else store.tx(db)):
-        raw = json.loads(apstate.ap_get(db, uid, "settings", "{}") or "{}")
+        raw = jsonx.loads(apstate.ap_get(db, uid, "settings", "{}") or "{}")
         if raw.get("policy_version", 0) < policy.VERSION:
             _config._save_settings(db, uid, s)
         if not apstate.ap_get(db, uid, "policy_started"):

@@ -11,6 +11,7 @@ import logging
 import threading
 import time
 
+from . import jsonx
 from . import compress
 from . import polymarket as pm
 from .ws import WebSocket, WsError
@@ -209,7 +210,7 @@ class BookStream(threading.Thread):
                 if not msg or msg[0] not in "[{":
                     continue
                 try:
-                    data = json.loads(msg)
+                    data = jsonx.loads(msg)
                 except ValueError:
                     continue
                 self.stats["messages"] += 1
@@ -358,7 +359,7 @@ def replay(db, tok, start=0, end=None):
     ("trade", at, (price, size, side))."""
     for at, kind, blob in db.execute("SELECT at, kind, data FROM book_tape WHERE token=? AND at>=? AND at<=? ORDER BY at, rowid",
                                      (str(tok), start, end if end is not None else 1e18)):
-        data = json.loads(compress.unpack(blob))
+        data = jsonx.loads(compress.unpack(blob))
         if kind == "book":
             yield kind, at, {"asks": [list(x) for x in data["a"]], "bids": [list(x) for x in data["b"]]}
         else:

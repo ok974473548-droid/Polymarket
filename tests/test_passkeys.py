@@ -50,7 +50,7 @@ class Device:
 
     def __init__(self, rp=RP):
         self.d = secrets.randbelow(push.N - 1) + 1
-        self.pub = push._mul(self.d)
+        self.pub = push.public_point(self.d)
         self.cred = secrets.token_bytes(16)
         self.count = 0
         self.rp = rp
@@ -182,3 +182,31 @@ class PasskeyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LibraryCryptoTest(unittest.TestCase):
+    """1.54: P-256 from `cryptography`, CBOR from cbor2 — same keys and answers as the plain-Python code."""
+
+    def test_old_stored_scalar_gives_same_point(self):
+        g = (0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296,
+             0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5)
+        self.assertEqual(push.public_point(1), g)
+        self.assertTrue(push.on_curve(g))
+        self.assertFalse(push.on_curve((1, 2)))
+
+    def test_raw_and_der_signatures_agree(self):
+        d = secrets.randbelow(push.N - 1) + 1
+        sig = push.sign(d, b"hello")
+        pub = push.public_point(d)
+        self.assertTrue(push.verify(pub, b"hello", sig))
+        self.assertTrue(push.verify_der(pub, b"hello", der(sig)))
+        self.assertEqual(passkeys.der_to_raw(der(sig)), sig)
+        self.assertFalse(push.verify(pub, b"hello", b"\x00" * 64))
+
+    def test_cbor_item_and_tail(self):
+        raw = cbor({1: 2, -2: b"x"}) + b"tail"
+        value, end = passkeys.cbor_decode(raw)
+        self.assertEqual(value, {1: 2, -2: b"x"})
+        self.assertEqual(raw[end:], b"tail")
+        with self.assertRaises(ValueError):
+            passkeys.cbor_decode(b"\xff\xff")

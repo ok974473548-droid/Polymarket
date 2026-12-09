@@ -5,11 +5,11 @@ connections, plus the two embedded stream players. By default it is sent as Cont
 browsers block nothing and report what they would have blocked to /api/csp-report. KONTUR_CSP=enforce turns it on.
 """
 
-import json
 import os
 import time
 from urllib.parse import urlsplit
 
+from . import jsonx
 from . import db as store
 
 FRAMES = ("https://player.kick.com", "https://www.youtube-nocookie.com")
@@ -74,7 +74,7 @@ def _short(uri):
 def parse_reports(raw):
     """Reports from both formats: the old `{"csp-report": {...}}` and the Reporting API list."""
     try:
-        data = json.loads(raw or b"null")
+        data = jsonx.loads(raw or b"null")
     except ValueError:
         return []
     items = data if isinstance(data, list) else [data]

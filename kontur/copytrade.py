@@ -12,6 +12,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
+from . import jsonx
 from . import bus, journal, metrics
 from . import db as store
 from . import notify
@@ -448,7 +449,7 @@ def poll(db, ct):
     if not acc or acc["paused"] or ct["paused"]:
         return 0
     uid = acc["user_id"]
-    seen = set(json.loads(ct["cursor_keys"] or "[]"))
+    seen = set(jsonx.loads(ct["cursor_keys"] or "[]"))
 
     def new_rows(limit):
         page = pm.trades_page(user=ct["leader"], limit=limit, taker_only=False, gap=0.2)

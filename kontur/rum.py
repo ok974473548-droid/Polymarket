@@ -15,6 +15,7 @@ no users, no timings of single people. p75 is read from the buckets, like the Ch
 import json
 import time
 
+from . import jsonx
 from . import db as store
 
 EDGES_MS = (50, 100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 8000, 12000)
@@ -57,7 +58,7 @@ def record(db, body):
     with store.tx(db):
         for (page, m), counts in add.items():
             row = db.execute("SELECT counts FROM rum WHERE day=? AND page=? AND metric=? AND device=?", (day, page, m, device)).fetchone()
-            have = json.loads(row[0]) if row else [0] * len(counts)
+            have = jsonx.loads(row[0]) if row else [0] * len(counts)
             if len(have) != len(counts):
                 have = [0] * len(counts)
             merged = [a + b for a, b in zip(have, counts)]
@@ -97,7 +98,7 @@ def summary(db, days=7):
     motion of 1.48, for one) made long frames or taps better or worse."""
     acc = {}
     for page, m, device, counts in _window(db, days):
-        c = json.loads(counts)
+        c = jsonx.loads(counts)
         for key in ((m, device, "*"), (m, device, page)):
             have = acc.setdefault(key, [0] * len(c))
             for i, v in enumerate(c[:len(have)]):
@@ -111,7 +112,7 @@ def summary(db, days=7):
         (out["overall"] if page == "*" else out["pages"]).append(row)
     prev = {}
     for page, m, device, counts in _window(db, days, ago=days):
-        c = json.loads(counts)
+        c = jsonx.loads(counts)
         have = prev.setdefault((m, device), [0] * len(c))
         for i, v in enumerate(c[:len(have)]):
             have[i] += v

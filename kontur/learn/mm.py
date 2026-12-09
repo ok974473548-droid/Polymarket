@@ -14,6 +14,7 @@ The question this answers: does two-sided quoting earn after adverse selection o
 import json
 import time
 
+from .. import jsonx
 from .. import books, categories, scout
 from .. import polymarket as pm
 
@@ -212,7 +213,7 @@ def run(db, now=None, budget=60.0):
         tape = list(books.replay(db, tok, since, upto))
         for name, params in VARIANTS.items():
             row = rows.get(name)
-            st = json.loads(row[1]) if row else new_state()
+            st = jsonx.loads(row[1]) if row else new_state()
             through = row[2] if row else since
             part = [x for x in tape if x[1] > through]
             if not part:
@@ -279,7 +280,7 @@ def report(db):
         mk = db.execute("SELECT AVG(markout * shares) / AVG(price * shares), COUNT(markout) FROM mm_fills WHERE variant=? AND markout IS NOT NULL",
                         (name,)).fetchone()
         inv = db.execute("SELECT state FROM mm_state WHERE variant=?", (name,)).fetchall()
-        held = sum((json.loads(s)["inv"] * (json.loads(s)["mid"] or 0)) for (s,) in inv)
+        held = sum((jsonx.loads(s)["inv"] * (jsonx.loads(s)["mid"] or 0)) for (s,) in inv)
         pnl = sum(d[1] for d in days)
         traded = sum(d[3] for d in days)
         rows.append({"variant": name, **VARIANTS[name], "days": len(days), "fills": int(sum(d[2] for d in days)),

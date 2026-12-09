@@ -4,8 +4,8 @@ Pushes carry no payload: the push service only wakes the service worker, which t
 notification (`/api/push/latest`) with the person's own cookie. So nothing has to be encrypted for the browser
 (RFC 8291 needs ECDH + HKDF + AES-GCM, and the standard library has no AES), and the push service never sees the
 text. The site still has to prove it is the one the browser subscribed to: a VAPID token (RFC 8292) signed with
-ES256. The P-256 signature is computed here in plain Python (no third-party packages); it signs at most one
-token per push service every few hours, so speed and constant time do not matter.
+ES256. Since 1.54 the P-256 signature comes from the `cryptography` package (OpenSSL); it signs at most one token
+per push service every few hours.
 
 Pushes are sent from one background thread: a burst of notifications for a person becomes one push (the phone
 shows the newest one and how many more there are). Endpoints are only accepted from known push services, so a
@@ -13,7 +13,6 @@ subscription cannot make the server send requests to an arbitrary address.
 """
 
 import base64
-import hashlib
 import json
 import logging
 import queue
@@ -22,6 +21,11 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature, encode_dss_signature
+
 from . import db as store
 from . import state as svc
 from . import net
@@ -29,63 +33,59 @@ from . import net
 LOG = logging.getLogger("kontur.push")
 
 # ---------------------------------------------------------------- P-256 (secp256r1), ECDSA with SHA-256
-P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
-A = P - 3
-B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b
+# 1.54: the curve arithmetic is `cryptography` (OpenSSL, constant time) instead of the plain-Python code of 1.36.
+# The site's key is still stored as the hex private scalar in kv, so keys made by older versions keep working.
 N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
-G = (0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296,
-     0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5)
+CURVE = ec.SECP256R1()
 
 
-def _add(p, q):
-    if p is None:
-        return q
-    if q is None:
-        return p
-    if p[0] == q[0]:
-        if (p[1] + q[1]) % P == 0:
-            return None
-        lam = (3 * p[0] * p[0] + A) * pow(2 * p[1], -1, P) % P
-    else:
-        lam = (q[1] - p[1]) * pow(q[0] - p[0], -1, P) % P
-    x = (lam * lam - p[0] - q[0]) % P
-    return x, (lam * (p[0] - x) - p[1]) % P
+def private_key(d):
+    return ec.derive_private_key(int(d), CURVE)
 
 
-def _mul(k, pt=G):
-    out = None
-    while k:
-        if k & 1:
-            out = _add(out, pt)
-        pt = _add(pt, pt)
-        k >>= 1
-    return out
+def public_point(d):
+    """(x, y) of the public key that belongs to the private scalar d."""
+    nums = private_key(d).public_key().public_numbers()
+    return nums.x, nums.y
+
+
+def _public_key(pt):
+    return ec.EllipticCurvePublicNumbers(int(pt[0]), int(pt[1]), CURVE).public_key()
 
 
 def on_curve(pt):
-    return pt is not None and (pt[1] * pt[1] - (pt[0] ** 3 + A * pt[0] + B)) % P == 0
+    if pt is None:
+        return False
+    try:
+        _public_key(pt)
+    except (ValueError, TypeError):
+        return False
+    return True
 
 
 def sign(d, msg):
     """Raw r||s (64 bytes) ECDSA P-256 signature of msg, as JWS ES256 wants it."""
-    z = int.from_bytes(hashlib.sha256(msg).digest(), "big")
-    while True:
-        k = secrets.randbelow(N - 1) + 1
-        r = _mul(k)[0] % N
-        s = pow(k, -1, N) * (z + r * d) % N
-        if r and s:
-            return r.to_bytes(32, "big") + s.to_bytes(32, "big")
+    r, s = decode_dss_signature(private_key(d).sign(msg, ec.ECDSA(hashes.SHA256())))
+    return r.to_bytes(32, "big") + s.to_bytes(32, "big")
+
+
+def verify_der(pub, msg, sig):
+    """Checks a DER signature (what WebAuthn sends) against a public point."""
+    try:
+        _public_key(pub).verify(sig, msg, ec.ECDSA(hashes.SHA256()))
+    except (InvalidSignature, ValueError, TypeError):
+        return False
+    return True
 
 
 def verify(pub, msg, sig):
-    """Checks an r||s signature against a public point (for the tests)."""
+    """Checks a raw r||s signature (JWS ES256) against a public point."""
+    if len(sig) != 64:
+        return False
     r, s = int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")
     if not (0 < r < N and 0 < s < N):
         return False
-    z = int.from_bytes(hashlib.sha256(msg).digest(), "big")
-    w = pow(s, -1, N)
-    pt = _add(_mul(z * w % N), _mul(r * w % N, pub))
-    return pt is not None and pt[0] % N == r
+    return verify_der(pub, msg, encode_dss_signature(r, s))
 
 
 def b64(raw):
@@ -107,7 +107,7 @@ def keys(db):
     if "d" not in _keys:
         svc.put_new(db, KEY, f"{secrets.randbelow(N - 1) + 1:064x}")
         d = int(svc.get(db, KEY), 16)
-        _keys.update(d=d, pub=_mul(d))
+        _keys.update(d=d, pub=public_point(d))
     return _keys["d"], _keys["pub"]
 
 

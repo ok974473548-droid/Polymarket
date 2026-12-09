@@ -4,8 +4,8 @@ A person who is signed in adds a passkey: the phone or computer makes a key pair
 by a fingerprint, face or PIN) and gives us the public half. Later the sign-in page asks the device to sign a fresh
 random challenge; a valid signature by a stored key opens a session. The password keeps working.
 
-Only the standard library: CBOR is read by a small decoder here, the ES256 signature (ECDSA on P-256, the only
-algorithm we ask for) is checked with the same curve code that signs web pushes (push.py). We ask for no attestation
+Since 1.54 CBOR is read by the cbor2 package and the ES256 signature (ECDSA on P-256, the only algorithm we ask
+for) is checked by the `cryptography` package through push.verify_der. We ask for no attestation
 («none»): we do not need to know which device made the key, only that the same key signs again.
 
 Checked on every ceremony: the challenge is ours, fresh (5 minutes) and used once; the origin is this site; the
@@ -16,12 +16,16 @@ counter, when the device keeps one, only grows (a cloned key would repeat or go 
 import base64
 import hashlib
 import hmac
-import json
+import io
 import secrets
 import struct
 import time
 from urllib.parse import urlsplit
 
+import cbor2
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+
+from . import jsonx
 from . import auth
 from . import db as store
 from . import push
@@ -40,44 +44,16 @@ def unb64u(text):
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-# ---------------------------------------------------------------- CBOR (RFC 8949), the part WebAuthn uses
+# ---------------------------------------------------------------- CBOR (RFC 8949): the cbor2 package since 1.54
 
 def cbor_decode(data, i=0):
-    """(value, next index). Major types 0–5 and simple values; enough for attestation objects and COSE keys."""
-    head = data[i]
-    major, info = head >> 5, head & 31
-    i += 1
-    if info < 24:
-        arg = info
-    elif info in (24, 25, 26, 27):
-        size = 1 << (info - 24)
-        arg = int.from_bytes(data[i:i + size], "big")
-        i += size
-    else:
-        raise ValueError("CBOR: неподдерживаемая длина")
-    if major == 0:
-        return arg, i
-    if major == 1:
-        return -1 - arg, i
-    if major in (2, 3):
-        raw = bytes(data[i:i + arg])
-        return (raw if major == 2 else raw.decode()), i + arg
-    if major == 4:
-        out = []
-        for _ in range(arg):
-            v, i = cbor_decode(data, i)
-            out.append(v)
-        return out, i
-    if major == 5:
-        out = {}
-        for _ in range(arg):
-            k, i = cbor_decode(data, i)
-            v, i = cbor_decode(data, i)
-            out[k] = v
-        return out, i
-    if major == 7:
-        return {20: False, 21: True, 22: None}.get(info), i
-    raise ValueError("CBOR: неподдерживаемый тип")
+    """(value, next index) of one CBOR item starting at data[i]; the rest (if any) is left alone."""
+    buf = io.BytesIO(bytes(data[i:]))
+    try:
+        value = cbor2.CBORDecoder(buf).decode()
+    except (cbor2.CBORDecodeError, EOFError) as exc:
+        raise ValueError("CBOR: повреждённые данные") from exc
+    return value, i + buf.tell()
 
 
 def parse_auth_data(raw):
@@ -94,18 +70,11 @@ def parse_auth_data(raw):
 
 def der_to_raw(sig):
     """ECDSA signature: DER SEQUENCE{r, s} -> r||s, 32 bytes each."""
-    if len(sig) < 8 or sig[0] != 0x30:
-        raise ValueError("Подпись не в формате DER")
-    i = 2
-    out = b""
-    for _ in range(2):
-        if sig[i] != 0x02:
-            raise ValueError("Подпись не в формате DER")
-        n = sig[i + 1]
-        v = int.from_bytes(sig[i + 2:i + 2 + n], "big")
-        out += v.to_bytes(32, "big")
-        i += 2 + n
-    return out
+    try:
+        r, s = decode_dss_signature(bytes(sig))
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Подпись не в формате DER") from exc
+    return r.to_bytes(32, "big") + s.to_bytes(32, "big")
 
 
 # ---------------------------------------------------------------- the site
@@ -154,7 +123,7 @@ def _origin_ok(got, origin, rp_id):
 
 
 def _client_data(raw, kind, db, purpose, origin, uid=None, rp_id=""):
-    data = json.loads(raw)
+    data = jsonx.loads(raw)
     if data.get("type") != kind:
         raise PermissionError("Ключ ответил не на тот запрос")
     if not _origin_ok(str(data.get("origin") or ""), origin, rp_id):
@@ -222,7 +191,7 @@ def login(db, body, headers):
         raise PermissionError("Ключ не подтвердил присутствие человека")
     pub = (int(row["x"], 16), int(row["y"], 16))
     signed = auth_raw + hashlib.sha256(client_raw).digest()
-    if not push.verify(pub, signed, der_to_raw(unb64u(body.get("signature")))):
+    if not push.verify_der(pub, signed, unb64u(body.get("signature"))):
         raise PermissionError("Подпись ключа не сходится")
     if (ad["count"] or row["sign_count"]) and ad["count"] <= row["sign_count"]:
         raise PermissionError("Счётчик ключа не вырос — возможно, ключ скопирован")

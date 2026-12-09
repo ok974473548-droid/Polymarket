@@ -15,7 +15,6 @@ The main process watches compute and starts it again if it stops (waiting longer
 KONTUR_PROCESSES=1 everything runs in one process as before.
 """
 
-import json
 import logging
 import os
 import queue
@@ -24,6 +23,7 @@ import sys
 import threading
 import time
 
+from . import jsonx
 from . import bus
 from . import db as store
 
@@ -65,7 +65,7 @@ class Forwarder(threading.Thread):
                 items.append(self.q.get_nowait())
             try:
                 db.executemany("INSERT INTO outbox(kind, data, at) VALUES(?,?,?)",
-                               [(k, json.dumps(d, default=str), at) for k, d, at in items])
+                               [(k, jsonx.dumps_str(d), at) for k, d, at in items])
             except Exception:  # noqa: BLE001 - a busy database: the hints are dropped, pages also refresh by time
                 LOG.warning("outbox write failed", exc_info=True)
         db.close()
@@ -88,7 +88,7 @@ class Reader(threading.Thread):
         rows = db.execute("SELECT id, kind, data FROM outbox WHERE id > ? ORDER BY id LIMIT 500", (self.last,)).fetchall()
         for oid, kind, data in rows:
             self.last = oid
-            payload = json.loads(data)
+            payload = jsonx.loads(data)
             bus.publish(kind, payload)
             if kind == "notify" and self.on_notify and payload.get("user_id"):
                 self.on_notify(payload["user_id"])

@@ -17,6 +17,7 @@ import statistics
 import time
 from datetime import datetime, timezone
 
+from . import jsonx
 from . import categories
 from . import db as store
 from . import state as svc
@@ -167,7 +168,7 @@ def calibration_of(db):
     """The stored price accuracy, or None before the first count."""
     raw = svc.get(db, CALIB_KEY)
     try:
-        return json.loads(raw) if raw else None
+        return jsonx.loads(raw) if raw else None
     except ValueError:
         return None
 
@@ -915,7 +916,7 @@ def _cuts(db, ttl=300, settings=None):
     for kind, raw in db.execute("SELECT kind, metrics FROM scout_wallets WHERE metrics IS NOT NULL"):
         if kind != "directional":
             continue
-        m = metric_view(json.loads(raw), s)
+        m = metric_view(jsonx.loads(raw), s)
         if m["analysis"]["pending"]:
             continue
         sk = m.get("skill")
@@ -959,7 +960,7 @@ def discover(db):
                 if (r["pnl"] or 0) <= 0:
                     continue
                 row = db.execute("SELECT sources FROM scout_wallets WHERE wallet=?", (r["wallet"],)).fetchone()
-                sources = set(json.loads(row[0])) if row else set()
+                sources = set(jsonx.loads(row[0])) if row else set()
                 sources.add(f"{category}:{period}")
                 if row:
                     db.execute("UPDATE scout_wallets SET name=CASE WHEN ?!='' THEN ? ELSE name END, image=CASE WHEN ?!='' THEN ? ELSE image END, sources=? WHERE wallet=?",
@@ -976,7 +977,7 @@ def add_wallet(db, wallet, source="manual", name="", image=""):
     wallet = pm.address(wallet).lower()
     row = db.execute("SELECT sources FROM scout_wallets WHERE wallet=?", (wallet,)).fetchone()
     if row:
-        sources = sorted(set(json.loads(row[0])) | {source})
+        sources = sorted(set(jsonx.loads(row[0])) | {source})
         db.execute("UPDATE scout_wallets SET sources=?, priority=1 WHERE wallet=?", (json.dumps(sources), wallet))
     else:
         db.execute("INSERT INTO scout_wallets(wallet, name, image, sources, added, priority) VALUES(?,?,?,?,?,1)",
@@ -1011,7 +1012,7 @@ def profile_wallet(db, wallet, now=None):
     prev_row = db.execute("SELECT profiled, metrics FROM scout_wallets WHERE wallet=?", (wallet,)).fetchone()
     prev = packs.load(db, wallet) if prev_row and prev_row[0] else []
     if prev:  # bets kept from the last profile: only what changed since then is downloaded
-        prev_partial = bool(json.loads(prev_row[1] or "{}").get("partial"))
+        prev_partial = bool(jsonx.loads(prev_row[1] or "{}").get("partial"))
         bets, partial = crawl(wallet, since, now, prev=prev, prev_at=prev_row[0], prev_partial=prev_partial)
     else:
         bets, partial = crawl(wallet, since, now)
@@ -1089,7 +1090,7 @@ def refresh_metrics(db, limit=200):
     rows = store.rows(db.execute("""SELECT wallet, metrics, profiled FROM scout_wallets WHERE metrics IS NOT NULL
                                     ORDER BY wallet IN (SELECT wallet FROM ap_players) DESC"""))
     for row in rows:
-        old = json.loads(row["metrics"])
+        old = jsonx.loads(row["metrics"])
         if current(old) and all(current((old.get("windows") or {}).get(str(d))) for d in HISTORY_WINDOWS):
             continue
         bets = packs.load(db, row["wallet"])
@@ -1121,9 +1122,9 @@ def candidate(db, wallet):
     row = store.one(db.execute("SELECT * FROM scout_wallets WHERE wallet=?", (wallet,)))
     if not row:
         return None
-    row["metrics"] = json.loads(row["metrics"]) if row["metrics"] else None
-    row["facts"] = json.loads(row["facts"]) if row["facts"] else None
-    row["sources"] = json.loads(row["sources"] or "[]")
+    row["metrics"] = jsonx.loads(row["metrics"]) if row["metrics"] else None
+    row["facts"] = jsonx.loads(row["facts"]) if row["facts"] else None
+    row["sources"] = jsonx.loads(row["sources"] or "[]")
     return row
 
 
@@ -1132,12 +1133,12 @@ def candidates(db, settings):
     out = []
     cut, ccut = skill_cut(db, settings=settings), cat_cut(db, settings=settings)
     for row in store.rows(db.execute("SELECT * FROM scout_wallets WHERE metrics IS NOT NULL")):
-        raw = json.loads(row["metrics"])
+        raw = jsonx.loads(row["metrics"])
         m = metric_view(raw, settings)
         verdict = judge(m, row["kind"], settings, cut, ccut)
         sk = m.get("skill") or {}
         out.append({"wallet": row["wallet"], "name": row["name"], "image": row["image"], "kind": row["kind"],
-                    "kind_label": TYPES.get(row["kind"], row["kind"]), "sources": json.loads(row["sources"] or "[]"),
+                    "kind_label": TYPES.get(row["kind"], row["kind"]), "sources": jsonx.loads(row["sources"] or "[]"),
                     "profiled": row["profiled"], "n": m.get("n", 0), "wr": m.get("wr"), "lb": m.get("lb"), "roi": m.get("roi"), "edge": m.get("edge"),
                     "avg_entry": m.get("avg_entry"), "new_14d": m.get("new_14d", 0), "slip": m.get("slip"),
                     "recent_wr": m.get("recent_wr"), "skill_edge": sk.get("edge"), "skill_excess": sk.get("excess"),

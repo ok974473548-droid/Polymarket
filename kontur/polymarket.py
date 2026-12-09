@@ -13,6 +13,7 @@ from concurrent.futures import Future, TimeoutError as FutureTimeout
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
+from . import jsonx
 from . import net, views
 
 GAMMA = "https://gamma-api.polymarket.com"
@@ -94,7 +95,7 @@ def fetch(url, *, accept="application/json", timeout=15, gap=0.0, raw=False, lim
     if raw:
         return body, headers.get("Content-Type", "")
     try:
-        return json.loads(body)
+        return jsonx.loads(body)
     except ValueError as exc:
         raise UpstreamError("Источник вернул некорректный JSON") from exc
 
@@ -115,7 +116,7 @@ def cache_status():
 def _cache_result(packet):
     body, stamp, stale, error = packet
     # Every caller owns its result. Some API routes add tags to the returned rows.
-    return {"data": json.loads(body), "fetched": stamp, "stale": stale, "error": error}
+    return {"data": jsonx.loads(body), "fetched": stamp, "stale": stale, "error": error}
 
 
 def _cache_load(db, key, ttl, loader):
@@ -212,7 +213,7 @@ def text(value, limit=300):
 def array(value):
     if isinstance(value, str):
         try:
-            value = json.loads(value)
+            value = jsonx.loads(value)
         except ValueError:
             return []
     return value if isinstance(value, list) else []
@@ -486,11 +487,11 @@ def events_tags(db, slugs):
     for s in dict.fromkeys(x for x in slugs if x):
         row = db.execute("SELECT tags, at FROM event_tags WHERE event_slug=?", (s,)).fetchone()
         if row and now - row["at"] < TAGS_TTL:
-            out[s] = json.loads(row["tags"])
+            out[s] = jsonx.loads(row["tags"])
         else:
             missing.append(s)
             if row:
-                stale[s] = json.loads(row["tags"])
+                stale[s] = jsonx.loads(row["tags"])
     for i in range(0, len(missing), 20):
         part = [slug(s) for s in missing[i:i + 20]]
         try:
@@ -531,7 +532,7 @@ def midpoints(tokens):
         if status != 200:
             raise UpstreamError(f"Источник ответил HTTP {status}")
         try:
-            data = json.loads(body)
+            data = jsonx.loads(body)
         except ValueError as exc:
             raise UpstreamError("Источник вернул некорректный JSON") from exc
         for t, v in (data.items() if isinstance(data, dict) else []):

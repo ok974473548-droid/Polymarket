@@ -21,45 +21,53 @@ from test_trading import Base, COND, YES
 
 
 class SourceBudgetTests(unittest.TestCase):
-    def connection(self, body, declared=None, encoding=None):
-        response = Mock(status=200, will_close=False, headers={})
-        headers = {"Content-Length": declared, "Content-Encoding": encoding}
-        response.getheader.side_effect = headers.get
-        response.read.side_effect = lambda limit: body[:limit]
-        connection = Mock()
-        connection.getresponse.return_value = response
-        return connection, response
+    def pool(self, body, declared=None, encoding=None):
+        """A urllib3 pool (1.54) whose answer has this body; read(n) gives at most n bytes like a stream."""
+        response = Mock(status=200)
+        response.headers = {k: v for k, v in {"Content-Length": declared, "Content-Encoding": encoding}.items() if v}
+        response.read.side_effect = lambda limit, decode_content=False: body[:limit]
+        pool = Mock(num_connections=0)
+        pool.urlopen.return_value = response
+        return pool, response
 
     def test_chunked_response_is_bounded_before_buffering(self):
-        connection, response = self.connection(b"x" * 1000)
-        with patch.object(net, "_take", return_value=connection), patch.object(net, "_give") as give:
+        pool, response = self.pool(b"x" * 1000)
+        with patch.object(net, "_pool", return_value=pool):
             with self.assertRaises(net.ResponseTooLarge):
                 net.get("https://source.example/events", limit=100)
-        response.read.assert_called_once_with(101)
-        connection.close.assert_called_once()
-        give.assert_not_called()
+        response.read.assert_called_once_with(101, decode_content=False)
+        response.close.assert_called_once()
+        response.release_conn.assert_not_called()
 
     def test_declared_oversize_does_not_download_body(self):
-        connection, response = self.connection(b"x" * 1000, declared="1000")
-        with patch.object(net, "_take", return_value=connection):
+        pool, response = self.pool(b"x" * 1000, declared="1000")
+        with patch.object(net, "_pool", return_value=pool):
             with self.assertRaises(net.ResponseTooLarge):
                 net.get("https://source.example/events", limit=100)
         response.read.assert_not_called()
 
     def test_compressed_response_has_an_independent_plain_limit(self):
         wire = gzip.compress(b"x" * 10000)
-        connection, response = self.connection(wire, declared=str(len(wire)), encoding="gzip")
-        with patch.object(net, "_take", return_value=connection), patch.object(net, "_give"):
+        pool, response = self.pool(wire, declared=str(len(wire)), encoding="gzip")
+        with patch.object(net, "_pool", return_value=pool):
             with self.assertRaises(net.ResponseTooLarge):
                 net.get("https://source.example/events", limit=100)
-        response.read.assert_called_once_with(101)
+        response.read.assert_called_once_with(101, decode_content=False)
 
     def test_exact_budget_is_valid_and_connection_is_reused(self):
-        connection, _ = self.connection(b"x" * 100, declared="100")
-        with patch.object(net, "_take", return_value=connection), patch.object(net, "_give") as give:
+        pool, response = self.pool(b"x" * 100, declared="100")
+        with patch.object(net, "_pool", return_value=pool):
             self.assertEqual(net.get("https://source.example/events", limit=100)[2], b"x" * 100)
-        give.assert_called_once()
-        connection.close.assert_not_called()
+        response.release_conn.assert_called_once()
+        response.close.assert_not_called()
+
+    def test_network_failure_is_net_error(self):
+        from urllib3.exceptions import MaxRetryError
+        pool = Mock(num_connections=0)
+        pool.urlopen.side_effect = MaxRetryError(None, "/events", "reset")
+        with patch.object(net, "_pool", return_value=pool):
+            with self.assertRaises(net.NetError):
+                net.get("https://source.example/events")
 
     def test_pagination_can_distinguish_size_failure_from_network_failure(self):
         with patch.object(net, "get", side_effect=net.ResponseTooLarge()):

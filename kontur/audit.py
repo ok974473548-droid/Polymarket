@@ -19,6 +19,8 @@ $0.01 is an error, anything between is a «drift». The check only reads.
 import json
 import time
 
+from . import jsonx
+
 TOL_ROW = 1e-6
 ERROR = 0.01
 
@@ -102,4 +104,4 @@ def record(db, result):
 
 def latest(db):
     row = db.execute("SELECT result FROM money_checks ORDER BY at DESC LIMIT 1").fetchone()
-    return json.loads(row[0]) if row else None
+    return jsonx.loads(row[0]) if row else None

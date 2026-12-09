@@ -5,3 +5,11 @@ pyarrow==26.0.1
 scipy==1.18.1
 scikit-learn==1.9.1
 lightgbm==4.7.0
+# 1.54: проверенные библиотеки вместо самописного кода
+orjson==3.13.0
+cryptography==51.0.1
+cbor2==6.3.0
+argon2-cffi==25.1.0
+urllib3==2.8.0
+websockets==17.4
+rapidfuzz==3.14.7

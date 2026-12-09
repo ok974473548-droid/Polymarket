@@ -242,21 +242,30 @@ class PasswordUpgradeTest(unittest.TestCase):
 
     def test_new_users_get_the_strong_hash(self):
         uid = auth.create_user(self.db, "fresh", "password123")
-        self.assertEqual(self.db.execute("SELECT pw_iter FROM users WHERE id=?", (uid,)).fetchone()[0], 600_000)
+        row = self.db.execute("SELECT pw_hash, pw_iter FROM users WHERE id=?", (uid,)).fetchone()
+        self.assertEqual(row[1], auth.ARGON2)
+        self.assertTrue(row[0].startswith("$argon2id$"))
+        self.assertTrue(auth.login(self.db, {"username": "fresh", "password": "password123"}, "1.1.1.1"))
+        with self.assertRaises(PermissionError):
+            auth.login(self.db, {"username": "fresh", "password": "password124"}, "1.1.1.1")
+        with self.assertRaises(PermissionError):
+            auth.login(self.db, {"username": "nobody", "password": "password123"}, "1.1.1.1")
 
     def test_old_hash_redone_at_sign_in(self):
-        uid = auth.create_user(self.db, "old", "password123")
-        salt = "ab" * 16
-        self.db.execute("UPDATE users SET pw_hash=?, pw_salt=?, pw_iter=? WHERE id=?",
-                        (auth._hash("password123", salt, auth.LEGACY_ITERATIONS), salt, auth.LEGACY_ITERATIONS, uid))
-        with self.assertRaises(PermissionError):
-            auth.login(self.db, {"username": "old", "password": "wrong-pass"}, "1.1.1.1")
-        self.assertEqual(self.db.execute("SELECT pw_iter FROM users WHERE id=?", (uid,)).fetchone()[0], auth.LEGACY_ITERATIONS)
-        self.assertTrue(auth.login(self.db, {"username": "old", "password": "password123"}, "1.1.1.1"))
-        row = self.db.execute("SELECT pw_iter, pw_salt FROM users WHERE id=?", (uid,)).fetchone()
-        self.assertEqual(row[0], auth.ITERATIONS)
-        self.assertNotEqual(row[1], salt)
-        self.assertTrue(auth.login(self.db, {"username": "old", "password": "password123"}, "1.1.1.1"))
+        for i, iters in enumerate((auth.LEGACY_ITERATIONS, auth.ITERATIONS)):   # PBKDF2 of 1.0–1.37 and 1.38–1.53
+            name = f"old{i}"
+            uid = auth.create_user(self.db, name, "password123")
+            salt = "ab" * 16
+            self.db.execute("UPDATE users SET pw_hash=?, pw_salt=?, pw_iter=? WHERE id=?",
+                            (auth._hash("password123", salt, iters), salt, iters, uid))
+            with self.assertRaises(PermissionError):
+                auth.login(self.db, {"username": name, "password": "wrong-pass"}, "1.1.1.1")
+            self.assertEqual(self.db.execute("SELECT pw_iter FROM users WHERE id=?", (uid,)).fetchone()[0], iters)
+            self.assertTrue(auth.login(self.db, {"username": name, "password": "password123"}, "1.1.1.1"))
+            row = self.db.execute("SELECT pw_iter, pw_salt, pw_hash FROM users WHERE id=?", (uid,)).fetchone()
+            self.assertEqual(row[0], auth.ARGON2)
+            self.assertTrue(row[2].startswith("$argon2id$"))
+            self.assertTrue(auth.login(self.db, {"username": name, "password": "password123"}, "1.1.1.1"))
 
     def test_existing_database_rows_marked_legacy(self):
         self.db.execute("INSERT INTO users(username, pw_hash, pw_salt, created) VALUES('legacy','x','00',0)")
