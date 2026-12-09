@@ -7,3 +7,6 @@ __pycache__/
 
 node_modules/
 test-results/
+
+# готовые сборки Android-приложения для передачи владельцу (в git не храним)
+/Nebula-*.apk
