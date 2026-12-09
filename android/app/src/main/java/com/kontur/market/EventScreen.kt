@@ -593,7 +593,9 @@ internal fun EventBody(
             // И5: the page's action bar steps aside while scrolling down and returns on the way up
             val shareApi = LocalEventApi.current
             val share = rememberShareText()
-            androidx.compose.animation.AnimatedVisibility(active && !ticketOpen && rememberShowOnScrollUp(list),
+            // 3.21: read before && — a composable call inside && has no group of its own with the Kotlin 2.3 compiler
+            val scrolledUp = rememberShowOnScrollUp(list)
+            androidx.compose.animation.AnimatedVisibility(active && !ticketOpen && scrolledUp,
                 enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut()) {
                 val e = e ?: return@AnimatedVisibility

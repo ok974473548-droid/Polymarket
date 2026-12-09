@@ -133,7 +133,10 @@ internal fun RoundBody(event: JSONObject, r: JSONObject?, error: String?, refres
                     fontWeight = FontWeight.Bold)
             }
             Gap(10)
-            RoundPlot(series, target, start, end, now, full, candles, if (ended) emptyList() else updates?.trades.orEmpty())
+            val trades = if (ended) emptyList() else updates?.trades.orEmpty()
+            // 3.21: candles — TradingView Lightweight Charts (zoom, scroll, crosshair); the line stays our own canvas
+            if (candles) RoundCandlesChart(series, target, start, end, now, full) { RoundPlot(series, target, start, end, now, full, true, trades) }
+            else RoundPlot(series, target, start, end, now, full, false, trades)
             Gap(8)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 RoundNote("Прошлые")

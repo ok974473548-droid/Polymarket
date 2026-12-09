@@ -172,7 +172,9 @@ class DeadButtonAuditTest {
             val nodes = root?.semanticsOwner?.unmergedRootSemanticsNode?.tree()?.toList().orEmpty()
             waited++
             if (targets == null && waited > 40) {
+                // 3.21: since Compose 1.11 a text field also has a click (it focuses the field) — it is an input, not a button
                 targets = ArrayDeque(nodes.filter { it.config.contains(SemanticsActions.OnClick) &&
+                    !it.config.contains(SemanticsProperties.EditableText) &&
                     !it.config.contains(SemanticsProperties.Disabled) && it.boundsInRoot.height >= 20f &&
                     it.config.getOrNull(SemanticsProperties.Selected) != true }.map { Target(it.id, it.name()) })
                 waited = 0

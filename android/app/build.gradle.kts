@@ -18,14 +18,14 @@ val signing = Properties().apply {
 
 android {
     namespace = "com.kontur.market"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.kontur.market"
         minSdk = 26
         targetSdk = 35
-        versionCode = 320100
-        versionName = "3.19.1"
+        versionCode = 321000
+        versionName = "3.21.0"
     }
 
     signingConfigs {
@@ -54,9 +54,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         buildConfig = true
         compose = true
@@ -66,9 +63,15 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 dependencies {
     // 2.0: native screens — Jetpack Compose (Material 3), the phone's fingerprint prompt (BiometricPrompt)
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
@@ -88,4 +91,14 @@ dependencies {
     implementation("androidx.room:room-ktx:2.7.2")
     ksp("androidx.room:room-compiler:2.7.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+    // 3.21: visual libraries — charts with zoom and markers (Vico), candles of a round (TradingView Lightweight Charts),
+    // frosted glass under the dock (Haze), pictures with memory/disk cache and a soft appearance (Coil 3 + OkHttp),
+    // the loading shimmer (compose-shimmer)
+    implementation("com.patrykandpatrick.vico:compose:3.2.3")
+    implementation("com.tradingview:lightweightcharts:5.2.1")
+    implementation("dev.chrisbanes.haze:haze:1.7.1")
+    implementation("io.coil-kt.coil3:coil-compose:3.4.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.4.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.valentinilk.shimmer:compose-shimmer:1.5.0")
 }

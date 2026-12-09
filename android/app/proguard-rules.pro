@@ -14,3 +14,8 @@
 # Crash reports stay readable: keep file names and line numbers.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# 3.21: TradingView Lightweight Charts turns its option and data classes into JSON for the chart page with Gson,
+# by field names, and ships no rules of its own: its classes keep their names and members.
+-keep class com.tradingview.lightweightcharts.** { *; }
+-keepattributes Signature, InnerClasses, EnclosingMethod, *Annotation*

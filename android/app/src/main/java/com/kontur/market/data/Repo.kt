@@ -204,7 +204,8 @@ internal val LocalRepos = staticCompositionLocalOf<RepoSession?> { null }
 @Composable
 internal fun <T : Any, R> rememberRepo(api: Api, pick: (RepoSession) -> Repo<T>, everySec: Int = 30, onSignedOut: () -> Unit,
     enabled: Boolean = true, key: Any? = null, map: (T) -> R): Loaded<R> {
-    val session = LocalRepos.current ?: remember(api.base) { RepoSession(api.base, "", null) }
+    val local = LocalRepos.current
+    val session = remember(api.base, local) { local ?: RepoSession(api.base, "", null) }
     val repo = remember(session, key) { pick(session) }
     val key = remember(session, repo) { session.key(repo) }
     val mapper by rememberUpdatedState(map)

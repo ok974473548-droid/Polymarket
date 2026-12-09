@@ -354,7 +354,10 @@ internal fun TraderProfileBody(
     val heading = remember(h?.optString("wallet")) { PageHeadingBounds() }
     // On restored scroll the offscreen profile card has no measured bounds yet.
     // Its avatar and two action rows already exceed the 120 dp collapse threshold.
-    val compact = h != null && (pageCapsuleShown(list, heading, 1) || list.firstVisibleItemIndex > 1)
+    // 3.21: a composable call inside && is not wrapped in its own group by the Kotlin 2.3 compiler: when the profile
+    // arrived, the remembers below read the wrong slots and the screen crashed, so it is called every time
+    val capsule = pageCapsuleShown(list, heading, 1)
+    val compact = h != null && (capsule || list.firstVisibleItemIndex > 1)
     var crumbs by rememberSaveable { mutableStateOf(initialCrumbs) }
     fun changeTab(next: String) {
         if (next == q.tab) return

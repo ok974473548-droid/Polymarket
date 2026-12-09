@@ -99,7 +99,7 @@ internal fun SitePullBox(
     }
     Box(modifier.motionEventSpy { gesture.observe(it, axisSlop) }
         .pullToRefresh(isRefreshing = manual, state = pull, threshold = 72.dp, onRefresh = {
-            if (!manual && gesture.vertical == true) {
+            if (!manual && gesture.vertical == true && gesture.released) {
                 manual = true
                 onRefresh()
             }
@@ -126,6 +126,12 @@ private class SitePullGesture {
     private var y = 0f
     var vertical: Boolean? = null
         private set
+    /**
+     * 3.21: the finger was lifted (ACTION_UP). Since Compose 1.11 a cancelled gesture ends with a fling, as a release
+     * does, and the cancel no longer passes the spy first — so a reload needs a real lift, not just «not cancelled».
+     */
+    var released = false
+        private set
 
     fun block() { vertical = false }
 
@@ -135,7 +141,9 @@ private class SitePullGesture {
                 x = event.x
                 y = event.y
                 vertical = null
+                released = false
             }
+            MotionEvent.ACTION_UP -> released = true
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> vertical = false
             MotionEvent.ACTION_MOVE -> if (vertical == null) {
                 val dx = abs(event.x - x)

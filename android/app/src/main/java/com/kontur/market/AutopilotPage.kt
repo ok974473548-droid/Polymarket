@@ -92,7 +92,9 @@ internal fun AutopilotScreen(
     LaunchedEffect(data) { data?.let(onSnapshot) }
     if (data == null) {
         Column(Modifier.fillMaxSize().padding(12.dp)) {
-            state.error?.let { PilotLoadError(it, state::refresh) } ?: Placeholder(300)
+            // 3.21: if/else, not ?: — the Kotlin 2.3 compiler gives a composable call after ?: no group of its own
+            val error = state.error
+            if (error != null) PilotLoadError(error, state::refresh) else Placeholder(300)
         }
         return
     }

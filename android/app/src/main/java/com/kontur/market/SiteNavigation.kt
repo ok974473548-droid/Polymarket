@@ -28,6 +28,14 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Shape
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 internal val siteEnter = CubicBezierEasing(.05f, .7f, .1f, 1f)
 internal val siteExit = CubicBezierEasing(.3f, 0f, .8f, .15f)
@@ -68,7 +76,26 @@ internal fun SiteDockHost(
             accessory()
             SiteDock(tab, select, menu, hold = hold)
         }
-    }, content = content)
+    }, glass = true, content = content)
+}
+
+/** 3.21: the page under the dock, for the frosted glass of the dock and the capsule (null — no glass here). */
+internal val LocalDockHaze = staticCompositionLocalOf<HazeState?> { null }
+
+/**
+ * 3.21 (Haze): frosted glass — the page scrolling under the dock shows through blurred and lightened.
+ * Phones without the blur (Android 11 and older) and screenshots get the old see-through [fallback] fill.
+ */
+@Composable
+internal fun Modifier.dockGlass(shape: Shape, fallback: Color): Modifier {
+    val haze = LocalDockHaze.current ?: return clip(shape).background(fallback)
+    return clip(shape).hazeEffect(haze, HazeStyle(
+        backgroundColor = Nb.bg,
+        tints = listOf(HazeTint(Color.White.copy(alpha = .58f))),
+        blurRadius = 22.dp,
+        noiseFactor = .04f,
+        fallbackTint = HazeTint(fallback),
+    ))
 }
 
 internal val LocalPanelInset = compositionLocalOf { 0.dp }
@@ -85,16 +112,22 @@ internal fun PaddingValues.withPanelInset(): PaddingValues {
 /** Reserve the measured capsule at the end of the list while the viewport extends behind it. */
 @Composable
 internal fun FloatingPanelLayout(
-    modifier: Modifier = Modifier, panel: @Composable () -> Unit, content: @Composable () -> Unit,
+    modifier: Modifier = Modifier, panel: @Composable () -> Unit, glass: Boolean = false, content: @Composable () -> Unit,
 ) {
     val outerInset = LocalPanelInset.current
     val density = LocalDensity.current
     val panelHeight = remember { mutableIntStateOf(0) }
+    // 3.21: with [glass] the content is the source of the panel's frosted glass (no blur in screenshots)
+    val haze = if (glass) rememberHazeState(blurEnabled = !LocalStill.current && android.os.Build.VERSION.SDK_INT >= 31) else null
     Box(modifier.fillMaxSize()) {
         val inset = outerInset + with(density) { panelHeight.intValue.toDp() }
-        CompositionLocalProvider(LocalPanelInset provides inset, content = content)
+        Box(if (haze != null) Modifier.fillMaxSize().hazeSource(haze) else Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalPanelInset provides inset, content = content)
+        }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = outerInset)
-            .onSizeChanged { panelHeight.intValue = it.height }) { panel() }
+            .onSizeChanged { panelHeight.intValue = it.height }) {
+            CompositionLocalProvider(LocalDockHaze provides haze, content = panel)
+        }
     }
 }
 
@@ -111,7 +144,7 @@ internal fun SiteDock(tab: Tab?, select: (Tab) -> Unit, menu: () -> Unit, modifi
             Modifier.fillMaxWidth()
                 .padding(start = margin, end = margin, bottom = if (landscape) 6.dp else 10.dp)
                 .height(if (landscape) 50.dp else 62.dp)
-                .clip(CircleShape).background(Color(0xF2FFFFFF)).border(1.dp, Nb.line, CircleShape)
+                .dockGlass(CircleShape, Color(0xF2FFFFFF)).border(1.dp, Nb.line, CircleShape)
                 .padding(horizontal = innerMargin).selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {

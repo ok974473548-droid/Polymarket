@@ -82,7 +82,7 @@ internal fun DockCapsule(api: Api, open: (String) -> Unit, signedOut: () -> Unit
         val current = shown.value ?: return@AnimatedVisibility
         val shape = RoundedCornerShape(50)
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 460.dp)
-            .clip(shape).background(Nb.cardTop).border(1.dp, Nb.line, shape)
+            .dockGlass(shape, Nb.cardTop).border(1.dp, Nb.line, shape)
             .pointerInput(current.key) {
                 var travel = 0f
                 detectVerticalDragGestures(onDragStart = { travel = 0f }, onDragEnd = {

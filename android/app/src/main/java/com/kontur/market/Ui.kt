@@ -1,7 +1,7 @@
 package com.kontur.market
 
+import com.valentinilk.shimmer.shimmer
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.drawOutline
@@ -404,21 +404,28 @@ fun Placeholder(height: Int) {
     Box(Modifier.fillMaxWidth().height(height.dp).shimmerWell(RoundedCornerShape(16.dp)))
 }
 
-/** The well look with a slow shimmer — for skeleton blocks of any shape. */
+/**
+ * 3.21 (compose-shimmer): one soft band sweeps across the whole screen — the skeleton blocks of a page shine as one
+ * surface, not each on its own. The band is the old white highlight over the well colour.
+ */
+private val skeletonShimmer = com.valentinilk.shimmer.ShimmerTheme(
+    animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+        com.valentinilk.shimmer.shimmerSpec(durationMillis = 1100, delayMillis = 350),
+        androidx.compose.animation.core.RepeatMode.Restart,
+    ),
+    blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop,
+    rotation = 12f,
+    shaderColors = listOf(Color.Transparent, Color.White.copy(alpha = .5f), Color.Transparent),
+    shaderColorStops = null,
+    shimmerWidth = 320.dp,
+)
+
+/** The well look with a slow shimmer — for skeleton blocks of any shape (still when motion is off). */
 @Composable
 fun Modifier.shimmerWell(shape: androidx.compose.ui.graphics.Shape): Modifier {
-    val still = calmMotion
-    val phase = if (still) 0f else {
-        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
-        t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
-            androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing)), label = "shine").value
-    }
-    return clip(shape).background(Nb.well).drawBehind {
-        if (still) return@drawBehind
-        val w = size.width * .6f
-        val x = -w + (size.width + w) * phase
-        drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .45f), Color.Transparent), x, x + w))
-    }
+    if (calmMotion) return clip(shape).background(Nb.well)
+    val shine = com.valentinilk.shimmer.rememberShimmer(com.valentinilk.shimmer.ShimmerBounds.Window, skeletonShimmer)
+    return clip(shape).shimmer(shine).background(Nb.well)
 }
 
 /**

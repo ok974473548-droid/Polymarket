@@ -48,11 +48,14 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         NetworkWatch.start(this)
         Repos.init(this)
-        // 3.6: work that does not draw anything — the notification channel, WorkManager's database, the picture
-        // disk cache — leaves the main thread, so the first frame is not waiting for it
+        // 3.21: pictures — Coil's single loader is ours (proxy, shared downloads, caches); it is built on first use
+        coil3.SingletonImageLoader.setSafe { Pictures.loader(it) }
+        // 3.6: work that does not draw anything — the notification channel, WorkManager's database —
+        // leaves the main thread, so the first frame is not waiting for it
         val appContext = applicationContext
         Thread({
-            Pictures.installDiskCache(appContext.cacheDir)
+            // 3.21: the picture cache of 3.18 and older (HttpResponseCache) is no longer read
+            java.io.File(appContext.cacheDir, "http").deleteRecursively()
             NotifyWorker.createChannel(appContext)
             NotifyWorker.schedule(appContext)
         }, "nebula-startup").start()
