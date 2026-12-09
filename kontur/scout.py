@@ -10,6 +10,7 @@ rate would be heavily inflated.
 """
 
 import json
+import functools
 import math
 import os
 import re
@@ -100,6 +101,7 @@ ECONOMY = re.compile(r"\bfed\b|interest rate|rate (cut|hike)|cpi|inflation|gdp|u
                      r"recession|central bank|bank of |ecb|boj|tariff", re.I)
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def fee_rate_of(cat, title=""):
     """Taker fee rate of a market by its topic (the category and, for politics and finance, the question)."""
     if cat == "politics":
@@ -511,13 +513,19 @@ def bh_cut(pvalues, q=BH_Q):
     return cut
 
 
-def metrics(bets, *, slip=DEFAULT_SLIP, now=None, as_of=None, lookback=LOOKBACK_DAYS, target_wr=70, cats=None):
+def metrics(bets, *, slip=DEFAULT_SLIP, now=None, as_of=None, lookback=LOOKBACK_DAYS, target_wr=70, cats=None,
+            decided=None):
     """Copy statistics of one wallet. With `as_of`, only what was known at that moment is used.
-    `cats`: {event slug: category} known from tags; other events get theirs from slug and title."""
+    `cats`: {event slug: category} known from tags; other events get theirs from slug and title.
+    `decided`: `_decided` of the same bets for a longer window ending at the same moment (1.55: the windows of one
+    profile share it; the shorter window is the part opened since its start, in the same order)."""
     now = now or time.time()
     end = as_of or now
     start = end - lookback * DAY
-    d = _decided(bets, slip, start, end, cats)
+    if decided is None:
+        d = _decided(bets, slip, start, end, cats)
+    else:
+        d = [x for x in decided if x["opened"] >= start]
     n = len(d)
     wins = sum(1 for x in d if x["win"])
     rs = [x["r"] for x in d]
@@ -591,8 +599,10 @@ def metrics(bets, *, slip=DEFAULT_SLIP, now=None, as_of=None, lookback=LOOKBACK_
 def profile_metrics(bets, *, slip=DEFAULT_SLIP, now=None, as_of=None, target_wr=70, cats=None, partial=False):
     """Precompute all supported windows from one already loaded position pack, in the worker only."""
     now = now or time.time()
+    end = as_of or now
+    decided = _decided(bets, slip, end - max(HISTORY_WINDOWS) * DAY, end, cats)
     snapshots = {str(days): metrics(bets, slip=slip, now=now, as_of=as_of, lookback=days,
-                                   target_wr=target_wr, cats=cats) for days in HISTORY_WINDOWS}
+                                   target_wr=target_wr, cats=cats, decided=decided) for days in HISTORY_WINDOWS}
     for snapshot in snapshots.values():
         # Most established players meet both sample rules. Store identical estimates only once;
         # the relaxed-sample fields are needed only when profit and legacy estimates differ.

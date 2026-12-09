@@ -13,6 +13,8 @@ from concurrent.futures import Future, TimeoutError as FutureTimeout
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
+import orjson
+
 from . import jsonx
 from . import net, views
 
@@ -119,6 +121,14 @@ def _cache_result(packet):
     return {"data": jsonx.loads(body), "fetched": stamp, "stale": stale, "error": error}
 
 
+def _cache_text(data):
+    """The cached answer as text, through orjson (1.55); NaN and infinities are stored as null."""
+    try:
+        return orjson.dumps(data, option=orjson.OPT_NON_STR_KEYS).decode()
+    except TypeError:     # integers wider than 64 bits
+        return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
 def _cache_load(db, key, ttl, loader):
     global _cache_cleanup_at
     now = time.time()
@@ -137,7 +147,7 @@ def _cache_load(db, key, ttl, loader):
                 _cache_stats["stale"] += 1
             return row["body"], row["stamp"], True, str(exc)
         raise
-    body = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    body = _cache_text(data)
     stamp = time.time()
     db.execute("INSERT INTO cache VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET stamp=excluded.stamp, body=excluded.body",
                (key, stamp, body))

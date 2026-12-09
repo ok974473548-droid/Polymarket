@@ -8,6 +8,7 @@ title, which on Polymarket say what the event is ("highest-temperature-in-…", 
 On 2 000 random events of the research base the slug and title rules agree with the tags in 9 cases of 10
 (tests/test_categories.py checks a sample).
 """
+import functools
 import re
 
 from . import jsonx
@@ -97,8 +98,11 @@ def of_tags(tags):
     return None
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def of_text(slug, title=""):
-    """Category from an event's slug and title; "other" when nothing fits."""
+    """Category from an event's slug and title; "other" when nothing fits.
+
+    1.55: remembered (a pure function of its words): one event is asked about for each of its bets and windows."""
     text = f"{(slug or '').replace('-', ' ')} {title or ''}"
     for c, rx in _RULES:
         if rx.search(text) or rx.search(slug or ""):

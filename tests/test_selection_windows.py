@@ -256,3 +256,32 @@ class StoredSelectionWindowsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SharedDecidedTest(unittest.TestCase):
+    """1.55: the windows of one profile share one pass over the bets; every number stays as computed alone."""
+
+    def test_windows_equal_separate_metrics(self):
+        import random
+        from kontur import scout
+        now = 1796700000.0
+        rnd = random.Random(7)
+        bets = []
+        for i in range(400):
+            opened = now - rnd.uniform(0, 200) * 86400
+            entry = rnd.uniform(0.05, 0.95)
+            b = {"token": f"t{i}", "condition": f"c{i}", "oidx": 0, "outcome": "Yes", "title": f"nba game {i % 50}",
+                 "event_slug": f"nba-game-{i % 50}", "entry": entry, "size": rnd.uniform(10, 900), "opened": opened,
+                 "end": None, "short": 0, "state": "open", "exit": None, "closed": None, "mark": rnd.random()}
+            if rnd.random() < 0.8:
+                b.update(state="resolved", exit=1.0 if rnd.random() < entry else 0.0,
+                         closed=min(now, opened + rnd.uniform(0.1, 9) * 86400))
+            bets.append(b)
+        for as_of in (None, now - 15 * 86400):
+            prof = scout.profile_metrics(bets, now=now, as_of=as_of)
+            for days in scout.HISTORY_WINDOWS:
+                alone = scout.metrics(bets, now=now, as_of=as_of, lookback=days)
+                shared = dict(prof["windows"][str(days)])
+                for relaxed, legacy in (("profit_skill", "skill"), ("profit_cats", "cats")):
+                    shared.setdefault(relaxed, shared[legacy])
+                self.assertEqual(shared, alone, days)

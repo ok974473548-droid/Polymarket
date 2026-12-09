@@ -11,7 +11,6 @@
 
 The question this answers: does two-sided quoting earn after adverse selection on real Polymarket books?
 """
-import json
 import time
 
 from .. import jsonx
@@ -228,7 +227,7 @@ def run(db, now=None, budget=60.0):
                            [(name, tok, f["at"], f["side"], f["price"], f["shares"], f["mid"], f["markout"]) for f in fills])
             db.execute("""INSERT INTO mm_state(variant, token, state, through) VALUES(?,?,?,?)
                           ON CONFLICT(variant, token) DO UPDATE SET state=excluded.state, through=excluded.through""",
-                       (name, tok, json.dumps(st), part[-1][1]))
+                       (name, tok, jsonx.dumps_str(st), part[-1][1]))
             done += 1
     return done
 

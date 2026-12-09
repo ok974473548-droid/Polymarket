@@ -349,7 +349,7 @@ def flush_tape(db, keep_days=14):
         rows, STREAM.tape = STREAM.tape, []
     if rows:
         db.executemany("INSERT INTO book_tape(token, at, kind, data) VALUES(?,?,?,?)",
-                       [(tok, at, kind, compress.pack(json.dumps(data, separators=(",", ":")).encode(), 6)) for tok, at, kind, data in rows])
+                       [(tok, at, kind, compress.pack(jsonx.dumps(data), 6)) for tok, at, kind, data in rows])
     db.execute("DELETE FROM book_tape WHERE at < ?", (time.time() - keep_days * 86400,))
     return len(rows)
 

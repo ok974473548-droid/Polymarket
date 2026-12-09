@@ -490,6 +490,7 @@ class JobsTest(unittest.TestCase):
         jobs.load(self.db, [fresh])
         self.assertAlmostEqual(fresh.next_due, j.next_due, places=3)
         self.assertEqual(fresh.last_ok, j.last_ok)
+        self.assertEqual(fresh.last_seconds, j.last_seconds)   # 1.55: shown for the other process's jobs too
 
     def test_failure_log_is_bounded(self):
         j = self.job(ValueError("x"))

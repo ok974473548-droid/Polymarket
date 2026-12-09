@@ -63,11 +63,12 @@ def declare(name, fn, every, **kw):
 
 def load(db, jobs):
     """Pick up where the previous run of the server stopped: no job runs before its time just because of a restart."""
-    for name, last_start, last_ok, fails, next_due, last_error in db.execute(
-            "SELECT job, last_start, last_ok, fails, next_due, last_error FROM job_state"):
+    for name, last_start, last_ok, fails, next_due, last_error, last_seconds in db.execute(
+            "SELECT job, last_start, last_ok, fails, next_due, last_error, last_seconds FROM job_state"):
         job = next((j for j in jobs if j.name == name), None)
         if job:
             job.last_start, job.last_ok, job.fails, job.last_error = last_start, last_ok, fails or 0, last_error or ""
+            job.last_seconds = last_seconds     # 1.55: the admin panel shows how long the other process's jobs take
             job.next_due = min(next_due or 0, time.time() + job.every * 2)     # a long-gone backoff does not stick
 
 
