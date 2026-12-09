@@ -1,23 +1,12 @@
 """How a player does: copy statistics, selection verdicts, probation and problems of active players."""
 
-import json
-import math
 import time
-from contextlib import nullcontext
-from datetime import datetime, timezone
 
 from .. import autopilot_policy as policy
-from .. import autopilot_accounting
-from .. import bus
-from .. import categories
-from .. import copytrade
 from .. import db as store
-from .. import notify
 from .. import packs
-from .. import polymarket as pm
 from .. import scout
 from .. import state as apstate
-from .. import trading
 from . import config as _config
 
 

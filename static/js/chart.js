@@ -5,7 +5,6 @@ export const PALETTE = ["#34ca5b", "#157aff", "#e6ce1e", "#f69124", "#c13b83", "
   "#22d3ee", "#a3e635", "#f472b6", "#fb923c"];
 
 const fmtPct = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
-const fmtUsd = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const fmtDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 // Below $100 000 the axis shows the full amount (with cents when the step is that small):

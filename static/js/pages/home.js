@@ -1,4 +1,4 @@
-import { $, api, avatar, compact, date, delta, errorBox, esc, icon, num, pct, route, thumb, unwrap, usd, withQuery, yesNo, state, pageScope } from "../core.js";
+import { $, api, delta, errorBox, esc, icon, pct, route, thumb, unwrap, usd, withQuery, yesNo, state, pageScope } from "../core.js";
 import { lineChart, PALETTE } from "../chart.js";
 import { marketCard } from "../cards.js";
 import { traderRows } from "./traders.js";

@@ -1,5 +1,4 @@
 """Crawl the bets of every candidate (audit_universe, else every profiled wallet) into an audit copy of the database (app code, 8 threads)."""
-import json
 import queue
 import sys
 import threading

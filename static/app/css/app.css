@@ -196,7 +196,6 @@ a.tile:active, button.tile:active, .tile.press:active { transform: translateY(2p
 .li .side { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
 .li .side b { font-weight: 700; }
 .li .side small { font-size: 12.5px; }
-.chev { color: var(--muted); flex: none; }
 
 /* Полоса долей */
 .bar { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--bg2); }
@@ -316,9 +315,6 @@ a.tile:active, button.tile:active, .tile.press:active { transform: translateY(2p
 .oc .mini button { min-width: 44px; height: 32px; border-radius: 10px; font-size: 12.5px; font-weight: 700; }
 .oc .mini .y { background: rgba(8, 125, 77, .12); color: var(--green); }
 .oc .mini .n { background: rgba(204, 44, 66, .1); color: var(--red); }
-.flash-up { animation: flash-up 1s var(--ease); } .flash-down { animation: flash-down 1s var(--ease); }
-@keyframes flash-up { 20% { color: var(--green); background: rgba(8, 125, 77, .12); } }
-@keyframes flash-down { 20% { color: var(--red); background: rgba(204, 44, 66, .1); } }
 .rail { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter)); padding: 2px var(--gutter) 8px; }
 .rail::-webkit-scrollbar { display: none; }
 .rail > * { scroll-snap-align: start; flex: none; width: min(86%, 380px); }

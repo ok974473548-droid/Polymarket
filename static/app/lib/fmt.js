@@ -13,7 +13,7 @@ export function setMasked(on) {
 export const isMasked = () => masked;
 
 const groups = (digits, min = digits) => new Intl.NumberFormat("ru-RU", { minimumFractionDigits: min, maximumFractionDigits: digits, useGrouping: true });
-const MONEY = groups(2), WHOLE = groups(0), ONE = groups(1, 1), UPTO1 = groups(1, 0), UPTO2 = groups(2, 0);
+const MONEY = groups(2), ONE = groups(1, 1), UPTO1 = groups(1, 0), UPTO2 = groups(2, 0);
 // Intl writes a narrow no-break space between groups; the app writes a plain space, as the site does.
 const clean = (s) => s.replace(/[  ]/g, " ");
 const ok = (v) => v != null && Number.isFinite(+v);
@@ -22,12 +22,6 @@ export function usd(v) {
   if (masked) return "••••";
   if (!ok(v)) return "—";
   return (v < 0 ? MINUS : "") + "$" + clean(MONEY.format(Math.abs(v)));
-}
-export function wholeMoney(v, signed = false) {
-  if (masked) return "••••";
-  if (!ok(v)) return "—";
-  const sign = v < 0 ? MINUS : signed && v > 0 ? "+" : "";
-  return sign + "$" + clean(WHOLE.format(Math.abs(v)));
 }
 export function signedUsd(v) {
   if (masked) return "••••";
@@ -41,7 +35,6 @@ export function signedPct(share) {
 }
 export const pctPlain = (share) => (ok(share) ? ONE.format(share * 100) + " %" : "—");
 export const cents = (price) => (ok(price) ? clean(UPTO1.format(price * 100)) + " ¢" : "—");
-export const oneDecimal = (v) => (ok(v) ? clean(UPTO1.format(v)) : "—");
 export const shares = (v) => (ok(v) ? clean(UPTO2.format(v)) : "—");
 
 /** Big sums short: $748,7 млн, $150,2 тыс. */

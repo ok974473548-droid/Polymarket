@@ -9,7 +9,6 @@
 * Resolved markets pay each share its final outcome price ($1 or $0).
 """
 
-import json
 import threading
 import time
 

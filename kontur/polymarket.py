@@ -32,9 +32,6 @@ USER_AGENT = "KonturMarket/1.0 (+local analytics)"
 
 LEADER_CATEGORIES = ["overall", "politics", "sports", "crypto", "finance", "tech", "economy", "culture",
                      "weather", "mentions", "esports"]
-MARKET_CATEGORIES = ["politics", "sports", "crypto", "esports", "finance", "geopolitics", "tech", "culture",
-                     "economy", "weather", "ai", "elections", "mentions"]
-
 
 class UpstreamError(RuntimeError):
     """The public source failed or answered in an unexpected format."""
@@ -482,11 +479,6 @@ TAGS_TTL = 7 * 86400
 def _store_tags(db, event_slug, found):
     db.execute("INSERT INTO event_tags VALUES(?,?,?) ON CONFLICT(event_slug) DO UPDATE SET tags=excluded.tags, at=excluded.at",
                (event_slug, json.dumps(found), time.time()))
-
-
-def event_tags(db, event_slug):
-    """Tag slugs of an event, cached for a week (used to group a trader's positions by category)."""
-    return events_tags(db, [event_slug]).get(event_slug, [])
 
 
 def events_tags(db, slugs):

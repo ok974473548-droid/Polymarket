@@ -5,7 +5,7 @@ import { $, $$, ago, announce, api, pushLayer, modal, avatar, cents, compact, da
   sheetSwipe, signedUsd, starBtn, state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope } from "../core.js";
 import { PALETTE } from "../chart.js";
 import { cryptoRound, liveFeed, stopLive } from "../livechart.js";
-import { clampMore, detents, holdTo, holdUpConfirm, slideConfirm, toolbar, unslide } from "../ui-nav.js";
+import { clampMore, detents, holdTo, toolbar, unslide } from "../ui-nav.js";
 import { probChart } from "../probchart.js";
 import { bindStream, streamCard } from "../stream.js";
 import { roll, rollHtml } from "../roll.js";

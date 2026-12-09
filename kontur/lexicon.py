@@ -84,7 +84,6 @@ CATEGORIES = {
     "финанс": ("finance", "Финансы"), "технолог": ("tech", "Технологии"), "геополитик": ("geopolitics", "Геополитика"),
     "киберспорт": ("esports", "Киберспорт"), "погод": ("weather", "Погода"), "выборн": ("elections", "Выборы"),
 }
-CATEGORY_LABELS = {slug: label for slug, label in CATEGORIES.values()}
 
 # --- keyboard layouts ----------------------------------------------------------------------------------
 _EN = "`qwertyuiop[]asdfghjkl;'zxcvbnm,./"

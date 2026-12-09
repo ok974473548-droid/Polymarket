@@ -5,7 +5,6 @@ with alerts; recent queries and opened items.
 
 import json
 import math
-import re
 import time
 from datetime import datetime
 
@@ -849,5 +848,3 @@ def check_alerts(db, now=None, limit=10):
     return sent
 
 
-def suggest_name(raw):
-    return re.sub(r"\s+", " ", raw).strip()[:60]

@@ -891,12 +891,3 @@ def rows(cursor):
 def one(cursor):
     r = cursor.fetchone()
     return dict(r) if r else None
-
-
-def kv_get(db, key, default=None):
-    r = db.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
-    return r[0] if r else default
-
-
-def kv_set(db, key, value):
-    db.execute("INSERT INTO kv VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(value)))

@@ -1,19 +1,13 @@
 """Money at risk: shares of the budget, portfolio and player risk states, the buy guard."""
 
-import math
 import time
 from contextlib import nullcontext
-from datetime import datetime, timezone
 
 from .. import jsonx
 from .. import autopilot_policy as policy
-from .. import autopilot_accounting
 from .. import bus
-from .. import categories
 from .. import copytrade
 from .. import db as store
-from .. import notify
-from .. import packs
 from .. import polymarket as pm
 from .. import scout
 from .. import state as apstate

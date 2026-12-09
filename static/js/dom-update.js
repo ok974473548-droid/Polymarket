@@ -81,9 +81,3 @@ export function setText(host, selector, value) {
   const node = host.querySelector(selector);
   if (node && node.textContent !== String(value)) node.textContent = value;
 }
-
-export function setMoneyTone(node, value) {
-  if (!node) return;
-  node.classList.toggle("up", value >= 0);
-  node.classList.toggle("down", value < 0);
-}

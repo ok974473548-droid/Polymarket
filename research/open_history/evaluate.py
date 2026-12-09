@@ -53,7 +53,6 @@ def rep(name, s):
     if len(s) == 0:
         print(f"{name:42s}  —"); return
     ev = s.groupby("ev").r.mean()                          # one number per event: bets of an event move together
-    se = s.r.std() / np.sqrt(len(s))
     se_ev = ev.std() / np.sqrt(len(ev)) if len(ev) > 1 else np.nan
     wk = s.groupby("week").r.mean()
     top = s.groupby("wallet").r.sum().sort_values(ascending=False)

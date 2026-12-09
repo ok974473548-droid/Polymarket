@@ -29,7 +29,6 @@ export function setUnread(n) { state.unread = Math.max(0, n | 0); emit("unread",
 // ── живой канал ──
 let source = null, lastId = "", liveUser = null;
 const KINDS = ["notify", "copy", "fill", "account", "prices", "autopilot", "resync", "resumed", "hello"];
-export const liveOpen = () => source?.readyState === 1;
 function close() { source?.close(); source = null; }
 export function connect() {
   const user = state.user?.id ?? null;

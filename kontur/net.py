@@ -93,13 +93,6 @@ def _pool(url):
     return _manager(urlsplit(url).hostname).connection_from_url(url)
 
 
-def close_all():
-    with _lock:
-        for m in _managers.values():
-            m.clear()
-        _managers.clear()
-
-
 def _inflate(body, encoding, limit):
     if encoding == "gzip":
         d = zlib.decompressobj(16 + zlib.MAX_WBITS)

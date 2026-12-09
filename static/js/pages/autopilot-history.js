@@ -1,15 +1,9 @@
 // Bets, activity, the log and the history check of the autopilot page.
 // 1.41 (wave 4, П21): a part of pages/autopilot.js.
-import { holdConfirm, toolbar } from "../ui-nav.js";
-import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, nameOf, num, route,
-  short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
+import { $, ago, api, avatar, cents, emptyBox, errorBox, esc, icon, num, route, toast, withQuery, pageScope } from "../core.js";
 import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
-import { header, needLogin } from "../layout.js";
-import { patchHTML, setText } from "../dom-update.js";
-import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
-import { attentionRows, betSheet, bridge, showCurveFlag, delayHistogram, drawdownScale, drawResultCurve, journal, LOG_FILTERS, nearMiss,
-  openBets, overviewTop, pathStrip, PERIODS, reasonGroup, reasonsBar, resultDays, riskNeedsBanner, rulesSentence, signalStats, whoBrought } from "./autopilot-ui.js";
-import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
+import { patchHTML } from "../dom-update.js";
+import { delayHistogram, reasonGroup, reasonsBar, signalStats } from "./autopilot-ui.js";
 import { p100, playerName, sp100, tone } from "./autopilot-common.js";
 
 // ------------------------------------------------------------------ bets, activity, log
@@ -68,9 +62,6 @@ export async function activityTab(host, d, main, update = false) {
     $("#act").innerHTML = errorBox(e, false);
   }
 }
-
-const LOG_ICONS = { enable: "play", disable: "pause", bench: "users", promote: "arrow", bootstrap: "bolt", pass: "check", fail: "x",
-  replace: "swap", rotate: "swap", retire: "logout", ban: "ban", unban: "check", pin: "pin", unpin: "pin", settings: "sliders", manual: "plus" };
 
 // ------------------------------------------------------------------ history check
 export async function historyTab(host, d) {

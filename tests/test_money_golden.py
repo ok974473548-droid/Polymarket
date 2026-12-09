@@ -13,7 +13,6 @@ from pathlib import Path
 from test_trading import COND, NO, YES, Base, book, gamma_market
 
 from kontur import audit, copytrade, journal, trading
-from kontur import db as store
 
 GOLDEN = Path(__file__).parent / "data" / "money_golden.json"
 

@@ -53,9 +53,6 @@ export function pct(v, digits = 0) {
   const d = p > 0 && p < 1 ? 1 : digits;
   return nf(d).format(p) + "%";
 }
-export function pctRaw(v, digits = 1) {
-  return v == null || !isFinite(v) ? "—" : nf(digits).format(v) + "%";
-}
 // Prices of outcome shares, in dollars: $0,34 (three digits near $0 and $1).
 export function cents(p) {
   if (p == null || !isFinite(p)) return "—";

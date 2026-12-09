@@ -1,15 +1,13 @@
 // First run, enabling, a player's details and actions, undo, money in and out.
 // 1.41 (wave 4, П21): a part of pages/autopilot.js.
-import { holdConfirm, toolbar } from "../ui-nav.js";
-import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, nameOf, num, route,
-  short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
-import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
-import { header, needLogin } from "../layout.js";
-import { patchHTML, setText } from "../dom-update.js";
-import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
-import { attentionRows, betSheet, bridge, showCurveFlag, delayHistogram, drawdownScale, drawResultCurve, journal, LOG_FILTERS, nearMiss,
-  openBets, overviewTop, pathStrip, PERIODS, reasonGroup, reasonsBar, resultDays, riskNeedsBanner, rulesSentence, signalStats, whoBrought } from "./autopilot-ui.js";
-import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
+import { holdConfirm } from "../ui-nav.js";
+import {
+  $, $$, ago, api, avatar, cents, confirmBox, dateTime, errorBox, esc, go, icon, loadSession, modal, num, short,
+  signedUsd, state, toast, usd, yesNo, guardSubmit
+} from "../core.js";
+import { header } from "../layout.js";
+import { copyAvailability } from "../autopilot-display.js";
+import "./autopilot-ui.js"; // its gradient defs are used by rings drawn here (opened from a trader page too)
 import { analysisWindows, resetRisk } from "./autopilot.js";
 import { GATE_ROLES, autopilotSnapshots, copyPnl, copyValuationNote, knownCopyPnl, lifetimeCopies, p100, refreshPage, sp100, tone } from "./autopilot-common.js";
 import { catTable } from "./autopilot-settings-dialog.js";

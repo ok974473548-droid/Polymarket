@@ -234,12 +234,6 @@ def _wallet_stats(db, wallet):
                    (str(exc)[:200], time.time(), wallet))
 
 
-def job_wallet(db):
-    wallet = traders.next_wallet(db)
-    if wallet:
-        _wallet_stats(db, wallet)
-
-
 def job_categories(db):
     row = db.execute("SELECT wallet FROM wallet_category_requests ORDER BY at LIMIT 1").fetchone()
     if not row:

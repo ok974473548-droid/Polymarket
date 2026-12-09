@@ -6,7 +6,7 @@
 //  - hovering a link to a market shows its chance, change and volume;
 //  - hot keys (/, g p, g a, g t, g m, ?), a quick-action button on the phone, dense lists, a first-visit tour;
 //  - [data-how] figures open their formula; shareCard() draws a result card to a PNG.
-import { $, api, compact, esc, go, icon, modal, pct, state, toast, unwrap } from "./core.js";
+import { $, api, compact, esc, go, icon, modal, pct, toast, unwrap } from "./core.js";
 
 const reduce = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const phone = () => window.matchMedia?.("(max-width: 760px)").matches;

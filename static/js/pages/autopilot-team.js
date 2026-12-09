@@ -1,15 +1,12 @@
 // Player cards, roster, bench and candidates of the autopilot page.
 // 1.41 (wave 4, П21): a part of pages/autopilot.js.
-import { holdConfirm, swipeRows, toolbar } from "../ui-nav.js";
-import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, nameOf, num, route,
-  short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
-import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
-import { header, needLogin } from "../layout.js";
-import { patchHTML, setText } from "../dom-update.js";
-import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
-import { attentionRows, betSheet, bridge, showCurveFlag, delayHistogram, drawdownScale, drawResultCurve, journal, LOG_FILTERS, nearMiss,
-  openBets, overviewTop, pathStrip, PERIODS, reasonGroup, reasonsBar, resultDays, riskNeedsBanner, rulesSentence, signalStats, whoBrought } from "./autopilot-ui.js";
-import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
+import { swipeRows } from "../ui-nav.js";
+import {
+  $, api, avatar, cents, emptyBox, errorBox, esc, go, icon, num, route, short, signedUsd, state, toast, usd,
+  withQuery, pageScope, replaceQuery, guardSubmit
+} from "../core.js";
+import { patchHTML } from "../dom-update.js";
+import { copyAvailability } from "../autopilot-display.js";
 import { analysisNote } from "./autopilot.js";
 import { autopilotSnapshots, candidateRequests, copyPnl, copyValuationNote, days, knownCopyPnl, lifetimeCopies, p100, playerName, sp100, tone } from "./autopilot-common.js";
 

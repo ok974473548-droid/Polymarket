@@ -1,6 +1,6 @@
 // Virtual account: value, day change, available cash, profit, Deposit/Withdraw, equity chart,
 // Positions (search, sort, sell) / Open orders (cancel) / History.
-import { holdUpConfirm, swipeRows, toolbar } from "../ui-nav.js";
+import { swipeRows, toolbar } from "../ui-nav.js";
 import { $, api, cents, confirmBox, pushLayer, spark, dateTime, delta, emptyBox, errorBox, esc, go, guardSubmit, icon, loadSession, modal, route, signedUsd,
   state, thumb, toast, unwrap, usd, withQuery, yesNo, shares as fmtShares, pageScope, replaceQuery } from "../core.js";
 import { lineChart } from "../chart.js";

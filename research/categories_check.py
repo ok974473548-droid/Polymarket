@@ -20,7 +20,6 @@ Run: PYTHONPATH=. python research/categories_check.py data/audit.sqlite3 out.jso
 import json
 import multiprocessing as mp
 import os
-import sys
 from collections import Counter, defaultdict
 
 import compare_logics as cl

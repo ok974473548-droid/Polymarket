@@ -5,7 +5,6 @@ Run from the repository root (needs internet for the network part):
 Prints one JSON object; run it before and after a change and compare.
 """
 
-import gzip
 import http.client
 import json
 import os

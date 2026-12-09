@@ -4,7 +4,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from kontur import notify, query, search
+from kontur import query, search
 from kontur import db as store
 from kontur import state as svc
 from kontur import polymarket as pm

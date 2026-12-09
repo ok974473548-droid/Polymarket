@@ -1,7 +1,9 @@
 // Search results page: the phrase as removable filter chips, tabs by kind, facets, sorting, "did you mean" notes,
 // saved searches with alerts.
-import { $, $$, api, avatar, CATEGORY_NAMES, compact, date, emptyBox, errorBox, esc, go, icon, modal, pct, price, route, short,
-  starBtn, state, tagChips, thumb, toast, usd, withQuery, pageScope } from "../core.js";
+import {
+  $, api, avatar, CATEGORY_NAMES, compact, date, emptyBox, errorBox, esc, go, icon, modal, pct, route, short,
+  starBtn, state, tagChips, thumb, toast, withQuery, pageScope
+} from "../core.js";
 import { BEHAVIOUR, KIND_LABELS, badges, invalidateHome, itemIcon, itemMeta, leadLine, openPalette, trWr, visit } from "../palette.js";
 import { tradesTable } from "./trader.js";
 

@@ -23,7 +23,6 @@ from .. import scout
 DAY = 86400.0
 PRIOR_K = 10.0          # shrinkage: a player's mean copy return counts as if it had PRIOR_K extra bets at 0
 PRICE_BINS = [0.0, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 1.0]
-LABEL_COLS = ("r_follow", "r_hold", "follow_known_at", "hold_known")
 FEATURES = ("entry", "horizon_d", "cat_code", "yes_side", "log_stake", "size_rel",
             "w_n", "w_mean_r", "w_shrunk_r", "w_hit", "w_excess", "w_days", "w_rate",
             "wc_n", "wc_shrunk_r", "wc_excess")

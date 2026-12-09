@@ -1,6 +1,5 @@
 // Рынки: плитка события (MarketTile.kt), лидеры исходов, график вероятностей и тикет покупки/продажи (Ticket.kt).
 import { api, errorText, SignedOut } from "./api.js";
-import { icon } from "./icons.js";
 import { esc, usd, cents, chance, compact, shares as fmtShares, signedPct } from "./fmt.js";
 import { pic, sheet, busy, tell, haptic, on, seg } from "./ui.js";
 import { emit } from "./state.js";

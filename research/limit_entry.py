@@ -13,7 +13,6 @@ Run: CMP_SLIP_MODEL=live PYTHONPATH=. python research/limit_entry.py data/audit.
 import json
 import os
 import random
-import statistics
 import sys
 import threading
 import time

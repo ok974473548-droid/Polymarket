@@ -1,14 +1,16 @@
 // Autopilot: auto-selected roster copied from one budget, bench with probation, automatic replacement.
-import { holdConfirm, holdTo, toolbar } from "../ui-nav.js";
-import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, nameOf, num, route,
-  short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
-import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
-import { header, needLogin } from "../layout.js";
+import { holdTo, toolbar } from "../ui-nav.js";
+import {
+  $, api, cents, confirmBox, dateTime, errorBox, esc, hint, icon, modal, num, route, short, state, toast, usd,
+  withQuery, pageScope, replaceQuery
+} from "../core.js";
+import { needLogin } from "../layout.js";
 import { patchHTML, setText } from "../dom-update.js";
-import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
-import { attentionRows, betSheet, bridge, showCurveFlag, delayHistogram, drawdownScale, drawResultCurve, journal, LOG_FILTERS, nearMiss,
-  openBets, overviewTop, pathStrip, PERIODS, reasonGroup, reasonsBar, resultDays, riskNeedsBanner, rulesSentence, signalStats, whoBrought } from "./autopilot-ui.js";
-import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
+import { trialBudgetExhausted } from "../autopilot-display.js";
+import {
+  attentionRows, betSheet, bridge, showCurveFlag, drawdownScale, drawResultCurve, journal, LOG_FILTERS, nearMiss,
+  openBets, overviewTop, pathStrip, PERIODS, resultDays, riskNeedsBanner, rulesSentence, whoBrought
+} from "./autopilot-ui.js";
 import { autopilotSnapshots, lifetimeCopies, refreshPage, sp100, tone } from "./autopilot-common.js";
 import { activityTab, betsTab, historyTab } from "./autopilot-history.js";
 import { intro, moneySheet, onPlayerAction, undoNote } from "./autopilot-player.js";

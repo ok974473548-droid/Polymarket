@@ -56,4 +56,3 @@ export function icon(name, size = 20, label = "") {
   const aria = label ? `role="img" aria-label="${label.replace(/"/g, "&quot;")}"` : `aria-hidden="true"`;
   return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${aria}><path d="${d}"/></svg>`;
 }
-export const ICONS = Object.keys(P);

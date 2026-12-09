@@ -1,15 +1,6 @@
 // Small helpers of the autopilot page shared by its parts (formatting, risk rings, analysis notes).
 // 1.41 (wave 4, П21): a part of pages/autopilot.js.
-import { holdConfirm, toolbar } from "../ui-nav.js";
-import { $, $$, delaySummary, ago, api, avatar, cents, confirmBox, dateTime, emptyBox, errorBox, esc, go, hint, icon, loadSession, modal, nameOf, num, route,
-  short, signedUsd, state, toast, usd, withQuery, yesNo, pageScope, render, replaceQuery, guardSubmit } from "../core.js";
-import { activityTable, betsTable, bindRows, loadExit } from "../trades.js";
-import { header, needLogin } from "../layout.js";
-import { patchHTML, setText } from "../dom-update.js";
-import { copyAvailability, trialBudgetExhausted } from "../autopilot-display.js";
-import { attentionRows, betSheet, bridge, showCurveFlag, delayHistogram, drawdownScale, drawResultCurve, journal, LOG_FILTERS, nearMiss,
-  openBets, overviewTop, pathStrip, PERIODS, reasonGroup, reasonsBar, resultDays, riskNeedsBanner, rulesSentence, signalStats, whoBrought } from "./autopilot-ui.js";
-import { INTEGER_SETTINGS, PRIMARY_SETTINGS, SETTING_GUIDES, SETTING_RANGES, maxPriceForPayout, normalizeSearch, readSettingValue, settingApplies, settingChanges, settingPreview, validateSettingDraft } from "../autopilot-settings-model.js";
+import { $, nameOf, num, signedUsd, pageScope, render } from "../core.js";
 
 // 1.32: after an action the page is updated in place (its own refresh), never rebuilt
 export const refreshPage = (main) => {

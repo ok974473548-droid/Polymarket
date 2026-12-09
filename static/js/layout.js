@@ -4,7 +4,7 @@ import { patchHTML } from "./dom-update.js";
 import { haptic, hapticsOn, holdConfirm, privacyOn, setHaptics, setPrivacy, swipeRows } from "./ui-nav.js";
 import { installApp, togglePush } from "./pwa.js";
 import { failText, passkeysDialog, passkeysSupported, signInWithPasskey } from "./passkey.js";
-import { $, $$, ago, announce, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, thumb, toast, unwrap, usd, pushLayer } from "./core.js";
+import { $, $$, ago, announce, api, avatar, compact, esc, go, guardSubmit, icon, loadSession, modal, pageScope, render, route, state, toast, unwrap, usd, pushLayer } from "./core.js";
 
 export function brand() {
   return `<a href="/" class="brand" aria-label="Nebula — на главную"><span class="brand-mark">${icon("logo", 20)}</span><span class="brand-text"><small>Prediction studio</small><b>Nebula</b></span></a>`;

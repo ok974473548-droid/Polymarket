@@ -2,7 +2,7 @@
 // a Yes/No bar and two buttons with the price in cents; pointing at a button previews the payout of $10. Several
 // contracts keep two compact rows. A match being played right now is marked «Идёт». The light under the pointer follows it.
 import { api, compact, esc, icon, loadSession, pct, starBtn, state, thumb, toast, yesNo } from "./core.js";
-import { morphFrom, slideConfirm, untilText } from "./ui-nav.js";
+import { morphFrom, untilText } from "./ui-nav.js";
 
 const STAKE = 10;
 const MIN_X = 1.5;                         // the autopilot copies only bets that pay at least ×1.5

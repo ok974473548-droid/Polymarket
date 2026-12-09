@@ -289,7 +289,6 @@ def crawl(wallet, since, now=None, prev=None, prev_at=None, prev_partial=False):
     now = now or time.time()
     incremental = prev is not None and bool(prev_at)
     bets, partial, open_tokens = [], False, set()
-    closed_rows = 0
     for status in ("CLOSED", "OPEN"):
         cursor, pages = "", 0
         start = int(prev_at - SYNC_MARGIN) if incremental and status == "CLOSED" else None
@@ -304,7 +303,6 @@ def crawl(wallet, since, now=None, prev=None, prev_at=None, prev_partial=False):
                 if b and b["opened"] >= since - 30 * DAY:
                     bets.append(b)
             pages += 1
-            closed_rows += len(rows) if status == "CLOSED" else 0
             cursor = page["next"]
             oldest = min((pm.num(r.get("last_event_at")) or now for r in rows), default=0)
             if not cursor or not rows or oldest < since:

@@ -250,7 +250,7 @@ select.input-sm { padding-right: 26px; }
 .mb { width: 54px; height: 5px; border-radius: 3px; background: rgba(56, 41, 78, .8); overflow: hidden; flex: none; }
 .mb i { display: block; height: 100%; border-radius: 3px; }
 .mb-green i { background: var(--green); } .mb-red i { background: var(--red); }
-.val-cell, .pnl-cell { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.val-cell { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
 .side { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; vertical-align: middle; }
 .side.buy { background: var(--green-bg); color: var(--green); height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; flex: none; max-width: none; }
 .side.sell { background: var(--red-bg); color: var(--red); }
@@ -533,7 +533,6 @@ kbd { font: 600 10.5px ui-monospace, monospace; padding: 2px 5px; border-radius:
 
 .stack { display: flex; flex-direction: column; gap: 12px; justify-content: space-around; }
 
-.traders-table td:nth-child(3) { min-width: 200px; }
 
 /* trader profile */
 .profile { display: flex; flex-direction: column; gap: 20px; }
@@ -857,7 +856,7 @@ kbd { font: 600 10.5px ui-monospace, monospace; padding: 2px 5px; border-radius:
 
 .pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 12px; }
 /* Grid items may shrink below their content (a long wallet address must not stretch a card past the screen) */
-.pl-grid > *, .mgrid > *, .copy-list > *, .list-cards > *, .tag-grid > *, .bt-grid > *, .ap-kpis > *, .cb-stats > *, .trio > *, .pf-grid > * { min-width: 0; }
+.pl-grid > *, .mgrid > *, .copy-list > *, .list-cards > *, .tag-grid > *, .bt-grid > *, .ap-kpis > *, .cb-stats > *, .pf-grid > * { min-width: 0; }
 .pl-card { display: flex; flex-direction: column; gap: 12px; }
 .pl-card.warn { border-color: rgba(245, 197, 24, .45); }
 .pl-card.empty { align-items: center; justify-content: center; text-align: center; border-style: dashed; color: var(--muted); min-height: 220px; gap: 6px; }
@@ -1088,17 +1087,6 @@ kbd { font: 600 10.5px ui-monospace, monospace; padding: 2px 5px; border-radius:
 .pb-num { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
 .pb-num b { display: block; font-weight: 600; font-size: 13.5px; white-space: nowrap; }
 .pb-num small { display: block; font-size: 12px; margin-top: 2px; }
-
-/* 1.4.4: the traders table fits a phone: trader, win rate and PnL (the rest from 761 px up) */
-@media (max-width: 760px) {
-  .traders-table th:nth-child(4), .traders-table td:nth-child(4), .traders-table th:nth-child(5), .traders-table td:nth-child(5),
-  .traders-table th:nth-child(6), .traders-table td:nth-child(6), .traders-table th:nth-child(8), .traders-table td:nth-child(8),
-  .traders-table th:nth-child(2), .traders-table td:nth-child(2) { display: none; }
-  .traders-table td:nth-child(3) { min-width: 0; }
-  .traders-table .trader-cell { gap: 8px; }
-  .traders-table .trader-cell b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 96px; display: inline-block; vertical-align: middle; }
-  .traders-table th, .traders-table td { padding-left: 6px; padding-right: 6px; }
-}
 
 /* 1.5.0: people in the app (administrator) */
 .adm-users { margin-top: 16px; }

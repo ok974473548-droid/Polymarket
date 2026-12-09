@@ -1,16 +1,10 @@
 """Roster moves: promote, retire, the periodic review and manual actions."""
 
 import json
-import math
 import time
-from contextlib import nullcontext
-from datetime import datetime, timezone
 
 from .. import jsonx
 from .. import autopilot_policy as policy
-from .. import autopilot_accounting
-from .. import bus
-from .. import categories
 from .. import copytrade
 from .. import db as store
 from .. import notify
@@ -18,7 +12,6 @@ from .. import packs
 from .. import polymarket as pm
 from .. import scout
 from .. import state as apstate
-from .. import trading
 from . import config as _config
 
 
@@ -126,7 +119,6 @@ def review(db, uid, now=None):
     eq = _risk._equity(db, aid)
     share = _risk.player_share(db, uid, s, eq["total"])
     swaps_left = s["max_swaps_per_day"] - _swaps_today(db, uid)
-    vacancies = 0
 
     # 1. active players that fall behind
     takers = None
@@ -153,7 +145,6 @@ def review(db, uid, now=None):
             _retire(db, uid, p, "replace", problem, s)
             notify.add(db, uid, "autopilot", "Автопилот заменил игрока", f"{_config._who(db, p['wallet'])}: {problem}", "/autopilot?tab=log")
             swaps_left -= 1
-            vacancies += 1
 
     # 2. bench probation
     probation = {}
@@ -174,7 +165,6 @@ def review(db, uid, now=None):
             pr = probation.get(p["wallet"])
             if not pr or not (pr["ready"] or (not only_ready and pr["early_ok"])):
                 continue
-            cand = scout.candidate(db, p["wallet"])
             _, verdict = _evaluation._verdict(db, p["wallet"], s)
             out.append((verdict["score"] if verdict else 0, p, pr))
         return sorted(out, key=lambda x: -x[0])

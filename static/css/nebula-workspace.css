@@ -99,8 +99,6 @@
 .nb-event-head .ev-title h1 { font-size:clamp(25px,2vw,33px); letter-spacing:-.038em; line-height:1.22; }
 .nb-event-layout .ticket { border:1px solid rgba(153,139,220,.25); background:linear-gradient(145deg,rgba(35,29,55,.93),rgba(22, 16, 31, .97)); }
 
-.traders-table tr:hover { background:rgba(103,232,249,.035); }
-.traders-table td { font-variant-numeric:tabular-nums; }
 .mcard { border-radius:15px; box-shadow:none; }
 .mcard:hover { border-color:rgba(103,232,249,.3); }
 
@@ -170,7 +168,7 @@
 .set-note > svg { flex: none; margin-top: 2px; color: var(--brand-3); }
 
 /* 1.46: the lock screen — nothing of the account behind it */
-html.locked body > *:not(.nb-lock):not(.toast-box):not(#toasts) { visibility: hidden; }
+html.locked body > *:not(.nb-lock):not(#toasts) { visibility: hidden; }
 .nb-lock { position: fixed; inset: 0; z-index: 5000; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
   background: radial-gradient(600px 400px at 50% 20%, rgba(159, 122, 234, .22), transparent 70%), #0e0918; }
 .nbl-in { width: min(360px, 100%); display: grid; gap: 14px; justify-items: center; text-align: center; }

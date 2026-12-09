@@ -2,7 +2,7 @@
 
     python research/bench_processes.py <папка с k.sqlite3> 1|2
 """
-import os, sys, time, json, sqlite3, subprocess, http.client, statistics
+import os, sys, time, sqlite3, subprocess, http.client
 S, mode = sys.argv[1], sys.argv[2]
 db = f"{S}/k.sqlite3"
 c = sqlite3.connect(db)

@@ -8,7 +8,6 @@ Run: PYTHONPATH=. python research/build_universe.py data/audit.sqlite3 [target_w
 """
 import random
 import sys
-import time
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
