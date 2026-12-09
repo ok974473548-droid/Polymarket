@@ -1008,9 +1008,9 @@ def db_give(path, db):
         db.close()
 
 
-def static_file(file, transform=None):
-    """File bytes, gzip copy and ETag, kept in memory until the file changes on disk."""
-    mtime = file.stat().st_mtime_ns
+def static_file(file, transform=None, stamp=None):
+    """File bytes, gzip copy and ETag, kept in memory until the file changes on disk (or `stamp()` changes)."""
+    mtime = (file.stat().st_mtime_ns, stamp() if stamp else None)
     with _static_lock:
         hit = _static.get(file)
         if hit and hit[0] == mtime:
@@ -1034,12 +1034,20 @@ _bundle_packed = {}
 
 
 def index_page(raw):
-    """index.html: version in the asset links; 1.41 — one stylesheet bundle instead of nine links."""
-    html = raw.replace(b"{{VERSION}}", VERSION.encode()) if not assets.enabled() else raw
+    """index.html: version in the asset links; 1.41 — one stylesheet bundle instead of nine links;
+    1.56.2 — import map with content versions and module preloads (kontur/assets.py)."""
+    html = raw.decode()
     if assets.enabled():
         _, digest, _ = assets.bundle(STATIC)
-        html = assets.page_with_bundle(raw.decode(), digest).encode().replace(b"{{VERSION}}", VERSION.encode())
-    return html
+        html = assets.page_with_bundle(html, digest)
+    html, digest = assets.page_with_modules(html, assets.modules(STATIC))
+    security.SCRIPT_HASHES[:] = [digest] if digest else []
+    return html.replace("{{VERSION}}", VERSION).encode()
+
+
+def index_stamp():
+    """The page changes when a stylesheet or a script changes, not only index.html itself."""
+    return assets.modules(STATIC)["digest"], assets.bundle(STATIC)[1] if assets.enabled() else ""
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1170,7 +1178,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.static(STATIC / "install.html", "no-cache", lambda b: b.replace(b"{{VERSION}}", VERSION.encode()))
         if path == "/sw.js":
             return self.static(STATIC / "sw.js", "no-cache", lambda b: b.replace(b"{{VERSION}}", VERSION.encode()))
-        return self.static(STATIC / "index.html", "no-cache", index_page)
+        return self.static(STATIC / "index.html", "no-cache", index_page, index_stamp)
 
     def css_bundle(self):
         """1.41 (П20): the nine stylesheets as one, minified, from memory."""
@@ -1192,9 +1200,9 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return self.send(200, body, "text/css; charset=utf-8", extra, packed=packed)
 
-    def static(self, file, cache, transform=None):
+    def static(self, file, cache, transform=None, stamp=None):
         """Static file from memory; a repeat visit gets 304 Not Modified instead of the whole file."""
-        _, body, packed, etag, ctype = static_file(file, transform)
+        _, body, packed, etag, ctype = static_file(file, transform, stamp)
         extra = [("Cache-Control", cache), ("ETag", etag)]
         if etag in (self.headers.get("If-None-Match") or ""):
             self.status_sent = 304
@@ -1620,6 +1628,24 @@ class Server(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+def warm_caches(path):
+    """1.56.2: right after a start the first «Итог» and candidate list built the end dates and the verdicts from
+    nothing (0.6 s and 1.8 s). The server builds them once for every autopilot owner before anyone asks."""
+    started = time.perf_counter()
+    db = store.connect(path)
+    try:
+        users = [r[0] for r in db.execute("SELECT user_id FROM ap_state")]
+        for uid in users:
+            try:
+                autopilot.summary(db, uid)
+                scout.candidates(db, autopilot.settings(db, uid))
+            except Exception:  # a warm-up never stops the server; the request will build what is missing
+                logging.exception("warm-up for user %s", uid)
+    finally:
+        db.close()
+    logging.info("caches warmed for %d autopilot owners in %.1f s", len(users), time.perf_counter() - started)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Nebula")
     parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
@@ -1668,6 +1694,7 @@ def main():
         books.start()
         stream.start(args.db)
         push.start(args.db)
+    threading.Thread(target=warm_caches, args=(args.db,), name="kontur-warm", daemon=True).start()
     print(f"Nebula {VERSION} · http://{args.host}:{args.port}", flush=True)
     try:
         server.serve_forever()

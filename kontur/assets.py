@@ -9,10 +9,14 @@ Cascade layers (@layer) were considered and rejected: the files carry 177 !impor
 layers !important works in the reverse order, so layering them would change how pages look.
 """
 
+import base64
 import hashlib
 import os
+import posixpath
 import re
 from pathlib import Path
+
+from . import jsonx
 
 LINK = re.compile(r'\s*<link rel="stylesheet" href="/static/css/([\w.-]+\.css)\?v=\{\{VERSION\}\}">')
 _cache = {}
@@ -82,3 +86,78 @@ def page_with_bundle(index_html, digest):
     first, last = links[0], links[-1]
     one = f'\n  <link rel="stylesheet" href="/static/css/bundle.css?v={digest}">'
     return index_html[:first.start()] + one + index_html[last.end():]
+
+
+# ---------------------------------------------------------------- 1.56.2: JS modules without a request chain
+#
+# The page is plain ES modules. A browser learns about a module only after it has fetched the one that imports it,
+# so the start of the site was a chain of round trips: app.js → core.js → nav/*.js → the page → chart.js. And every
+# module was "no-cache", so even a repeat visit asked the server again, link by link.
+#
+# Now index.html carries an import map that gives every module a version by its content ("core.js" → "core.js?v=…",
+# cached for a year, a changed file gets a new address), and <link rel="modulepreload"> for every module the start
+# needs, so the browser asks for all of them at once.
+
+IMPORT = re.compile(r"""(?:\bimport\s*(?:[\w*{}\s,$]+?\s*from\s*)?|\bexport\s+(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s*from\s*)["'](\.{1,2}/[^"']+\.js)["']""")
+DYNAMIC = re.compile(r"""\bimport\(\s*["'](\.{1,2}/[^"']+\.js)["']\s*\)""")
+ENTRY = "/static/js/app.js"
+_mods = {}
+
+
+def _js_files(static_dir):
+    root = Path(static_dir) / "js"
+    return sorted(root.rglob("*.js"))
+
+
+def modules(static_dir):
+    """{"map": {url: versioned url}, "imports": {url: [static imports]}, "dynamic": {url: [...]}, "stamp": …}."""
+    files = _js_files(static_dir)
+    stamp = tuple((str(f), f.stat().st_mtime_ns) for f in files)
+    hit = _mods.get(str(static_dir))
+    if hit and hit["stamp"] == stamp:
+        return hit
+    base = Path(static_dir)
+    out = {"map": {}, "imports": {}, "dynamic": {}, "stamp": stamp}
+    for f in files:
+        url = "/static/" + f.relative_to(base).as_posix()
+        text = f.read_text()
+        out["map"][url] = f"{url}?v={hashlib.sha1(text.encode()).hexdigest()[:10]}"
+        folder = posixpath.dirname(url)
+        out["imports"][url] = sorted({posixpath.normpath(posixpath.join(folder, s)) for s in IMPORT.findall(text)})
+        out["dynamic"][url] = sorted({posixpath.normpath(posixpath.join(folder, s)) for s in DYNAMIC.findall(text)})
+    out["digest"] = hashlib.sha1(repr(sorted(out["map"].values())).encode()).hexdigest()[:12]
+    _mods[str(static_dir)] = out
+    return out
+
+
+def closure(mods, start):
+    """Every module `start` needs before it runs (static imports, transitively), in a stable order."""
+    seen, todo = [], [start]
+    while todo:
+        url = todo.pop(0)
+        if url in seen or url not in mods["map"]:
+            continue
+        seen.append(url)
+        todo.extend(mods["imports"].get(url, []))
+    return seen
+
+
+def import_map(mods):
+    return jsonx.dumps_str({"imports": mods["map"]}, sort_keys=True)
+
+
+def script_hash(text):
+    """CSP source for an inline script (the import map is inline: browsers do not load external import maps)."""
+    return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode()).digest()).decode() + "'"
+
+
+def page_with_modules(index_html, mods):
+    """index.html with the import map, module preloads and a versioned entry point. Returns (html, csp hash)."""
+    tag = '<script type="module" src="/static/js/app.js?v={{VERSION}}"></script>'
+    if tag not in index_html:
+        return index_html, None
+    data = import_map(mods)
+    preload = "".join(f'\n  <link rel="modulepreload" href="{mods["map"][u]}">' for u in closure(mods, ENTRY))
+    head = f'  <script type="importmap">{data}</script>{preload}\n</head>'
+    index_html = index_html.replace("</head>", head, 1)
+    return index_html.replace(tag, f'<script type="module" src="{mods["map"][ENTRY]}"></script>'), script_hash(data)

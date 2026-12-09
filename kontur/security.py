@@ -31,6 +31,7 @@ POLICY = "; ".join([
     "report-uri /api/csp-report",
     "report-to csp",
 ])
+SCRIPT_HASHES = []   # 1.56.2: the inline import map of index.html (kontur/assets.py), set when the page is built
 MAX_REPORT_ROWS = 300
 HSTS = "max-age=31536000"
 
@@ -47,7 +48,8 @@ def https(headers):
 def page_headers(headers):
     """Extra headers for an HTML document."""
     name = "Content-Security-Policy" if mode() == "enforce" else "Content-Security-Policy-Report-Only"
-    out = [(name, POLICY), ("Reporting-Endpoints", 'csp="/api/csp-report"'),
+    policy = POLICY.replace("script-src 'self'", " ".join(["script-src 'self'", *SCRIPT_HASHES]), 1)
+    out = [(name, policy), ("Reporting-Endpoints", 'csp="/api/csp-report"'),
            ("Cross-Origin-Opener-Policy", "same-origin"),
            ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")]
     return out

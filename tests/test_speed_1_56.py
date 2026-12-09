@@ -82,3 +82,61 @@ class MarketEndsTest(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModuleGraphTest(unittest.TestCase):
+    """1.56.2: import map with content versions and module preloads."""
+
+    def setUp(self):
+        from kontur import assets
+        self.assets = assets
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        (root / "js" / "pages").mkdir(parents=True)
+        (root / "js" / "app.js").write_text('import { a } from "./core.js";\nimport {\n  b,\n  c } from "./nav/x.js";\n'
+                                            'const L = { home: () => import("./pages/home.js") };\n')
+        (root / "js" / "core.js").write_text('export * from "./util.js";\nexport const a = 1;\n')
+        (root / "js" / "util.js").write_text("export const u = 1;\n")
+        (root / "js" / "nav").mkdir()
+        (root / "js" / "nav" / "x.js").write_text('import "../core.js";\nexport const b = 1, c = 2;\n')
+        (root / "js" / "pages" / "home.js").write_text('import { a } from "../core.js";\nexport const h = a;\n')
+        self.root = root
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_graph_closure_and_versions(self):
+        m = self.assets.modules(self.root)
+        self.assertEqual(self.assets.closure(m, "/static/js/app.js"),
+                         ["/static/js/app.js", "/static/js/core.js", "/static/js/nav/x.js", "/static/js/util.js"])
+        self.assertEqual(m["dynamic"]["/static/js/app.js"], ["/static/js/pages/home.js"])
+        self.assertRegex(m["map"]["/static/js/core.js"], r"^/static/js/core\.js\?v=[0-9a-f]{10}$")
+        before = m["map"]["/static/js/util.js"], m["map"]["/static/js/core.js"]
+        (self.root / "js" / "util.js").write_text("export const u = 2;\n")
+        import os
+        os.utime(self.root / "js" / "util.js", ns=(1, 1))
+        after = self.assets.modules(self.root)
+        self.assertNotEqual(after["map"]["/static/js/util.js"], before[0])
+        self.assertEqual(after["map"]["/static/js/core.js"], before[1])   # unchanged files keep their address
+
+    def test_page_gets_map_preloads_and_csp_hash(self):
+        html = ('<html><head>\n</head><body>\n  <script type="module" src="/static/js/app.js?v={{VERSION}}"></script>\n'
+                '</body></html>')
+        m = self.assets.modules(self.root)
+        page, digest = self.assets.page_with_modules(html, m)
+        data = page.split('<script type="importmap">')[1].split("</script>")[0]
+        self.assertEqual(json.loads(data)["imports"], m["map"])
+        self.assertEqual(digest, self.assets.script_hash(data))
+        self.assertEqual(page.count('rel="modulepreload"'), 4)
+        self.assertIn(f'<script type="module" src="{m["map"]["/static/js/app.js"]}">', page)
+        self.assertLess(page.index("importmap"), page.index('type="module"'))
+
+    def test_real_site_entry_needs_every_boot_module(self):
+        from kontur import assets
+        m = assets.modules(Path(__file__).resolve().parent.parent / "static")
+        boot = assets.closure(m, assets.ENTRY)
+        for name in ("core.js", "layout.js", "nav/shared.js", "ui-nav.js"):
+            self.assertIn("/static/js/" + name, boot)
+        for url, deps in m["imports"].items():
+            for dep in deps:
+                self.assertIn(dep, m["map"], f"{url} imports a missing module {dep}")

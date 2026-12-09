@@ -270,6 +270,9 @@ mobileBar();
   main.innerHTML = '<div class="sk-block tall" aria-label="Загрузка страницы"></div>';
 }
 function boot() {
+  // 1.56.2: the code of the opened section starts loading together with the session, not after it
+  const first = moduleFor(location.pathname.split("/").filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return p; } }));
+  if (first && !warmed.has(first[0])) { warmed.add(first[0]); LOADERS[first[0]]().catch(() => warmed.delete(first[0])); }
   // 2.0: inside the native Android app the app's own bottom navigation replaces the page's
   if (/NebulaNative\//.test(navigator.userAgent)) document.documentElement.classList.add("in-app");
   loadSession({ watch: location.pathname === "/watchlist" }).then(async () => {
