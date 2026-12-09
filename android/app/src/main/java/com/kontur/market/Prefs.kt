@@ -29,6 +29,19 @@ object Prefs {
     fun signedOutTold(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("signedOutTold", false)
     fun setSignedOutTold(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("signedOutTold", on).apply()
 
+    /** 3.22: wins already met with confetti (newest last, at most 200) — an event page bursts once. */
+    fun celebrated(ctx: Context, key: String): Boolean =
+        celebratedIn(ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("celebrated", "").orEmpty(), key)
+
+    fun markCelebrated(ctx: Context, key: String) {
+        val prefs = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        prefs.edit().putString("celebrated", celebratedWith(prefs.getString("celebrated", "").orEmpty(), key)).apply()
+    }
+
+    internal fun celebratedIn(stored: String, key: String) = stored.split('\n').contains(key)
+    internal fun celebratedWith(stored: String, key: String, keep: Int = 200) =
+        (stored.split('\n').filter { it.isNotBlank() && it != key } + key).takeLast(keep).joinToString("\n")
+
     fun setServer(ctx: Context, url: String) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString(SERVER, url)

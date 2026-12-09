@@ -111,9 +111,12 @@ internal fun EventHeader(
     shareThumbnail: Boolean = false,
 ) {
     val uri = LocalUriHandler.current
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // 3.22 (Palette): the cover's colour glows softly around it on the page
+    val tint = rememberCoverTint(e.optString("image"))
+    Row(Modifier.coverGlow(tint, 24.dp, 24.dp, 120.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val thumbnail = if (shareThumbnail) Modifier.marketHero(e.optString("slug")) else Modifier
-        Box(thumbnail) { RemoteImage(e.optString("image"), 48.dp, 12.dp, label = e.optString("title")) }
+        // 3.22 (Telephoto): the cover opens full screen
+        ZoomablePicture(e.optString("image"), e.optString("title"), thumbnail) { RemoteImage(e.optString("image"), 48.dp, 12.dp, label = e.optString("title")) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val tags = e.optJSONArray("tags").list()
             FlowRow(

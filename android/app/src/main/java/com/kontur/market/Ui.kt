@@ -367,7 +367,8 @@ fun NbErrorRow(message: String, onRetry: (() -> Unit)?) {
 internal fun NbSpinner(size: androidx.compose.ui.unit.Dp, color: Color) {
     if (calmMotion) androidx.compose.material3.CircularProgressIndicator({ .7f }, Modifier.size(size), color = color, strokeWidth = 2.dp,
         trackColor = color.copy(alpha = .2f))
-    else androidx.compose.material3.CircularProgressIndicator(Modifier.size(size), color = color, strokeWidth = 2.dp)
+    // 3.22 (graphics-shapes): a scallop that turns and flows into a pinwheel and back
+    else MorphSpinner(size, color)
 }
 
 /** 3.15 (О9): the pause before the row tries again by itself — 15 s, 30 s, then a minute. */

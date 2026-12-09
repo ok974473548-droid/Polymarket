@@ -34,7 +34,11 @@ class TicketFor(val event: JSONObject, val contract: JSONObject, val outcome: In
 internal class TicketRequest(val condition: String, val outcome: Int, val side: String, val account: Int?, val shares: Double? = null)
 
 /** С1: what came of the last order, kept in the sheet until the person moves on. */
-internal class TicketResult(val title: String, val detail: String, val ok: Boolean, val bought: Boolean)
+internal class TicketResult(val title: String, val detail: String, val ok: Boolean, val bought: Boolean,
+    /** 3.22: the order (or its rest) waits for its price — the clock mark instead of the tick */
+    val waiting: Boolean = false,
+    /** 3.22: what was filled at once — for the confetti of a sale above the buying price ([saleGain]) */
+    val filled: Double = 0.0, val avg: Double? = null, val fees: Double = 0.0)
 
 internal fun ticketResult(result: JSONObject, buy: Boolean): TicketResult {
     val filled = result.optDouble("filled", 0.0)
@@ -45,13 +49,13 @@ internal fun ticketResult(result: JSONObject, buy: Boolean): TicketResult {
             (if (buy) "Куплено " else "Продано ") + "${Fmt.shares(filled)} акц. по ${portfolioPrice(avg)}",
             spent?.let { (if (buy) "Потрачено " else "Получено ") + Fmt.usd(it) + (result.portfolioValue("fees")?.takeIf { f -> f > 0 }
                 ?.let { f -> " · комиссия " + Fmt.usd(f) } ?: "") }.orEmpty(),
-            true, buy,
+            true, buy, filled = filled, avg = avg, fees = result.portfolioValue("fees") ?: 0.0,
         )
         "open" -> TicketResult(
             "Заявка размещена",
             if (filled > 0) "Сразу исполнено ${Fmt.shares(filled)} акц. по ${portfolioPrice(avg)}, остальное ждёт своей цены"
             else "Ждёт своей цены. Её видно на странице события и в портфеле, там же — отмена",
-            true, buy && filled > 0,
+            true, buy && filled > 0, waiting = true, filled = filled, avg = avg, fees = result.portfolioValue("fees") ?: 0.0,
         )
         else -> TicketResult("Заявка: " + result.optString("status"), result.optString("reason"), false, false)
     }
@@ -479,10 +483,14 @@ internal fun TicketBody(
                     )
             }
             result?.let { r ->
-                Column(Modifier.fillMaxWidth().nbWell(RoundedCornerShape(14.dp)).padding(12.dp)) {
-                    Text((if (r.ok) "✓ " else "") + r.title, color = if (r.ok) Nb.green else Nb.text, fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold)
-                    if (r.detail.isNotBlank()) Text(r.detail, color = Nb.text2, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth().nbWell(RoundedCornerShape(14.dp)).padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // 3.22: the tick draws itself (Lottie); a waiting order gets a running clock
+                    if (r.ok) NbMark(if (r.waiting) NbMarkKind.Wait else NbMarkKind.Done, if (r.waiting) Nb.brand else Nb.green, 40.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(r.title, color = if (r.ok && !r.waiting) Nb.green else Nb.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        if (r.detail.isNotBlank()) Text(r.detail, color = Nb.text2, fontSize = 13.sp)
+                    }
                 }
             }
             if (result != null) {

@@ -1,5 +1,8 @@
 package com.kontur.market
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -465,7 +468,9 @@ private fun HomeTraderTile(t: JSONObject, i: Int, open: (String) -> Unit) {
     NbCard(Modifier.width(140.dp).traderLinkPreview(wallet), onClick = { open("/traders/" + marketEncode(wallet)) }, contentPadding = PaddingValues(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             RemoteImage(t.optString("image"), 34.dp, 11.dp)
-            Text("#${t.optInt("hot_rank", i + 1)}", color = Nb.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            val rank = t.optInt("hot_rank", i + 1)
+            if (rank in 1..3) RankBadge(rank, 24.dp, medalColors[rank - 1])
+            else Text("#$rank", color = Nb.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         Gap(8)
         Text(Fmt.nameOf(t.optString("name"), wallet), color = Nb.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
@@ -519,6 +524,11 @@ private fun HomeFeatured(
     val peek = LocalPeek.current
     val swipe = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
     val feel = rememberFeel()
+    // 3.22 (Palette): the label and a soft light behind the picture take the cover's colour
+    val tint = rememberCoverTint(image)
+    val tintSpec = if (calmMotion) snap<Color>() else tween<Color>(420)
+    val pillGround by animateColorAsState(tint?.soft ?: Nb.brandSoft, tintSpec, label = "pill ground")
+    val pillInk by animateColorAsState(tint?.ink ?: Nb.brandText, tintSpec, label = "pill ink")
     // 3.12 (Г7): a swipe across the card changes the event; the chart's own drag (its cursor) is not a swipe
     Box(Modifier.pointerInput(count) {
         if (count < 2) return@pointerInput
@@ -533,14 +543,14 @@ private fun HomeFeatured(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             val tag = event.optJSONArray("tags").list().firstOrNull()?.optString("label")
             Text("Рынок дня" + (tag?.takeIf(String::isNotBlank)?.let { " · $it" } ?: ""),
-                Modifier.weight(1f, fill = false).clip(CircleShape).background(Nb.brandSoft).padding(horizontal = 10.dp, vertical = 4.dp),
-                color = Nb.brandText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Modifier.weight(1f, fill = false).clip(CircleShape).background(pillGround).padding(horizontal = 10.dp, vertical = 4.dp),
+                color = pillInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             IconButton({ move(-1) }, Modifier.size(36.dp)) { Icon(Ic.Back, "Предыдущее событие", Modifier.size(15.dp), Nb.text2) }
             Text("${index + 1} из $count", color = Nb.muted, fontSize = 12.sp, letterSpacing = 0.sp)
             IconButton({ move(1) }, Modifier.size(36.dp)) { Icon(Ic.Next, "Следующее событие", Modifier.size(15.dp), Nb.text2) }
         }
         Gap(6)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.coverGlow(tint, 22.dp, 22.dp, 96.dp, strength = .26f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
             RemoteImage(image, 44.dp, 12.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 val route = marketRoute(slug)

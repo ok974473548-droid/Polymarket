@@ -71,7 +71,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val medalColors = listOf(Color(0xFFF2C56A), Color(0xFFACC8EC), Color(0xFFE4A58D))
+internal val medalColors = listOf(Color(0xFFF2C56A), Color(0xFFACC8EC), Color(0xFFE4A58D))
 
 @Composable
 internal fun TraderRow(
@@ -107,10 +107,8 @@ internal fun TraderRow(
             .semantics { if (actions.isNotEmpty()) customActions = actions }.padding(horizontal = 10.dp, vertical = if (SettingsDensity.enabled) 6.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(if (SettingsDensity.enabled) 5.dp else 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val tone = medalColors.getOrNull(rank - 1) ?: Nb.muted
-                Box(Modifier.size(26.dp).clip(CircleShape).background(tone.copy(alpha = .13f)), contentAlignment = Alignment.Center) {
-                    Text(rank.toString(), color = tone, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                }
+                // 3.22 (graphics-shapes): the first three places on a sun, a cookie and a soft pentagon
+                RankBadge(rank, 26.dp, medalColors.getOrNull(rank - 1) ?: Nb.muted)
                 Row(Modifier.weight(1f).traderLinkPreview(wallet, onHover).semantics {
                     if (pressSlide != null && onBrief != null) onLongClick("Действия с трейдером") { pressSlide.cancel(); onBrief(); true }
                 }.combinedClickable(onClick = onClick, onLongClick = onBrief.takeIf { pressSlide == null }, onLongClickLabel = "Действия с трейдером"),

@@ -180,6 +180,8 @@ internal fun EventMineCard(
             if (mine.positions.isNotEmpty() || mine.orders.isNotEmpty()) Gap(14)
             val paid = mine.settled.sumOf { it.row.optDouble("payout", 0.0) }
             val cost = mine.settled.sumOf { it.row.optDouble("cost", 0.0) }
+            // 3.22: the event paid more than was put in — confetti, once per event
+            if (paid - cost >= .01) CelebrateOnce("win|" + e.optString("slug"))
             Text("Выплачено вам", color = Nb.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(Fmt.usd(paid), Modifier.weight(1f), color = Nb.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)

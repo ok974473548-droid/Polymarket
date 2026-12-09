@@ -822,10 +822,24 @@ internal fun PortfolioSaleSheet(
 /** П3: what the sale did, in place of the form. */
 @Composable
 private fun PortfolioSaleDone(done: TicketResult, row: JSONObject) {
+    // 3.22: sold above the average buying price — confetti in the sheet
+    val celebrate = LocalCelebrate.current
+    LaunchedEffect(done) {
+        if ((saleGain(done, row.portfolioValue("avg")) ?: 0.0) >= .01) {
+            delay(300)
+            celebrate()
+        }
+    }
     NbCard(Modifier.fillMaxWidth(), hero = true, contentPadding = PaddingValues(16.dp)) {
-        Text((if (done.ok) "✓ " else "") + done.title, color = if (done.ok) Nb.heroGreen else Nb.heroRed, fontFamily = Display,
-            fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        if (done.detail.isNotBlank()) Text(done.detail, Modifier.peekAmount(), color = Nb.heroMuted, fontSize = 13.sp, lineHeight = 19.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            // 3.22: the tick draws itself (Lottie); a sale waiting for its price gets a running clock
+            if (done.ok) NbMark(if (done.waiting) NbMarkKind.Wait else NbMarkKind.Done, Nb.heroGreen, 48.dp)
+            Column(Modifier.weight(1f)) {
+                Text(done.title, color = if (done.ok) Nb.heroGreen else Nb.heroRed, fontFamily = Display,
+                    fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                if (done.detail.isNotBlank()) Text(done.detail, Modifier.peekAmount(), color = Nb.heroMuted, fontSize = 13.sp, lineHeight = 19.sp)
+            }
+        }
     }
     Text(row.optString("title") + " · " + portfolioOutcome(row.optString("outcome")), color = Nb.text2, fontSize = 13.sp, lineHeight = 19.sp)
 }

@@ -74,20 +74,28 @@ internal fun TraderLead(
     val inPlay = traderCapital(d) ?: 0.0
     NbCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TeamAvatar(
-                JSONObject().put("wallet", w).put("name", name).put("image", s.optString("image")),
-                58.dp,
-            )
+            // 3.22 (Telephoto): the avatar opens full screen
+            val image = if (s.isNull("image")) "" else s.optString("image")
+            ZoomablePicture(image, name) {
+                TeamAvatar(
+                    JSONObject().put("wallet", w).put("name", name).put("image", s.optString("image")),
+                    58.dp,
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text(
-                    name + (if (rank in 1..100) "  #$rank" else ""),
-                    modifier = titleModifier,
-                    fontSize = 20.sp,
-                    fontFamily = Display,
-                    fontWeight = FontWeight.Bold,
-                    color = Nb.text,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        name + (if (rank in 4..100) "  #$rank" else ""),
+                        modifier = titleModifier.weight(1f, fill = false),
+                        fontSize = 20.sp,
+                        fontFamily = Display,
+                        fontWeight = FontWeight.Bold,
+                        color = Nb.text,
+                    )
+                    // 3.22 (graphics-shapes): the first three places on their medal
+                    if (rank in 1..3) RankBadge(rank, 26.dp, medalColors[rank - 1])
+                }
                 var copied by remember(w) { mutableStateOf(false) }
                 LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1800); copied = false } }
                 Text(

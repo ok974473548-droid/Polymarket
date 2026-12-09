@@ -549,11 +549,16 @@ private fun MarketInlineTicket(outcome: JSONObject, side: Int, ticket: CardTicke
         Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CircleShape).background(tint.copy(alpha = .13f))
             .clickable(enabled = !ticket.sending && !ticket.done, role = Role.Button, onClick = submit).padding(horizontal = 10.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center) {
-            Text(when {
-                ticket.done -> "✓ Готово"
-                ticket.sending -> "Куплю…"
-                else -> "Купить «$name» · $${ticket.amount} → $win"
-            }, color = if (side == 0) Nb.green else Color(0xFFA1172D), fontSize = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
+            val ink = if (side == 0) Nb.green else Color(0xFFA1172D)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // 3.22: the tick draws itself (Lottie)
+                if (ticket.done) NbMark(NbMarkKind.Done, ink, 22.dp)
+                Text(when {
+                    ticket.done -> "Готово"
+                    ticket.sending -> "Куплю…"
+                    else -> "Купить «$name» · $${ticket.amount} → $win"
+                }, color = ink, fontSize = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
+            }
         }
         Text("Подробнее о рынке ›", Modifier.clickable(role = Role.Button, onClick = more).padding(3.dp), color = Nb.muted, fontSize = 12.5.sp)
     }

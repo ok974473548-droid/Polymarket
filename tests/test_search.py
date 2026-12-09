@@ -119,7 +119,7 @@ class IndexTests(Base):
         res = search.quick(self.db, self.uid, "trump")
         self.assertIn("events", res["groups"])
         self.assertEqual(res["groups"]["traders"]["rows"][0]["title"], "trumpfan")
-        self.db.execute("INSERT INTO watchlist VALUES(?, 'event', 'france-pm', '', '', ?)", (self.uid, time.time()))
+        self.db.execute("INSERT INTO watchlist(user_id, kind, key, label, image, created) VALUES(?, 'event', 'france-pm', '', '', ?)", (self.uid, time.time()))
         res = search.full(self.db, self.uid, "", "events", {"category": "politics"})
         self.assertTrue(res["rows"][0]["watched"])
 

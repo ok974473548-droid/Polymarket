@@ -202,7 +202,7 @@ private fun SheetWindow(close: () -> Unit, content: @Composable () -> Unit) {
             setViewTreeSavedStateRegistryOwner(host.findViewTreeSavedStateRegistryOwner())
             setContent {
                 CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides modal) {
-                    Box(Modifier.fillMaxSize().semantics { dialog() }) { latestContent() }
+                    Box(Modifier.fillMaxSize().semantics { dialog() }) { CelebrateLayer { latestContent() } }
                 }
             }
         }

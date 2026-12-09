@@ -936,6 +936,11 @@ def _(c):
     return watchlist.toggle(c.db, c.uid, c.body)
 
 
+@api("POST", "/api/watchlist/order", "user", "Порядок избранного одного вида (перетаскивание в приложении)")
+def _(c):
+    return watchlist.reorder(c.db, c.uid, c.body)
+
+
 @api("GET", "/api/notifications", "user", "Уведомления и «пока вас не было»")
 def _(c):
     res = notify.listing(c.db, c.uid)

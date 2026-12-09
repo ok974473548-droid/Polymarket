@@ -608,6 +608,8 @@ MIGRATIONS = [
     ("orders", "seen_at", "REAL"),
     # 1.44: a pause of the autopilot for a while (hold the switch): it switches itself back on at this time
     ("ap_state", "resume_at", "REAL"),
+    # 1.57: the person's own order of the starred items (drag in the app); null — not placed yet, newest first
+    ("watchlist", "pos", "REAL"),
 ]
 
 # Indexes for the hot queries (created after the column migrations above).

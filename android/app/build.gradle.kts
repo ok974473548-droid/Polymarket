@@ -24,8 +24,8 @@ android {
         applicationId = "com.kontur.market"
         minSdk = 26
         targetSdk = 35
-        versionCode = 321000
-        versionName = "3.21.0"
+        versionCode = 322000
+        versionName = "3.22.0"
     }
 
     signingConfigs {
@@ -101,4 +101,16 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.4.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.valentinilk.shimmer:compose-shimmer:1.5.0")
+    // 3.22: motion and touch — vector animations from JSON (Lottie), confetti for a win (Konfetti), a colour from a
+    // picture (Palette), morphing shapes (graphics-shapes), pictures full screen with zoom (Telephoto), drag to
+    // reorder (Reorderable), the home-screen widget in Compose (Glance)
+    implementation("com.airbnb.android:lottie-compose:6.7.1")
+    implementation("nl.dionsegijn:konfetti-compose:2.2.0")
+    implementation("androidx.palette:palette-ktx:1.0.0")
+    implementation("androidx.graphics:graphics-shapes:1.1.0")
+    implementation("me.saket.telephoto:zoomable-image-coil3:0.19.0")
+    implementation("me.saket.telephoto:flick:0.19.0")
+    implementation("sh.calvin.reorderable:reorderable:3.1.0")
+    implementation("androidx.glance:glance-appwidget:1.2.0")
+    testImplementation("androidx.glance:glance-appwidget-testing:1.2.0")
 }

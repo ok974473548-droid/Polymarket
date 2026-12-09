@@ -176,11 +176,11 @@ fun NebulaApp(activity: FragmentActivity, st: AppState) {
                         else -> {
                             val undoScope = rememberCoroutineScope()
                             val undoBoard = remember(api.base) { UndoBoard(undoScope) }
-                            CompositionLocalProvider(LocalUndo provides undoBoard, LocalRepos provides remember(api.base, st.user) { Repos.session(api.base, st.user) }) { HowCountedHost {
+                            CompositionLocalProvider(LocalUndo provides undoBoard, LocalRepos provides remember(api.base, st.user) { Repos.session(api.base, st.user) }) { HowCountedHost { CelebrateLayer {
                                 SignedInRoutes(api, st, sessionCommands, signedOut) { open ->
                                     NativeSettingsScreen(activity, api, signedOut, st.admin, open,
                                         changeServer = { st.overlay = null; st.stage = Stage.SERVER })
-                                } }
+                                } } }
                             }
                         }
                     }
