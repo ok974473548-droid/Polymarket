@@ -57,6 +57,36 @@ class CandidatesMemoTest(Base):
         self.assertIn("Renamed", [r["name"] for r in warm])
 
 
+class CandidatesCutMoveTest(CandidatesMemoTest):
+    """1.56.2: a moved BH threshold recomputes only the rows whose «p ≤ threshold» turned."""
+
+    def test_rows_follow_the_threshold_exactly(self):
+        for i, wins in enumerate((29, 27, 24, 20, 15)):
+            self.add(f"w{i}", positions(40, wins=wins, prefix=f"w{i}"), kind="directional")
+        s = policy()
+        scout._cand_memo.clear()
+        scout.candidates(self.db, s)
+        ps = sorted(r["skill_p"] for r in scout.candidates(self.db, s) if r["skill_p"] is not None)
+        self.assertGreater(len(ps), 2)
+        calls = []
+        real = scout.judge
+        for cut in (ps[0] * 1.0001, ps[1], ps[-1], 0.0, 1.0, ps[1] * 1.0001):
+            with patch.object(scout, "skill_cut", return_value=cut), patch.object(scout, "cat_cut", return_value=cut), \
+                    patch.object(scout, "judge", side_effect=lambda *a, **k: calls.append(1) or real(*a, **k)):
+                warm = scout.candidates(self.db, s)
+                saved = dict(scout._cand_memo)
+                scout._cand_memo.clear()
+                fresh = scout.candidates(self.db, s)
+                scout._cand_memo.clear()
+                scout._cand_memo.update(saved)
+            self.assertEqual(warm, fresh, cut)
+        calls.clear()
+        with patch.object(scout, "skill_cut", return_value=ps[1] * 1.0002), patch.object(scout, "cat_cut", return_value=ps[1] * 1.0002), \
+                patch.object(scout, "judge", side_effect=lambda *a, **k: calls.append(1) or real(*a, **k)):
+            scout.candidates(self.db, s)
+        self.assertEqual(calls, [])   # nothing turned: no verdict is recomputed
+
+
 class MarketEndsTest(Base):
     def test_each_market_is_asked_once(self):
         asked = []

@@ -906,6 +906,47 @@ def judge(m, kind, settings, cut=None, cat_cut=None):
             "score_penalty": round(concentration_penalty(m, s), 2) if _profit_mode(s) else 0}
 
 
+_infos = collections.OrderedDict()   # 1.56.2: (database, view settings) -> {wallet: (metrics mark, info)}
+VIEW_KEYS = ("history_window", "history_min_events", "min_bets", "retention_mode")
+
+
+def _mark(raw):
+    return hash(raw), len(raw)
+
+
+def _info(m):
+    """What the BH thresholds act on in a selected view: (pending, overall p or None, ((category p, events), …))."""
+    sk = m.get("skill")
+    return (bool(m["analysis"]["pending"]), sk["p"] if sk else None,
+            tuple((cs["p"], cs["n_ev"]) for cs in (m.get("cats") or {}).values()))
+
+
+def _view_infos(database, s):
+    key = (database, *(s[k] for k in VIEW_KEYS))
+    infos = _infos.get(key)
+    if infos is None:
+        infos = _infos[key] = {}
+        while len(_infos) > 8:
+            _infos.popitem(last=False)
+    return infos
+
+
+def _row_info(infos, wallet, raw, s, m=None):
+    mark = _mark(raw)
+    hit = infos.get(wallet)
+    if hit and hit[0] == mark:
+        return hit[1]
+    info = _info(m if m is not None else metric_view(jsonx.loads(raw), s))
+    infos[wallet] = (mark, info)
+    return info
+
+
+def _cut_sign(info, cut, ccut):
+    """The only way the thresholds enter a verdict: which comparisons p ≤ threshold hold (gates, cat_verdict)."""
+    return (cut is not None and cut > 0, None if info[1] is None or cut is None else info[1] <= cut, bool(ccut),
+            tuple(bool(ccut) and p <= ccut for p, _ in info[2]))
+
+
 _cut_cache = {"at": 0.0, "cut": 0.0, "cat": 0.0, "variants": {}}
 
 
@@ -924,17 +965,17 @@ def _cuts(db, ttl=300, settings=None):
         _cut_cache.update(at=cached["at"], cut=cached["cut"], cat=cached["cat"])
         return cached
     ps, cps = [], []
-    for kind, raw in db.execute("SELECT kind, metrics FROM scout_wallets WHERE metrics IS NOT NULL"):
+    infos = _view_infos(database, s)
+    for wallet, kind, raw in db.execute("SELECT wallet, kind, metrics FROM scout_wallets WHERE metrics IS NOT NULL"):
         if kind != "directional":
             continue
-        m = metric_view(jsonx.loads(raw), s)
-        if m["analysis"]["pending"]:
+        info = _row_info(infos, wallet, raw, s)
+        if info[0]:
             continue
-        sk = m.get("skill")
-        if sk:
-            ps.append(sk["p"])
+        if info[1] is not None:
+            ps.append(info[1])
         # every (player, category) pair with enough events is one more test: the threshold accounts for all of them
-        cps += [cs["p"] for cs in (m.get("cats") or {}).values() if cs["n_ev"] >= s["cat_min_events"]]
+        cps += [p for p, n_ev in info[2] if n_ev >= s["cat_min_events"]]
     result = {"at": now, "cut": bh_cut(ps), "cat": bh_cut(cps)}
     if len(variants) >= 32:
         variants.clear()
@@ -1139,18 +1180,21 @@ def candidate(db, wallet):
     return row
 
 
-_cand_memo = collections.OrderedDict()  # (settings, cuts) -> {wallet: (fingerprint, row)}; 1.56
+_cand_memo = collections.OrderedDict()  # settings -> {wallet: (mark, cut sign, row)}; 1.56, 1.56.2
 
 
 def candidates(db, settings):
     """All profiled wallets with the user's verdict, best first.
 
-    1.56: the verdict is a pure function of the stored metrics, the kind, the settings and the BH cuts, so a row is
-    recomputed only when its metrics text changed (most wallets keep theirs between scout passes)."""
+    1.56: the verdict is a pure function of the stored metrics, the kind, the settings and the BH thresholds, so a
+    row is recomputed only when its metrics changed. 1.56.2: the thresholds move a little every few minutes, and a
+    verdict depends on them only through «p ≤ threshold», so a row is recomputed only when one of its comparisons
+    turns, not on every move of the threshold."""
     out = []
+    s_full = {**DEFAULTS, **(settings or {})}
     cut, ccut = skill_cut(db, settings=settings), cat_cut(db, settings=settings)
-    key = (jsonx.dumps_str(settings or {}, sort_keys=True), repr(cut), repr(ccut),
-           db.execute("PRAGMA database_list").fetchone()[2])
+    database = db.execute("PRAGMA database_list").fetchone()[2]
+    key = (jsonx.dumps_str(settings or {}, sort_keys=True), database)
     memo = _cand_memo.get(key)
     if memo is None:
         memo = _cand_memo[key] = {}
@@ -1158,35 +1202,41 @@ def candidates(db, settings):
             _cand_memo.popitem(last=False)
     else:
         _cand_memo.move_to_end(key)
+    infos = _view_infos(database, s_full)
     seen = set()
     for row in store.rows(db.execute("SELECT * FROM scout_wallets WHERE metrics IS NOT NULL")):
         seen.add(row["wallet"])
-        mark = (row["kind"], hash(row["metrics"]), len(row["metrics"]))
+        mark = (row["kind"], *_mark(row["metrics"]))
         hit = memo.get(row["wallet"])
         if hit and hit[0] == mark:
-            item = dict(hit[1])
-            item.update(name=row["name"], image=row["image"], sources=jsonx.loads(row["sources"] or "[]"),
-                        profiled=row["profiled"])
-            out.append(item)
-            continue
+            info = _row_info(infos, row["wallet"], row["metrics"], s_full)
+            if hit[1] == _cut_sign(info, cut, ccut):
+                item = dict(hit[2])
+                item.update(name=row["name"], image=row["image"], sources=jsonx.loads(row["sources"] or "[]"),
+                            profiled=row["profiled"])
+                out.append(item)
+                continue
         raw = jsonx.loads(row["metrics"])
         m = metric_view(raw, settings)
+        info = _row_info(infos, row["wallet"], row["metrics"], s_full, m)
         verdict = judge(m, row["kind"], settings, cut, ccut)
         sk = m.get("skill") or {}
-        out.append({"wallet": row["wallet"], "name": row["name"], "image": row["image"], "kind": row["kind"],
-                    "kind_label": TYPES.get(row["kind"], row["kind"]), "sources": jsonx.loads(row["sources"] or "[]"),
-                    "profiled": row["profiled"], "n": m.get("n", 0), "wr": m.get("wr"), "lb": m.get("lb"), "roi": m.get("roi"), "edge": m.get("edge"),
-                    "avg_entry": m.get("avg_entry"), "new_14d": m.get("new_14d", 0), "slip": m.get("slip"),
-                    "recent_wr": m.get("recent_wr"), "skill_edge": sk.get("edge"), "skill_excess": sk.get("excess"),
-                    "skill_p": sk.get("p"), "score": verdict["score"], "passed": verdict["passed"],
-                    "failed": verdict["failed"], "warnings": verdict["warnings"],
-                    "analysis": {k: verdict["analysis"][k] for k in
-                                 ("requested", "selected_days", "reason", "events", "sufficient", "pending", "partial", "as_of")},
-                    "pending": verdict["pending"], "score_penalty": verdict["score_penalty"]})
-        memo[row["wallet"]] = (mark, out[-1])
-        out[-1] = dict(out[-1])
+        item = {"wallet": row["wallet"], "name": row["name"], "image": row["image"], "kind": row["kind"],
+                "kind_label": TYPES.get(row["kind"], row["kind"]), "sources": jsonx.loads(row["sources"] or "[]"),
+                "profiled": row["profiled"], "n": m.get("n", 0), "wr": m.get("wr"), "lb": m.get("lb"), "roi": m.get("roi"), "edge": m.get("edge"),
+                "avg_entry": m.get("avg_entry"), "new_14d": m.get("new_14d", 0), "slip": m.get("slip"),
+                "recent_wr": m.get("recent_wr"), "skill_edge": sk.get("edge"), "skill_excess": sk.get("excess"),
+                "skill_p": sk.get("p"), "score": verdict["score"], "passed": verdict["passed"],
+                "failed": verdict["failed"], "warnings": verdict["warnings"],
+                "analysis": {k: verdict["analysis"][k] for k in
+                             ("requested", "selected_days", "reason", "events", "sufficient", "pending", "partial", "as_of")},
+                "pending": verdict["pending"], "score_penalty": verdict["score_penalty"]}
+        memo[row["wallet"]] = (mark, _cut_sign(info, cut, ccut), item)
+        out.append(dict(item))
     for gone in memo.keys() - seen:
         del memo[gone]
+    for gone in infos.keys() - seen:
+        del infos[gone]
     out.sort(key=lambda r: (not r["passed"], -r["score"]))
     return out
 
