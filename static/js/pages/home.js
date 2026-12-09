@@ -42,7 +42,7 @@ export async function homePage(main) {
   main.innerHTML = `<div class="nebula-page-head"><div><div class="nebula-eyebrow">Nebula / Polymarket</div><h1>Обзор рынков прогнозов</h1>
     <p>Исследуйте рынки, цены исходов и сделки игроков. Ручные ставки и копирование работают с виртуальными средствами.</p></div><div class="nebula-head-actions"><a href="/markets">Все рынки</a></div></div>
     <nav class="cat-tabs home-topics" aria-label="Тематики рынков">${[["Обзор", "/"], ["Политика", "/search?q=политика"], ["Экономика", "/search?q=экономика"], ["Крипто", "/search?q=крипто"], ["Спорт", "/search?q=спорт"], ["Технологии", "/search?q=технологии"], ["Все темы", "/tags"]].map(([label, url], i) => `<a href="${url}" class="${i === 0 ? "cur" : ""}">${label}</a>`).join("")}</nav>
-    <div class="home-grid nebula-home-grid"><section class="card featured nebula-feature" id="featured">${'<div class="sk-block"></div>'}</section>
+    <div class="home-grid nebula-home-grid"><section class="card featured nebula-feature" id="featured">${featureSkeleton()}</section>
       <aside class="home-side nebula-home-side"><div id="first-steps" data-ui-own></div><div id="kpis" class="kpis"><div class="kpi sk-block"></div></div>
       </aside></div>
     <div class="nebula-discover"><div class="nebula-discover-head"><h2>Исследовать рынки</h2><a href="/markets">Открыть каталог →</a></div><div class="switch-row"><div class="big-switch" role="tablist">
@@ -140,6 +140,25 @@ async function renderFeatured(host, list, scope, current) {
   if (!active()) return;
   const plot = $("#ft-plot", host);
   if (plot) current.chart = lineChart(plot, series, { unit: "%", height: 250 });
+  rememberFeatureHeight(host);
+}
+
+// 1.56: the skeleton of «Рынок дня» takes the height the card had last time on this screen width (CSS gives a
+// close guess on the first visit), so the catalog below does not jump down when the card arrives.
+const FEATURE_KEY = () => "nb:ft-h:" + (matchMedia("(max-width:720px)").matches ? "m" : "d");
+
+function featureSkeleton() {
+  let h = 0;
+  try { h = Number(localStorage.getItem(FEATURE_KEY())) || 0; } catch {}
+  return `<div class="sk-block sk-feature"${h > 100 && h < 2000 ? ` style="min-height:${Math.round(h)}px"` : ""}></div>`;
+}
+
+function rememberFeatureHeight(host) {
+  const box = host.querySelector(".ft-head")?.parentElement;
+  if (!box) return;
+  const cs = getComputedStyle(host);
+  const inner = host.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  try { localStorage.setItem(FEATURE_KEY(), String(Math.round(inner))); } catch {}
 }
 
 async function refreshFeatured(host, scope, current) {

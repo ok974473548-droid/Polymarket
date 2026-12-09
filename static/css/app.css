@@ -1620,12 +1620,14 @@ input:focus, select:focus, textarea:focus {
 .nebula-home-side .kpi{border-radius:11px;padding:13px 15px}
 .nebula-home-side .kpi-val{font-size:18px}
 .nebula-discover{margin-top:29px}
+#ft-plot{min-height:250px}
+.nebula-feature .sk-feature{min-height:440px}
 .nebula-discover-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 .nebula-discover-head h2{font-size:19px;letter-spacing:-.02em}
 .nebula-discover-head a{color:var(--link);font-size:12px;font-weight:600}
 .nebula-discover .switch-row{margin-top:0}
 @media (max-width:1180px){.nebula-home-grid{grid-template-columns:minmax(0,1fr)}.nebula-home-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.nebula-home-side .kpis{grid-column:span 2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:720px){.nebula-page-head{align-items:flex-start;flex-direction:column;padding:17px 0 10px;gap:15px}.nebula-page-head h1{font-size:27px}.nebula-head-actions{width:100%}.nebula-head-actions a{flex:1}.nebula-feature{padding:16px;min-height:0}.nebula-feature .ft-head{align-items:flex-start}.nebula-feature .ft-body{display:flex;flex-direction:column;gap:12px;margin-top:17px}.nebula-feature .ft-chart{width:100%;border:0;border-top:1px solid var(--border);padding:13px 0 0}.nebula-home-side{display:flex}.nebula-home-side .kpis{display:flex}.nebula-discover{margin-top:23px}}
+@media (max-width:720px){.nebula-page-head{align-items:flex-start;flex-direction:column;padding:17px 0 10px;gap:15px}.nebula-page-head h1{font-size:27px}.nebula-head-actions{width:100%}.nebula-head-actions a{flex:1}.nebula-feature{padding:16px;min-height:0}.nebula-feature .ft-head{align-items:flex-start}.nebula-feature .ft-body{display:flex;flex-direction:column;gap:12px;margin-top:17px}.nebula-feature .ft-chart{width:100%;border:0;border-top:1px solid var(--border);padding:13px 0 0}.nebula-home-side{display:flex}.nebula-home-side .kpis{display:flex}.nebula-discover{margin-top:23px}.nebula-feature .sk-feature{min-height:860px}}
 @media (prefers-reduced-motion:reduce){.nebula-eyebrow:before{box-shadow:none}}
 
 /* Keep horizontal scrolling inside lists, with a stable viewport on narrow screens. */

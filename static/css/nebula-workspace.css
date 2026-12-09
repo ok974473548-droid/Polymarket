@@ -117,6 +117,9 @@
   .nb-pf-grid .pf-value .pf-top { flex-direction:row; }
   .nb-event-layout { grid-template-columns:1fr; }
   .nb-event-layout .ev-side { position:static; }
+  /* 1.56: one column — the main skeleton fills the screen, so the ticket and news below it start under the fold
+     and do not jump down when the event arrives (CLS 0.21 on every event page) */
+  .nb-event-layout .ev-main > .sk-block.tall:only-child { min-height:calc(100svh - 120px); }
   .copy-balance { grid-template-columns:1fr; }
   .nb-copy-stats { grid-template-columns:repeat(5,minmax(0,1fr)); }
 }
